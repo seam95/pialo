@@ -18,6 +18,7 @@ import { documentToolbarI18n } from './document-toolbar.i18n';
 import { updateDialogCanaryI18n } from './update-dialog-canary.i18n';
 import { aboutReleaseNotesI18n } from './about-release-notes.i18n';
 import { tourI18n } from './tour.i18n';
+import { voiceConversationI18n } from './voice-conversation.i18n';
 import { partLoadFailedI18n } from './part-load-failed.i18n';
 import { updateCheckErrorsI18n } from './update-check-errors.i18n';
 import { questionsInChatI18n } from './questions-in-chat.i18n';
@@ -157,6 +158,7 @@ export const dict = {
   ...updateDialogCanaryI18n.tr,
   ...aboutReleaseNotesI18n.tr,
   ...tourI18n.tr,
+  ...voiceConversationI18n.tr,
   ...partLoadFailedI18n.tr,
   ...updateCheckErrorsI18n.tr,
   ...questionsInChatI18n.tr,

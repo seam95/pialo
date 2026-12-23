@@ -82,7 +82,7 @@ export function useMessageTTS(readingKey?: string): UseMessageTTSReturn {
         ownTokenRef.current = token;
 
         try {
-            const textToSpeak = sanitizeForTTS(text);
+            const textToSpeak = sanitizeForTTS(text, voiceProvider === 'local' ? localTtsModelId : undefined);
 
             if (isServerProvider && isServerTTSAvailable) {
                 const voice = voiceProvider === 'openai-compatible' ? openaiCompatibleVoice : openaiVoice;

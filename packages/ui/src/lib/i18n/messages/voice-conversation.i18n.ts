@@ -1,0 +1,92 @@
+export const voiceConversationI18n = {
+  en: {
+    'settings.voice.page.byLanguage': 'Voice by language',
+    'settings.voice.page.byLanguageInfo': 'Choose a specific voice for replies in each language on this device. Removing an entry restores automatic matching.',
+    'settings.voice.page.addLanguage': 'Add language',
+    'settings.voice.page.otherLanguages': 'Other languages',
+  },
+  ar: {
+    'settings.voice.page.byLanguage': 'الصوت حسب اللغة',
+    'settings.voice.page.byLanguageInfo': 'اختر صوتًا محددًا للردود بكل لغة على هذا الجهاز. تؤدي إزالة الإدخال إلى استعادة المطابقة التلقائية.',
+    'settings.voice.page.addLanguage': 'إضافة لغة',
+    'settings.voice.page.otherLanguages': 'لغات أخرى',
+  },
+  de: {
+    'settings.voice.page.byLanguage': 'Stimme nach Sprache',
+    'settings.voice.page.byLanguageInfo': 'Wählen Sie auf diesem Gerät eine bestimmte Stimme für Antworten in jeder Sprache. Durch Entfernen eines Eintrags wird die automatische Zuordnung wiederhergestellt.',
+    'settings.voice.page.addLanguage': 'Sprache hinzufügen',
+    'settings.voice.page.otherLanguages': 'Andere Sprachen',
+  },
+  es: {
+    'settings.voice.page.byLanguage': 'Voz por idioma',
+    'settings.voice.page.byLanguageInfo': 'Elige una voz específica para las respuestas en cada idioma en este dispositivo. Al quitar una entrada se restablece la selección automática.',
+    'settings.voice.page.addLanguage': 'Añadir idioma',
+    'settings.voice.page.otherLanguages': 'Otros idiomas',
+  },
+  fr: {
+    'settings.voice.page.byLanguage': 'Voix par langue',
+    'settings.voice.page.byLanguageInfo': 'Choisissez une voix spécifique pour les réponses dans chaque langue sur cet appareil. Supprimer une entrée rétablit la correspondance automatique.',
+    'settings.voice.page.addLanguage': 'Ajouter une langue',
+    'settings.voice.page.otherLanguages': 'Autres langues',
+  },
+  he: {
+    'settings.voice.page.byLanguage': 'קול לפי שפה',
+    'settings.voice.page.byLanguageInfo': 'בחר קול מסוים לתגובות בכל שפה במכשיר זה. הסרת רשומה מחזירה את ההתאמה האוטומטית.',
+    'settings.voice.page.addLanguage': 'הוסף שפה',
+    'settings.voice.page.otherLanguages': 'שפות אחרות',
+  },
+  ja: {
+    'settings.voice.page.byLanguage': '言語ごとの音声',
+    'settings.voice.page.byLanguageInfo': 'このデバイスで各言語の返信に使用する音声を指定します。項目を削除すると自動選択に戻ります。',
+    'settings.voice.page.addLanguage': '言語を追加',
+    'settings.voice.page.otherLanguages': 'その他の言語',
+  },
+  ko: {
+    'settings.voice.page.byLanguage': '언어별 음성',
+    'settings.voice.page.byLanguageInfo': '이 기기에서 각 언어의 답변에 사용할 음성을 지정합니다. 항목을 제거하면 자동 일치로 돌아갑니다.',
+    'settings.voice.page.addLanguage': '언어 추가',
+    'settings.voice.page.otherLanguages': '다른 언어',
+  },
+  nl: {
+    'settings.voice.page.byLanguage': 'Stem per taal',
+    'settings.voice.page.byLanguageInfo': 'Kies op dit apparaat een specifieke stem voor antwoorden in elke taal. Door een vermelding te verwijderen wordt automatisch matchen hersteld.',
+    'settings.voice.page.addLanguage': 'Taal toevoegen',
+    'settings.voice.page.otherLanguages': 'Overige talen',
+  },
+  pl: {
+    'settings.voice.page.byLanguage': 'Głos według języka',
+    'settings.voice.page.byLanguageInfo': 'Wybierz na tym urządzeniu konkretny głos dla odpowiedzi w każdym języku. Usunięcie wpisu przywraca automatyczne dopasowanie.',
+    'settings.voice.page.addLanguage': 'Dodaj język',
+    'settings.voice.page.otherLanguages': 'Inne języki',
+  },
+  'pt-BR': {
+    'settings.voice.page.byLanguage': 'Voz por idioma',
+    'settings.voice.page.byLanguageInfo': 'Escolha uma voz específica para respostas em cada idioma neste dispositivo. Remover uma entrada restaura a correspondência automática.',
+    'settings.voice.page.addLanguage': 'Adicionar idioma',
+    'settings.voice.page.otherLanguages': 'Outros idiomas',
+  },
+  tr: {
+    'settings.voice.page.byLanguage': 'Dile göre ses',
+    'settings.voice.page.byLanguageInfo': 'Bu cihazda her dildeki yanıtlar için belirli bir ses seçin. Bir girişi kaldırmak otomatik eşleştirmeyi geri yükler.',
+    'settings.voice.page.addLanguage': 'Dil ekle',
+    'settings.voice.page.otherLanguages': 'Diğer diller',
+  },
+  uk: {
+    'settings.voice.page.byLanguage': 'Голос за мовою',
+    'settings.voice.page.byLanguageInfo': 'Виберіть окремий голос для відповідей кожною мовою на цьому пристрої. Видалення запису повертає автоматичний підбір.',
+    'settings.voice.page.addLanguage': 'Додати мову',
+    'settings.voice.page.otherLanguages': 'Інші мови',
+  },
+  'zh-CN': {
+    'settings.voice.page.byLanguage': '按语言设置声音',
+    'settings.voice.page.byLanguageInfo': '为此设备上各语言的回复指定单独声音。移除条目即可恢复自动匹配。',
+    'settings.voice.page.addLanguage': '添加语言',
+    'settings.voice.page.otherLanguages': '其他语言',
+  },
+  'zh-TW': {
+    'settings.voice.page.byLanguage': '依語言設定聲音',
+    'settings.voice.page.byLanguageInfo': '為此裝置上各語言的回覆指定個別聲音。移除項目即可恢復自動配對。',
+    'settings.voice.page.addLanguage': '新增語言',
+    'settings.voice.page.otherLanguages': '其他語言',
+  },
+} as const;

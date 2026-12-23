@@ -8,7 +8,7 @@ import type { RequestOriginChecker } from '../security/request-security.js';
 import type { createUiAuth } from '../ui-auth/ui-auth.js';
 
 import { DictationStreamManager } from './stream-manager.js';
-import { createDictationService } from './service.js';
+import { createDictationService, languageVoicesSchema } from './service.js';
 import {
   createDictationStreamOrphans,
   isDictationResumeRequest,
@@ -65,6 +65,7 @@ function hasSpeechFields(value: unknown): value is {
   speed?: unknown;
   language?: unknown;
   languageSample?: unknown;
+  languageVoices?: unknown;
 } {
   return value !== null && value !== undefined;
 }
@@ -120,6 +121,7 @@ export function createDictationRuntime({
         speed: isNumber(body.speed) ? body.speed : undefined,
         language: body.language === 'auto' ? 'auto' : undefined,
         languageSample: isString(body.languageSample) ? body.languageSample.slice(0, 4000) : undefined,
+        languageVoices: body.languageVoices === undefined ? undefined : languageVoicesSchema.safeParse(body.languageVoices).data,
       });
       if (hasSpeechError(result)) {
         const failure: DictationReadinessError = {

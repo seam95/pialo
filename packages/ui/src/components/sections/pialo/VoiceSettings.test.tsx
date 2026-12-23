@@ -8,6 +8,7 @@ import { useConfigStore } from '@/stores/useConfigStore';
 import { useI18nStore } from '@/lib/i18n/store';
 import { dict as ukDict } from '@/lib/i18n/messages/uk';
 import { buildSettingsSearchResults } from '@/lib/settings/search';
+import { saveLanguageVoice, useLanguageVoices } from '@/lib/voice/languageVoices';
 
 import { VoiceSettings } from './VoiceSettings';
 
@@ -19,7 +20,7 @@ describe('VoiceSettings endpoint paths', () => {
   let initialConfig: ReturnType<typeof useConfigStore.getState>;
   let initialI18n: ReturnType<typeof useI18nStore.getState>;
 
-  const globalNames = ['window', 'document', 'HTMLElement', 'Element', 'Node', 'ResizeObserver', 'localStorage', 'sessionStorage', 'IS_REACT_ACT_ENVIRONMENT', 'fetch'];
+  const globalNames = ['window', 'document', 'CustomEvent', 'HTMLElement', 'Element', 'Node', 'ResizeObserver', 'localStorage', 'sessionStorage', 'IS_REACT_ACT_ENVIRONMENT', 'fetch'];
 
   beforeEach(() => {
     windowInstance = new Window();
@@ -29,6 +30,7 @@ describe('VoiceSettings endpoint paths', () => {
     Object.assign(globalThis, {
       window: windowInstance,
       document: windowInstance.document,
+      CustomEvent: windowInstance.CustomEvent,
       HTMLElement: windowInstance.HTMLElement,
       Element: windowInstance.Element,
       Node: windowInstance.Node,
@@ -38,6 +40,7 @@ describe('VoiceSettings endpoint paths', () => {
       IS_REACT_ACT_ENVIRONMENT: true,
       fetch: async () => ({ ok: false, status: 503, json: async () => ({}), text: async () => '' }),
     });
+    useLanguageVoices.setState({ local: [], say: [] });
     host = document.createElement('div');
     document.body.append(host);
     root = createRoot(host);
@@ -47,6 +50,7 @@ describe('VoiceSettings endpoint paths', () => {
     try {
       await act(async () => root.unmount());
     } finally {
+      useLanguageVoices.setState({ local: [], say: [] });
       useConfigStore.setState(initialConfig);
       useI18nStore.setState(initialI18n);
       windowInstance.close();
@@ -112,5 +116,65 @@ describe('VoiceSettings endpoint paths', () => {
     expect(results()).toEqual([]);
     expect(host.querySelector('[data-settings-item="voice.tts-endpoint-path"]')).toBeNull();
     expect(host.querySelector('[data-settings-item="voice.stt-endpoint-path"]')).toBeNull();
+  });
+
+  test('renders saved per-language voice entries, preserves them on default change, and removes cleanly', async () => {
+    const speakRequests: Array<{ url: string; body: string }> = [];
+    const originalFetch = globalThis.fetch;
+    const handler = async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes('/api/tts/say/status')) {
+        return new Response(JSON.stringify({
+          available: true,
+          voices: [
+            { name: 'Samantha', locale: 'en_US' },
+            { name: 'Lesya', locale: 'uk_UA' },
+          ],
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }
+      if (url.includes('/api/tts/say/speak')) {
+        speakRequests.push({ url, body: String(init?.body ?? '') });
+        return new Response(new Uint8Array([1]), { status: 200 });
+      }
+      return new Response('{}', { status: 503 });
+    };
+    globalThis.fetch = Object.assign(handler, originalFetch);
+
+    saveLanguageVoice('say', 'uk', 'Lesya');
+    useConfigStore.setState({ voiceProvider: 'say', showMessageTTSButtons: true, sayVoice: 'Samantha' });
+
+    await act(async () => root.render(<I18nProvider><VoiceSettings /></I18nProvider>));
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    const ukRow = host.querySelector('[data-settings-item="voice.language.uk"]');
+    expect(ukRow).not.toBeNull();
+    expect(ukRow?.textContent).toContain('Lesya');
+
+    await act(async () => {
+      useConfigStore.getState().setSayVoice('Alex');
+    });
+    expect(useLanguageVoices.getState().say).toEqual([{ language: 'uk', voice: 'Lesya' }]);
+
+    const buttons = Array.from(ukRow?.querySelectorAll('button') ?? []);
+    const previewButton = buttons.find((button) => button.getAttribute('aria-label')?.startsWith('Preview:'));
+    await act(async () => {
+      previewButton?.click();
+      await Promise.resolve();
+    });
+    expect(speakRequests).toHaveLength(1);
+    const parsedBody = JSON.parse(speakRequests[0]?.body ?? '{}');
+    expect(parsedBody).not.toHaveProperty('language');
+    expect(parsedBody).not.toHaveProperty('languageVoices');
+    expect(parsedBody.voice).toBe('Lesya');
+
+    const removeButton = buttons.find((button) => button.getAttribute('aria-label')?.startsWith('Remove:'));
+    await act(async () => {
+      removeButton?.click();
+    });
+    expect(useLanguageVoices.getState().say).toEqual([]);
+    expect(host.querySelector('[data-settings-item="voice.language.uk"]')).toBeNull();
   });
 });

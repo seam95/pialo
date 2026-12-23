@@ -19,6 +19,7 @@ import { documentToolbarI18n } from './document-toolbar.i18n';
 import { updateDialogCanaryI18n } from './update-dialog-canary.i18n';
 import { aboutReleaseNotesI18n } from './about-release-notes.i18n';
 import { tourI18n } from './tour.i18n';
+import { voiceConversationI18n } from './voice-conversation.i18n';
 import { partLoadFailedI18n } from './part-load-failed.i18n';
 import { updateCheckErrorsI18n } from './update-check-errors.i18n';
 import { questionsInChatI18n } from './questions-in-chat.i18n';
@@ -229,6 +230,7 @@ export const dict: Record<I18nKey, string> = {
    ...updateDialogCanaryI18n['pt-BR'],
   ...aboutReleaseNotesI18n['pt-BR'],
   ...tourI18n['pt-BR'],
+  ...voiceConversationI18n['pt-BR'],
   ...partLoadFailedI18n['pt-BR'],
   ...updateCheckErrorsI18n['pt-BR'],
   ...questionsInChatI18n['pt-BR'],

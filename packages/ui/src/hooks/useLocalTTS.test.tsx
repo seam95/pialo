@@ -4,6 +4,7 @@ import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 
 import { useLocalTTS, type UseLocalTTSReturn } from './useLocalTTS';
+import { saveLanguageVoice, useLanguageVoices } from '@/lib/voice/languageVoices';
 
 let root: Root;
 let tts: UseLocalTTSReturn;
@@ -67,9 +68,31 @@ beforeEach(async () => {
 
 afterEach(() => {
     act(() => root.unmount());
+    useLanguageVoices.setState({ local: [], say: [] });
     Reflect.deleteProperty(globalThis, 'window');
     Reflect.deleteProperty(globalThis, 'document');
     Reflect.deleteProperty(globalThis, 'IS_REACT_ACT_ENVIRONMENT');
+});
+
+test('sends saved per-language speaker preferences on auto chunks only', async () => {
+    const bodies: string[] = [];
+    fetchChunk = async (init) => {
+        bodies.push(String(init?.body));
+        return new Response(new Uint8Array([1]));
+    };
+    saveLanguageVoice('local', 'zh', { modelId: 'kokoro-multi-lang-v1_1', speakerId: 58 });
+    await act(async () => tts.speak(text, { language: 'auto' }));
+    expect(bodies).toHaveLength(2);
+    for (const body of bodies) {
+        expect(JSON.parse(body).languageVoices).toEqual([
+            { language: 'zh', model: 'kokoro-multi-lang-v1_1', speakerId: 58 },
+        ]);
+    }
+    await act(async () => tts.speak('Preview line.', { model: 'kokoro-multi-lang-v1_1', speakerId: 3 }));
+    expect(JSON.parse(bodies[2] ?? '{}')).not.toHaveProperty('languageVoices');
+    saveLanguageVoice('local', 'zh');
+    await act(async () => tts.speak('After removal.', { language: 'auto' }));
+    expect(JSON.parse(bodies[3] ?? '{}')).not.toHaveProperty('languageVoices');
 });
 
 describe('useLocalTTS cancellation', () => {

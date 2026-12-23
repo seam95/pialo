@@ -24,12 +24,19 @@ Each TTS catalog entry declares the `languages` it speaks. With
 whole message the chunk belongs to, sent by the client with every chunk — or
 of `text` when no sample is given
 (`../tts/language-detect.js`, script plus function-word scoring, no
-dependencies) and keeps the caller's model when it speaks that language;
-otherwise it switches to the catalog model for the language, downloading it on
-first use like any other model, and starts from that model's default speaker
-(`defaultSpeakerByLanguage`) instead of the caller's speaker id. A language no
-catalog model covers keeps the caller's model, so text is always spoken. The
-response carries `X-Speech-Model` and `X-Speech-Language`.
+dependencies). When the request supplies `languageVoices`, `preferredSpeaker`
+checks that the model is valid, speaks the detected language, and (for
+`kokoro-multi-lang-v1_1`, where speakers `0..2` are English and `3..102` are
+Chinese) matches the speaker's language and index bounds before applying it
+when installed (or for the default English Kokoro model). Otherwise it keeps
+the caller's model when it speaks that language and the speaker matches, or
+switches to the catalog model and default speaker (`defaultSpeakerByLanguage`)
+for the language, downloading it on first use like any other model. Requests
+without `language: 'auto'` ignore `languageVoices`, so manual previews always
+play the requested speaker. A language no catalog model covers keeps the
+caller's model, so text is always spoken. The response carries `X-Speech-Model`
+and `X-Speech-Language`. `GET /api/dictation/status` includes `languages` on
+each model entry so Settings can filter per-language voice choices.
 
 ## Ownership
 

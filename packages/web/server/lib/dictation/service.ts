@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { readVoiceKey } from '../tts/voice-keys.js';
 import { detectTextLanguage } from '../tts/language-detect.js';
 import { isString } from '../shared/object-guards.js';
@@ -40,6 +41,23 @@ export interface DictationStatusOptions {
   localModel?: string | undefined;
 }
 
+export const languageVoicesSchema = z.array(z.object({
+  language: z.string().regex(/^[a-z]{2,3}$/),
+  model: z.string().max(100),
+  speakerId: z.number().int().nonnegative(),
+})).max(100);
+
+export function preferredSpeaker(input: z.infer<typeof languageVoicesSchema>, language: string) {
+  const choice = input.find((entry) => entry.language === language);
+  if (!choice || !isLocalTtsModelId(choice.model)) return undefined;
+  const { model, speakerId } = choice;
+  const spec = LOCAL_TTS_MODEL_CATALOG[model];
+  if (!spec?.languages?.includes(language)) return undefined;
+  if (model === 'kokoro-multi-lang-v1_1' && (speakerId < 3 ? 'en' : 'zh') !== language) return undefined;
+  const count = model === 'kokoro-multi-lang-v1_1' ? 103 : model === DEFAULT_LOCAL_TTS_MODEL ? 11 : 1;
+  return speakerId < count ? choice : undefined;
+}
+
 export interface SynthesizeSpeechOptions {
   text: string;
   model?: string | undefined;
@@ -47,6 +65,7 @@ export interface SynthesizeSpeechOptions {
   speed?: number | undefined;
   language?: string | undefined;
   languageSample?: string | undefined;
+  languageVoices?: z.infer<typeof languageVoicesSchema> | undefined;
 }
 
 interface OpenAICompatibleWireConfig {
@@ -227,6 +246,7 @@ export function createDictationService({ modelsDir }: { modelsDir: string }) {
       return {
         id,
         description: model.description,
+        languages: model.languages,
         installed: await isLocalSttModelInstalled(modelsDir, id),
         downloading: downloadStates.get(id) === 'downloading',
         downloadProgress: downloadProgress.get(id) ?? null,
@@ -280,14 +300,20 @@ export function createDictationService({ modelsDir }: { modelsDir: string }) {
     };
   };
 
-  const synthesizeSpeech = async ({ text, model, speakerId, speed, language, languageSample }: SynthesizeSpeechOptions) => {
+  const synthesizeSpeech = async ({ text, model, speakerId, speed, language, languageSample, languageVoices }: SynthesizeSpeechOptions) => {
     const requestedModelId = isLocalTtsModelId(model) ? model : DEFAULT_LOCAL_TTS_MODEL;
     let modelId = requestedModelId;
     let resolvedLanguage = null;
     if (language === 'auto') {
       resolvedLanguage = detectTextLanguage(languageSample || text).language;
       const forLanguage = resolveLocalTtsModelForLanguage(resolvedLanguage, requestedModelId);
-      if (forLanguage && forLanguage !== requestedModelId) {
+      const switchKokoro = forLanguage === 'kokoro-multi-lang-v1_1'
+        && ((speakerId ?? 0) < 3 ? 'en' : 'zh') !== resolvedLanguage;
+      const choice = languageVoices ? preferredSpeaker(languageVoices, resolvedLanguage) : undefined;
+      if (choice && (choice.model === DEFAULT_LOCAL_TTS_MODEL || await isLocalSttModelInstalled(modelsDir, choice.model))) {
+        modelId = choice.model;
+        speakerId = choice.speakerId;
+      } else if (forLanguage && (forLanguage !== requestedModelId || switchKokoro)) {
         modelId = forLanguage;
         speakerId = getLocalTtsDefaultSpeaker(modelId, resolvedLanguage);
       }
