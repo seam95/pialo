@@ -3148,14 +3148,14 @@ html.desktop-runtime:not(.tr-dialog-open, .tr-menu-open) .session-tabs-scroll[da
 .session-tab-title {
   padding-block: calc(0.8125rem / 4);
   margin-block: calc(-0.8125rem / 4);
-  -webkit-mask-image: linear-gradient(to right, black calc(100% - 14px), transparent);
-  mask-image: linear-gradient(to right, black calc(100% - 14px), transparent);
+  -webkit-mask-image: linear-gradient(to right, black calc(100% - 24px), transparent calc(100% - 4px));
+  mask-image: linear-gradient(to right, black calc(100% - 24px), transparent calc(100% - 4px));
 }
 
 /* A right-to-left title (dir="auto") runs out on its left side. */
 .session-tab-title:has([dir="auto"]:dir(rtl)) {
-  -webkit-mask-image: linear-gradient(to left, black calc(100% - 14px), transparent);
-  mask-image: linear-gradient(to left, black calc(100% - 14px), transparent);
+  -webkit-mask-image: linear-gradient(to left, black calc(100% - 24px), transparent calc(100% - 4px));
+  mask-image: linear-gradient(to left, black calc(100% - 24px), transparent calc(100% - 4px));
 }
 
 [data-tr-shimmer] {

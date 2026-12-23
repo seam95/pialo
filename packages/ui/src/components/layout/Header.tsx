@@ -871,7 +871,13 @@ export const Header: React.FC = () => {
     </div>
   );
 
-  const headerClassName = 'header-safe-area relative z-10 border-b border-edge-muted bg-background';
+  const showSessionTabs = sessionTabsEnabled && !activeSurfaceHeader;
+  const headerClassName = cn(
+    'header-safe-area relative z-10 border-b border-edge-muted',
+    showSessionTabs
+      ? 'bg-[var(--surface-muted)] [--surface-subtle:var(--surface-elevated)]'
+      : 'bg-background',
+  );
 
   return (
     <>
