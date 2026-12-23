@@ -154,7 +154,7 @@ export async function routeMessage(params: {
     return 'shell'
   }
 
-  const sendFiles = await filesForModel(params, [...(params.files ?? []), ...(params.additionalParts ?? []).flatMap((part) => part.files ?? [])], requestDirectory)
+  const sendFiles = await filesForModel(params, [...(params.files ?? []), ...(params.additionalParts ?? []).flatMap((part) => part.files ?? [])], requestDirectory, params.content)
 
   let promptContent = params.content
   let skills = params.skills

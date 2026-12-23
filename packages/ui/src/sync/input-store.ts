@@ -3,7 +3,7 @@ import { create } from "zustand"
 import type { AttachedFile } from "@/stores/types/sessionTypes"
 import type { SyntheticContextPart } from "./synthetic-context-part"
 import type { InlineCommentDraftTarget } from "@/stores/useInlineCommentDraftStore"
-import { HeicConversionError, prepareAttachmentFiles } from "./attachment-files"
+import { HeicConversionError, PATH_NOTE_MEDIA_TYPE, prepareAttachmentFiles } from "./attachment-files"
 import { getChatDraftIdentityKey, subscribeChatDraftDeletion, type ChatDraftIdentity } from "@/lib/chatDraftPersistence"
 import { pathForDroppedFile } from "@/lib/desktop"
 import { attachmentBasename, attachmentReferencePath } from "@/lib/attachmentIdentity"
@@ -66,7 +66,10 @@ export const prepareLocalAttachments = async (
   const preparedFiles = preparedOrPending instanceof Promise ? await preparedOrPending : preparedOrPending
   if (!preparedFiles || preparedFiles.length === 0) return
 
-  if (referencePath && preparedFiles[0].mimeType === "application/pdf") return [await prepareFileReference(file, referencePath)]
+  const firstMime = preparedFiles[0].mimeType
+  if (referencePath && (firstMime === "application/pdf" || firstMime.startsWith("audio/") || firstMime.startsWith("video/"))) {
+    return [await prepareFileReference(file, referencePath)]
+  }
 
   const sourceDocumentId = preparedFiles.length > 1
     ? `${Date.now()}-${Math.random().toString(36).slice(2)}`
@@ -104,7 +107,7 @@ const prepareFileReference = async (file: File, path: string): Promise<AttachedF
   return {
     id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
     file: note,
-    dataUrl: await readFileAsDataUrl(note, "text/plain"),
+    dataUrl: await readFileAsDataUrl(note, PATH_NOTE_MEDIA_TYPE),
     mimeType: "text/plain",
     filename: file.name,
     size: file.size,

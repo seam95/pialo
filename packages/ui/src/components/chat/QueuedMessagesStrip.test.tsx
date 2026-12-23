@@ -119,4 +119,25 @@ describe('QueuedMessagesStrip', () => {
     await act(async () => button('After reply')?.click());
     expect(deferred).toEqual(['steer-1']);
   });
+
+  test('queued attachment with a companion saved-copy note counts as one attachment and keeps both entries', async () => {
+    const attachment = (id: string, mimeType: string) => ({
+      id,
+      file: new File(['x'], 'beeps.wav', { type: mimeType }),
+      dataUrl: `data:${mimeType};base64,eA==`,
+      mimeType,
+      filename: 'beeps.wav',
+      size: 1,
+      source: 'local' as const,
+    });
+    const message: QueuedMessage = {
+      ...queued('q1', 'Listen'),
+      attachments: [attachment('a1', 'audio/wav'), attachment('a1-saved-copy', 'text/plain')],
+    };
+    await setQueue(message);
+    expect(host.textContent).toContain('+1 file(s)');
+    expect(host.textContent).not.toContain('+2');
+    expect(useMessageQueueStore.getState().queuedMessages[getMessageQueueKey(target)]?.[0]?.attachments?.map((file) => file.id))
+      .toEqual(['a1', 'a1-saved-copy']);
+  });
 });

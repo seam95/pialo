@@ -15,6 +15,8 @@ permission and control streams. Runtime identity lives in
 `sync-runtime-context.ts`. `viewed-sessions.ts` keeps view tracking private and
 exposes reads through accessors.
 
+`session-folders-sync.ts` 在订阅时启动当前运行时的文件夹同步，取消订阅时停止。首次读取独立于事件流，连接恢复和窗口重新可见时再刷新。重试和本地队列由 [文件夹存储](../stores/DOCUMENTATION.md#会话文件夹为什么在订阅时才同步) 管理。
+
 ## Event flow
 
 `piClient` connects to `/api/pi/ws`. `pi-event-pipeline.ts` receives the pushes
@@ -416,7 +418,8 @@ never offers.
 | `background-shells.ts`, `background-command-actions.ts`, `background-images.ts` | Session-owned background commands, their stop requests and image jobs |
 | `sync-catalog-refresh.ts` | Config and project reloads after catalog events |
 | `persist-cache.ts` | Per-directory and global session cache in storage |
-| `attachment-files.ts`, `document-attachments.ts` | Attachment normalization and Office/OpenDocument extraction |
+| `attachment-files.ts`, `document-attachments.ts` | Attachment normalization, audio/video acceptance, path-note helpers (`PATH_NOTE_MEDIA_TYPE`), and Office/OpenDocument extraction |
+| `text-model-images.ts` | 发送与入队前将 Pi 无法直传的附件（纯文本模型的图片、`application/pdf`、`audio/*`、`video/*`、非 PNG/JPEG/GIF/WebP 图片）转为宿主临时文件或磁盘路径说明（`File saved on disk: [name](path)`）；支持 `PATH_NOTE_MEDIA_TYPE` 防重复转存，并在队列行以 `<id>-saved-copy` 伴生记录承载副本说明 |
 | `input-store.ts`, `selection-store.ts`, `viewport-store.ts` | Composer input, model picks, scroll anchors |
 | `user-message-history.ts` | 会话内输入框上下键历史回溯，仅收录用户自己输入的提问（过滤带 `metadata.pialo.promptedBy` 的跨会话投递消息）与回退边界之前的记录 |
 

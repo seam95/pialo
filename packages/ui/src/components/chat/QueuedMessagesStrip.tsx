@@ -24,6 +24,7 @@ import { cn } from '@/lib/utils';
 import { getQueuedMessagePreview } from '@/lib/messages/queuedMessagePreview';
 import { withAttachmentChips } from './message/parts/attachmentCitationChips';
 import { ScrollableOverlay } from '@/components/ui/ScrollableOverlay';
+import { countShownAttachments } from '@/sync/attachment-files';
 
 const ROW_ACTION_CLASS = 'shrink-0 typography-meta text-muted-foreground hover:bg-transparent hover:text-foreground';
 
@@ -45,7 +46,7 @@ const QueuedMessageRow: React.FC<QueuedMessageRowProps> = ({ message, target, on
     const removeFromQueue = useMessageQueueStore((state) => state.removeFromQueue);
     const steering = isSteeringMessage(message);
     const firstLine = getQueuedMessagePreview(message);
-    const attachmentCount = message.attachments?.length ?? 0;
+    const attachmentCount = countShownAttachments(message.attachments ?? []);
     const attachmentFilenames = React.useMemo(
         () => (message.attachments ?? []).map((file) => file.filename),
         [message.attachments],

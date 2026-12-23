@@ -57,6 +57,7 @@ turn projection and scroll-follow policy.
   their context identity and stay client-only; their backing data stays outside
   the ordinary file shape. Provider descriptor changes refresh chip labels.
   文件行区间去重仅在消息确实包含代码评论时才读取文件附件 URL，避免在无评论时把大体积内联图片 `data:` URL 放入 `Set` 做哈希而在 V8 中摊平字符串。
+- 当同一条用户消息已携带同名文件时，`normalizeUserDisplayParts` 会隐藏对应的已保存副本说明（`File saved on disk: [name](path)`，由 `savedFileNoteText` 生成并带有 `PATH_NOTE_MEDIA_TYPE` 或经 `withRestoredPathNoteMarker` 还原），避免消息气泡重复显示附件卡片；独立存在的路径说明（替代模型无法直读的文件）保持显示。仅在存在同名已携带文件时才解码匹配的 `text/plain` data URL，避免解析大体积内联附件。
 - Message comparison includes tool output, synthetic shell-action state and
   compaction summaries, so streamed state changes reach memoized rows.
 - 用户消息操作栏的编辑按钮属于当前聊天列，编辑目标使用持久化的树节点 ID；实时消息尚未带节点 ID 时在提交前重新读取。

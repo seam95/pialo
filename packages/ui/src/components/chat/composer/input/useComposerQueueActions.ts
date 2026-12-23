@@ -18,7 +18,8 @@ import { useMessageQueueStore, type QueuedContextPart, type QueuedMessage, type 
 import { holdForDraft, readPendingPartsForSend, takeOwnPendingParts } from '@/stores/useHeldQueuedSendStore';
 import { useSelectionStore } from '@/sync/selection-store';
 import { prepareUserMessageResume } from '@/sync/user-message-resume';
-import { attachedImagesAsPathNotes, ImageSaveForTextModelError, modelCannotReadImages } from '@/sync/text-model-images';
+import { attachedFilesForModel, ImageSaveForTextModelError } from '@/sync/text-model-images';
+import { isSavedCopyNoteAttachment } from '@/sync/attachment-files';
 import { useInputStore, type SyntheticContextPart } from '@/sync/input-store';
 import { withContextIds } from '@/sync/synthetic-context-part';
 import { useInlineCommentDraftStore, type InlineCommentDraftTarget } from '@/stores/useInlineCommentDraftStore';
@@ -187,16 +188,19 @@ export function useComposerQueueActions({
             piClient,
         );
         let attachmentsToQueue = [...composerAttachments, ...mentionAttachments];
-        if (modelCannotReadImages(queueProviderId, queueModelId)) {
-            try {
-                attachmentsToQueue = await attachedImagesAsPathNotes(attachmentsToQueue, queueTarget.directory);
-            } catch (error) {
-                if (!(error instanceof ImageSaveForTextModelError)) throw error;
-                toast.error(t('chat.chatInput.toast.textModelImageSaveFailed', { files: error.filenames.join(', ') }));
-                return;
-            }
-            if (getRuntimeKey() !== queueRuntimeKey) return;
+        try {
+            attachmentsToQueue = await attachedFilesForModel(
+                { providerID: queueProviderId, modelID: queueModelId },
+                attachmentsToQueue,
+                queueTarget.directory,
+                messageToQueue,
+            );
+        } catch (error) {
+            if (!(error instanceof ImageSaveForTextModelError)) throw error;
+            toast.error(t(error.toastKey, { files: error.filenames.join(', ') }));
+            return;
         }
+        if (getRuntimeKey() !== queueRuntimeKey) return;
         const availableSkillNames = new Set(
             availableSkills.map((skill) => skill.name),
         );
@@ -332,12 +336,18 @@ export function useComposerQueueActions({
             inlineDraftTarget,
         };
         const texts = messages
-            .map((queued) => withMissingCitations(queued.content, queued.attachments ?? []))
+            .map((queued) => {
+                const rawAttachments = queued.attachments ?? [];
+                const editableAttachments = rawAttachments.filter((file) => !isSavedCopyNoteAttachment(file, rawAttachments));
+                return withMissingCitations(queued.content, editableAttachments);
+            })
             .filter(Boolean);
         if (texts.length > 0) restoreDraft(chatDraftIdentity, texts.join('\n\n'), new Set());
         for (const queued of messages) {
-            if (queued.attachments && queued.attachments.length > 0) {
-                useInputStore.getState().restoreAttachedFiles(queued.attachments, chatDraftIdentity);
+            const rawAttachments = queued.attachments ?? [];
+            const editableAttachments = rawAttachments.filter((file) => !isSavedCopyNoteAttachment(file, rawAttachments));
+            if (editableAttachments.length > 0) {
+                useInputStore.getState().restoreAttachedFiles(editableAttachments, chatDraftIdentity);
             }
             const context = queued.context ?? [];
             restoreQueuedContext(context.filter((part) => part.kind !== 'synthetic'), owner);
