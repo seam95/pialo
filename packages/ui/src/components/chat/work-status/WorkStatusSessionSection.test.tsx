@@ -5,7 +5,7 @@ import type { Root } from 'react-dom/client';
 import { toast } from 'sonner';
 import type { HostPiSettings, SessionContextBreakdown } from '@pialo/contracts';
 
-import type { AssistantMessage, Message, Part, SessionStatus } from '@/lib/pi/model';
+import type { AssistantMessage, Message, Part, Session, SessionStatus } from '@/lib/pi/model';
 import { piClient } from '@/lib/pi/client';
 import { I18nProvider } from '@/lib/i18n';
 import { useConfigStore } from '@/stores/useConfigStore';
@@ -218,6 +218,8 @@ describe('WorkStatusSessionSection', () => {
   afterEach(async () => {
     for (const spy of spies) spy.mockRestore();
     if (harness.root) await act(async () => harness.root?.unmount());
+    const store = getSyncChildStores().ensureChild(DIRECTORY, { bootstrap: false });
+    store.setState((state) => (state.session.length > 0 ? { ...state, session: [] } : state));
     await act(async () => {
       useUIStore.setState({
         workStatusExpandedSections: previousExpanded,
@@ -282,7 +284,7 @@ describe('WorkStatusSessionSection', () => {
     });
   };
 
-  test('renders compact context ring row, remaining space, open-context action, and omits duplicated breakdown tables', async () => {
+  test('renders compact context ring row, open-context action, and omits remaining space and duplicated breakdown tables', async () => {
     const openedOverviews: string[] = [];
     useUIStore.setState({ openContextOverview: (dir) => { openedOverviews.push(dir); } });
 
@@ -296,7 +298,7 @@ describe('WorkStatusSessionSection', () => {
     expect(text).toContain('Context');
     expect(text).toContain('57.0%');
     expect(text).toContain('57K / 100K');
-    expect(text).toContain('43K free');
+    expect(text).not.toContain('43K free');
     expect(text).not.toContain('Cache');
 
     expect(harness.host.querySelector('[data-session-breakdown]')).toBeNull();
@@ -320,6 +322,32 @@ describe('WorkStatusSessionSection', () => {
     expect(harness.reports.at(-1)).toEqual(['session', true]);
   });
 
+  test('shows session cost in the trailing line while omitting free space', async () => {
+    const costSession: Session = {
+      id: SESSION_ID,
+      projectID: 'proj',
+      directory: DIRECTORY,
+      title: 'Session',
+      cost: 0.5,
+      tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+      time: { created: 1, updated: 1 },
+    };
+    getSyncChildStores().ensureChild(DIRECTORY, { bootstrap: false }).setState((state) => ({
+      ...state,
+      session: [costSession],
+    }));
+
+    await render();
+    await setSessionMessages(
+      [assistantMessage('a1', { input: 11_000, output: 1_000, cache: { read: 45_000, write: 0 } }, 'stop')],
+      { a1: [] },
+    );
+
+    const text = harness.host.textContent ?? '';
+    expect(text).toContain('$0.5');
+    expect(text).not.toContain('43K free');
+  });
+
   test('renders compact ring without horizontal meter or breakdown rows and avoids re-renders on text streaming', async () => {
     await render();
     await setSessionMessages(
@@ -330,7 +358,7 @@ describe('WorkStatusSessionSection', () => {
     const text = harness.host.textContent ?? '';
     expect(text).toContain('60.0%');
     expect(text).toContain('60K / 100K');
-    expect(text).toContain('40K free');
+    expect(text).not.toContain('40K free');
     expect(harness.host.querySelector('[data-context-ring]')).not.toBeNull();
     expect(harness.host.querySelector('[data-context-fill]')).toBeNull();
     expect(harness.host.querySelector('[data-breakdown-segment]')).toBeNull();

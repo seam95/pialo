@@ -273,12 +273,7 @@ export const WorkStatusSessionSection: React.FC<Props> = ({ sessionId, directory
   const contextMetaTooltip = !isCompacted && autoCompactRemaining !== null
     ? t('contextInspector.window.toAutoCompact', { tokens: formatContextTokens(autoCompactRemaining) })
     : undefined;
-  const remainingText = !isCompacted && freeRemaining !== null
-    ? t('contextInspector.window.free', { tokens: formatContextTokens(freeRemaining) })
-    : null;
-  const trailingMeta = [remainingText, cost !== null ? formatCost(cost) : null]
-    .filter((item): item is string => item !== null)
-    .join(' · ');
+  const trailingMeta = cost !== null ? formatCost(cost) : null;
 
   const content = (
     <>
@@ -343,7 +338,7 @@ export const WorkStatusSessionSection: React.FC<Props> = ({ sessionId, directory
           {isCompacted ? (
             <WorkStatusNote tooltip={t('contextUsage.compacted.description')}>{t('contextUsage.compacted.short')}</WorkStatusNote>
           ) : null}
-          {!touch && trailingMeta.length > 0 ? (
+          {!touch && trailingMeta !== null ? (
             <div className="mx-1.5 mb-1 flex min-w-0 items-baseline justify-end gap-3 text-[0.6875rem] leading-4 tabular-nums text-muted-foreground">
               <span dir="auto" className="min-w-0 truncate text-end">{trailingMeta}</span>
             </div>
