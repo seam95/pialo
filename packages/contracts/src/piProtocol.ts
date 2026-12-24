@@ -106,7 +106,6 @@ export type PiEvent =
   | {
       type: "queue_update";
       steering: readonly string[];
-      submittedSteering?: readonly string[];
       followUp: readonly string[];
       hasImages?: true;
       queueRevision: number;
@@ -178,7 +177,6 @@ export type QueueLane = "steering" | "followUp";
 
 export interface SessionQueueState {
   steering: readonly string[];
-  submittedSteering?: readonly string[];
   followUp: readonly string[];
   hasImages?: true;
   queueRevision: number;

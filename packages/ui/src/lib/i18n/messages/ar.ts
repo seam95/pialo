@@ -90,7 +90,6 @@ import { contextInspectorI18n } from './context-inspector.i18n';
 import { unifiedChangesI18n } from './unified-changes.i18n';
 import { workStatusLayoutI18n } from './work-status-layout.i18n';
 import { approvalDenyReasonI18n } from './approval-deny-reason.i18n';
-import { pendingSteerI18n } from './pending-steer.i18n';
 import { desktopServerServiceI18n } from './desktop-server-service.i18n';
 
 export const dict: Record<I18nKey, string> = {
@@ -3783,7 +3782,6 @@ export const dict: Record<I18nKey, string> = {
   ...unifiedChangesI18n['ar'],
   ...workStatusLayoutI18n['ar'],
   ...approvalDenyReasonI18n['ar'],
-  ...pendingSteerI18n['ar'],
   ...desktopServerServiceI18n['ar'],
   'settings.usage.page.state.claudeSignedOutTitle': 'لم يتم تسجيل الدخول إلى Claude Code',
   'settings.usage.page.state.claudeSignInCommand': 'شغّل هذا الأمر في الطرفية:',

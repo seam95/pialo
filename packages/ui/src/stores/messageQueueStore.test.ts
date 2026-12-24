@@ -227,6 +227,7 @@ describe("Pi message queue", () => {
     expect(taken.map((message) => message.text)).toEqual(["one", "two", "three"])
     expect(seen).toEqual([7, 10, 13])
     expect(useMessageQueueStore.getState().queuedMessages[key]).toBeUndefined()
+    expect(useMessageQueueStore.getState().queueRevisions[key]).toBe(16)
   })
 
   // A row the host refuses to give up is still queued there. Sending it anyway would deliver it twice.
@@ -386,126 +387,5 @@ describe("Pi message queue", () => {
 
     useMessageQueueStore.getState().clearSending(target(), action!.id)
     expect(useMessageQueueStore.getState().sendingIds[key]).toBeUndefined()
-  })
-
-  test("keeps submittedSteering separate, skips it on bulk take, and blocks cross-partition reorder", async () => {
-    const key = getMessageQueueKey(target())
-    const calls: Array<{ kind: string; index: number; submitted?: boolean }> = []
-    piClient.removeQueued = async (_id, kind, index, expected) => {
-      calls.push({ kind, index, submitted: expected?.submitted })
-      return hostRemoval({ text: expected?.expectedText ?? "" }, 11)
-    }
-
-    useMessageQueueStore.getState().applyPiQueueState(target(), {
-      submittedSteering: ["sent steer"],
-      steering: ["queued steer"],
-      followUp: ["after"],
-      queueRevision: 10,
-    })
-
-    const rows = useMessageQueueStore.getState().getQueueForTarget(target())
-    expect(rows.map((row) => [row.text, row.lane, row.submitted ?? false])).toEqual([
-      ["sent steer", "steering", true],
-      ["queued steer", "steering", false],
-      ["after", "followUp", false],
-    ])
-
-    useMessageQueueStore.getState().reorderQueue(target(), rows[0].id, rows[1].id)
-    expect(useMessageQueueStore.getState().getQueueForTarget(target()).map((row) => row.id)).toEqual(rows.map((row) => row.id))
-
-    const taken = await useMessageQueueStore.getState().takeForSend(target())
-    expect(taken.map((row) => row.text)).toEqual(["queued steer", "after"])
-    expect(useMessageQueueStore.getState().getQueueForTarget(target()).map((row) => row.text)).toEqual(["sent steer"])
-    expect(useMessageQueueStore.getState().queueRevisions[key]).toBe(11)
-    expect(calls).toEqual([
-      { kind: "steering", index: 0, submitted: undefined },
-      { kind: "followUp", index: 0, submitted: undefined },
-    ])
-  })
-
-  test("withdrawSteeringMessage reports withdrawn or delivered and applies returned queue state", async () => {
-    const calls: Array<{ kind: string; index: number; submitted?: boolean; queueRevision?: number }> = []
-    piClient.removeQueued = async (_id, kind, index, expected) => {
-      calls.push({ kind, index, submitted: expected?.submitted, queueRevision: expected?.queueRevision })
-      return {
-        removed: { text: "redirect me" },
-        queue: { steering: [], followUp: [], queueRevision: 6 },
-      }
-    }
-    const key = getMessageQueueKey(target())
-    useMessageQueueStore.getState().applyPiQueueState(target(), {
-      submittedSteering: ["redirect me"],
-      steering: [],
-      followUp: [],
-      queueRevision: 5,
-    })
-    const row = useMessageQueueStore.getState().getQueueForTarget(target())[0]
-    const result = await useMessageQueueStore.getState().withdrawSteeringMessage(target(), row.id)
-    expect(result.status).toBe("withdrawn")
-    if (result.status === "withdrawn") expect(result.message.text).toBe("redirect me")
-    expect(calls).toEqual([{ kind: "steering", index: 0, submitted: true, queueRevision: 5 }])
-    expect(useMessageQueueStore.getState().queuedMessages[key]).toBeUndefined()
-    expect(useMessageQueueStore.getState().queueRevisions[key]).toBe(6)
-
-    piClient.removeQueued = async () => ({
-      removed: null,
-      queue: { steering: [], followUp: [], queueRevision: 8 },
-    })
-    useMessageQueueStore.getState().applyPiQueueState(target(), {
-      submittedSteering: ["already gone"],
-      steering: [],
-      followUp: [],
-      queueRevision: 7,
-    })
-    const lateRow = useMessageQueueStore.getState().getQueueForTarget(target())[0]
-    const late = await useMessageQueueStore.getState().withdrawSteeringMessage(target(), lateRow.id)
-    expect(late).toEqual({ status: "delivered" })
-  })
-
-  test("deferSteeringToFollowUp forces followUp even in steer mode and falls back to restore on error", async () => {
-    useMessageQueueStore.setState({ followUpBehavior: "steer" })
-    const deliveries: Array<string | undefined> = []
-    piClient.removeQueued = async () => ({
-      removed: { text: "wait for turn" },
-      queue: { steering: [], followUp: [], queueRevision: 4 },
-    })
-    piClient.sendMessage = (async (params) => {
-      deliveries.push(params.delivery)
-      return "followUp"
-    }) as typeof piClient.sendMessage
-
-    useMessageQueueStore.getState().applyPiQueueState(target(), {
-      submittedSteering: ["wait for turn"],
-      steering: [],
-      followUp: [],
-      queueRevision: 3,
-    })
-    const row = useMessageQueueStore.getState().getQueueForTarget(target())[0]
-    const deferred = await useMessageQueueStore.getState().deferSteeringToFollowUp(target(), row.id, {
-      providerID: "provider",
-      modelID: "model",
-    })
-    expect(deferred).toEqual({ status: "deferred" })
-    expect(deliveries).toEqual(["followUp"])
-    expect(useMessageQueueStore.getState().getQueueForTarget(target())[0]?.lane).toBe("followUp")
-
-    piClient.removeQueued = async () => ({
-      removed: { text: "restore me" },
-      queue: { steering: [], followUp: [], queueRevision: 6 },
-    })
-    piClient.sendMessage = (async () => { throw new Error("offline") }) as typeof piClient.sendMessage
-    useMessageQueueStore.getState().applyPiQueueState(target(), {
-      submittedSteering: ["restore me"],
-      steering: [],
-      followUp: [],
-      queueRevision: 5,
-    })
-    const restoreRow = useMessageQueueStore.getState().getQueueForTarget(target()).find((item) => item.submitted)!
-    const restored = await useMessageQueueStore.getState().deferSteeringToFollowUp(target(), restoreRow.id, {
-      providerID: "provider",
-      modelID: "model",
-    })
-    expect(restored.status).toBe("restore")
-    if (restored.status === "restore") expect(restored.message.text).toBe("restore me")
   })
 })

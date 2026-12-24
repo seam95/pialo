@@ -482,12 +482,11 @@ export class PiClient {
     id: string,
     kind: QueueLane,
     index: number,
-    expected: { queueRevision?: number; expectedText?: string; submitted?: boolean } = {},
+    expected: { queueRevision?: number; expectedText?: string } = {},
   ): Promise<RemovedQueuedMessage> {
     const params: WsParams<typeof WS_METHODS.sessionRemoveQueued> = { sessionId: id, kind, index }
     if (expected.queueRevision !== undefined) params.queueRevision = expected.queueRevision
     if (expected.expectedText !== undefined) params.expectedText = expected.expectedText
-    if (expected.submitted !== undefined) params.submitted = expected.submitted
     return (await this.connect().request(WS_METHODS.sessionRemoveQueued, params)).removed
   }
 

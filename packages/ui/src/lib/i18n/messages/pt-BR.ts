@@ -90,7 +90,6 @@ import { contextInspectorI18n } from './context-inspector.i18n';
 import { unifiedChangesI18n } from './unified-changes.i18n';
 import { workStatusLayoutI18n } from './work-status-layout.i18n';
 import { approvalDenyReasonI18n } from './approval-deny-reason.i18n';
-import { pendingSteerI18n } from './pending-steer.i18n';
 import { desktopServerServiceI18n } from './desktop-server-service.i18n';
 
 export const dict: Record<I18nKey, string> = {
@@ -303,7 +302,6 @@ export const dict: Record<I18nKey, string> = {
   ...unifiedChangesI18n['pt-BR'],
   ...workStatusLayoutI18n['pt-BR'],
   ...approvalDenyReasonI18n['pt-BR'],
-  ...pendingSteerI18n['pt-BR'],
   ...desktopServerServiceI18n['pt-BR'],
   'terminalView.actions.attachSelection': 'Anexar saída selecionada',
   'terminalView.actions.copySelection': 'Copiar saída selecionada',

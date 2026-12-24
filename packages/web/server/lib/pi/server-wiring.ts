@@ -820,7 +820,6 @@ export function createPiHost(options: PiHostOptions): PiHost {
         const expected: Parameters<typeof sessionManager.removeQueued>[3] = {};
         if (input.queueRevision !== undefined) expected.queueRevision = input.queueRevision;
         if (input.expectedText !== undefined) expected.expectedText = input.expectedText;
-        if (input.submitted !== undefined) expected.submitted = input.submitted;
         return wireResult({ removed: await sessionManager.removeQueued(input.sessionId, input.kind, input.index, expected) });
       }
       case 'session.abort': {

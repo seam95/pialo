@@ -3,7 +3,7 @@ import { Window } from 'happy-dom';
 import { describe, expect, test } from 'bun:test';
 import { createRoot } from 'react-dom/client';
 
-import { getMessageQueueKey, useMessageQueueStore, type MessageQueueTarget, type QueuedMessage } from '@/stores/messageQueueStore';
+import type { MessageQueueTarget, QueuedMessage } from '@/stores/messageQueueStore';
 import type { AttachedFile } from '@/stores/types/sessionTypes';
 import { useHeldQueuedSendStore } from '@/stores/useHeldQueuedSendStore';
 import { useInlineCommentDraftStore } from '@/stores/useInlineCommentDraftStore';
@@ -42,13 +42,7 @@ const renderSendQueued = async () => {
       consumePendingSyntheticParts: () => null, projectActionsRef: { current: {} },
       clearAttachedFiles: () => {}, chatDraftIdentity: null,
     },
-    queueState: {
-      messageQueueTarget: target,
-      addToQueue: async () => {},
-      popQueuedToInput: async () => null,
-      withdrawSteeringMessage: async () => ({ status: 'missing' }),
-      deferSteeringToFollowUp: async () => ({ status: 'missing' }),
-    },
+    queueState: { messageQueueTarget: target, addToQueue: async () => {}, popQueuedToInput: async () => null },
     language: {
       readSessionMentionsBeforeSend: async () => true, availableSkills: [],
       sessionMentionsIn: () => [], rememberSessionMentions: () => {},
@@ -114,13 +108,7 @@ const mountQueueActions = async (overrides: {
     currentProviderId: 'main-provider', currentModelId: 'main-model', mailboxTarget: null, currentVariant: null,
     effectiveBtwSelection: { model: { providerId: 'btw-provider', modelId: 'btw-model' }, variant: null },
   };
-  const forkQueueState = {
-    messageQueueTarget: forkTarget,
-    addToQueue: async (target: MessageQueueTarget, message: { sendConfig?: unknown; context?: unknown }) => { queued.push({ target, sendConfig: message.sendConfig, context: message.context }); },
-    popQueuedToInput: async () => null,
-    withdrawSteeringMessage: async () => ({ status: 'missing' }),
-    deferSteeringToFollowUp: async () => ({ status: 'missing' }),
-  };
+  const forkQueueState = { messageQueueTarget: forkTarget, addToQueue: async (target: MessageQueueTarget, message: { sendConfig?: unknown; context?: unknown }) => { queued.push({ target, sendConfig: message.sendConfig, context: message.context }); }, popQueuedToInput: async () => null };
   const forkLanguage = {
     readSessionMentionsBeforeSend: async () => true, availableSkills: [],
     sessionMentionsIn: () => [{ kind: 'session', sessionId: 'ses_other', title: 'Other', contextText: 'other' }], rememberSessionMentions: () => {},
@@ -351,60 +339,5 @@ describe('queued message send', () => {
     await act(async () => undo.actions.handleQueueMessage());
     expect(undoSubmitted).toEqual([{ startedInDraft: null }]);
     await undo.dispose();
-  });
-
-  test('edits and defers pending steering messages through the dedicated steering actions', async () => {
-    const forkTarget: MessageQueueTarget = { runtimeKey: 'local', directory: '/repo', sessionId: 'ses_fork' };
-    const steeringRow: QueuedMessage = { id: 'steer-1', content: 'Wait a moment', text: 'Wait a moment', lane: 'steering', submitted: true, createdAt: 1 };
-    useMessageQueueStore.setState({ queuedMessages: { [getMessageQueueKey(forkTarget)]: [steeringRow] } });
-    const restored: Array<{ owner: unknown; text: string }> = [];
-    const withdrawCalls: string[] = [];
-    const deferCalls: Array<{ id: string; providerID?: string }> = [];
-    let deferResult: { status: 'deferred' } | { status: 'restore'; message: QueuedMessage } = { status: 'restore', message: steeringRow };
-    let withdrawResult: { status: 'withdrawn'; message: QueuedMessage } | { status: 'delivered' } = { status: 'withdrawn', message: steeringRow };
-    const { actions, dispose } = await mountQueueActions({
-      sessionScope: { chatDraftIdentity: forkTarget },
-      queueState: {
-        withdrawSteeringMessage: async (_t, id) => {
-          withdrawCalls.push(id);
-          return withdrawResult;
-        },
-        deferSteeringToFollowUp: async (_t, id, fallback) => {
-          deferCalls.push({ id, providerID: fallback?.providerID });
-          return deferResult;
-        },
-      },
-      draftHistory: { restoreDraft: (owner: unknown, text: string) => { restored.push({ owner, text }); } },
-    });
-
-    try {
-      await act(async () => {
-        actions.handleQueuedMessageEdit('steer-1');
-        await Promise.resolve();
-      });
-      expect(withdrawCalls).toEqual(['steer-1']);
-      expect(restored).toEqual([{ owner: forkTarget, text: 'Wait a moment' }]);
-
-      withdrawResult = { status: 'delivered' };
-      await act(async () => {
-        actions.handleQueuedMessageEdit('steer-1');
-        await Promise.resolve();
-      });
-      expect(restored).toHaveLength(1);
-
-      await act(async () => {
-        actions.handleQueuedMessageDefer('steer-1');
-        await Promise.resolve();
-      });
-      expect(deferCalls).toEqual([{ id: 'steer-1', providerID: 'btw-provider' }]);
-      expect(restored).toEqual([
-        { owner: forkTarget, text: 'Wait a moment' },
-        { owner: forkTarget, text: 'Wait a moment' },
-      ]);
-      deferResult = { status: 'deferred' };
-    } finally {
-      useMessageQueueStore.setState({ queuedMessages: {} });
-      await dispose();
-    }
   });
 });

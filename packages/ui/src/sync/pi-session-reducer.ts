@@ -530,7 +530,6 @@ export function reducePiSessionEvent(
         followUp: event.followUp,
         queueRevision: event.queueRevision,
       }
-      if (event.submittedSteering?.length) queue.submittedSteering = event.submittedSteering
       if (event.hasImages) queue.hasImages = true
       events.push({ type: "pi.queue", properties: { sessionID: sessionId, queue } })
       return { events, state }

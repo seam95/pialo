@@ -39,7 +39,7 @@ type Dependencies = {
     sessionScope: Pick<ReturnType<typeof useComposerSessionScope>, 'newSessionDraftOpen' | 'isBtwActive' | 'isBtwPanelVisible' | 'hasPendingForm' | 'currentSessionId' | 'currentSessionDirectoryForSync' | 'currentDirectory' | 'sessionFolder' | 'btwComposerSessionId'>;
     queueState: Pick<ReturnType<typeof useComposerQueueState>, 'queuedMessages' | 'messageQueueTarget'>;
     selection: Pick<ReturnType<typeof useComposerSelection>, 'effectiveBtwSelection' | 'currentModelId' | 'currentProviderId' | 'currentVariant' | 'hasCurrentModelVariants'>;
-    queueActions: Pick<ReturnType<typeof useComposerQueueActions>, 'handleQueuedMessageEdit' | 'handleQueuedMessageDefer' | 'handleQueuedMessageSend'>;
+    queueActions: Pick<ReturnType<typeof useComposerQueueActions>, 'handleQueuedMessageEdit' | 'handleQueuedMessageSend'>;
     sessionLifecycle: Pick<ReturnType<typeof useComposerSessionLifecycle>, 'sessionPhase' | 'handleOpenMobilePanel'>;
     editorActions: Pick<ReturnType<typeof useComposerEditorActions>, 'handleCycleThinking' | 'handleOpenThinkingPanel'>;
 };
@@ -64,7 +64,7 @@ export function useComposerRows({
     } = sessionScope;
     const { queuedMessages: _queuedMessages, messageQueueTarget } = queueState;
     const { effectiveBtwSelection, currentModelId, currentProviderId, currentVariant, hasCurrentModelVariants } = selection;
-    const { handleQueuedMessageEdit, handleQueuedMessageDefer, handleQueuedMessageSend } = queueActions;
+    const { handleQueuedMessageEdit, handleQueuedMessageSend } = queueActions;
     const { handleOpenMobilePanel } = sessionLifecycle;
     const { handleCycleThinking, handleOpenThinkingPanel } = editorActions;
 
@@ -105,7 +105,6 @@ export function useComposerRows({
         <QueuedMessagesStrip
             target={messageQueueTarget}
             onEditMessage={handleQueuedMessageEdit}
-            onDeferMessage={handleQueuedMessageDefer}
             onSendMessage={handleQueuedMessageSend}
         />
     ) : null;

@@ -1881,8 +1881,8 @@ describe('foreground release', () => {
       await waitFor(() => provider.waiting === 1);
       await manager.followUp(sessionId, 'after the report');
       if (scenario === 'withdrawn steer') {
-        await manager.steer(sessionId, 'withdraw me', undefined, undefined, true);
-        await manager.removeQueued(sessionId, 'steering', 0, { submitted: true });
+        await manager.steer(sessionId, 'withdraw me');
+        await manager.removeQueued(sessionId, 'steering', 0);
       }
       provider.holdModels = new Set(['child']);
       provider.releaseModel('parent');

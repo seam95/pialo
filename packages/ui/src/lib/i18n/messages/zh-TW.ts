@@ -90,7 +90,6 @@ import { contextInspectorI18n } from './context-inspector.i18n';
 import { unifiedChangesI18n } from './unified-changes.i18n';
 import { workStatusLayoutI18n } from './work-status-layout.i18n';
 import { approvalDenyReasonI18n } from './approval-deny-reason.i18n';
-import { pendingSteerI18n } from './pending-steer.i18n';
 import { desktopServerServiceI18n } from './desktop-server-service.i18n';
 
 export const dict: Record<I18nKey, string> = {
@@ -293,7 +292,6 @@ export const dict: Record<I18nKey, string> = {
   ...unifiedChangesI18n['zh-TW'],
   ...workStatusLayoutI18n['zh-TW'],
   ...approvalDenyReasonI18n['zh-TW'],
-  ...pendingSteerI18n['zh-TW'],
   ...desktopServerServiceI18n['zh-TW'],
   'terminalView.actions.attachSelection': '附加所選輸出',
   'terminalView.actions.copySelection': '複製所選輸出',

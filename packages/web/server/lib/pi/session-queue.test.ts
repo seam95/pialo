@@ -219,9 +219,9 @@ describe('user input admission', () => {
     queue.clear('ses_1');
     expect(drained).toHaveLength(1);
     entry.heldInputs = { steering: [], followUp: [] };
-    await queue.steer('ses_1', 'submitted', undefined, undefined, true);
+    await queue.steer('ses_1', 'held');
     await queue.followUp('ses_1', 'later');
-    await queue.remove('ses_1', 'steering', 0, { submitted: true });
+    await queue.remove('ses_1', 'steering', 0);
     expect(drained).toHaveLength(2);
   });
 

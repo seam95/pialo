@@ -1924,19 +1924,15 @@ describe('host completion messages and queue removal', () => {
 
       const queueEvents = events.flatMap(({ event }) => event.type === 'queue_update' ? [event] : []);
       expect(queueEvents.at(-2)?.steering).toEqual([]);
-      expect(queueEvents.at(-2)?.submittedSteering).toEqual(['Sent from the queue strip']);
       const visible = queueEvents.at(-1);
       if (!visible) throw new Error('queue update is missing');
       expect(visible.steering).toEqual(['Send this']);
-      expect(visible.submittedSteering).toEqual(['Sent from the queue strip']);
       const page = await manager.getMessages({ directory: projectDir, sessionId });
       expect(page.summary.queue?.steering).toEqual(['Send this']);
-      expect(page.summary.queue?.submittedSteering).toEqual(['Sent from the queue strip']);
       expect(() => manager.clearQueue(sessionId, true)).toThrow('Wait for the sent message');
       const { removed, queue } = await manager.removeQueued(sessionId, 'steering', 0, { queueRevision: visible.queueRevision, expectedText: 'Send this' });
       expect(removed).toEqual({ text: 'Send this' });
       expect(queue.steering).toEqual([]);
-      expect(queue.submittedSteering).toEqual(['Sent from the queue strip']);
     } finally {
       release.resolve();
       await settled;
@@ -1948,59 +1944,6 @@ describe('host completion messages and queue removal', () => {
     const deliveredImages = events.flatMap(({ event }) => event.type === 'message_start' && event.message.role === 'user' && Array.isArray(event.message.content)
       ? event.message.content.filter((part) => part.type === 'image') : []);
     expect(deliveredImages).toEqual([]);
-  });
-
-  test('withdraws a pending submitted steering item without disturbing other steering items', async () => {
-    const { lifecycle, manager, events } = harness(authenticatedGeneration());
-    const model = firstCatalogModel();
-    const { sessionId } = await manager.create({ directory: projectDir, model: { provider: model.provider, id: model.id } });
-    const entry = lifecycle.mustGet(sessionId);
-    const started = deferred<void>();
-    const release = deferred<void>();
-    const reply = () => assistantMessage(model, [{ type: 'text', text: 'ok' }], 'stop');
-    entry.session.agent.streamFunction = () => {
-      started.resolve();
-      return streamTurn(reply(), 'stop', release.promise);
-    };
-    const settled = waitForSettled(entry.session);
-    await manager.prompt(sessionId, 'Initial message');
-    await started.promise;
-    try {
-      await manager.steer(sessionId, 'Submitted note', undefined, { text: 'Submitted note' }, true);
-      await manager.steer(sessionId, 'Queued steer');
-      const queueEvents = events.flatMap(({ event }) => event.type === 'queue_update' ? [event] : []);
-      const visible = queueEvents.at(-1);
-      if (!visible) throw new Error('queue update is missing');
-      expect(visible.submittedSteering).toEqual(['Submitted note']);
-      expect(visible.steering).toEqual(['Queued steer']);
-
-      const withdrawn = await manager.removeQueued(sessionId, 'steering', 0, {
-        queueRevision: visible.queueRevision,
-        expectedText: 'Submitted note',
-        submitted: true,
-      });
-      expect(withdrawn.removed).toMatchObject({ text: 'Submitted note' });
-      expect(withdrawn.queue.submittedSteering).toBeUndefined();
-      expect(withdrawn.queue.steering).toEqual(['Queued steer']);
-
-      const late = await manager.removeQueued(sessionId, 'steering', 0, {
-        queueRevision: withdrawn.queue.queueRevision,
-        expectedText: 'Submitted note',
-        submitted: true,
-      });
-      expect(late.removed).toBeNull();
-    } finally {
-      release.resolve();
-      await settled;
-      await manager.dispose(sessionId);
-    }
-    const userTexts = events.flatMap(({ event }) => (
-      event.type === 'message_start' && event.message.role === 'user' && Array.isArray(event.message.content)
-        ? event.message.content.flatMap((part) => (part.type === 'text' ? [part.text] : []))
-        : []
-    ));
-    expect(userTexts).not.toContain('Submitted note');
-    expect(userTexts).toContain('Queued steer');
   });
 
   test('delivers a submitted steering message when its input hook outlasts the active turn', async () => {

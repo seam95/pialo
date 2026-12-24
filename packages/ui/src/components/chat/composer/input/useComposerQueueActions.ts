@@ -14,7 +14,7 @@ import type { useComposerDraftHistory } from './useComposerDraftHistory';
 import type { useComposerAttachmentWork } from './useComposerAttachmentWork';
 import { beginPreparation, type ComposerSendHandlers } from './composerSendHandlers';
 import React from 'react';
-import { useMessageQueueStore, type QueuedContextPart, type QueuedMessage, type QueuedMessageSendConfig } from '@/stores/messageQueueStore';
+import { type QueuedContextPart, type QueuedMessage } from '@/stores/messageQueueStore';
 import { holdForDraft, readPendingPartsForSend, takeOwnPendingParts } from '@/stores/useHeldQueuedSendStore';
 import { useSelectionStore } from '@/sync/selection-store';
 import { prepareUserMessageResume } from '@/sync/user-message-resume';
@@ -53,7 +53,7 @@ type Dependencies = {
     sendHandlers: Pick<ComposerSendHandlers, 'preparationsRef' | 'handleSubmitRef'>;
     sendAvailability: Pick<ReturnType<typeof useComposerSendAvailability>, 'getCurrentInputSnapshot'>;
     sessionScope: Pick<ReturnType<typeof useComposerSessionScope>, 'inputMode' | 'sendHeldByMissingFolderRef' | 'consumePendingSyntheticParts' | 'projectActionsRef' | 'clearAttachedFiles' | 'chatDraftIdentity' | 'isBtwActive' | 'isPromotedBtwSession'>;
-    queueState: Pick<ReturnType<typeof useComposerQueueState>, 'messageQueueTarget' | 'addToQueue' | 'popQueuedToInput' | 'withdrawSteeringMessage' | 'deferSteeringToFollowUp'>;
+    queueState: Pick<ReturnType<typeof useComposerQueueState>, 'messageQueueTarget' | 'addToQueue' | 'popQueuedToInput'>;
     language: Pick<ReturnType<typeof useComposerLanguage>, 'readSessionMentionsBeforeSend' | 'availableSkills' | 'sessionMentionsIn' | 'rememberSessionMentions'>;
     selection: Pick<ReturnType<typeof useComposerSelection>, 'currentProviderId' | 'currentModelId' | 'mailboxTarget' | 'currentVariant' | 'effectiveBtwSelection'>;
     mentionAttachments: Pick<ReturnType<typeof useComposerMentionAttachments>, 'sanitizeAttachmentsForSend' | 'prepareReadOnSendMentions' | 'extractInlineFileMentions'>;
@@ -77,7 +77,7 @@ export function useComposerQueueActions({
         inputMode, sendHeldByMissingFolderRef, consumePendingSyntheticParts,
         projectActionsRef, clearAttachedFiles, chatDraftIdentity, isBtwActive, isPromotedBtwSession,
     } = sessionScope;
-    const { messageQueueTarget, addToQueue, popQueuedToInput, withdrawSteeringMessage, deferSteeringToFollowUp } = queueState;
+    const { messageQueueTarget, addToQueue, popQueuedToInput } = queueState;
     const {
         readSessionMentionsBeforeSend, availableSkills,
         sessionMentionsIn, rememberSessionMentions,
@@ -368,25 +368,6 @@ export function useComposerQueueActions({
     const handleQueuedMessageEdit = React.useCallback((messageId: string) => {
         if (!messageQueueTarget) return;
         const editRuntimeKey = getRuntimeKey();
-        const candidate = useMessageQueueStore.getState().getQueueForTarget(messageQueueTarget)
-            .find((entry) => entry.id === messageId);
-        if (candidate && (candidate.lane === 'steering' || candidate.submitted === true)) {
-            void withdrawSteeringMessage(messageQueueTarget, messageId).then((result) => {
-                if (result.status === 'delivered') {
-                    toast.info(t('chat.queuedMessage.toast.steerAlreadyDelivered'));
-                    return;
-                }
-                if (result.status !== 'withdrawn') return;
-                restoreQueuedToDraft([result.message], editRuntimeKey);
-                setTimeout(() => {
-                    composerRef.current?.focus();
-                }, 0);
-            }).catch((error) => {
-                console.warn('[queue] failed to withdraw the steering message:', error);
-                toast.error(t('chat.queuedMessage.toast.takeFailed'));
-            });
-            return;
-        }
         void popQueuedToInput(messageQueueTarget, messageId).then((queued) => {
             if (!queued) return;
             restoreQueuedToDraft([queued], editRuntimeKey);
@@ -397,46 +378,7 @@ export function useComposerQueueActions({
             console.warn('[queue] failed to move the message to the composer:', error);
             toast.error(t('chat.queuedMessage.toast.takeFailed'));
         });
-    }, [composerRef, messageQueueTarget, popQueuedToInput, restoreQueuedToDraft, t, withdrawSteeringMessage]);
-
-    const handleQueuedMessageDefer = React.useCallback((messageId: string) => {
-        if (!messageQueueTarget) return;
-        const deferRuntimeKey = getRuntimeKey();
-        const providerID = (isBtwActive ? effectiveBtwSelection.model?.providerId : currentProviderId) ?? '';
-        const modelID = (isBtwActive ? effectiveBtwSelection.model?.modelId : currentModelId) ?? '';
-        const variant = isBtwActive ? effectiveBtwSelection.variant : currentVariant;
-        const fallbackSendConfig: QueuedMessageSendConfig | undefined = providerID && modelID
-            ? (variant ? { providerID, modelID, variant } : { providerID, modelID })
-            : undefined;
-        void deferSteeringToFollowUp(messageQueueTarget, messageId, fallbackSendConfig).then((result) => {
-            if (result.status === 'delivered') {
-                toast.info(t('chat.queuedMessage.toast.steerAlreadyDelivered'));
-                return;
-            }
-            if (result.status !== 'restore') return;
-            restoreQueuedToDraft([result.message], deferRuntimeKey);
-            toast.error(t('chat.queuedMessage.toast.deferFailed'));
-            setTimeout(() => {
-                composerRef.current?.focus();
-            }, 0);
-        }).catch((error) => {
-            console.warn('[queue] failed to defer the steering message:', error);
-            toast.error(t('chat.queuedMessage.toast.takeFailed'));
-        });
-    }, [
-        composerRef,
-        currentModelId,
-        currentProviderId,
-        currentVariant,
-        deferSteeringToFollowUp,
-        effectiveBtwSelection?.model?.modelId,
-        effectiveBtwSelection?.model?.providerId,
-        effectiveBtwSelection?.variant,
-        isBtwActive,
-        messageQueueTarget,
-        restoreQueuedToDraft,
-        t,
-    ]);
+    }, [composerRef, messageQueueTarget, popQueuedToInput, restoreQueuedToDraft, t]);
 
     const handleQueuedMessageSend = React.useCallback((messageId: string) => {
         if (!messageQueueTarget) return;
@@ -446,7 +388,6 @@ export function useComposerQueueActions({
     return {
         handleQueueMessage,
         handleQueuedMessageEdit,
-        handleQueuedMessageDefer,
         handleQueuedMessageSend,
         restoreQueuedToDraft,
     };
