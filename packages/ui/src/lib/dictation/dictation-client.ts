@@ -8,6 +8,7 @@ export interface DictationStartOptions {
     provider?: 'local' | 'openai-compatible';
     language?: string;
     localModel?: string;
+    localVocabulary?: string;
     openaiCompatible?: {
         baseUrl?: string;
         model?: string;

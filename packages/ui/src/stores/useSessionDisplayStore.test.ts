@@ -150,7 +150,11 @@ describe('useSessionDisplayStore animated activity', () => {
       await useSessionDisplayStore.persist.rehydrate();
       expect(useSessionDisplayStore.getState().projectDisplayMode).toBe('all');
       expect(useSessionDisplayStore.getState().sidebarViewMode).toBe('timeline');
+      expect(useSessionDisplayStore.getState().animatedActivityIndicators).toBe(false);
       expect(useSessionDisplayStore.persist.getOptions().version).toBe(13);
+      useSessionDisplayStore.getState().setAnimatedActivityIndicators(true);
+      expect(useSessionDisplayStore.getState().animatedActivityIndicators).toBe(true);
+      useSessionDisplayStore.getState().setAnimatedActivityIndicators(false);
       stored = JSON.stringify({ version: 12, state: { sidebarViewMode: 'timeline', keepPinnedInPlace: false } });
       await useSessionDisplayStore.persist.rehydrate();
       expect(useSessionDisplayStore.getState().sidebarViewMode).toBe('timeline');

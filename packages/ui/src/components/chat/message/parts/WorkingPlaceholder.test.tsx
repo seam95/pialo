@@ -3,6 +3,7 @@ import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Window } from 'happy-dom';
 import { I18nProvider } from '@/lib/i18n';
+import { useSessionDisplayStore } from '@/stores/useSessionDisplayStore';
 import { useUIStore } from '@/stores/useUIStore';
 import { WorkingPlaceholder } from './WorkingPlaceholder';
 
@@ -86,5 +87,42 @@ describe('WorkingPlaceholder provider mark', () => {
       root.unmount();
     });
     container.remove();
+  });
+
+  test('keeps the turn timer and toggles shimmer with animatedActivityIndicators while keeping permission waits still', async () => {
+    const initialAnimated = useSessionDisplayStore.getState().animatedActivityIndicators;
+    const container = document.createElement('div');
+    document.body.append(container);
+    const root = createRoot(container);
+    const turnStartedAt = Date.now() - 65_000;
+    try {
+      useSessionDisplayStore.setState({ animatedActivityIndicators: false });
+      await act(async () => {
+        root.render(
+          <I18nProvider>
+            <WorkingPlaceholder isWorking status={{ key: 'chat.agentStatus.thinking' }} turnStartedAt={turnStartedAt} />
+          </I18nProvider>,
+        );
+      });
+      expect(container.textContent).toContain('turn');
+      expect(container.querySelector('[data-tr-shimmer]')).toBeNull();
+
+      await act(async () => useSessionDisplayStore.setState({ animatedActivityIndicators: true }));
+      expect(container.textContent).toContain('turn');
+      expect(container.querySelector('[data-tr-shimmer]')).not.toBeNull();
+
+      await act(async () => {
+        root.render(
+          <I18nProvider>
+            <WorkingPlaceholder key="permission" isWorking isWaitingForPermission status={{ key: 'chat.agentStatus.thinking' }} turnStartedAt={turnStartedAt} />
+          </I18nProvider>,
+        );
+      });
+      expect(container.querySelector('[data-tr-shimmer]')).toBeNull();
+    } finally {
+      await act(async () => root.unmount());
+      container.remove();
+      useSessionDisplayStore.setState({ animatedActivityIndicators: initialAnimated });
+    }
   });
 });

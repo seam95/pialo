@@ -14,6 +14,8 @@ export const aboutReleaseNotesI18n = {
     'releaseNotes.group.fixes': 'Fixes',
     'releaseNotes.group.sdk': 'SDK',
     'releaseNotes.group.misc': 'Misc',
+    'updateDialog.whatsNew': "What's new in {version}",
+    'updateDialog.ready': 'Ready to restart',
   },
   nl: {
     'settings.pialo.about.releaseNotes.current': 'Nieuw in {version}',
@@ -29,6 +31,8 @@ export const aboutReleaseNotesI18n = {
     'releaseNotes.group.fixes': 'Oplossingen',
     'releaseNotes.group.sdk': 'SDK',
     'releaseNotes.group.misc': 'Overig',
+    'updateDialog.whatsNew': 'Nieuw in {version}',
+    'updateDialog.ready': 'Klaar om opnieuw te starten',
   },
   de: {
     'settings.pialo.about.releaseNotes.current': 'Neu in {version}',
@@ -44,6 +48,8 @@ export const aboutReleaseNotesI18n = {
     'releaseNotes.group.fixes': 'Fehlerbehebungen',
     'releaseNotes.group.sdk': 'SDK',
     'releaseNotes.group.misc': 'Sonstiges',
+    'updateDialog.whatsNew': 'Neu in {version}',
+    'updateDialog.ready': 'Bereit zum Neustart',
   },
   es: {
     'settings.pialo.about.releaseNotes.current': 'Novedades de {version}',
@@ -59,6 +65,8 @@ export const aboutReleaseNotesI18n = {
     'releaseNotes.group.fixes': 'Correcciones',
     'releaseNotes.group.sdk': 'SDK',
     'releaseNotes.group.misc': 'Otros',
+    'updateDialog.whatsNew': 'Novedades de {version}',
+    'updateDialog.ready': 'Listo para reiniciar',
   },
   fr: {
     'settings.pialo.about.releaseNotes.current': 'Nouveautés de la {version}',
@@ -74,6 +82,8 @@ export const aboutReleaseNotesI18n = {
     'releaseNotes.group.fixes': 'Corrections',
     'releaseNotes.group.sdk': 'SDK',
     'releaseNotes.group.misc': 'Divers',
+    'updateDialog.whatsNew': 'Nouveautés de la {version}',
+    'updateDialog.ready': 'Prêt à redémarrer',
   },
   ja: {
     'settings.pialo.about.releaseNotes.current': '{version} の新機能',
@@ -89,6 +99,8 @@ export const aboutReleaseNotesI18n = {
     'releaseNotes.group.fixes': '修正',
     'releaseNotes.group.sdk': 'SDK',
     'releaseNotes.group.misc': 'その他',
+    'updateDialog.whatsNew': '{version} の新機能',
+    'updateDialog.ready': '再起動の準備ができました',
   },
   'pt-BR': {
     'settings.pialo.about.releaseNotes.current': 'Novidades da {version}',
@@ -104,6 +116,8 @@ export const aboutReleaseNotesI18n = {
     'releaseNotes.group.fixes': 'Correções',
     'releaseNotes.group.sdk': 'SDK',
     'releaseNotes.group.misc': 'Outros',
+    'updateDialog.whatsNew': 'Novidades da {version}',
+    'updateDialog.ready': 'Pronto para reiniciar',
   },
   uk: {
     'settings.pialo.about.releaseNotes.current': 'Що нового в {version}',
@@ -119,6 +133,8 @@ export const aboutReleaseNotesI18n = {
     'releaseNotes.group.fixes': 'Виправлення',
     'releaseNotes.group.sdk': 'SDK',
     'releaseNotes.group.misc': 'Інше',
+    'updateDialog.whatsNew': 'Що нового в {version}',
+    'updateDialog.ready': 'Готово до перезапуску',
   },
   ko: {
     'settings.pialo.about.releaseNotes.current': '{version}의 새로운 기능',
@@ -134,6 +150,8 @@ export const aboutReleaseNotesI18n = {
     'releaseNotes.group.fixes': '수정',
     'releaseNotes.group.sdk': 'SDK',
     'releaseNotes.group.misc': '기타',
+    'updateDialog.whatsNew': '{version}의 새로운 기능',
+    'updateDialog.ready': '재시작 준비 완료',
   },
   pl: {
     'settings.pialo.about.releaseNotes.current': 'Nowości w {version}',
@@ -149,6 +167,8 @@ export const aboutReleaseNotesI18n = {
     'releaseNotes.group.fixes': 'Poprawki',
     'releaseNotes.group.sdk': 'SDK',
     'releaseNotes.group.misc': 'Inne',
+    'updateDialog.whatsNew': 'Nowości w {version}',
+    'updateDialog.ready': 'Gotowe do ponownego uruchomienia',
   },
   'zh-CN': {
     'settings.pialo.about.releaseNotes.current': '{version} 新增内容',
@@ -164,6 +184,8 @@ export const aboutReleaseNotesI18n = {
     'releaseNotes.group.fixes': '修复',
     'releaseNotes.group.sdk': 'SDK',
     'releaseNotes.group.misc': '其他',
+    'updateDialog.whatsNew': '{version} 更新内容',
+    'updateDialog.ready': '已就绪，可重启更新',
   },
   'zh-TW': {
     'settings.pialo.about.releaseNotes.current': '{version} 新增內容',
@@ -179,6 +201,8 @@ export const aboutReleaseNotesI18n = {
     'releaseNotes.group.fixes': '修正',
     'releaseNotes.group.sdk': 'SDK',
     'releaseNotes.group.misc': '其他',
+    'updateDialog.whatsNew': '{version} 更新內容',
+    'updateDialog.ready': '已就緒，可重新啟動更新',
   },
   tr: {
     'settings.pialo.about.releaseNotes.current': '{version} sürümündeki yenilikler',
@@ -194,6 +218,8 @@ export const aboutReleaseNotesI18n = {
     'releaseNotes.group.fixes': 'Düzeltmeler',
     'releaseNotes.group.sdk': 'SDK',
     'releaseNotes.group.misc': 'Diğer',
+    'updateDialog.whatsNew': '{version} sürümündeki yenilikler',
+    'updateDialog.ready': 'Yeniden başlatmaya hazır',
   },
   ar: {
     'settings.pialo.about.releaseNotes.current': 'الجديد في {version}',
@@ -209,6 +235,8 @@ export const aboutReleaseNotesI18n = {
     'releaseNotes.group.fixes': 'إصلاحات',
     'releaseNotes.group.sdk': 'SDK',
     'releaseNotes.group.misc': 'متفرقات',
+    'updateDialog.whatsNew': 'الجديد في {version}',
+    'updateDialog.ready': 'جاهز لإعادة التشغيل',
   },
   he: {
     'settings.pialo.about.releaseNotes.current': 'מה חדש ב-{version}',
@@ -224,5 +252,7 @@ export const aboutReleaseNotesI18n = {
     'releaseNotes.group.fixes': 'תיקונים',
     'releaseNotes.group.sdk': 'SDK',
     'releaseNotes.group.misc': 'שונות',
+    'updateDialog.whatsNew': 'מה חדש ב-{version}',
+    'updateDialog.ready': 'מוכן להפעלה מחדש',
   },
 } as const;

@@ -103,6 +103,18 @@ describe('session lead runtime archive guard', () => {
     for (let round = 0; round < 30; round += 1) await Promise.resolve();
 
     expect(compactions).toEqual([]);
+    const approved = await runtime.approveModel('lead-1', 'anthropic/claude-sonnet-4');
+    expect(approved).toEqual(['anthropic/claude-sonnet-4']);
+    expect(await runtime.approveModel('lead-1', 'anthropic/claude-sonnet-4')).toEqual(['anthropic/claude-sonnet-4']);
+    await Promise.all([
+      runtime.approveModel('lead-1', 'openai/gpt-5'),
+      runtime.approveModel('lead-1', 'google/gemini-2.5-pro'),
+    ]);
+    expect(await runtime.readApprovedModels('lead-1')).toEqual([
+      'anthropic/claude-sonnet-4',
+      'openai/gpt-5',
+      'google/gemini-2.5-pro',
+    ]);
     runtime.stop();
   });
 });

@@ -4,6 +4,7 @@ import type { PersistedWakeState } from './session-wake-budget.js';
 import type { SubsessionContextUsage } from '@pialo/contracts';
 import type { SubsessionTurnEnding } from './subsession-notes-format.js';
 import type { DispatchDelivery, DispatchDeliveryKind, DispatchDeliveryState, DispatchHeld, DispatchOwnership } from './subsession-dispatch.js';
+import type { BatchedLeadReportRecord } from './lead-report-batch.js';
 import { z } from 'zod';
 
 import { writeFileAtomicSync } from '../shared/atomic-write.js';
@@ -50,6 +51,7 @@ export interface DispatchDocument {
   wakeStates: Record<string, PersistedWakeState>;
   entries: SubsessionDispatchEntry[];
   queuedSummaries: Record<string, QueuedSummaryRecord[]>;
+  batchedLeadReports?: Record<string, BatchedLeadReportRecord[]> | undefined;
 }
 
 const deliverySchema = z.object({
@@ -118,6 +120,17 @@ const queuedSummarySchema = z.object({
   }).optional(),
 });
 
+const batchedLeadReportSchema = z.object({
+  reportId: z.string().min(1).max(128),
+  childSessionId: z.string().regex(DISPATCH_SAFE_ID),
+  childTitle: z.string().min(1).max(200),
+  payload: z.string(),
+  leafId: z.string().max(256),
+  createdAt: z.number(),
+  name: z.string().max(64).optional(),
+  worktreeBranch: z.string().max(512).optional(),
+});
+
 const documentSchema = z.object({
   version: z.literal(1),
   wakeStates: z.record(z.string(), z.object({
@@ -127,6 +140,7 @@ const documentSchema = z.object({
   })),
   entries: z.array(entrySchema),
   queuedSummaries: z.record(z.string(), z.array(queuedSummarySchema)),
+  batchedLeadReports: z.record(z.string(), z.array(batchedLeadReportSchema)).optional(),
 });
 
 export const emptyDispatchDocument = (): DispatchDocument => ({ version: 1, wakeStates: {}, entries: [], queuedSummaries: {} });

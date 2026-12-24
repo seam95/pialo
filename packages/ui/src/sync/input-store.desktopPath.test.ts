@@ -312,3 +312,30 @@ test('each of two attaches running at once is told its own file', async () => {
 
   expect(landed).toEqual({ 'first.txt': 'first.txt', 'second.txt': 'second.txt' });
 });
+
+test('desktop-local audio and video attach as path references while remote desktop keeps inline bytes', async () => {
+  const { useInputStore } = await import('./input-store');
+  const { isPathNoteDataUrl } = await import('./attachment-files');
+  const store = useInputStore.getState();
+  for (const [name, type] of [['beeps.wav', 'audio/wav'], ['clip.mp4', 'video/mp4']] as const) {
+    store.clearAttachedFiles();
+    expect(await store.addAttachedFile(new File([new Uint8Array([0, 1, 2, 3])], name, { type }))).toBe(true);
+    const [local] = useInputStore.getState().attachedFiles;
+    expect(local?.mimeType).toBe('text/plain');
+    expect(local?.agentPath).toBe(`/Users/me/Documents/${name}`);
+    expect(local?.serverPath).toBe(`/Users/me/Documents/${name}`);
+    expect(isPathNoteDataUrl(local?.dataUrl ?? '')).toBe(true);
+    expect(await local?.file.text()).toContain(`/Users/me/Documents/${name}`);
+  }
+  Reflect.set(window, '__PIALO_API_BASE_URL__', 'https://remote.example');
+  try {
+    store.clearAttachedFiles();
+    expect(await store.addAttachedFile(new File([new Uint8Array([0x52, 0x49, 0x46, 0x46])], 'beeps.wav', { type: 'audio/wav' }))).toBe(true);
+    const [remote] = useInputStore.getState().attachedFiles;
+    expect(remote?.agentPath ?? null).toBeNull();
+    expect(remote?.mimeType).toBe('audio/wav');
+    expect(remote?.dataUrl.startsWith('data:audio/wav;base64,')).toBe(true);
+  } finally {
+    Reflect.set(window, '__PIALO_API_BASE_URL__', origin);
+  }
+});

@@ -32,7 +32,7 @@ receives the Pi state record that the host also pushes on `session.state`.
 - De-duplication is by `(sessionId, completionId)`, not by timestamp or title.
   Replaying the same state cannot send twice, including after a re-render.
 - `succeeded` follows `notifyOnCompletion`, skips child sessions, and follows the focused-window rule.
-- `failed` follows `notifyOnError` and uses the bounded last assistant text.
+- `failed` follows `notifyOnError`, skips child sessions unless `notifyOnSubagentErrors` is `true`, and uses the bounded last assistant text.
 - A pending `needsInput` sends one `question` for a tool response or ordinary
   dialog, and one `permission` only for a dialog marked `purpose: 'approval'`.
   The tag is `input-<sessionId>-<interactionId>`, and the same interaction

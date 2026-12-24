@@ -180,6 +180,10 @@ export const BuiltinPluginDetail: React.FC<BuiltinPluginDetailProps> = ({
   const setSubsessionWaitsEnabled = useUIStore((state) => state.setSubsessionWaitsEnabled);
   const subsessionLeadEnabled = useUIStore((state) => state.subsessionLeadEnabled);
   const setSubsessionLeadEnabled = useUIStore((state) => state.setSubsessionLeadEnabled);
+  const subsessionLeadWakeImmediately = useUIStore((state) => state.subsessionLeadWakeImmediately);
+  const setSubsessionLeadWakeImmediately = useUIStore((state) => state.setSubsessionLeadWakeImmediately);
+  const subsessionLeadModelApproval = useUIStore((state) => state.subsessionLeadModelApproval);
+  const setSubsessionLeadModelApproval = useUIStore((state) => state.setSubsessionLeadModelApproval);
   const isSubsessions = plugin.kind === 'catalog' && plugin.catalogId === 'subsessions';
   const isSubagents = plugin.kind === 'catalog' && plugin.catalogId === 'subagents';
   const isVisualize = plugin.kind === 'instance' && plugin.instanceId === 'visualize';
@@ -256,6 +260,30 @@ export const BuiltinPluginDetail: React.FC<BuiltinPluginDetailProps> = ({
               disabled={subsessionsOff}
               aria-label={t('settings.plugins.subsessions.leadEnabled.enableAria')}
               onCheckedChange={setSubsessionLeadEnabled}
+            />
+          </SettingsFieldRow>
+          <SettingsFieldRow
+            label={t('settings.plugins.subsessions.leadWakeImmediately.title')}
+            description={t('settings.plugins.subsessions.leadWakeImmediately.description')}
+          >
+            <Switch
+              size="sm"
+              checked={subsessionLeadWakeImmediately}
+              disabled={subsessionsOff || !subsessionLeadEnabled}
+              aria-label={t('settings.plugins.subsessions.leadWakeImmediately.enableAria')}
+              onCheckedChange={setSubsessionLeadWakeImmediately}
+            />
+          </SettingsFieldRow>
+          <SettingsFieldRow
+            label={t('settings.plugins.subsessions.leadModelApproval.title')}
+            description={t('settings.plugins.subsessions.leadModelApproval.description')}
+          >
+            <Switch
+              size="sm"
+              checked={subsessionLeadModelApproval}
+              disabled={subsessionsOff || !subsessionLeadEnabled}
+              aria-label={t('settings.plugins.subsessions.leadModelApproval.enableAria')}
+              onCheckedChange={setSubsessionLeadModelApproval}
             />
           </SettingsFieldRow>
         </SettingsSection>

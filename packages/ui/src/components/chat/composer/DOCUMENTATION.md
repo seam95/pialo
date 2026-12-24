@@ -117,11 +117,18 @@ name to keep in sync.
 - Text inserted programmatically does not open a typed-token picker.
 - The mobile pill and the full editor share the same draft. A morph between
   them keeps dictation and open panels mounted.
+- 移动端在发送与入队等待 `waitForPendingInput()` 期间通过 `useMobileComposerShell.holdSend` 保持展开态，防止首次点击发送或入队触发 `pialo:keyboard-intent` 收起键盘时在真正提交前折叠输入框；若释放前编辑器重新获得焦点，则取消延后折叠。
+- 聊天引用草稿在 `ComposerContextRows` 中按出现顺序分配从 1 开始的编号，折叠与展开行均用 `ChatQuoteNumberCapsule` 替换普通图标，并通过 `usePublishedChatQuoteMarks` 把同一份编号与编辑/删除回调发布到高亮层；未挂载高亮上下文时只渲染普通行而不分配编号。
+- Android 浏览器中 `useMobileViewportPin` 会约束 `[data-composer-rows]` 的 `maxHeight` 并调用 `ComposerEditor.setHeightBound` 与 `revealCaret()`，让长草稿和顶部上下文行停留在软键盘上方且底部操作栏紧贴键盘顶边。
 - The permission dock, form dock and BTW panel mount inside the composer form
   and outside both editor variants, so showing one does not resize the
   transcript or the composer.
 
 ## Decisions
+
+### Why the draft target picker labels standalone chat and separates it from projects
+
+Listing standalone chat as a flat row labelled "Chat" above the projects with a trigger that fell back to "Choose project" made it look like a menu header or an unselected state. Both desktop and mobile pickers now label it "Standalone chat", show that same icon and label on the trigger when selected, separate standalone chat, the "Projects" group, and "Add project…" with dividers, and keep "Standalone chat" searchable by either the standalone label or chat terms while hiding non-matching segments during a search. `ProjectPickerSheet` keeps the flat layout when no chat entry is passed, so project-only pickers such as Settings stay unchanged.
 
 ### Why a slash command is a marked token and not a chip
 `@file` and `/skill:` become chips because they stand for an object the user picked. A slash command stays editable prose: the user retypes it or inserts an argument at the caret, and a chip would make the word atomic and unclickable inside. The decoration keeps the characters in place and adds only a colour, a light fill and a radius. It adds no horizontal padding either: inline padding on a CodeMirror mark shifts caret probing away from the character the user clicked.
@@ -211,6 +218,14 @@ mount, for example while a chat is pinned or moved. `ExtUiPromptDialog` sits at
 the chat container level and reads the session's ecosystem state. Keeping it
 inside the composer would unmount a waiting dialog whenever the composer
 changed shape.
+
+## Formatted paste
+
+当剪贴板带有 `text/markdown` 或 `text/html` 时，`useComposerPaste` 通过 `richTextPaste.ts` 将富文本默认转换为 Markdown 粘贴，并保留大文本粘贴提示、会话链接识别与 `@` 补全抑制。
+
+- 优先级：`vscode-editor-data` 或自身复制标记（`data-pialo-copy`）保留原始 `text/plain`；其次使用非空 `text/markdown`（仅解开参考链接）；再次转换 `text/html`；其余回退到编辑器原生的纯文本粘贴。
+- 转换覆盖加粗、斜体、链接、标题、列表、行内代码、代码块、换行、段落与非电子表格的表格行，并在代码编辑器来源及以 `!` 开头可能误触发 shell 模式的片段上保持纯文本。
+- `ComposerEditor.insertText` 支持 `{ paste: true }` 以发出 `input.paste` 事件，使整次富文本粘贴成为一次撤销步骤。
 
 ## Testing
 

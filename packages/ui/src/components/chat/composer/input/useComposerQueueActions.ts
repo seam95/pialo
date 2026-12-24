@@ -3,6 +3,7 @@ import type { useComposerSessionScope } from './useComposerSessionScope';
 import type { useComposerSendAvailability } from './useComposerSendAvailability';
 import type { useComposerSelection } from './useComposerSelection';
 import type { useComposerQueueState } from './useComposerQueueState';
+import type { MobileComposerShell } from '../state/useMobileComposerShell';
 import type { useComposerPreferences } from './useComposerPreferences';
 import type { useComposerMentionAttachments } from './useComposerMentionAttachments';
 import type { useComposerLanguage } from './useComposerLanguage';
@@ -13,11 +14,12 @@ import type { useComposerDraftHistory } from './useComposerDraftHistory';
 import type { useComposerAttachmentWork } from './useComposerAttachmentWork';
 import { beginPreparation, type ComposerSendHandlers } from './composerSendHandlers';
 import React from 'react';
-import { type QueuedContextPart, type QueuedMessage } from '@/stores/messageQueueStore';
+import { useMessageQueueStore, type QueuedContextPart, type QueuedMessage, type QueuedMessageSendConfig } from '@/stores/messageQueueStore';
 import { holdForDraft, readPendingPartsForSend, takeOwnPendingParts } from '@/stores/useHeldQueuedSendStore';
 import { useSelectionStore } from '@/sync/selection-store';
 import { prepareUserMessageResume } from '@/sync/user-message-resume';
-import { attachedImagesAsPathNotes, ImageSaveForTextModelError, modelCannotReadImages } from '@/sync/text-model-images';
+import { attachedFilesForModel, ImageSaveForTextModelError } from '@/sync/text-model-images';
+import { isSavedCopyNoteAttachment } from '@/sync/attachment-files';
 import { useInputStore, type SyntheticContextPart } from '@/sync/input-store';
 import { withContextIds } from '@/sync/synthetic-context-part';
 import { useInlineCommentDraftStore, type InlineCommentDraftTarget } from '@/stores/useInlineCommentDraftStore';
@@ -51,17 +53,18 @@ type Dependencies = {
     sendHandlers: Pick<ComposerSendHandlers, 'preparationsRef' | 'handleSubmitRef'>;
     sendAvailability: Pick<ReturnType<typeof useComposerSendAvailability>, 'getCurrentInputSnapshot'>;
     sessionScope: Pick<ReturnType<typeof useComposerSessionScope>, 'inputMode' | 'sendHeldByMissingFolderRef' | 'consumePendingSyntheticParts' | 'projectActionsRef' | 'clearAttachedFiles' | 'chatDraftIdentity' | 'isBtwActive' | 'isPromotedBtwSession'>;
-    queueState: Pick<ReturnType<typeof useComposerQueueState>, 'messageQueueTarget' | 'addToQueue' | 'popQueuedToInput'>;
+    queueState: Pick<ReturnType<typeof useComposerQueueState>, 'messageQueueTarget' | 'addToQueue' | 'popQueuedToInput' | 'withdrawSteeringMessage' | 'deferSteeringToFollowUp'>;
     language: Pick<ReturnType<typeof useComposerLanguage>, 'readSessionMentionsBeforeSend' | 'availableSkills' | 'sessionMentionsIn' | 'rememberSessionMentions'>;
     selection: Pick<ReturnType<typeof useComposerSelection>, 'currentProviderId' | 'currentModelId' | 'mailboxTarget' | 'currentVariant' | 'effectiveBtwSelection'>;
     mentionAttachments: Pick<ReturnType<typeof useComposerMentionAttachments>, 'sanitizeAttachmentsForSend' | 'prepareReadOnSendMentions' | 'extractInlineFileMentions'>;
     draftHistory: Pick<ReturnType<typeof useComposerDraftHistory>, 'restoreDraft' | 'clearDraft'>;
     preferences: Pick<ReturnType<typeof useComposerPreferences>, 'isMobile'>;
+    mobileShell: { mobileShell: Pick<MobileComposerShell, 'holdSend'> };
 };
 
 export function useComposerQueueActions({
     inlineContext, attachmentWork, i18n, draftText, editorState, sendHandlers, sendAvailability,
-    sessionScope, queueState, language, selection, mentionAttachments, preferences, draftHistory,
+    sessionScope, queueState, language, selection, mentionAttachments, preferences, draftHistory, mobileShell: mobile,
 }: Dependencies) {
     const { isMobileCommentOpen, hasDrafts, attachmentsToSend, inlineDraftTarget, consumeDrafts } = inlineContext;
     const { waitForPendingAttachments } = attachmentWork;
@@ -74,7 +77,7 @@ export function useComposerQueueActions({
         inputMode, sendHeldByMissingFolderRef, consumePendingSyntheticParts,
         projectActionsRef, clearAttachedFiles, chatDraftIdentity, isBtwActive, isPromotedBtwSession,
     } = sessionScope;
-    const { messageQueueTarget, addToQueue, popQueuedToInput } = queueState;
+    const { messageQueueTarget, addToQueue, popQueuedToInput, withdrawSteeringMessage, deferSteeringToFollowUp } = queueState;
     const {
         readSessionMentionsBeforeSend, availableSkills,
         sessionMentionsIn, rememberSessionMentions,
@@ -85,6 +88,7 @@ export function useComposerQueueActions({
         extractInlineFileMentions,
     } = mentionAttachments;
     const { isMobile } = preferences;
+    const { holdSend } = mobile.mobileShell;
     const { restoreDraft, clearDraft } = draftHistory;
 
     const queueComposerRef = React.useRef<(startedInDraft: string | null | undefined, endPreparation: () => void) => Promise<void>>(async () => {});
@@ -94,7 +98,14 @@ export function useComposerQueueActions({
         const draftKey = chatDraftIdentity ? getChatDraftIdentityKey(chatDraftIdentity) : null;
         if (startedInDraft !== undefined && startedInDraft !== draftKey) return;
         const pendingPartsAtStart = readPendingPartsForSend(mailboxTarget, draftKey);
-        const input = await composerRef.current?.waitForPendingInput();
+        const editor = composerRef.current;
+        if (isMobile && editor) holdSend(true);
+        let input: Awaited<ReturnType<NonNullable<typeof editor>['waitForPendingInput']>> | undefined;
+        try {
+            input = await editor?.waitForPendingInput();
+        } finally {
+            if (isMobile && editor) holdSend(false);
+        }
         if (input === 'gone') return;
         if (input === 'read') {
             return queueComposerRef.current(draftKey, endPreparation);
@@ -177,16 +188,19 @@ export function useComposerQueueActions({
             piClient,
         );
         let attachmentsToQueue = [...composerAttachments, ...mentionAttachments];
-        if (modelCannotReadImages(queueProviderId, queueModelId)) {
-            try {
-                attachmentsToQueue = await attachedImagesAsPathNotes(attachmentsToQueue, queueTarget.directory);
-            } catch (error) {
-                if (!(error instanceof ImageSaveForTextModelError)) throw error;
-                toast.error(t('chat.chatInput.toast.textModelImageSaveFailed', { files: error.filenames.join(', ') }));
-                return;
-            }
-            if (getRuntimeKey() !== queueRuntimeKey) return;
+        try {
+            attachmentsToQueue = await attachedFilesForModel(
+                { providerID: queueProviderId, modelID: queueModelId },
+                attachmentsToQueue,
+                queueTarget.directory,
+                messageToQueue,
+            );
+        } catch (error) {
+            if (!(error instanceof ImageSaveForTextModelError)) throw error;
+            toast.error(t(error.toastKey, { files: error.filenames.join(', ') }));
+            return;
         }
+        if (getRuntimeKey() !== queueRuntimeKey) return;
         const availableSkillNames = new Set(
             availableSkills.map((skill) => skill.name),
         );
@@ -258,7 +272,7 @@ export function useComposerQueueActions({
         if (inputMode !== 'shell') settleModelPick();
         void resumeAfterQueue().catch(console.warn);
         if (queueSessionId) actionsNote?.commit(queueSessionId);
-    }, [getCurrentInputSnapshot, messageQueueTarget, isBtwActive, isPromotedBtwSession, effectiveBtwSelection, inputMode, hasDrafts, attachmentsToSend, sanitizeAttachmentsForSend, prepareReadOnSendMentions, extractInlineFileMentions, availableSkills, consumePendingSyntheticParts, mailboxTarget, inlineDraftTarget, consumeDrafts, clearAttachedFiles, chatDraftIdentity, isMobile, isMobileCommentOpen, addToQueue, currentProviderId, currentModelId, currentVariant, t, readSessionMentionsBeforeSend, sessionMentionsIn, composerText, setMessage, restoreDraft, clearDraft, waitForPendingAttachments, projectActionsRef, handleSubmitRef, sendHeldByMissingFolderRef, composerRef]);
+    }, [getCurrentInputSnapshot, messageQueueTarget, isBtwActive, isPromotedBtwSession, effectiveBtwSelection, inputMode, hasDrafts, attachmentsToSend, sanitizeAttachmentsForSend, prepareReadOnSendMentions, extractInlineFileMentions, availableSkills, consumePendingSyntheticParts, mailboxTarget, inlineDraftTarget, consumeDrafts, clearAttachedFiles, chatDraftIdentity, isMobile, isMobileCommentOpen, addToQueue, currentProviderId, currentModelId, currentVariant, t, readSessionMentionsBeforeSend, sessionMentionsIn, composerText, setMessage, restoreDraft, clearDraft, waitForPendingAttachments, projectActionsRef, handleSubmitRef, sendHeldByMissingFolderRef, composerRef, holdSend]);
 
     queueComposerRef.current = queueComposer;
 
@@ -322,12 +336,18 @@ export function useComposerQueueActions({
             inlineDraftTarget,
         };
         const texts = messages
-            .map((queued) => withMissingCitations(queued.content, queued.attachments ?? []))
+            .map((queued) => {
+                const rawAttachments = queued.attachments ?? [];
+                const editableAttachments = rawAttachments.filter((file) => !isSavedCopyNoteAttachment(file, rawAttachments));
+                return withMissingCitations(queued.content, editableAttachments);
+            })
             .filter(Boolean);
         if (texts.length > 0) restoreDraft(chatDraftIdentity, texts.join('\n\n'), new Set());
         for (const queued of messages) {
-            if (queued.attachments && queued.attachments.length > 0) {
-                useInputStore.getState().restoreAttachedFiles(queued.attachments, chatDraftIdentity);
+            const rawAttachments = queued.attachments ?? [];
+            const editableAttachments = rawAttachments.filter((file) => !isSavedCopyNoteAttachment(file, rawAttachments));
+            if (editableAttachments.length > 0) {
+                useInputStore.getState().restoreAttachedFiles(editableAttachments, chatDraftIdentity);
             }
             const context = queued.context ?? [];
             restoreQueuedContext(context.filter((part) => part.kind !== 'synthetic'), owner);
@@ -348,6 +368,25 @@ export function useComposerQueueActions({
     const handleQueuedMessageEdit = React.useCallback((messageId: string) => {
         if (!messageQueueTarget) return;
         const editRuntimeKey = getRuntimeKey();
+        const candidate = useMessageQueueStore.getState().getQueueForTarget(messageQueueTarget)
+            .find((entry) => entry.id === messageId);
+        if (candidate && (candidate.lane === 'steering' || candidate.submitted === true)) {
+            void withdrawSteeringMessage(messageQueueTarget, messageId).then((result) => {
+                if (result.status === 'delivered') {
+                    toast.info(t('chat.queuedMessage.toast.steerAlreadyDelivered'));
+                    return;
+                }
+                if (result.status !== 'withdrawn') return;
+                restoreQueuedToDraft([result.message], editRuntimeKey);
+                setTimeout(() => {
+                    composerRef.current?.focus();
+                }, 0);
+            }).catch((error) => {
+                console.warn('[queue] failed to withdraw the steering message:', error);
+                toast.error(t('chat.queuedMessage.toast.takeFailed'));
+            });
+            return;
+        }
         void popQueuedToInput(messageQueueTarget, messageId).then((queued) => {
             if (!queued) return;
             restoreQueuedToDraft([queued], editRuntimeKey);
@@ -358,7 +397,46 @@ export function useComposerQueueActions({
             console.warn('[queue] failed to move the message to the composer:', error);
             toast.error(t('chat.queuedMessage.toast.takeFailed'));
         });
-    }, [composerRef, messageQueueTarget, popQueuedToInput, restoreQueuedToDraft, t]);
+    }, [composerRef, messageQueueTarget, popQueuedToInput, restoreQueuedToDraft, t, withdrawSteeringMessage]);
+
+    const handleQueuedMessageDefer = React.useCallback((messageId: string) => {
+        if (!messageQueueTarget) return;
+        const deferRuntimeKey = getRuntimeKey();
+        const providerID = (isBtwActive ? effectiveBtwSelection.model?.providerId : currentProviderId) ?? '';
+        const modelID = (isBtwActive ? effectiveBtwSelection.model?.modelId : currentModelId) ?? '';
+        const variant = isBtwActive ? effectiveBtwSelection.variant : currentVariant;
+        const fallbackSendConfig: QueuedMessageSendConfig | undefined = providerID && modelID
+            ? (variant ? { providerID, modelID, variant } : { providerID, modelID })
+            : undefined;
+        void deferSteeringToFollowUp(messageQueueTarget, messageId, fallbackSendConfig).then((result) => {
+            if (result.status === 'delivered') {
+                toast.info(t('chat.queuedMessage.toast.steerAlreadyDelivered'));
+                return;
+            }
+            if (result.status !== 'restore') return;
+            restoreQueuedToDraft([result.message], deferRuntimeKey);
+            toast.error(t('chat.queuedMessage.toast.deferFailed'));
+            setTimeout(() => {
+                composerRef.current?.focus();
+            }, 0);
+        }).catch((error) => {
+            console.warn('[queue] failed to defer the steering message:', error);
+            toast.error(t('chat.queuedMessage.toast.takeFailed'));
+        });
+    }, [
+        composerRef,
+        currentModelId,
+        currentProviderId,
+        currentVariant,
+        deferSteeringToFollowUp,
+        effectiveBtwSelection?.model?.modelId,
+        effectiveBtwSelection?.model?.providerId,
+        effectiveBtwSelection?.variant,
+        isBtwActive,
+        messageQueueTarget,
+        restoreQueuedToDraft,
+        t,
+    ]);
 
     const handleQueuedMessageSend = React.useCallback((messageId: string) => {
         if (!messageQueueTarget) return;
@@ -368,6 +446,7 @@ export function useComposerQueueActions({
     return {
         handleQueueMessage,
         handleQueuedMessageEdit,
+        handleQueuedMessageDefer,
         handleQueuedMessageSend,
         restoreQueuedToDraft,
     };

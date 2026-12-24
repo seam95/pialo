@@ -159,4 +159,44 @@ describe('LeadDigestRow', () => {
     expect(briefCalls).toEqual(['lead-1']);
     expect(document.body.textContent).toContain('Ship it.');
   });
+
+  test('renders task dependencies, elapsed duration, evidence, and session link', async () => {
+    // SAFETY: fixture mirrors the persisted Lead digest metadata contract including optional tasks.
+    const metadata = {
+      pialo: {
+        lead: {
+          active: true,
+          at: 1,
+          digest: {
+            updatedAt: 1_000,
+            needsYou: [],
+            now: [],
+            news: [],
+            suggestions: [],
+            tasks: [{
+              title: 'Verify batching',
+              status: 'done',
+              dependsOn: ['Contracts'],
+              elapsedMs: 125_000,
+              evidence: ['dispatch test green'],
+              sessionId: 'child-1',
+            }],
+          },
+        },
+      },
+    } as Metadata;
+    const container = await renderRow(metadata);
+    const dictionary = useI18nStore.getState().dictionary;
+    expect(container.textContent).toContain(formatMessage(dictionary, 'chat.leadDigest.active', { count: 0 }));
+
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>('button[aria-expanded="false"]')?.click();
+    });
+    expect(container.querySelector('[data-lead-digest-tasks]') ?? null).not.toBeNull();
+    expect(container.textContent).toContain('Verify batching');
+    expect(container.textContent).toContain('Contracts');
+    expect(container.textContent).toContain('2m 5s');
+    expect(container.textContent).toContain('dispatch test green');
+    expect(container.textContent).toContain(formatMessage(dictionary, 'chat.leadDigest.openSession'));
+  });
 });

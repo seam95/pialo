@@ -126,6 +126,8 @@ export interface SubsessionsDependencies {
   searchSessions?: ((input: SessionSearchOptions) => Promise<SessionSearchResult>) | undefined;
   isToolSearchEnabled?: (() => boolean) | undefined;
   isSubsessionWaitsEnabled?: (() => Promise<boolean>) | undefined;
+  isLeadImmediateWake?: (() => Promise<boolean> | boolean) | undefined;
+  beforeManagedStart?: ((input: { parentSessionId: string; toolCallId: string; title: string; modelRef: string; signal?: AbortSignal | undefined }) => Promise<void>) | undefined;
   budget?: SessionWakeBudget | undefined;
   onArchivedSessions?: ((ids: readonly string[]) => Promise<void>) | undefined;
   sendToSession: (sessionId: string, text: string, turnOrigin: 'user' | 'agent') => Promise<void>;
@@ -293,6 +295,7 @@ export function createSubsessionsRuntime(dependencies: SubsessionsDependencies):
       wakeTurnStarts.set(parentSessionId, { starts: 0 });
     },
     isLeadSession: dependencies.isLeadSession,
+    isLeadImmediateWake: dependencies.isLeadImmediateWake,
   });
 
   const roster = createSubsessionRoster({
@@ -685,6 +688,9 @@ export function createSubsessionsRuntime(dependencies: SubsessionsDependencies):
   const startSessionFrom = async (sessionId: string, input: Parameters<ReturnType<typeof createManagedStartGate>>[1]): Promise<SessionSummary> => {
     const leadDispatch = input.startedBy === 'user_asked' && input.ownWork === undefined && (dependencies.isLeadSession?.(sessionId) ?? false);
     const effective: Parameters<ReturnType<typeof createManagedStartGate>>[1] = leadDispatch ? { ...input, ownWork: true } : input;
+    if (effective.ownWork === true && dependencies.beforeManagedStart) {
+      await dependencies.beforeManagedStart({ parentSessionId: sessionId, toolCallId: effective.toolCallId, title: effective.title, modelRef: `${effective.config.model.provider}/${effective.config.model.id}`, signal: effective.signal });
+    }
     const summary = await createManagedStartGate({
       getSessionEntry: dependencies.getSessionEntry,
       familyRootOf,

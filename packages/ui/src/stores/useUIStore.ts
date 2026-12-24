@@ -20,7 +20,6 @@ export type { LargeTextPasteBehavior } from './ui/types';
 export type { ChatWidth } from './ui/types';
 export type { ActivityRenderMode } from './ui/types';
 export { normalizeContextPanelDirectoryKey } from './ui/contextTabs';
-export { DEFAULT_SELECTION_APPROVAL_TEXT } from './ui/preferences';
 export { DEFAULT_CODE_FONT_SIZE, DEFAULT_UI_FONT_SIZE, MIN_UI_FONT_SIZE } from './ui/preferences';
 export { DEFAULT_CONTEXT_EDITOR_TREE_WIDTH } from './ui/preferences';
 export type { ContextPanelMode } from '@/lib/surfaces/modes';

@@ -115,7 +115,7 @@ export function handleComposerSendFailure(error: unknown, {
             : error instanceof Error && error.cause instanceof ImageSaveForTextModelError ? error.cause
                 : null;
         if (unsavedImages) {
-            toast.error(t('chat.chatInput.toast.textModelImageSaveFailed', { files: unsavedImages.filenames.join(', ') }));
+            toast.error(t(unsavedImages.toastKey, { files: unsavedImages.filenames.join(', ') }));
             return;
         }
 

@@ -18,6 +18,8 @@ import { visualizeI18n } from './visualize.i18n';
 import { documentToolbarI18n } from './document-toolbar.i18n';
 import { updateDialogCanaryI18n } from './update-dialog-canary.i18n';
 import { aboutReleaseNotesI18n } from './about-release-notes.i18n';
+import { tourI18n } from './tour.i18n';
+import { voiceConversationI18n } from './voice-conversation.i18n';
 import { partLoadFailedI18n } from './part-load-failed.i18n';
 import { updateCheckErrorsI18n } from './update-check-errors.i18n';
 import { questionsInChatI18n } from './questions-in-chat.i18n';
@@ -85,6 +87,10 @@ import { backgroundCommandLogI18n } from './background-command-log.i18n';
 import { workStepsI18n } from './work-steps.i18n';
 import { contextInspectorI18n } from './context-inspector.i18n';
 import { unifiedChangesI18n } from './unified-changes.i18n';
+import { workStatusLayoutI18n } from './work-status-layout.i18n';
+import { approvalDenyReasonI18n } from './approval-deny-reason.i18n';
+import { pendingSteerI18n } from './pending-steer.i18n';
+import { desktopServerServiceI18n } from './desktop-server-service.i18n';
 
 export const dict = {
   'quota.family.zen': 'Zen Modelleri',
@@ -120,6 +126,7 @@ export const dict = {
   'chat.liveActivity.toolCalls': 'Araç çağrısı sayısı: {count}',
   'chat.liveActivity.changedFile': '{count} dosya değiştirildi',
   'chat.liveActivity.changedFiles': '{count} dosya değiştirildi',
+  'chat.liveActivity.moreChangedFiles': '{count} daha',
   'chat.liveActivity.explored': 'Kod tabanı incelendi',
   'chat.liveActivity.ranCommand': '{count} komut çalıştırıldı',
   'chat.liveActivity.ranCommands': '{count} komut çalıştırıldı',
@@ -154,6 +161,8 @@ export const dict = {
   ...documentToolbarI18n.tr,
   ...updateDialogCanaryI18n.tr,
   ...aboutReleaseNotesI18n.tr,
+  ...tourI18n.tr,
+  ...voiceConversationI18n.tr,
   ...partLoadFailedI18n.tr,
   ...updateCheckErrorsI18n.tr,
   ...questionsInChatI18n.tr,
@@ -220,6 +229,10 @@ export const dict = {
   ...workStepsI18n['tr'],
   ...contextInspectorI18n['tr'],
   ...unifiedChangesI18n['tr'],
+  ...workStatusLayoutI18n['tr'],
+  ...approvalDenyReasonI18n['tr'],
+  ...pendingSteerI18n['tr'],
+  ...desktopServerServiceI18n['tr'],
   'terminalView.actions.attachSelection': 'Seçili çıktıyı ekle',
   'terminalView.actions.copySelection': 'Seçili çıktıyı kopyala',
   'terminalView.toast.selectionCopied': 'Çıktı kopyalandı',
@@ -646,7 +659,6 @@ export const dict = {
   'sessions.sidebar.empty.noMatches.title': 'Eşleşen session yok',
   'sessions.sidebar.empty.noMatches.description': 'Farklı bir başlık veya branch deneyin.',
   'sessions.sidebar.activity.chatsTitle': 'Sohbetler',
-  'chat.chatInput.chooseProject': 'Proje seç',
   'sessions.sidebar.header.projectDisplay.label': 'Projeleri göster',
   'sessions.sidebar.header.projectDisplay.all': 'Tüm projeler',
   'sessions.sidebar.header.listGrouping.label': 'Session\'lar',
@@ -2494,9 +2506,12 @@ export const dict = {
   'chat.chatInput.projectRoot': 'Proje kök dizini',
   'chat.chatInput.branch': 'Branch',
   'chat.chatInput.draftPicker.projectTitle': 'Proje',
+  'chat.chatInput.draftPicker.standaloneChat': 'Bağımsız sohbet',
   'chat.chatInput.draftPicker.searchProjects': 'Projelerde ara...',
+  'chat.chatInput.draftPicker.searchProjectsOrChats': 'Projelerde veya sohbetlerde ara...',
   'chat.chatInput.draftPicker.searchBranches': 'Branch\'lerde ara...',
   'chat.chatInput.draftPicker.noProjectsFound': 'Proje bulunamadı.',
+  'chat.chatInput.draftPicker.noProjectsOrChatsFound': 'Proje veya sohbet bulunamadı.',
   'chat.chatInput.draftPicker.addProject': 'Proje ekle…',
   'chat.chatInput.worktrees': 'Worktree\'ler',
   'chat.chatInput.worktreeQuick': 'Hızlı worktree',
@@ -2608,6 +2623,8 @@ export const dict = {
   'chat.modelControls.release': 'Sürüm',
   'chat.modelControls.model': 'Model',
   'chat.modelControls.selectModel': 'Model seç',
+  'chat.modelControls.copyId': "Model kimliğini kopyala",
+  'chat.modelControls.idCopied': "Model kimliği kopyalandı",
   'chat.modelControls.thinking': 'Düşünme',
   'chat.modelControls.thinkingLevel': 'Düşünme düzeyi',
   'chat.modelControls.inheritedVariantTooltip': 'Düşünme: {variant}, bu modelin varsayılanı',
@@ -3238,9 +3255,6 @@ export const dict = {
   'chat.workStatus.subagent.done': 'Tamamlandı',
   'chat.workStatus.subagent.failed': 'Başarısız',
   'chat.workStatus.subagent.untitled': 'Subagent',
-  'chat.workStatus.mcp.toggle': '{name} aç/kapat',
-  'chat.workStatus.mcp.needsAuth': 'Oturum aç',
-  'chat.workStatus.mcp.failed': 'Başarısız',
   'chat.workStatus.pinned.unavailable': 'Sabitlenmiş mesaj',
   'chat.workStatus.section.session': 'Session',
   'chat.workStatus.section.project': 'Proje',
@@ -3405,6 +3419,7 @@ export const dict = {
   'chat.message.context.codeCommentFile': '{file} hakkında yorum',
   'chat.message.context.chatQuote': 'Önceki bir mesajdan alıntı',
   'chat.message.context.showQuoteSource': 'Orijinal mesajda göster',
+  'chat.message.context.jumpToUserMessage': 'Kullanıcı mesajına git',
   'chat.message.context.fileQuote': '{file} dosyasından seçim',
   'chat.chatInput.chatQuoteContextRemove': 'Sohbet alıntılarını kaldır',
   'chat.chatInput.contextPreview.edit': 'Yorumu düzenle',

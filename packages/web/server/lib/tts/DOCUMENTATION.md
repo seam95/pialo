@@ -183,8 +183,11 @@ A letter that belongs to one Latin-script language is evidence a quoted foreign 
 ### Why macOS `say` output is m4a
 The route asks `say` for `--data-format=aac`, which writes an m4a file that browsers decode.
 
+### Why language detection discounts technical labels and adds European stopwords
+`language-detect.ts` subtracts uppercase acronyms and camelCase identifiers from the letter denominator before checking Han/Kana ratios so Chinese or Japanese replies with terms like `API`, `HTTP`, or `OpenAI` stay detected as Chinese or Japanese. Stopword lists and diacritic markers cover additional European languages (`da`, `et`, `fi`, `hr`, `hu`, `id`, `lt`, `lv`, `ro`, `sk`, `sl`, `vi`, `bg`).
+
 ### Why `language: 'auto'` keeps the chosen voice when nothing matches
-A language with no installed voice still gets read in the chosen voice, with an accent, rather than failing. The voice switches only when an installed voice speaks the detected language.
+A language with no installed voice still gets read in the chosen voice, with an accent, rather than failing. On `/api/tts/say/speak`, `languageVoices` overrides the default selection only when `language === 'auto'` and the requested voice is installed with a matching locale; manual previews omit `language: 'auto'` and always speak the requested voice.
 
 ## Notes for contributors
 

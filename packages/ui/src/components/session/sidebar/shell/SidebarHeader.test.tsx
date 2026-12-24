@@ -114,6 +114,26 @@ describe('SidebarHeader', () => {
     }
   });
 
+  test('Group sessions in worktrees defaults off and toggles the sidebar display store preference', async () => {
+    const previous = useSessionDisplayStore.getState().groupWorktreeSessions;
+    expect(useSessionDisplayStore.getInitialState().groupWorktreeSessions).toBe(false);
+    useSessionDisplayStore.getState().setGroupWorktreeSessions(false);
+    try {
+      await render(<SidebarHeader {...baseProps} />);
+      const trigger = document.querySelector<HTMLButtonElement>('[aria-label="Display mode"]');
+      await act(async () => { trigger?.click(); });
+      const toggle = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+        .find((item) => item.textContent?.trim() === 'Group sessions in worktrees');
+      expect(toggle).toBeTruthy();
+      await act(async () => { toggle?.click(); });
+      expect(useSessionDisplayStore.getState().groupWorktreeSessions).toBe(true);
+      await act(async () => { toggle?.click(); });
+      expect(useSessionDisplayStore.getState().groupWorktreeSessions).toBe(false);
+    } finally {
+      useSessionDisplayStore.getState().setGroupWorktreeSessions(previous);
+    }
+  });
+
   test('the compact header has no search field', async () => {
     await render(<SidebarHeader {...baseProps} hideDirectoryControls />);
     expect(document.querySelectorAll('input')).toHaveLength(0);

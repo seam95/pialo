@@ -10,7 +10,7 @@ import { fileURLToPath } from 'url';
 import os from 'os';
 import crypto from 'crypto';
 import http2 from 'node:http2';
-import { PROTOCOL_VERSION } from '@pialo/contracts';
+import { PROTOCOL_VERSION } from '@pialo/contracts'; import { createDesktopWork, hasActivePiSessionWork } from './lib/desktop-host/work.js';
 import { createUiAuth, getBearerTokenFromRequest } from './lib/ui-auth/ui-auth.js';
 import { createTunnelAuth } from './lib/tunnels/tunnel-auth.js';
 import { createManagedTunnelConfigRuntime } from './lib/tunnels/managed-config.js';
@@ -46,7 +46,7 @@ import { createDictationRuntime } from './lib/dictation/runtime.js';
 import { createFsSearchRuntime as createFsSearchRuntimeFactory } from './lib/fs/search.js';
 import { createProjectDirectoryRuntime } from './lib/projects/project-directory-runtime.js';
 import { createSettingsNormalizationRuntime } from './lib/settings/settings-normalization-runtime.js';
-import { createSettingsHelpers } from './lib/settings/settings-helpers.js'; import { readSubsessionLeadEnabled, readSubsessionNewTaskPrompt, readSubsessionWaitsEnabled } from './lib/settings/subsession-settings.js';
+import { createSettingsHelpers } from './lib/settings/settings-helpers.js'; import { readSubsessionLeadEnabled, readSubsessionLeadModelApproval, readSubsessionLeadWakeImmediately, readSubsessionNewTaskPrompt, readSubsessionWaitsEnabled } from './lib/settings/subsession-settings.js';
 import { createThemeRuntime } from './lib/appearance/theme-runtime.js';
 import { createFeatureRoutesRuntime } from './lib/server-frame/feature-routes-runtime.js'; import { createUsageStatsRuntime } from './lib/usage-stats/host-runtime.js'; import { worktreeTeardownOf } from './lib/projects/worktree-setup.js';
 import { parseServeCliOptions } from './lib/server-frame/cli-options.js';
@@ -185,7 +185,7 @@ function headerIncludesEventStream(value: string | number | readonly string[] | 
 }
 
 const SSE_PATH_PREFIXES = [
-  '/api/notifications/stream',
+  '/api/notifications/stream', '/api/desktop/work',
   '/api/pialo/events',
   '/api/pialo/realtime-proxy/sse',
 ];
@@ -652,9 +652,9 @@ const scheduledTasksRuntime = createScheduledTasksRuntime({
   getPiHost: () => (piHost ? { generationId: piHostGenerationId, host: piHost } : null),
   resolveSessionDefaults: resolveScheduledSessionDefaults,
   worktreeBridge: scheduledWorktreeBridge,
-  publishScheduledTaskRan: (event) => broadcastPialoUiEvent(scheduledTaskRanEvent(event)),
+  publishScheduledTaskRan: (event) => { broadcastPialoUiEvent(scheduledTaskRanEvent(event)); desktopWork.changed(); },
   logger: console,
-});
+}); const desktopWork = createDesktopWork({ hasRunningSession: () => (piHost ? hasActivePiSessionWork(piHost.stateStore.list()) : false), hasRunningScheduledTasks: () => scheduledTasksRuntime.getStatus().hasRunningScheduledTasks, hasActiveTunnel: () => Boolean(activeTunnelController), readSessions: () => (piHost ? piHost.stateStore.list() : []), readConnectedRelayClients: () => (relayServiceInstance ? relayServiceInstance.getStatus().then((status) => status.connectedClients) : Promise.resolve(0)) });
 const readPiModelCatalog = () => readHostModelCatalog(() => piHost);
 const scheduledTaskService = createScheduledTaskService({
   readSettingsFromDiskMigrated,
@@ -824,23 +824,21 @@ const createHost = createPiHostFactory({
   rejectWebSocketUpgrade,
   getTrashFile: () => piHostTrashFile,
   onSessionState: (record) => {
+    desktopWork.changed();
     void notificationTriggerRuntime.handleSessionState(record).catch((error) => {
       console.warn('[Notification] session state handling failed:', isRecord(error) ? error.message ?? error : error);
     });
   },
-  onSessionDeleted: async (sessionId) => {
-    notificationTriggerRuntime.invalidateSession(sessionId);
-    await sessionMetadataStore.remove(sessionId);
-  },
+  onSessionDeleted: async (sessionId) => { notificationTriggerRuntime.invalidateSession(sessionId); desktopWork.changed(); await sessionMetadataStore.remove(sessionId); },
   sessionMetadataStore, sessionArchive, scheduledTaskService, sessionSearchIndex: sessionSearchRuntime.index,
-  isTodosToolEnabled: async () => (await readSettingsFromDiskMigrated())?.agentTodosToolEnabled !== false, readSettings: readSettingsFromDiskMigrated, isScheduleToolEnabled: async () => (await readSettingsFromDiskMigrated())?.agentScheduleToolEnabled !== false, isBackgroundCommandsToolEnabled: async () => (await readSettingsFromDiskMigrated())?.agentBackgroundCommandsToolEnabled !== false, getSubsessionNewTaskPrompt: () => readSubsessionNewTaskPrompt(readSettingsFromDiskMigrated), isSubsessionWaitsEnabled: async () => await readSubsessionWaitsEnabled(readSettingsFromDiskMigrated), isSubsessionLeadEnabled: async () => await readSubsessionLeadEnabled(readSettingsFromDiskMigrated), worktree: { isToolEnabled: async () => (await readSettingsFromDiskMigrated())?.agentWorktreeToolEnabled !== false, bootstrapStore: worktreeBootstrapStore, readProjectSetup: projectConfigRuntime.readProjectSetup, createWorktree: (directory, input) => worktreeCreateBridge.current ? worktreeCreateBridge.current(directory, input) : Promise.reject(new Error('Worktree creation is not available')), isCheckoutBusy: (directory, excludeSessionIds) => piHost?.isCheckoutBusy(directory, excludeSessionIds) ?? false, readTeardownCommand: async (projectID, projectPath) => worktreeTeardownOf(await projectConfigRuntime.readProjectSetup(projectID), projectPath) || undefined, projectRoots: async () => (await listConfiguredProjects()).map((project) => project.path) },
+  isTodosToolEnabled: async () => (await readSettingsFromDiskMigrated())?.agentTodosToolEnabled !== false, readSettings: readSettingsFromDiskMigrated, isScheduleToolEnabled: async () => (await readSettingsFromDiskMigrated())?.agentScheduleToolEnabled !== false, isBackgroundCommandsToolEnabled: async () => (await readSettingsFromDiskMigrated())?.agentBackgroundCommandsToolEnabled !== false, getSubsessionNewTaskPrompt: () => readSubsessionNewTaskPrompt(readSettingsFromDiskMigrated), isSubsessionWaitsEnabled: async () => await readSubsessionWaitsEnabled(readSettingsFromDiskMigrated), isSubsessionLeadEnabled: async () => await readSubsessionLeadEnabled(readSettingsFromDiskMigrated), isSubsessionLeadWakeImmediately: async () => await readSubsessionLeadWakeImmediately(readSettingsFromDiskMigrated), isSubsessionLeadModelApproval: async () => await readSubsessionLeadModelApproval(readSettingsFromDiskMigrated), getSessionTitleModel: async () => { const value = (await readSettingsFromDiskMigrated())?.sessionTitleModel; return isString(value) && value.trim() ? value.trim() : undefined; }, worktree: { isToolEnabled: async () => (await readSettingsFromDiskMigrated())?.agentWorktreeToolEnabled !== false, bootstrapStore: worktreeBootstrapStore, readProjectSetup: projectConfigRuntime.readProjectSetup, createWorktree: (directory, input) => worktreeCreateBridge.current ? worktreeCreateBridge.current(directory, input) : Promise.reject(new Error('Worktree creation is not available')), isCheckoutBusy: (directory, excludeSessionIds) => piHost?.isCheckoutBusy(directory, excludeSessionIds) ?? false, readTeardownCommand: async (projectID, projectPath) => worktreeTeardownOf(await projectConfigRuntime.readProjectSetup(projectID), projectPath) || undefined, projectRoots: async () => (await listConfiguredProjects()).map((project) => project.path) },
 });
 
 const restartPiHost = async () => {
   if (!server) return;
   await scheduledTasksRuntime.pause();
-  await piHost?.shutdown();
-  piHost = createHost(server);
+  await piHost?.shutdown(); desktopWork.changed();
+  piHost = createHost(server); desktopWork.changed();
   await scheduledTasksRuntime.resume();
 };
 
@@ -1070,7 +1068,7 @@ async function main(options: WebUiServerOptions = {}) {
     isLocalOnlyPushRequest: (req, uiSessionToken) => clientPushAccess.isLocalOnlyRequest(req, uiSessionToken),
     desktopUpdater,
   });
-  uiAuthController = bootstrapResult.uiAuthController;
+  uiAuthController = bootstrapResult.uiAuthController; desktopWork.registerRoute(app, { hasDesktopRuntimeConfig: Boolean(getDesktopRuntimeConfig), isAuthorized: (req, res) => isRequestAuthorized(req, res, { tunnelAuthController, uiAuthController }) });
   piHostTrashFile = isCallback(options.trashFile) ? options.trashFile : null;
   piHost = createHost(server);
   realtimeProxyRuntime = attachRealtimeProxy({
@@ -1266,7 +1264,7 @@ async function main(options: WebUiServerOptions = {}) {
         active: Boolean(tunnelService.getPublicUrl()),
       },
       scheduledTasks: scheduledTasksRuntime.getStatus(),
-    }),
+    }), getUpdateIdleStatus: desktopWork.getUpdateIdleStatus, subscribeLocalWork: desktopWork.subscribe,
     stop: (shutdownOptions: { exitProcess?: boolean } = {}) => gracefulShutdown({ exitProcess: shutdownOptions.exitProcess ?? false }),
   };
 }

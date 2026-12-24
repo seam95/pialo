@@ -62,6 +62,7 @@ export interface QueuedMessage {
     text: string;
     modelText?: string;
     lane?: QueueLane;
+    submitted?: true;
     attachments?: AttachedFile[];
     context?: QueuedContextPart[];
     contextPreview?: string;
@@ -76,6 +77,7 @@ export interface QueuedMessage {
 interface QueuedMessageInput {
     content: string;
     text?: string;
+    lane?: QueueLane;
     attachments?: AttachedFile[];
     context?: QueuedContextPart[];
     sendConfig?: QueuedMessageSendConfig;
@@ -126,8 +128,12 @@ const laneOf = (message: QueuedMessage): QueueLane => message.lane ?? 'steering'
 const isLocalOnlyQueueMessage = (message: QueuedMessage): boolean =>
     Boolean(message.restoredLocally || message.action);
 
-const hostLaneMessages = (queue: readonly QueuedMessage[], lane: QueueLane): QueuedMessage[] =>
-    queue.filter((message) => laneOf(message) === lane && !isLocalOnlyQueueMessage(message));
+const hostLaneMessages = (queue: readonly QueuedMessage[], lane: QueueLane, submitted = false): QueuedMessage[] =>
+    queue.filter((message) => (
+        laneOf(message) === lane
+        && Boolean(message.submitted) === submitted
+        && !isLocalOnlyQueueMessage(message)
+    ));
 
 const removeMessageLocally = (
     state: Pick<MessageQueueState, 'queuedMessages'>,
@@ -140,27 +146,35 @@ const removeMessageLocally = (
         : { queuedMessages: withoutKey(state.queuedMessages, key) };
 };
 
-const placeholderFor = (sessionId: string, lane: QueueLane, index: number, text: string): QueuedMessage => ({
-    id: `pi:${sessionId}:${lane}:${index}`,
-    content: text,
-    text,
-    lane,
-    createdAt: Date.now(),
-});
+const placeholderFor = (sessionId: string, lane: QueueLane, index: number, text: string, submitted = false): QueuedMessage => {
+    const id = submitted ? `pi:${sessionId}:submittedSteering:${index}` : `pi:${sessionId}:${lane}:${index}`;
+    const message: QueuedMessage = {
+        id,
+        content: text,
+        text,
+        lane,
+        createdAt: Date.now(),
+    };
+    if (submitted) message.submitted = true;
+    return message;
+};
 
 const reconcileLane = (
     current: readonly QueuedMessage[],
     texts: readonly string[],
     lane: QueueLane,
     sessionId: string,
+    submitted = false,
 ): QueuedMessage[] => {
-    const pool = hostLaneMessages(current, lane);
+    const pool = hostLaneMessages(current, lane, submitted);
     const used = new Set<string>();
     return texts.map((text, index) => {
         const match = pool.find((message) => !used.has(message.id) && message.text === text);
-        if (!match) return placeholderFor(sessionId, lane, index, text);
+        if (!match) return placeholderFor(sessionId, lane, index, text, submitted);
         used.add(match.id);
-        return { ...match, lane };
+        const reconciled: QueuedMessage = { ...match, lane };
+        if (submitted) reconciled.submitted = true;
+        return reconciled;
     });
 };
 
@@ -187,11 +201,28 @@ interface ClearQueueOptions {
     requireTextOnly?: boolean;
 }
 
+export type WithdrawSteeringResult =
+    | { status: 'missing' }
+    | { status: 'delivered' }
+    | { status: 'withdrawn'; message: QueuedMessage };
+
+export type DeferSteeringResult =
+    | { status: 'missing' }
+    | { status: 'delivered' }
+    | { status: 'deferred' }
+    | { status: 'restore'; message: QueuedMessage; error?: Error };
+
 interface MessageQueueActions {
     addToQueue: (target: MessageQueueTarget, message: QueuedMessageInput) => Promise<void>;
     removeFromQueue: (target: MessageQueueTarget, messageId: string) => void;
     reorderQueue: (target: MessageQueueTarget, fromId: string, toId: string) => void;
     popToInput: (target: MessageQueueTarget, messageId: string) => Promise<QueuedMessage | null>;
+    withdrawSteeringMessage: (target: MessageQueueTarget, messageId: string) => Promise<WithdrawSteeringResult>;
+    deferSteeringToFollowUp: (
+        target: MessageQueueTarget,
+        messageId: string,
+        fallbackSendConfig?: QueuedMessageSendConfig,
+    ) => Promise<DeferSteeringResult>;
     takeForSend: (target: MessageQueueTarget, messageId?: string) => Promise<QueuedMessage[]>;
     takeQueuedAction: (target: MessageQueueTarget, action: 'compact') => QueuedMessage | null;
     clearQueue: (target: MessageQueueTarget, options?: ClearQueueOptions) => Promise<boolean>;
@@ -295,7 +326,7 @@ export const useMessageQueueStore = create<MessageQueueStore>()(
                 const isCompactAction = message.action === 'compact';
                 const preferredLane: QueueLane = isCompactAction
                     ? 'followUp'
-                    : get().followUpBehavior === 'steer' ? 'steering' : 'followUp';
+                    : message.lane ?? (get().followUpBehavior === 'steer' ? 'steering' : 'followUp');
                 const queuedMessage: QueuedMessage = {
                     id,
                     content: message.content,
@@ -346,12 +377,14 @@ export const useMessageQueueStore = create<MessageQueueStore>()(
                 const message = queue.find((entry) => entry.id === messageId);
                 if (!message) return;
                 const lane = laneOf(message);
-                const index = hostLaneMessages(queue, lane).findIndex((entry) => entry.id === messageId);
+                const submitted = lane === 'steering' && message.submitted === true;
+                const index = hostLaneMessages(queue, lane, submitted).findIndex((entry) => entry.id === messageId);
                 const revision = get().queueRevisions[key];
                 set((state) => removeMessageLocally(state, key, messageId));
                 if (index < 0) return;
-                const expected: { queueRevision?: number; expectedText?: string } = { expectedText: message.text };
+                const expected: NonNullable<Parameters<typeof piClient.removeQueued>[3]> = { expectedText: message.text };
                 if (revision !== undefined) expected.queueRevision = revision;
+                if (submitted) expected.submitted = true;
                 void piClient.removeQueued(target.sessionId, lane, index, expected).catch((error) => {
                     console.warn('[queue] failed to remove a queued message:', error);
                 });
@@ -367,6 +400,7 @@ export const useMessageQueueStore = create<MessageQueueStore>()(
                     const toIndex = current.findIndex((message) => message.id === toId);
                     if (fromIndex < 0 || toIndex < 0) return {};
                     if (laneOf(current[fromIndex]) !== laneOf(current[toIndex])) return {};
+                    if (Boolean(current[fromIndex].submitted) !== Boolean(current[toIndex].submitted)) return {};
                     const next = [...current];
                     const [moved] = next.splice(fromIndex, 1);
                     next.splice(toIndex, 0, moved);
@@ -379,29 +413,84 @@ export const useMessageQueueStore = create<MessageQueueStore>()(
                 return message ?? null;
             },
 
+            withdrawSteeringMessage: async (target, messageId) => {
+                const key = getMessageQueueKey(target);
+                const queue = get().queuedMessages[key] ?? [];
+                const message = queue.find((entry) => entry.id === messageId);
+                if (!message) return { status: 'missing' };
+                if (isLocalOnlyQueueMessage(message)) {
+                    set((state) => removeMessageLocally(state, key, messageId));
+                    return { status: 'withdrawn', message };
+                }
+                const lane = laneOf(message);
+                const submitted = lane === 'steering' && message.submitted === true;
+                const index = hostLaneMessages(queue, lane, submitted).findIndex((entry) => entry.id === messageId);
+                if (index < 0) return { status: 'missing' };
+                const revision = get().queueRevisions[key];
+                const expected: NonNullable<Parameters<typeof piClient.removeQueued>[3]> = { expectedText: message.text };
+                if (revision !== undefined) expected.queueRevision = revision;
+                if (submitted) expected.submitted = true;
+                const result = await piClient.removeQueued(target.sessionId, lane, index, expected);
+                get().applyPiQueueState(target, result.queue);
+                set((state) => removeMessageLocally(state, key, messageId));
+                if (result.removed === null) return { status: 'delivered' };
+                return { status: 'withdrawn', message: restoreHostQueueMessage(message, result.removed) };
+            },
+
+            deferSteeringToFollowUp: async (target, messageId, fallbackSendConfig) => {
+                const withdrawn = await get().withdrawSteeringMessage(target, messageId);
+                if (withdrawn.status !== 'withdrawn') return withdrawn;
+                const message = withdrawn.message;
+                const sendConfig = message.sendConfig ?? fallbackSendConfig;
+                if (!sendConfig?.providerID || !sendConfig.modelID) {
+                    return { status: 'restore', message };
+                }
+                const input: QueuedMessageInput = {
+                    content: message.content,
+                    text: message.text,
+                    lane: 'followUp',
+                    sendConfig,
+                };
+                if (message.attachments?.length) input.attachments = message.attachments;
+                if (message.context?.length) input.context = message.context;
+                if (message.goal) input.goal = message.goal;
+                try {
+                    await get().addToQueue(target, input);
+                    return { status: 'deferred' };
+                } catch (error) {
+                    const result: DeferSteeringResult = { status: 'restore', message };
+                    if (error instanceof Error) result.error = error;
+                    return result;
+                }
+            },
+
             takeForSend: async (target, messageId) => {
                 const key = getMessageQueueKey(target);
                 const queue = get().queuedMessages[key] ?? [];
-                const taken = queue.filter((message) => !message.action && (messageId ? message.id === messageId : true));
+                const taken = queue.filter((message) => (
+                    !message.action && (messageId ? message.id === messageId : !message.submitted)
+                ));
                 if (taken.length === 0) return [];
                 const restored = new Map<string, QueuedMessage>();
                 let revision = get().queueRevisions[key];
-                const laneLists: Record<QueueLane, QueuedMessage[]> = {
-                    steering: hostLaneMessages(queue, 'steering'),
-                    followUp: hostLaneMessages(queue, 'followUp'),
-                };
-                const onHost = new Set([...laneLists.steering, ...laneLists.followUp]);
+                const partitions: ReadonlyArray<{ lane: QueueLane; submitted: boolean; list: QueuedMessage[] }> = [
+                    { lane: 'steering', submitted: true, list: hostLaneMessages(queue, 'steering', true) },
+                    { lane: 'steering', submitted: false, list: hostLaneMessages(queue, 'steering', false) },
+                    { lane: 'followUp', submitted: false, list: hostLaneMessages(queue, 'followUp', false) },
+                ];
+                const onHost = new Set(partitions.flatMap((partition) => partition.list));
                 const removedIds = new Set(taken.filter((message) => !onHost.has(message)).map((message) => message.id));
-                for (const lane of ['steering', 'followUp'] as const) {
-                    const laneTaken = laneLists[lane].filter((message) => taken.some((entry) => entry.id === message.id));
+                for (const partition of partitions) {
+                    const laneTaken = partition.list.filter((message) => taken.some((entry) => entry.id === message.id));
                     for (let index = laneTaken.length - 1; index >= 0; index -= 1) {
                         const message = laneTaken[index];
-                        const laneIndex = laneLists[lane].findIndex((entry) => entry.id === message.id);
+                        const laneIndex = partition.list.findIndex((entry) => entry.id === message.id);
                         if (laneIndex < 0) continue;
-                        const expected: { queueRevision?: number; expectedText?: string } = { expectedText: message.text };
+                        const expected: NonNullable<Parameters<typeof piClient.removeQueued>[3]> = { expectedText: message.text };
                         if (revision !== undefined) expected.queueRevision = revision;
+                        if (partition.submitted) expected.submitted = true;
                         try {
-                            const result = await piClient.removeQueued(target.sessionId, lane, laneIndex, expected);
+                            const result = await piClient.removeQueued(target.sessionId, partition.lane, laneIndex, expected);
                             revision = result.queue.queueRevision;
                             if (result.removed?.inputDisplay) restored.set(message.id, restoreHostQueueMessage(message, result.removed));
                         } catch (error) {
@@ -414,9 +503,15 @@ export const useMessageQueueStore = create<MessageQueueStore>()(
                 }
                 set((state) => {
                     const remaining = (state.queuedMessages[key] ?? []).filter((message) => !removedIds.has(message.id));
-                    return remaining.length > 0
-                        ? { queuedMessages: { ...state.queuedMessages, [key]: remaining } }
-                        : { queuedMessages: withoutKey(state.queuedMessages, key) };
+                    const nextRevisions = revision === undefined
+                        ? state.queueRevisions
+                        : { ...state.queueRevisions, [key]: Math.max(state.queueRevisions[key] ?? -1, revision) };
+                    return {
+                        queuedMessages: remaining.length > 0
+                            ? { ...state.queuedMessages, [key]: remaining }
+                            : withoutKey(state.queuedMessages, key),
+                        queueRevisions: nextRevisions,
+                    };
                 });
                 return taken.filter((message) => removedIds.has(message.id)).map((message) => restored.get(message.id) ?? message);
             },
@@ -556,9 +651,10 @@ export const useMessageQueueStore = create<MessageQueueStore>()(
                     const previousRevision = state.queueRevisions[key] ?? -1;
                     if (queue.queueRevision < previousRevision) return {};
                     const current = state.queuedMessages[key] ?? [];
+                    const submittedSteering = reconcileLane(current, queue.submittedSteering ?? [], 'steering', target.sessionId, true);
                     const steering = reconcileLane(current, queue.steering, 'steering', target.sessionId);
                     const followUp = reconcileLane(current, queue.followUp, 'followUp', target.sessionId);
-                    const next = [...steering, ...followUp, ...current.filter(isLocalOnlyQueueMessage)];
+                    const next = [...submittedSteering, ...steering, ...followUp, ...current.filter(isLocalOnlyQueueMessage)];
                     const queuedMessages = next.length > 0
                         ? { ...state.queuedMessages, [key]: next }
                         : withoutKey(state.queuedMessages, key);

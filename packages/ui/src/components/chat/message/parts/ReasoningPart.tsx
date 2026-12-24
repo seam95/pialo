@@ -19,7 +19,7 @@ import { dispatchRowExpand } from '@/components/chat/lib/scroll/timelineScrollIn
 import { useInsideActivityScrollBox } from '@/components/chat/components/activityScrollContext';
 import { useStreamingSummaryScroll } from '@/hooks/useStreamingSummaryScroll';
 
-const TOOL_ROW_TEXT_CLASS = '!text-[length:var(--text-meta)] !leading-5 sm:!leading-6 tracking-normal';
+const TOOL_ROW_TEXT_CLASS = '!text-[length:var(--text-meta)] !leading-5 tracking-normal';
 const TOOL_ROW_TITLE_CLASS = cn('typography-meta font-normal', TOOL_ROW_TEXT_CLASS);
 const TOOL_ROW_DESCRIPTION_CLASS = cn('typography-meta', TOOL_ROW_TEXT_CLASS);
 
@@ -379,7 +379,7 @@ export const ReasoningTimelineBlock: React.FC<ReasoningTimelineBlockProps> = ({
                 aria-controls={contentId}
                 aria-label={toggleAriaLabel}
                 className={cn(
-                    'group/tool flex gap-1.5 pe-2 ps-px py-1.5 rounded-xl cursor-pointer items-center',
+                    'group/tool flex gap-1.5 pe-2 py-1 min-h-8 rounded-xl cursor-pointer items-center',
                 )}
                 onClick={handleToggle}
                 onKeyDown={handleKeyDown}
@@ -387,21 +387,21 @@ export const ReasoningTimelineBlock: React.FC<ReasoningTimelineBlockProps> = ({
                 <div className={cn('flex items-center gap-1.5', presentation ? 'min-w-0 max-w-full' : 'flex-shrink-0')}>
                     <div
                         data-activity-row-icon="true"
-                        className="flex h-3.5 w-3.5 flex-shrink-0 items-center justify-center"
-                        style={{ color: isStreaming ? 'var(--status-info)' : 'var(--tools-icon)' }}
+                        className="flex h-4 w-3.5 flex-shrink-0 items-center justify-center"
+                        style={{ color: isStreaming ? 'var(--status-info)' : 'var(--activity-row-icon-color, var(--tools-icon))' }}
                     >
                         <Icon name={presentation?.icon ?? 'brain-ai-3'} className={cn('h-3.5 w-3.5', presentation?.iconClassName)} />
                     </div>
 
                     {isStreaming ? (
-                        <span className={cn('flex items-center gap-1', TOOL_ROW_TITLE_CLASS)} style={{ color: 'var(--tools-description)' }}>
+                        <span className={cn('flex items-center gap-1', TOOL_ROW_TITLE_CLASS)} style={{ color: 'var(--activity-row-title-color, var(--tools-description))' }}>
                             <span>{title}</span>
                             <BusyDots />
                         </span>
                     ) : (
                         <span
                             className={TOOL_ROW_TITLE_CLASS}
-                            style={{ color: 'var(--tools-description)' }}
+                            style={{ color: 'var(--activity-row-title-color, var(--tools-description))' }}
                         >
                             {title}
                         </span>

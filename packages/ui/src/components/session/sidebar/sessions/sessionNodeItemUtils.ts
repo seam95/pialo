@@ -6,7 +6,7 @@ import { resolveGlobalSessionDirectory } from '@/stores/useGlobalSessionsStore';
 import { getPinnedSessionKey } from '@/lib/sessionPins';
 import type { WorktreeMetadata } from '@/types/worktree';
 import type { SessionNode } from '../types';
-import { isWorkflowAgentSession } from '@/lib/sessionWorkflowMetadata';
+import { listedChildren } from '../listedChildren';
 
 export type SessionNodeChildRenderExtras = {
   subtreeContainsEditing: Set<string>;
@@ -72,6 +72,7 @@ export const selectBlockingBadgeSessionScopes = (
   fallbackDirectory: string | null,
 ): BlockingBadgeSessionScope[] => {
   const sessionIDsByDirectory = new Map<string, string[]>();
+  const ownRows = isExpanded ? new Set(listedChildren(node)) : null;
   const visit = (current: SessionNode): void => {
     const directory = resolveGlobalSessionDirectory(current.session)
       ?? normalizePath(current.worktree?.path)
@@ -82,7 +83,7 @@ export const selectBlockingBadgeSessionScopes = (
       sessionIDsByDirectory.set(directory, sessionIDs);
     }
     for (const child of current.children) {
-      if (current === node && isExpanded && !isWorkflowAgentSession(child.session)) continue;
+      if (current === node && ownRows?.has(child)) continue;
       visit(child);
     }
   };

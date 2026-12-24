@@ -21,20 +21,23 @@ const { createRoot } = await import('react-dom/client');
 const { I18nProvider } = await import('@/lib/i18n');
 const { toast } = await import('@/components/ui');
 const { useGlobalSessionsStore } = await import('@/stores/useGlobalSessionsStore');
+const { useSessionTabsStore } = await import('@/stores/useSessionTabsStore');
 const { useSessionUIStore } = await import('@/sync/session-ui-store');
 const { useUIStore } = await import('@/stores/useUIStore');
 const { formatShortcutForDisplay } = await import('@/lib/shortcuts');
 const { HeaderSessionActionsMenuItems } = await import('./HeaderSessionActionsMenuItems');
 const initialSessions = useGlobalSessionsStore.getState();
+const initialTabs = useSessionTabsStore.getState();
 const initialUI = useSessionUIStore.getState();
 const initialShortcutOverrides = useUIStore.getState().shortcutOverrides;
+const initialSessionTabsEnabled = useUIStore.getState().sessionTabsEnabled;
 const Passthrough = ({ children }: { children?: React.ReactNode }) => <>{children}</>;
 const slots: SessionMenuSlots = {
   Item: (props: React.ComponentProps<'button'>) => <button type="button" {...props} />,
   Separator: () => <hr />,
   Sub: Passthrough,
   SubTrigger: Passthrough,
-  SubContent: () => null,
+  SubContent: Passthrough,
 };
 const noop = () => undefined;
 const session = (id: string, archived?: number): Session => ({
@@ -71,8 +74,9 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   useGlobalSessionsStore.setState(initialSessions);
+  useSessionTabsStore.setState(initialTabs);
   useSessionUIStore.setState(initialUI);
-  useUIStore.setState({ shortcutOverrides: initialShortcutOverrides });
+  useUIStore.setState({ shortcutOverrides: initialShortcutOverrides, sessionTabsEnabled: initialSessionTabsEnabled });
   document.body.replaceChildren();
 });
 
@@ -197,4 +201,31 @@ test('offers restore for an archived subsession whose parent is active', async (
   useGlobalSessionsStore.getState().upsertSession({ ...session('target', 2), parentID: 'parent' });
   await renderMenu();
   expect(retentionButton()?.textContent).toBe('Restore');
+});
+
+test('Open in New tab pins and opens the session, and hides when kept or archived', async () => {
+  const selected: Array<{ id: string | null; directory: string | null | undefined }> = [];
+  useGlobalSessionsStore.getState().upsertSession(session('target'));
+  useUIStore.setState({ sessionTabsEnabled: true });
+  useSessionTabsStore.setState({ tabIds: ['other', 'target'], previewTabId: 'target', pinOnOpenIds: [] });
+  useSessionUIStore.setState({
+    currentSessionId: 'other',
+    setCurrentSession: (id, directory) => { selected.push({ id, directory }); },
+  });
+
+  await renderMenu();
+  const findNewTab = () => [...document.querySelectorAll('button')].find((button) => button.textContent?.trim() === 'New tab');
+  const newTab = findNewTab();
+  if (!newTab) throw new Error('Missing New tab menu item');
+  await act(async () => newTab.click());
+  expect(useSessionTabsStore.getState().previewTabId).toBeNull();
+  expect(selected).toEqual([{ id: 'target', directory: '/workspace' }]);
+
+  expect(findNewTab()).toBeUndefined();
+
+  await act(async () => {
+    useSessionTabsStore.setState({ tabIds: ['other'], previewTabId: null });
+    useGlobalSessionsStore.getState().upsertSession(session('target', 2));
+  });
+  expect(findNewTab()).toBeUndefined();
 });

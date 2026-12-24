@@ -794,3 +794,54 @@ describe('Pialo web update route on Windows', () => {
     expect(logError).toHaveBeenCalledOnce();
   });
 });
+
+describe('GET /api/pialo/enterprise-policy', () => {
+  const savedEnv = {
+    PIALO_ENTERPRISE_MODE: process.env.PIALO_ENTERPRISE_MODE,
+    PIALO_SKIP_ONBOARDING: process.env.PIALO_SKIP_ONBOARDING,
+    PIALO_ALLOW_DEV_ORIGINS: process.env.PIALO_ALLOW_DEV_ORIGINS,
+    PIALO_ELECTRON_DEV: process.env.PIALO_ELECTRON_DEV,
+    PIALO_RELAY_URL: process.env.PIALO_RELAY_URL,
+  };
+
+  afterEach(() => {
+    for (const [key, value] of Object.entries(savedEnv)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
+
+  it('returns default flags when no policy or dev flags are set', async () => {
+    const { app } = createApp({ environment: {} });
+    const res = await request(app).get('/api/pialo/enterprise-policy').expect(200);
+    expect(res.body).toEqual({ enterpriseMode: false, remoteAccessRestricted: false, skipOnboarding: false });
+  });
+
+  it('respects explicit PIALO_SKIP_ONBOARDING and dev defaults', async () => {
+    const env = { PIALO_SKIP_ONBOARDING: '1' };
+    const { app } = createApp({ environment: env });
+    expect((await request(app).get('/api/pialo/enterprise-policy').expect(200)).body.skipOnboarding).toBe(true);
+
+    delete env.PIALO_SKIP_ONBOARDING;
+    env.PIALO_ALLOW_DEV_ORIGINS = '1';
+    expect((await request(app).get('/api/pialo/enterprise-policy').expect(200)).body.skipOnboarding).toBe(true);
+
+    env.PIALO_SKIP_ONBOARDING = '0';
+    expect((await request(app).get('/api/pialo/enterprise-policy').expect(200)).body.skipOnboarding).toBe(false);
+  });
+
+  it('restricts remote access in enterprise mode unless PIALO_RELAY_URL is pinned', async () => {
+    const env = { PIALO_ENTERPRISE_MODE: '1' };
+    const { app } = createApp({ environment: env });
+    expect((await request(app).get('/api/pialo/enterprise-policy').expect(200)).body).toMatchObject({
+      enterpriseMode: true,
+      remoteAccessRestricted: true,
+    });
+
+    env.PIALO_RELAY_URL = 'wss://relay.internal.example/ws';
+    expect((await request(app).get('/api/pialo/enterprise-policy').expect(200)).body).toMatchObject({
+      enterpriseMode: true,
+      remoteAccessRestricted: false,
+    });
+  });
+});

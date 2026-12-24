@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { WS_METHODS, type WireJson, type WsMethodName } from '@pialo/contracts';
+import { WS_METHODS, type ExtUiResponse, type WireJson, type WsMethodName } from '@pialo/contracts';
 
 import { isRecord } from '../shared/object-guards.js';
 import { PiHostError } from './errors.js';
@@ -26,6 +26,7 @@ import type { VisualizationWsRoutes } from '../visualize/ws-routes.js';
 const extUiReply = z.object({
   id: z.string().min(1),
   value: z.union([z.string(), z.boolean(), z.null()]),
+  reason: z.string().max(4000).optional(),
 });
 
 const respondToTool = z.object({
@@ -125,7 +126,9 @@ export function createEcosystemWiring(dependencies: EcosystemWiringDependencies)
       switch (method) {
         case 'session.extUiReply': {
           const input = parse(extUiReply, params);
-          return dependencies.webUiRuntime.reply(input);
+          const response: ExtUiResponse = { id: input.id, value: input.value };
+          if (input.reason !== undefined) response.reason = input.reason;
+          return dependencies.webUiRuntime.reply(response);
         }
         case 'session.respondToTool': {
           const input = parse(respondToTool, params);

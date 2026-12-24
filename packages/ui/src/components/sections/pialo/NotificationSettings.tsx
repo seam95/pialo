@@ -12,7 +12,6 @@ import { useI18n } from '@/lib/i18n';
 import {
   SettingsSection,
   SettingsCheckboxRow,
-  SettingsNewBadge,
   SETTINGS_OPTION_STACK_CLASS,
 } from '@/components/sections/shared/SettingsSection';
 
@@ -27,6 +26,8 @@ export const NotificationSettings: React.FC = () => {
   const setNotifyOnCompletion = useUIStore(state => state.setNotifyOnCompletion);
   const notifyOnError = useUIStore(state => state.notifyOnError);
   const setNotifyOnError = useUIStore(state => state.setNotifyOnError);
+  const notifyOnSubagentErrors = useUIStore(state => state.notifyOnSubagentErrors);
+  const setNotifyOnSubagentErrors = useUIStore(state => state.setNotifyOnSubagentErrors);
   const notifyOnQuestion = useUIStore(state => state.notifyOnQuestion);
   const setNotifyOnQuestion = useUIStore(state => state.setNotifyOnQuestion);
 
@@ -110,6 +111,7 @@ export const NotificationSettings: React.FC = () => {
   const localOnlyDevice = usePushDeliveryLocalOnly(isNativeApp);
 
   const canShowNotifications = isDesktop || (isNativeApp && !localOnlyDevice) || (isBrowser && typeof Notification !== 'undefined' && Notification.permission === 'granted');
+  const popupsOn = nativeNotificationsEnabled && canShowNotifications;
 
   const base64UrlToUint8Array = (base64Url: string): Uint8Array<ArrayBuffer> => {
     const padding = '='.repeat((4 - (base64Url.length % 4)) % 4);
@@ -423,9 +425,6 @@ export const NotificationSettings: React.FC = () => {
                   : undefined
               }
               ariaLabel={t('settings.notifications.page.delivery.enableAria')}
-              labelAccessory={(nativeNotificationsEnabled && canShowNotifications) || localOnlyDevice ? undefined : (
-                <SettingsNewBadge items={['notifications.events']} />
-              )}
             />
 
             {nativeNotificationsEnabled && canShowNotifications && !isNativeApp && (
@@ -460,34 +459,44 @@ export const NotificationSettings: React.FC = () => {
           )}
         </SettingsSection>
 
-        {nativeNotificationsEnabled && canShowNotifications && (
-          <SettingsSection
-            settingsItem="notifications.events"
-            title={t('settings.notifications.page.events.title')}
-          >
-            <div className={SETTINGS_OPTION_STACK_CLASS}>
+        <SettingsSection
+          settingsItem="notifications.events"
+          title={t('settings.notifications.page.events.title')}
+        >
+          <div className={SETTINGS_OPTION_STACK_CLASS}>
+            {popupsOn && (
               <SettingsCheckboxRow
                 checked={notifyOnCompletion}
                 onChange={setNotifyOnCompletion}
                 label={t('settings.notifications.page.events.completionLabel')}
                 ariaLabel={t('settings.notifications.page.events.completionAria')}
               />
-              <SettingsCheckboxRow
-                checked={notifyOnError}
-                onChange={setNotifyOnError}
-                label={t('settings.notifications.page.events.errorLabel')}
-                ariaLabel={t('settings.notifications.page.events.errorAria')}
-              />
-
+            )}
+            <SettingsCheckboxRow
+              checked={notifyOnError}
+              onChange={setNotifyOnError}
+              label={t('settings.notifications.page.events.errorLabel')}
+              ariaLabel={t('settings.notifications.page.events.errorAria')}
+            />
+            <SettingsCheckboxRow
+              settingsItem="notifications.subagentErrors"
+              className="ps-6"
+              checked={notifyOnSubagentErrors}
+              disabled={!notifyOnError}
+              onChange={setNotifyOnSubagentErrors}
+              label={t('settings.notifications.page.events.subagentErrorsLabel')}
+              ariaLabel={t('settings.notifications.page.events.subagentErrorsAria')}
+            />
+            {popupsOn && (
               <SettingsCheckboxRow
                 checked={notifyOnQuestion}
                 onChange={setNotifyOnQuestion}
                 label={t('settings.notifications.page.events.questionLabel')}
                 ariaLabel={t('settings.notifications.page.events.questionAria')}
               />
-            </div>
-          </SettingsSection>
-        )}
+            )}
+          </div>
+        </SettingsSection>
 
         {isBrowser && (
           <SettingsSection

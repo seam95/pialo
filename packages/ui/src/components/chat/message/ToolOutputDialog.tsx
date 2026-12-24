@@ -31,25 +31,25 @@ import { useDefaultDiffViewMode } from './useDefaultDiffViewMode';
 import { VirtualizedCodeBlock, type CodeLine } from './parts/VirtualizedCodeBlock';
 import { BackgroundLogDialogContent } from './parts/toolRow/BackgroundLogDialogContent';
 import { JsonTreeView } from '@/components/ui/JsonTreeView';
-import { StatusImage } from '@/components/ui/status-image';
+import { useTabletLayout } from '@/lib/device';
 import { Icon } from "@/components/icon/Icon";
 import { getToolIcon } from './parts/toolPresentation';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useI18n, type I18nKey, type I18nParams } from '@/lib/i18n';
 import { usePreviewDismissLayer } from '@/hooks/usePreviewDismissLayer';
-import { fetchBypassingRuntimeBridge, runtimeFetch } from '@/lib/runtime-fetch';
-import { fetchPiImageBlob, isPiImageRef } from '@/lib/pi/image-url';
-import { toast } from '@/components/ui';
-import { saveFile } from './parts/saveFile';
+import { usePreviewViewport } from '@/hooks/usePreviewViewport';
+import { runtimeFetch } from '@/lib/runtime-fetch';
 import { MermaidLoadFailure, getMermaidDataUrlSourcePromise, isCurrentMermaidLoadRequest, isMermaidLoadFailure, nextMermaidLoadRequestId } from './toolOutputDialogMermaid';
 import { PIERRE_DIFF_TINT_CSS, PIERRE_SEPARATOR_CSS } from '@/lib/shiki/pierreDiffTint';
 import { ScrollableOverlay } from '@/components/ui/ScrollableOverlay';
-import { getImagePreviewLayout } from './imagePreviewLayout';
+import { ImagePreview } from './ImagePreview';
+import { useImagePreviewGallery } from './useImagePreviewGallery';
 
 interface ToolOutputDialogProps {
     popup: ToolPopupContent;
     onOpenChange: (open: boolean) => void;
     isMobile: boolean;
+    onOpenChangeComplete?: (open: boolean) => void;
+    returnFocus?: HTMLElement;
 }
 
 const mermaidLoadFailure = (key: I18nKey, params?: I18nParams): MermaidLoadFailure => new MermaidLoadFailure(key, params);
@@ -112,13 +112,6 @@ const usePierreThemeConfig = (): PierreThemeConfig => {
         themeType: currentVariant === 'dark' ? 'dark' : 'light',
     };
 };
-
-type ViewportSize = { width: number; height: number };
-
-const getWindowViewport = (): ViewportSize => ({
-    width: typeof window !== 'undefined' ? window.innerWidth : 0,
-    height: typeof window !== 'undefined' ? window.innerHeight : 0,
-});
 
 const PREVIEW_VIEWPORT_LIMITS = {
     mobile: { widthRatio: 0.94, heightRatio: 0.86, padding: 10 },
@@ -236,266 +229,6 @@ const usePreviewOverlayState = (open: boolean) => {
     }, [open]);
 
     return { isRendered, isVisible, isTransitioning };
-};
-
-const usePreviewViewport = (open: boolean) => {
-    const [viewport, setViewport] = React.useState<ViewportSize>(getWindowViewport);
-
-    React.useEffect(() => {
-        if (!open || typeof window === 'undefined') {
-            return;
-        }
-
-        const onResize = () => {
-            setViewport(getWindowViewport());
-        };
-
-        onResize();
-        window.addEventListener('resize', onResize);
-        return () => {
-            window.removeEventListener('resize', onResize);
-        };
-    }, [open]);
-
-    return viewport;
-};
-
-type GalleryItem = NonNullable<NonNullable<ToolPopupContent['image']>['gallery']>[number];
-
-const imageLoader = (image: GalleryItem | undefined): (() => Promise<Blob>) | null => {
-    if (!image) return null;
-    if (image.load) return image.load;
-    const { url } = image;
-    if (isPiImageRef(url)) return () => fetchPiImageBlob(url);
-    if (/^(?:data|blob):/i.test(url)) return () => fetchBypassingRuntimeBridge(url).then((response) => response.blob());
-    return null;
-};
-
-const EXTENSION_BY_IMAGE_MIME = new Map([['image/png', 'png'], ['image/jpeg', 'jpg'], ['image/gif', 'gif'], ['image/webp', 'webp'], ['image/svg+xml', 'svg']]);
-
-const savedImageName = (filename: string | undefined, blob: Blob): string => {
-    const name = filename?.split(/[\\/]/).pop()?.trim() || 'image';
-    if (/\.[A-Za-z0-9]{2,5}$/.test(name)) return name;
-    return `${name}.${EXTENSION_BY_IMAGE_MIME.get(blob.type) ?? 'png'}`;
-};
-
-const ImagePreviewDialog: React.FC<{
-    popup: ToolPopupContent;
-    onOpenChange: (open: boolean) => void;
-    isMobile: boolean;
-}> = ({ popup, onOpenChange, isMobile }) => {
-    const { t, direction } = useI18n();
-    const gallery = React.useMemo(() => {
-        const baseImage = popup.image;
-        if (!baseImage) return [] as GalleryItem[];
-        const fromPopup = Array.isArray(baseImage.gallery)
-            ? baseImage.gallery.filter((item): item is GalleryItem => Boolean(item?.url))
-            : [];
-
-        if (fromPopup.length > 0) {
-            return fromPopup;
-        }
-
-        return [{
-            url: baseImage.url,
-            mimeType: baseImage.mimeType,
-            filename: baseImage.filename,
-            size: baseImage.size,
-            load: baseImage.load,
-        }];
-    }, [popup.image]);
-
-    const [currentIndex, setCurrentIndex] = React.useState(0);
-    const [imageNaturalSize, setImageNaturalSize] = React.useState<{ url: string; width: number; height: number } | null>(null);
-    const { isRendered, isVisible, isTransitioning } = usePreviewOverlayState(popup.open);
-    const viewport = usePreviewViewport(popup.open);
-    usePreviewDismissLayer(popup.open, () => onOpenChange(false));
-
-    React.useEffect(() => {
-        if (!popup.open || gallery.length === 0) {
-            return;
-        }
-
-        const requestedIndex = typeof popup.image?.index === 'number' ? popup.image.index : -1;
-        if (requestedIndex >= 0 && requestedIndex < gallery.length) {
-            setCurrentIndex(requestedIndex);
-            return;
-        }
-
-        const matchingIndex = popup.image?.url
-            ? gallery.findIndex((item) => item.url === popup.image?.url)
-            : -1;
-        setCurrentIndex(matchingIndex >= 0 ? matchingIndex : 0);
-    }, [gallery, popup.image?.index, popup.image?.url, popup.open]);
-
-    const currentImage = gallery[currentIndex] ?? gallery[0] ?? popup.image;
-    const imageTitle = currentImage?.filename || popup.title || 'Image preview';
-    const loadCurrentImage = imageLoader(currentImage);
-    const currentFilename = currentImage?.filename;
-    const handleDownload = React.useCallback(async () => {
-        if (!loadCurrentImage) return;
-        try {
-            const blob = await loadCurrentImage();
-            await saveFile(new File([blob], savedImageName(currentFilename, blob), { type: blob.type }));
-        } catch {
-            toast.error(t('chat.image.downloadFailed'));
-        }
-    }, [currentFilename, loadCurrentImage, t]);
-    const hasMultipleImages = gallery.length > 1;
-
-    const showPrevious = React.useCallback(() => {
-        if (gallery.length <= 1) return;
-        setCurrentIndex((prev) => (prev - 1 + gallery.length) % gallery.length);
-    }, [gallery.length]);
-
-    const showNext = React.useCallback(() => {
-        if (gallery.length <= 1) return;
-        setCurrentIndex((prev) => (prev + 1) % gallery.length);
-    }, [gallery.length]);
-
-    React.useEffect(() => {
-        if (!popup.open) {
-            return;
-        }
-
-        const onKeyDown = (event: KeyboardEvent) => {
-            const previousKey = direction === 'rtl' ? 'ArrowRight' : 'ArrowLeft';
-            const nextKey = direction === 'rtl' ? 'ArrowLeft' : 'ArrowRight';
-            if (event.key === previousKey && hasMultipleImages) {
-                event.preventDefault();
-                showPrevious();
-                return;
-            }
-
-            if (event.key === nextKey && hasMultipleImages) {
-                event.preventDefault();
-                showNext();
-            }
-        };
-
-        window.addEventListener('keydown', onKeyDown);
-        return () => {
-            window.removeEventListener('keydown', onKeyDown);
-        };
-    }, [direction, hasMultipleImages, onOpenChange, popup.open, showNext, showPrevious]);
-
-    const currentImageUrl = currentImage?.url;
-    const currentNaturalSize = imageNaturalSize && imageNaturalSize.url === currentImageUrl
-        ? imageNaturalSize
-        : null;
-
-    const imageDisplaySize = React.useMemo(
-        () => getImagePreviewLayout(currentNaturalSize, viewport, isMobile),
-        [currentNaturalSize, isMobile, viewport],
-    );
-
-    if (!isRendered || !currentImage || typeof document === 'undefined') {
-        return null;
-    }
-
-    const content = (
-        <div className={cn('fixed inset-0 z-50', popup.open ? 'pointer-events-auto' : 'pointer-events-none')}>
-            <div
-                aria-hidden="true"
-                className={cn(
-                    'tr-glass-backdrop absolute inset-0 bg-surface-overlay/60',
-                    isTransitioning && 'transition-opacity duration-150 ease-out',
-                    isVisible ? 'opacity-100' : 'opacity-0'
-                )}
-                onMouseDown={() => onOpenChange(false)}
-            />
-
-            {hasMultipleImages && (
-                <>
-                    <Tooltip>
-                        <TooltipTrigger asChild>
-                            <button
-                                type="button"
-                                onMouseDown={(event) => event.stopPropagation()}
-                                onClick={showPrevious}
-                                className="absolute inset-s-3 top-1/2 -translate-y-1/2 z-10 h-10 w-10 flex items-center justify-center rounded-full bg-surface-elevated/90 text-surface-elevated-foreground hover:bg-surface-elevated focus:outline-none focus:ring-2 focus:ring-ring"
-                                aria-label={t('chat.toolOutputDialog.image.previousAria')}
-                            >
-                                <Icon name="arrow-left-s" className="h-6 w-6" />
-                            </button>
-                        </TooltipTrigger>
-                        <TooltipContent side="top" sideOffset={6}>{t('chat.toolOutputDialog.image.previousAria')}</TooltipContent>
-                    </Tooltip>
-                    <Tooltip>
-                        <TooltipTrigger asChild>
-                            <button
-                                type="button"
-                                onMouseDown={(event) => event.stopPropagation()}
-                                onClick={showNext}
-                                className="absolute inset-e-3 top-1/2 -translate-y-1/2 z-10 h-10 w-10 flex items-center justify-center rounded-full bg-surface-elevated/90 text-surface-elevated-foreground hover:bg-surface-elevated focus:outline-none focus:ring-2 focus:ring-ring"
-                                aria-label={t('chat.toolOutputDialog.image.nextAria')}
-                            >
-                                <Icon name="arrow-right-s" className="h-6 w-6" />
-                            </button>
-                        </TooltipTrigger>
-                        <TooltipContent side="top" sideOffset={6}>{t('chat.toolOutputDialog.image.nextAria')}</TooltipContent>
-                    </Tooltip>
-                </>
-            )}
-
-            <div
-                className={cn(
-                    'absolute inset-0 flex items-center justify-center pointer-events-none',
-                    isMobile ? 'p-2.5' : 'p-4'
-                )}
-            >
-                <div
-                    className={cn(
-                        'pointer-events-none flex flex-col',
-                        isTransitioning && 'transition-opacity duration-150 ease-out',
-                        isVisible ? 'opacity-100' : 'opacity-0'
-                    )}
-                    style={{ width: `${imageDisplaySize.columnWidth}px` }}
-                >
-                    <div className="pointer-events-auto flex items-center justify-between gap-2 pb-2">
-                        <div className="min-w-0 flex-1 text-foreground typography-ui-header font-semibold truncate" title={imageTitle}>
-                            {imageTitle}
-                        </div>
-                        <div className="flex shrink-0 items-center gap-0.5">
-                            {loadCurrentImage ? (
-                                <ToolbarTooltipButton label={t('chat.image.download')} icon="download" onClick={() => { void handleDownload(); }} />
-                            ) : null}
-                            <ToolbarTooltipButton
-                                label={t('chat.toolOutputDialog.image.closeAria')}
-                                icon="close"
-                                onClick={() => onOpenChange(false)}
-                            />
-                        </div>
-                    </div>
-
-                    <StatusImage
-                        src={currentImage.url}
-                        alt={imageTitle}
-                        variant="large"
-                        className="pointer-events-auto self-center"
-                        style={{ width: `${imageDisplaySize.width}px`, height: `${imageDisplaySize.height}px` }}
-                        imgClassName="block h-full w-full object-contain"
-                        lazy
-                        onLoad={(element) => {
-                            const width = element.naturalWidth;
-                            const height = element.naturalHeight;
-                            const url = currentImage.url;
-                            if (width > 0 && height > 0) {
-                                setImageNaturalSize((previous) => {
-                                    if (previous && previous.url === url && previous.width === width && previous.height === height) {
-                                        return previous;
-                                    }
-                                    return { url, width, height };
-                                });
-                            }
-                        }}
-                    />
-                </div>
-            </div>
-        </div>
-    );
-
-    return <OverlayPortal>{content}</OverlayPortal>;
 };
 
 const DialogUnifiedDiff: React.FC<{
@@ -999,8 +732,11 @@ const DocumentPreviewDialog: React.FC<{
     );
 };
 
-const ToolOutputDialog: React.FC<ToolOutputDialogProps> = ({ popup, onOpenChange, isMobile }) => {
+const ToolOutputDialog: React.FC<ToolOutputDialogProps> = ({ popup, onOpenChange, isMobile, onOpenChangeComplete, returnFocus }) => {
     const { t } = useI18n();
+    const { enabled: tabletLayout } = useTabletLayout();
+    const phoneLayout = isMobile && !tabletLayout;
+    const imageGallery = useImagePreviewGallery(popup.image, popup.open, phoneLayout);
     const defaultDiffViewMode = useDefaultDiffViewMode();
     const [diffViewMode, setDiffViewMode] = React.useState<DiffViewMode>(defaultDiffViewMode);
     const pierreThemeConfig = usePierreThemeConfig();
@@ -1020,7 +756,8 @@ const ToolOutputDialog: React.FC<ToolOutputDialogProps> = ({ popup, onOpenChange
     }, [defaultDiffViewMode, popup.open, popup.title]);
 
     if (popup.image) {
-        return <ImagePreviewDialog popup={popup} onOpenChange={onOpenChange} isMobile={isMobile} />;
+        if (!imageGallery) return null;
+        return <ImagePreview popup={popup} onOpenChange={onOpenChange} onOpenChangeComplete={onOpenChangeComplete} returnFocus={returnFocus} gallery={imageGallery} phone={phoneLayout} />;
     }
 
     if (popup.mermaid) {
@@ -1045,7 +782,7 @@ const ToolOutputDialog: React.FC<ToolOutputDialogProps> = ({ popup, onOpenChange
                 <div className="flex-shrink-0 pb-1">
                     <div className="flex items-start gap-2 text-foreground typography-ui-header font-semibold">
                         {popupToolName ? getToolIcon(popupToolName) : (
-                            <Icon name="tools" className="h-3.5 w-3.5 text-foreground flex-shrink-0" />
+                            <Icon name="tools" className="h-4 w-4 text-foreground flex-shrink-0" />
                         )}
                         <span className="break-words flex-1 leading-tight">{popup.title}</span>
                         {popup.isDiff && (

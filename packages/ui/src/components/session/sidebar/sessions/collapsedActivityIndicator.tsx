@@ -1,9 +1,9 @@
 import React from 'react';
+import { PendingRequestIcon } from '@/components/session/PendingRequestIcon';
 import { SessionActivityIndicator } from '@/components/session/SessionActivityIndicator';
 import { cn } from '@/lib/utils';
 import type { SessionNode } from '../types';
 import { useI18n } from '@/lib/i18n';
-import { Icon } from '@/components/icon/Icon';
 import { useCollapsedSessionActivityState, type CollapsedActivityState } from './collapsedActivityState';
 import { RowMarkTooltip } from './RowMarkTooltip';
 
@@ -25,7 +25,7 @@ export function CollapsedActivityIndicator({
           className={cn('inline-flex shrink-0 items-center text-status-warning', className)}
           aria-label={label}
         >
-          <Icon name={state === 'permission' ? 'shield' : 'question'} className="h-3 w-3" />
+          <PendingRequestIcon kind={state} />
         </span>
       </RowMarkTooltip>
     );

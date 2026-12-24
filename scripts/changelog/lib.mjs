@@ -11,6 +11,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { readPresentation } from './presentation.mjs';
 
 export const GROUPS = ['New', 'Improvements', 'Fixes', 'SDK', 'Misc'];
 const LEGACY_BANNER = '<!-- Legacy copy for app versions up to 1.22.1, which fetch this file for their update notes. Generated from changelog/*.md while it exists; delete it after 2026-09-19 and nothing will recreate it. -->';
@@ -21,7 +22,7 @@ const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
  * @typedef {{ [group: string]: string[] }} Groups  group name → bullet lines without the leading "- "
- * @typedef {{ version: string | null, date: string | null, title: string | null, intro: string[], app: Groups | null, vscode: Groups | null, file: string }} Release
+ * @typedef {{ version: string | null, date: string | null, title: string | null, presentation?: string, intro: string[], app: Groups | null, vscode: Groups | null, file: string }} Release
  */
 
 const fail = (file, line, message) => {
@@ -112,6 +113,13 @@ export const parseRelease = (text, file) => {
     }
     fail(file, number, `unexpected text inside a section; only "- " bullets belong under a group: ${JSON.stringify(line)}`);
   }
+  if (meta.presentation !== undefined) {
+    const art = readPresentation(meta.presentation);
+    if (!art) fail(file, 1, 'invalid presentation: check icons, paths, viewBox and the 12288 byte limit');
+    const highlights = GROUPS.flatMap((key) => release.app?.[key] ?? []).filter((line) => line.startsWith('**'));
+    if (art.icons.length !== highlights.length) fail(file, 1, 'provide one icon per bold App highlight, in group order');
+    release.presentation = JSON.stringify(art);
+  }
   return release;
 };
 
@@ -200,14 +208,18 @@ const groupsToJson = (groups) => {
 };
 
 /** `changelog/index.json`: released versions only, newest first. */
-export const renderIndex = ({ releases }) => `${JSON.stringify(releases.map((release) => ({
-  version: release.version,
-  date: release.date,
-  title: release.title,
-  intro: release.intro.join('\n') || null,
-  app: groupsToJson(release.app),
-  vscode: groupsToJson(release.vscode),
-})), null, 2)}\n`;
+export const renderIndex = ({ releases }) => `${JSON.stringify(releases.map((release) => {
+  const entry = {
+    version: release.version,
+    date: release.date,
+    title: release.title,
+    intro: release.intro.join('\n') || null,
+  };
+  if (release.presentation) entry.presentation = release.presentation;
+  entry.app = groupsToJson(release.app);
+  entry.vscode = groupsToJson(release.vscode);
+  return entry;
+}), null, 2)}\n`;
 
 /**
  * Every generated file, keyed by path relative to the repo root. The legacy
@@ -248,7 +260,8 @@ export const promoteUnreleased = (directory, version, date) => {
   if (bullets.length === 0) throw new Error('changelog/unreleased.md has no bullets; write the release notes before releasing');
   if (!release.title) throw new Error('changelog/unreleased.md has no title; add a `title:` line to its front matter before releasing');
   const body = text.replace(/^---\n[\s\S]*?\n---\n/, '');
-  fs.writeFileSync(target, `---\nversion: ${version}\ndate: ${date}\ntitle: ${release.title}\n---\n\n${body.replace(/^\n+/, '')}`);
+  const presentation = release.presentation ? `presentation: ${release.presentation}\n` : '';
+  fs.writeFileSync(target, `---\nversion: ${version}\ndate: ${date}\ntitle: ${release.title}\n${presentation}---\n\n${body.replace(/^\n+/, '')}`);
   fs.writeFileSync(source, UNRELEASED_TEMPLATE);
   return target;
 };

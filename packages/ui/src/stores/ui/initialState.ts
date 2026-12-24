@@ -1,8 +1,10 @@
 import { DEFAULT_PLAN_MODE_DIRECTORY } from '@pialo/contracts';
 import { DEFAULT_MONO_FONT, DEFAULT_UI_FONT, DEFAULT_UI_FONT_WEIGHT } from '@/lib/fontOptions';
+import { DEFAULT_CHAT_LINE_HEIGHT } from '@/lib/typography';
 import { getStoredMobileKeyboardMode } from '@/lib/mobileKeyboardMode';
 import { sanitizeWorkStatusSectionOrder } from '@/components/chat/work-status/sections';
 import { DEFAULT_LARGE_TEXT_PASTE_BEHAVIOR, DEFAULT_CODE_FONT_SIZE, DEFAULT_CONTEXT_EDITOR_TREE_WIDTH, DEFAULT_UI_FONT_SIZE } from './preferences';
+import { DEFAULT_SELECTION_QUICK_REPLIES } from '@/lib/selectionQuickReplies';
 import type { UIStore } from './types';
 
 const LEFT_SIDEBAR_DEFAULT_WIDTH = 280;
@@ -83,6 +85,7 @@ export const createInitialUIState = (): Pick<UIStore,
   | 'fontSize'
   | 'uiFontSize'
   | 'codeFontSize'
+  | 'chatLineHeight'
   | 'terminalShell'
   | 'terminalLoginShells'
   | 'terminalCloseOnExit'
@@ -122,6 +125,7 @@ export const createInitialUIState = (): Pick<UIStore,
   | 'questionsInChat'
   | 'notifyOnCompletion'
   | 'notifyOnError'
+  | 'notifyOnSubagentErrors'
   | 'notifyOnQuestion'
   | 'summarizeLastMessage'
   | 'summaryThreshold'
@@ -142,6 +146,8 @@ export const createInitialUIState = (): Pick<UIStore,
   | 'subsessionNewTaskPrompt'
   | 'subsessionWaitsEnabled'
   | 'subsessionLeadEnabled'
+  | 'subsessionLeadWakeImmediately'
+  | 'subsessionLeadModelApproval'
   | 'permissionDefaultMode'
   | 'inputSpellcheckEnabled'
   | 'largeTextPasteBehavior'
@@ -151,7 +157,8 @@ export const createInitialUIState = (): Pick<UIStore,
   | 'chatWidth'
   | 'copyMessagesAsPlainText'
   | 'stickyUserHeader'
-  | 'savePastedImagesAsFiles'
+  | 'selectionQuickReplies'
+  | 'attachmentSaveMode'
   | 'isExpandedInput'
   | 'shortcutOverrides'
   | 'fileEditorKeymap'
@@ -167,7 +174,7 @@ export const createInitialUIState = (): Pick<UIStore,
   contextRailHiddenSurfaces: [],
   mobileWorkspaceTabOrder: [],
   mobileWorkspaceHiddenTabs: [],
-  mobileWorkStatusHiddenSections: ['subagents'],
+  mobileWorkStatusHiddenSections: ['subagents', 'mcp'],
   contextSurfaceZones: {},
   contextEditorTreeVisible: true,
   contextEditorVisible: true,
@@ -182,7 +189,7 @@ export const createInitialUIState = (): Pick<UIStore,
   workStatusPanelVisible: false,
   workStatusPanelFits: false,
   workStatusOverlayOpen: false,
-  workStatusHiddenSections: [],
+  workStatusHiddenSections: ['mcp'],
   workStatusSectionOrder: sanitizeWorkStatusSectionOrder([]),
   workStatusSectionOrderExplicit: false,
   workStatusHiddenSectionsExplicit: false,
@@ -232,6 +239,7 @@ export const createInitialUIState = (): Pick<UIStore,
   fontSize: 100,
   uiFontSize: DEFAULT_UI_FONT_SIZE,
   codeFontSize: DEFAULT_CODE_FONT_SIZE,
+  chatLineHeight: DEFAULT_CHAT_LINE_HEIGHT,
   terminalShell: 'auto',
   terminalLoginShells: [],
   terminalCloseOnExit: true,
@@ -271,6 +279,7 @@ export const createInitialUIState = (): Pick<UIStore,
   questionsInChat: false,
   notifyOnCompletion: true,
   notifyOnError: true,
+  notifyOnSubagentErrors: false,
   notifyOnQuestion: true,
   summarizeLastMessage: false,
   summaryThreshold: 200,
@@ -291,6 +300,8 @@ export const createInitialUIState = (): Pick<UIStore,
   subsessionNewTaskPrompt: 'ask',
   subsessionWaitsEnabled: true,
   subsessionLeadEnabled: true,
+  subsessionLeadWakeImmediately: false,
+  subsessionLeadModelApproval: false,
   permissionDefaultMode: 'ask',
   inputSpellcheckEnabled: false,
   largeTextPasteBehavior: DEFAULT_LARGE_TEXT_PASTE_BEHAVIOR,
@@ -300,7 +311,8 @@ export const createInitialUIState = (): Pick<UIStore,
   chatWidth: 'default',
   copyMessagesAsPlainText: true,
   stickyUserHeader: false,
-  savePastedImagesAsFiles: false,
+  selectionQuickReplies: [...DEFAULT_SELECTION_QUICK_REPLIES],
+  attachmentSaveMode: 'none',
   isExpandedInput: false,
   shortcutOverrides: {},
   fileEditorKeymap: 'default',

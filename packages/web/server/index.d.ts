@@ -1,6 +1,20 @@
 import type { Express } from "express";
 import type { Server } from "http";
 
+export type UpdateIdleReason =
+  | 'running-session'
+  | 'background-work'
+  | 'pending-input'
+  | 'scheduled-task'
+  | 'relay-client'
+  | 'relay-unreachable'
+  | 'active-tunnel';
+
+export interface UpdateIdleStatus {
+  state: 'idle' | 'busy';
+  reasons: UpdateIdleReason[];
+}
+
 export interface WebUiServerController {
   expressApp: Express;
   httpServer: Server;
@@ -15,6 +29,8 @@ export interface WebUiServerController {
       runningScheduledTasksCount: number;
     };
   };
+  getUpdateIdleStatus: () => Promise<UpdateIdleStatus>;
+  subscribeLocalWork: (listener: (working: boolean) => void) => () => void;
   stop: (options?: { exitProcess?: boolean }) => Promise<void>;
 }
 

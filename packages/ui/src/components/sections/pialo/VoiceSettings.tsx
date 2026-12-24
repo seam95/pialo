@@ -13,7 +13,6 @@ import { Radio } from '@/components/ui/radio';
 import { Button } from '@/components/ui/button';
 import { NumberInput } from '@/components/ui/number-input';
 import { Icon } from "@/components/icon/Icon";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import {
     SettingsSection,
     SettingsCheckboxRow,
@@ -36,74 +35,18 @@ import { disposePreviewAudio } from './voicePreviewAudio';
 import { toast } from '@/components/ui';
 import type { VoiceApiKeyKind } from '@/lib/voiceKeysApi';
 import { Spinner } from '@/components/ui/spinner';
+import { LanguageVoicesField } from './LanguageVoicesField';
+import { LocalTtsModelManager } from './LocalTtsModelManager';
+import { useLocalTtsModels } from '@/hooks/useLocalTtsModels';
+import {
+    LOCAL_STT_MODELS,
+    buildLocalTtsVoiceOptions,
+    localTtsVoiceKey,
+    type LocalTtsModelState,
+    type LocalTtsVoiceOption,
+} from './localVoiceOptions';
 
 const VOICE_TEXT_INPUT_CLASS = 'tr-surface-elevated tr-raised tr-field w-full min-w-0 h-8 rounded-md bg-surface-elevated px-3 typography-ui-label text-foreground placeholder:text-muted-foreground focus:outline-none';
-
-const LOCAL_STT_MODELS = [
-    {
-        id: 'parakeet-tdt-0.6b-v2-int8',
-        labelKey: 'settings.voice.page.stt.model.parakeetV2',
-        badgeKey: 'settings.voice.page.stt.badge.bestForEnglish',
-        accuracy: 5,
-        speed: 5,
-        size: '460 MB',
-        languageHint: false,
-    },
-    {
-        id: 'parakeet-ultra-int8',
-        labelKey: 'settings.voice.page.stt.model.parakeetUltra',
-        badgeKey: 'settings.voice.page.stt.badge.bestForMultilingual',
-        accuracy: 5,
-        speed: 4,
-        size: '485 MB',
-        languageHint: false,
-    },
-    {
-        id: 'parakeet-tdt-0.6b-v3-int8',
-        labelKey: 'settings.voice.page.stt.model.parakeetV3',
-        badgeKey: null,
-        accuracy: 4,
-        speed: 4,
-        size: '465 MB',
-        languageHint: false,
-    },
-    {
-        id: 'whisper-large-v3-turbo-int8',
-        labelKey: 'settings.voice.page.stt.model.whisperTurbo',
-        badgeKey: null,
-        accuracy: 4,
-        speed: 1,
-        size: '1 GB',
-        languageHint: true,
-    },
-    {
-        id: 'qwen3-asr-0.6b-int8',
-        labelKey: 'settings.voice.page.stt.model.qwen3Asr',
-        badgeKey: null,
-        accuracy: 4,
-        speed: 3,
-        size: '1 GB',
-        languageHint: true,
-    },
-    {
-        id: 'whisper-tiny-int8',
-        labelKey: 'settings.voice.page.stt.model.whisperTiny',
-        badgeKey: null,
-        accuracy: 2,
-        speed: 4,
-        size: '115 MB',
-        languageHint: true,
-    },
-] as const;
-
-interface DictationModelState {
-    id: string;
-    description?: string;
-    installed: boolean;
-    downloading: boolean;
-    downloadProgress: number | null;
-    downloadError: string | null;
-}
 
 const RatingBar = ({ value, label }: { value: number; label: string }) => (
     <span className="flex items-center gap-1.5" title={`${label}: ${value}/5`}>
@@ -129,7 +72,7 @@ const LocalModelPicker = ({
 }) => {
     const { t } = useI18n();
     const tUnsafe = useCallback((key: string) => t(key as Parameters<typeof t>[0]), [t]);
-    const [models, setModels] = useState<Map<string, DictationModelState>>(new Map());
+    const [models, setModels] = useState<Map<string, LocalTtsModelState>>(new Map());
     const [activeModelId, setActiveModelId] = useState<string | null>(null);
     const [requestingId, setRequestingId] = useState<string | null>(null);
 
@@ -143,7 +86,7 @@ const LocalModelPicker = ({
             }
             const data = await response.json();
             if (Array.isArray(data?.models)) {
-                setModels(new Map(data.models.map((m: DictationModelState) => [m.id, m])));
+                setModels(new Map(data.models.map((m: LocalTtsModelState) => [m.id, m])));
             }
             setActiveModelId(data?.activeModel ?? null);
         } catch {
@@ -299,252 +242,6 @@ const LocalModelPicker = ({
     );
 };
 
-const KOKORO_VOICE_OPTIONS = [
-    { id: 0, label: 'Alloy (af)' },
-    { id: 1, label: 'Bella (af)' },
-    { id: 2, label: 'Nicole (af)' },
-    { id: 3, label: 'Sarah (af)' },
-    { id: 4, label: 'Sky (af)' },
-    { id: 5, label: 'Adam (am)' },
-    { id: 6, label: 'Michael (am)' },
-    { id: 7, label: 'Emma (bf)' },
-    { id: 8, label: 'Isabella (bf)' },
-    { id: 9, label: 'George (bm)' },
-    { id: 10, label: 'Lewis (bm)' },
-];
-
-const LOCAL_TTS_MODEL_ID = 'kokoro-en-v0_19';
-
-const KOKORO_MULTI_LANG_MODEL_ID = 'kokoro-multi-lang-v1_1';
-const KOKORO_MULTI_LANG_VOICE_OPTIONS = [
-    { id: 0, label: 'Maple (af)' },
-    { id: 1, label: 'Sol (af)' },
-    { id: 2, label: 'Vale (bf)' },
-    { id: 3, label: 'Xiaoxiao (zf)' },
-    { id: 58, label: 'Yunxi (zm)' },
-];
-
-interface LocalTtsVoiceOption {
-    modelId: string;
-    speakerId: number;
-    label: string;
-}
-
-const localTtsVoiceKey = (modelId: string, speakerId: number): string => `${modelId}:${speakerId}`;
-
-const useLocalTtsModels = () => {
-    const [models, setModels] = useState<DictationModelState[]>([]);
-    const [requestingId, setRequestingId] = useState<string | null>(null);
-
-    const refresh = useCallback(async () => {
-        try {
-            const response = await runtimeFetch('/api/dictation/status', { query: { provider: 'local' } });
-            if (!response.ok) {
-                return;
-            }
-            const data = await response.json();
-            if (Array.isArray(data?.ttsModels)) {
-                setModels(data.ttsModels);
-            }
-        } catch {
-            // Display-only status; keep the previous state on fetch failure.
-        }
-    }, []);
-
-    useEffect(() => {
-        void refresh();
-    }, [refresh]);
-
-    const anyDownloading = models.some((model) => model.downloading);
-    useEffect(() => {
-        if (!anyDownloading) {
-            return;
-        }
-        const interval = setInterval(() => {
-            void refresh();
-        }, 2000);
-        return () => clearInterval(interval);
-    }, [anyDownloading, refresh]);
-
-    const request = useCallback(async (modelId: string, method: 'POST' | 'DELETE') => {
-        setRequestingId(modelId);
-        try {
-            const path = method === 'POST'
-                ? `/api/dictation/models/${modelId}/download`
-                : `/api/dictation/models/${modelId}`;
-            await runtimeFetch(path, { method });
-            await refresh();
-        } catch {
-            // Status refresh reports errors.
-        } finally {
-            setRequestingId(null);
-        }
-    }, [refresh]);
-
-    return { models, requestingId, request, refresh };
-};
-
-const buildLocalTtsVoiceOptions = (models: DictationModelState[]): LocalTtsVoiceOption[] => {
-    const options: LocalTtsVoiceOption[] = KOKORO_VOICE_OPTIONS.map((voice) => ({
-        modelId: LOCAL_TTS_MODEL_ID,
-        speakerId: voice.id,
-        label: voice.label,
-    }));
-    for (const model of models) {
-        if (model.id === LOCAL_TTS_MODEL_ID || !model.installed) continue;
-        if (model.id === KOKORO_MULTI_LANG_MODEL_ID) {
-            for (const voice of KOKORO_MULTI_LANG_VOICE_OPTIONS) {
-                options.push({ modelId: model.id, speakerId: voice.id, label: `${voice.label} · Kokoro zh/en` });
-            }
-            continue;
-        }
-        options.push({ modelId: model.id, speakerId: 0, label: model.description ?? model.id });
-    }
-    return options;
-};
-
-const LocalTtsModelRow = ({
-    model,
-    requestingId,
-    request,
-    t,
-}: {
-    model: DictationModelState;
-    requestingId: string | null;
-    request: (modelId: string, method: 'POST' | 'DELETE') => Promise<void>;
-    t: ReturnType<typeof useI18n>['t'];
-}) => (
-    <div className="flex items-center gap-2 py-1.5">
-        <span className="typography-ui-label text-foreground">{model.description ?? model.id}</span>
-        {model.installed ? (
-            <>
-                <Icon
-                    name="checkbox-circle"
-                    className="h-4 w-4 text-[var(--status-success)]"
-                    aria-label={t('settings.voice.page.stt.modelInstalled')}
-                />
-                <Button
-                    variant="ghost"
-                    size="xs"
-                    className="h-6 w-6 p-0 text-muted-foreground hover:text-[var(--status-error)]"
-                    disabled={requestingId !== null}
-                    onClick={() => { void request(model.id, 'DELETE'); }}
-                    title={t('settings.voice.page.stt.modelDelete')}
-                    aria-label={t('settings.voice.page.stt.modelDelete')}
-                >
-                    <Icon name="delete-bin" className="h-4 w-4" />
-                </Button>
-            </>
-        ) : model.downloading ? (
-            <span className="flex items-center gap-1.5">
-                <Spinner className="h-3.5 w-3.5 text-muted-foreground" />
-                <span className="typography-ui-compact tabular-nums text-muted-foreground">
-                    {typeof model.downloadProgress === 'number' ? `${model.downloadProgress}%` : ''}
-                </span>
-            </span>
-        ) : (
-            <Button
-                variant="ghost"
-                size="xs"
-                className="h-6 w-6 p-0"
-                disabled={requestingId !== null}
-                onClick={() => { void request(model.id, 'POST'); }}
-                title={t('settings.voice.page.stt.modelDownload')}
-                aria-label={t('settings.voice.page.stt.modelDownload')}
-            >
-                <Icon name="download" className="h-4 w-4" />
-            </Button>
-        )}
-        {model.downloadError ? (
-            <span className="typography-meta text-[var(--status-error)]">{model.downloadError}</span>
-        ) : null}
-    </div>
-);
-
-const LocalTtsModelStatus = ({ models, requestingId, request }: ReturnType<typeof useLocalTtsModels>) => {
-    const { t } = useI18n();
-    const [availableOpen, setAvailableOpen] = useState(false);
-    const [filter, setFilter] = useState('');
-
-    if (models.length === 0) {
-        return null;
-    }
-
-    const inline: DictationModelState[] = [];
-    const available: DictationModelState[] = [];
-    for (const model of models) {
-        if (model.id === LOCAL_TTS_MODEL_ID || model.installed || model.downloading || model.downloadError) {
-            inline.push(model);
-        } else {
-            available.push(model);
-        }
-    }
-
-    const query = filter.trim().toLowerCase();
-    const filtered = query
-        ? available.filter((m) =>
-            (m.description ?? '').toLowerCase().includes(query) ||
-            m.id.toLowerCase().includes(query))
-        : available;
-
-    return (
-        <div className="flex flex-col">
-            {inline.map((model) => (
-                <LocalTtsModelRow
-                    key={model.id}
-                    model={model}
-                    requestingId={requestingId}
-                    request={request}
-                    t={t}
-                />
-            ))}
-            {available.length > 0 ? (
-                <Collapsible open={availableOpen} onOpenChange={setAvailableOpen}>
-                    <CollapsibleTrigger className="group flex w-full items-center justify-between py-1 hover:bg-transparent">
-                        <div className="flex items-center gap-1.5 text-start">
-                            <span className="typography-ui-label font-normal text-foreground">
-                                {t('settings.voice.page.localTts.availableToDownload')}
-                            </span>
-                            <span className="typography-micro text-muted-foreground">
-                                ({available.length})
-                            </span>
-                        </div>
-                        <Icon
-                            name={availableOpen ? 'arrow-down-s' : 'arrow-right-s'}
-                            className="h-4 w-4 text-muted-foreground transition-colors group-hover:text-foreground"
-                        />
-                    </CollapsibleTrigger>
-                    <CollapsibleContent className="pt-1">
-                        <input
-                            type="text"
-                            value={filter}
-                            onChange={(e) => setFilter(e.target.value)}
-                            placeholder={t('settings.voice.page.localTts.filterPlaceholder')}
-                            aria-label={t('settings.voice.page.localTts.filterPlaceholder')}
-                            className={cn(VOICE_TEXT_INPUT_CLASS, 'mb-1')}
-                        />
-                        {filtered.length === 0 ? (
-                            <div className="typography-meta py-1.5 text-muted-foreground">
-                                {t('settings.voice.page.localTts.filterNoMatch')}
-                            </div>
-                        ) : (
-                            filtered.map((model) => (
-                                <LocalTtsModelRow
-                                    key={model.id}
-                                    model={model}
-                                    requestingId={requestingId}
-                                    request={request}
-                                    t={t}
-                                />
-                            ))
-                        )}
-                    </CollapsibleContent>
-                </Collapsible>
-            ) : null}
-        </div>
-    );
-};
-
 const OPENAI_VOICE_OPTIONS = [
     { value: 'alloy', label: 'Alloy' },
     { value: 'ash', label: 'Ash' },
@@ -631,18 +328,23 @@ export const VoiceSettings: React.FC = () => {
     const setLocalTtsVoiceId = useConfigStore((state) => state.setLocalTtsVoiceId);
     const { speak: speakLocalTts, stop: stopLocalTts, isPlaying: isLocalTtsPlaying, error: localTtsError } = useLocalTTS();
     const previewRef = useRef<ReturnType<typeof startFocusedReading> | null>(null);
-    const beginPreview = useCallback((stopPlayback: () => void) => {
+    const [playingLanguage, setPlayingLanguage] = useState<string | null>(null);
+    const beginPreview = useCallback((stopPlayback: () => void, language: string | null = null) => {
         const preview = startFocusedReading('voice-settings-preview', () => {
             stopPlayback();
-            if (previewRef.current === preview) previewRef.current = null;
+            if (previewRef.current === preview) {
+                previewRef.current = null;
+                setPlayingLanguage(null);
+            }
         });
         previewRef.current = preview;
+        setPlayingLanguage(language);
         return preview;
     }, []);
     useEffect(() => () => previewRef.current?.stop(), []);
 
     const previewLocalVoice = useCallback(() => {
-        if (isLocalTtsPlaying) {
+        if (isLocalTtsPlaying && playingLanguage === null) {
             previewRef.current?.stop();
             return;
         }
@@ -657,7 +359,27 @@ export const VoiceSettings: React.FC = () => {
             onEnd: preview.finish,
             onError: preview.finish,
         });
-    }, [isLocalTtsPlaying, localTtsModelId, localTtsVoiceId, localTtsVoiceOptions, speakLocalTts, stopLocalTts, beginPreview, t]);
+    }, [isLocalTtsPlaying, playingLanguage, localTtsModelId, localTtsVoiceId, localTtsVoiceOptions, speakLocalTts, stopLocalTts, beginPreview, t]);
+
+    const previewLocalLanguageVoice = useCallback((voice: LocalTtsVoiceOption, language: string, sample: string) => {
+        if (playingLanguage === language) {
+            previewRef.current?.stop();
+            return;
+        }
+        const preview = beginPreview(stopLocalTts, language);
+        const finish = () => {
+            preview.finish();
+            if (previewRef.current === preview) setPlayingLanguage(null);
+        };
+        void speakLocalTts(sample, {
+            model: voice.modelId,
+            speakerId: voice.speakerId,
+            speed: useConfigStore.getState().speechRate,
+            beforePlayback: preview.beforePlayback,
+            onEnd: finish,
+            onError: finish,
+        });
+    }, [playingLanguage, beginPreview, stopLocalTts, speakLocalTts]);
     const browserVoice = useConfigStore((state) => state.browserVoice);
     const setBrowserVoice = useConfigStore((state) => state.setBrowserVoice);
     const openaiVoice = useConfigStore((state) => state.openaiVoice);
@@ -830,17 +552,21 @@ export const VoiceSettings: React.FC = () => {
         path: string,
         body: Record<string, unknown>,
         setPlaying: (playing: boolean) => void,
+        language: string | null = null,
     ) => {
         let audio: HTMLAudioElement | null = null;
         let started = false;
         const preview = beginPreview(() => {
             disposePreviewAudio(audio);
             setPlaying(false);
-        });
+        }, language);
         const finish = () => {
             preview.finish();
             disposePreviewAudio(audio);
-            if (previewRef.current === preview) setPlaying(false);
+            if (previewRef.current === preview) {
+                setPlaying(false);
+                setPlayingLanguage(null);
+            }
         };
         setPlaying(true);
         try {
@@ -878,7 +604,7 @@ export const VoiceSettings: React.FC = () => {
     }, [beginPreview]);
 
     const previewVoice = useCallback(() => {
-        if (isPreviewPlaying) {
+        if (isPreviewPlaying && playingLanguage === null) {
             previewRef.current?.stop();
             return;
         }
@@ -887,7 +613,19 @@ export const VoiceSettings: React.FC = () => {
             voice: sayVoice,
             rate: Math.round(100 + (speechRate - 0.5) * 200),
         }, setIsPreviewPlaying);
-    }, [isPreviewPlaying, playAudioPreview, sayVoice, speechRate, t]);
+    }, [isPreviewPlaying, playingLanguage, playAudioPreview, sayVoice, speechRate, t]);
+
+    const previewSayLanguageVoice = useCallback((voice: string, language: string, sample: string) => {
+        if (playingLanguage === language) {
+            previewRef.current?.stop();
+            return;
+        }
+        void playAudioPreview('/api/tts/say/speak', {
+            text: sample,
+            voice,
+            rate: Math.round(100 + (speechRate - 0.5) * 200),
+        }, setIsPreviewPlaying, language);
+    }, [playingLanguage, playAudioPreview, speechRate]);
 
     const previewOpenAIVoice = useCallback(() => {
         if (isOpenAIPreviewPlaying) {
@@ -1223,7 +961,7 @@ export const VoiceSettings: React.FC = () => {
                             </div>
                         )}
 
-                        {voiceProvider === 'local' && <LocalTtsModelStatus {...localTtsModels} />}
+                        {voiceProvider === 'local' && <LocalTtsModelManager {...localTtsModels} />}
 
                         <div>
                             {voiceProvider === 'openai-compatible' ? null : (
@@ -1318,6 +1056,18 @@ export const VoiceSettings: React.FC = () => {
                                         </>
                                     )}
                                 </SettingsFieldRow>
+                            )}
+
+                            {(voiceProvider === 'local' || (voiceProvider === 'say' && isSayAvailable && sayVoices.length > 0)) && (
+                                <LanguageVoicesField
+                                    provider={voiceProvider}
+                                    models={localTtsModels.models}
+                                    voices={localTtsVoiceOptions}
+                                    sayVoices={sayVoices}
+                                    previewLocal={previewLocalLanguageVoice}
+                                    previewSay={previewSayLanguageVoice}
+                                    playingLanguage={playingLanguage}
+                                />
                             )}
 
                             <SettingsFieldRow label={t('settings.voice.page.field.speechRate')}>

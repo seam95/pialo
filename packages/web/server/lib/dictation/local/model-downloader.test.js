@@ -144,7 +144,7 @@ it('downloads a Node fetch body through fromWeb and reports byte progress', asyn
     expect(modelDir).toBe(path.join(root, spec.extractedDir));
     expect(await isLocalSttModelInstalled(root, modelId)).toBe(true);
     expect(progress.at(-1)).toEqual([STT_ARCHIVE.length, null]);
-    expect(fetchMock).toHaveBeenCalledExactlyOnceWith(spec.archiveUrl);
+    expect(fetchMock).toHaveBeenCalledExactlyOnceWith(spec.archiveUrl, expect.objectContaining({ signal: expect.any(AbortSignal) }));
   } finally {
     fetchMock.mockRestore();
     await rm(root, { recursive: true, force: true });
@@ -261,5 +261,121 @@ describe('Windows model installation', () => {
     expect(result.installed).toBe(false);
     expect(result.entries).toEqual(['.downloads']);
     expect(result.downloads).toEqual([]);
+  });
+});
+
+describe('bundle speech downloads and source resolution', () => {
+  it('resolves HuggingFace and ModelScope URLs and supports mirror overrides', async () => {
+    const { normalizeModelDownloadSource, resolveAssetDownloadUrl } = await import('./model-download-source.js');
+    const hfUrl = 'https://huggingface.co/supertone/supertonic-3/resolve/rev1/onnx/tts.json';
+    expect(normalizeModelDownloadSource(undefined, {})).toBe('huggingface');
+    expect(normalizeModelDownloadSource(undefined, { PIALO_MODEL_DOWNLOAD_SOURCE: 'modelscope' })).toBe('modelscope');
+    expect(normalizeModelDownloadSource('modelscope', {})).toBe('modelscope');
+    expect(resolveAssetDownloadUrl(hfUrl, 'huggingface', {})).toBe(hfUrl);
+    expect(resolveAssetDownloadUrl(hfUrl, 'huggingface', { PIALO_HF_ENDPOINT: 'https://hf-mirror.example/' }))
+      .toBe('https://hf-mirror.example/supertone/supertonic-3/resolve/rev1/onnx/tts.json');
+    expect(resolveAssetDownloadUrl(hfUrl, 'modelscope', {}))
+      .toBe('https://modelscope.cn/models/supertone/supertonic-3/resolve/rev1/onnx/tts.json');
+    expect(resolveAssetDownloadUrl(hfUrl, 'modelscope', {
+      PIALO_MODELSCOPE_ENDPOINT: 'https://ms.example/',
+      PIALO_MODELSCOPE_REPO_MAP: JSON.stringify({ 'supertone/supertonic-3': 'org/custom-supertonic' }),
+    })).toBe('https://ms.example/models/org/custom-supertonic/resolve/rev1/onnx/tts.json');
+
+    const { resolveSpeechDownloads } = await import('./model-downloader.js');
+    const spec = getLocalSttModelSpec('supertonic-3');
+    const msFiles = resolveSpeechDownloads(spec, 'modelscope', 'linux-x64', {});
+    expect(msFiles.some((file) => file.url.startsWith('https://modelscope.cn/models/supertone/supertonic-3/'))).toBe(true);
+    expect(msFiles.some((file) => file.name === 'python.tar.gz')).toBe(true);
+  });
+
+  it('rejects bundle downloads with mismatched byte size or checksum and cleans staging', async () => {
+    const { readdir } = await import('node:fs/promises');
+    const { createHash } = await import('node:crypto');
+    const root = await mkdtemp(path.join(tmpdir(), 'pialo-bundle-verify-'));
+    const nativeFetch = globalThis.fetch;
+    const spec = getLocalSttModelSpec('supertonic-3');
+    const { resolveSpeechDownloads } = await import('./model-downloader.js');
+    const [firstFile] = resolveSpeechDownloads(spec, 'modelscope');
+    const previousBytes = firstFile.bytes;
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+      expect(String(url)).toContain('https://modelscope.cn/');
+      return nativeFetch(`data:application/octet-stream;base64,${Buffer.from('bad-payload').toString('base64')}`);
+    });
+    try {
+      await expect(ensureLocalSttModel({
+        modelsDir: root,
+        modelId: 'supertonic-3',
+        downloadSource: 'modelscope',
+      })).rejects.toThrow(/does not match its checksum/);
+      expect(await readdir(root)).toEqual([]);
+      expect(createHash('sha256').update('bad-payload').digest('hex')).not.toBe(firstFile.sha256);
+      expect(previousBytes).toBeGreaterThan(0);
+    } finally {
+      fetchMock.mockRestore();
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it('aborts oversized headers, oversized streams, and mid-stream stalls with cleanup', async () => {
+    const { readdir } = await import('node:fs/promises');
+    const root = await mkdtemp(path.join(tmpdir(), 'pialo-bundle-bounds-'));
+    const spec = getLocalSttModelSpec('supertonic-3');
+    const { resolveSpeechDownloads } = await import('./model-downloader.js');
+    const [firstFile] = resolveSpeechDownloads(spec, 'modelscope');
+    let bodyCancelled = false;
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementationOnce(async () => new Response(
+      new ReadableStream({
+        cancel() { bodyCancelled = true; },
+      }),
+      { status: 200, headers: { 'content-length': String(firstFile.bytes + 1) } },
+    ));
+    try {
+      await expect(ensureLocalSttModel({
+        modelsDir: root,
+        modelId: 'supertonic-3',
+        downloadSource: 'modelscope',
+      })).rejects.toThrow(/exceeds expected size/);
+      expect(bodyCancelled).toBe(true);
+      expect(await readdir(root)).toEqual([]);
+
+      fetchMock.mockImplementationOnce(async () => new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.enqueue(new Uint8Array(Math.floor(firstFile.bytes / 2) + 16));
+            controller.enqueue(new Uint8Array(Math.floor(firstFile.bytes / 2) + 16));
+            controller.close();
+          },
+        }),
+        { status: 200 },
+      ));
+      await expect(ensureLocalSttModel({
+        modelsDir: root,
+        modelId: 'supertonic-3',
+        downloadSource: 'modelscope',
+      })).rejects.toThrow(/exceeded expected size/);
+      expect(await readdir(root)).toEqual([]);
+
+      fetchMock.mockImplementationOnce(async (_url, init) => new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.enqueue(new Uint8Array(16));
+            init?.signal?.addEventListener('abort', () => {
+              try { controller.error(init.signal.reason); } catch {}
+            }, { once: true });
+          },
+        }),
+        { status: 200 },
+      ));
+      await expect(ensureLocalSttModel({
+        modelsDir: root,
+        modelId: 'supertonic-3',
+        downloadSource: 'modelscope',
+        idleTimeoutMs: 40,
+      })).rejects.toThrow(/timed out/);
+      expect(await readdir(root)).toEqual([]);
+    } finally {
+      fetchMock.mockRestore();
+      await rm(root, { recursive: true, force: true });
+    }
   });
 });

@@ -89,12 +89,7 @@ import { readSessionTranscript } from './session-projection.js';
 import { createSessionLifecycle } from './session-lifecycle.js';
 import type { SessionArchiveReader } from './session-summary-state.js';
 import { createPiSessionManager, type PiSessionManager } from './session-manager.js';
-import {
-  createSessionTitleController,
-  normalizeTitleInput,
-  parseGeneratedTitle,
-  SESSION_TITLE_SYSTEM_PROMPT,
-} from './session-title.js';
+import { createSessionTitleController, normalizeTitleInput, parseGeneratedTitle, resolveSessionTitleModel, SESSION_TITLE_SYSTEM_PROMPT } from './session-title.js';
 import type { SessionTitleStore } from '../host-sessions/session-title-store.js';
 import type { createSessionMetadataStore } from '../host-sessions/session-metadata-store.js';
 
@@ -148,6 +143,9 @@ export interface PiHostOptions {
   getSubsessionNewTaskPrompt?: () => Promise<SubsessionNewTaskPrompt>;
   isSubsessionWaitsEnabled?: () => Promise<boolean>;
   isSubsessionLeadEnabled?: () => Promise<boolean>;
+  isSubsessionLeadWakeImmediately?: () => Promise<boolean>;
+  isSubsessionLeadModelApproval?: () => Promise<boolean>;
+  getSessionTitleModel?: () => Promise<string | undefined>;
   fetchImpl?: typeof fetch;
   log?: { warn: (message: string, error?: Error) => void };
 }
@@ -272,7 +270,7 @@ export function createPiHost(options: PiHostOptions): PiHost {
   });
   const images = createImageStore();
   const generation = createPiRuntimeGenerationRuntime();
-  const titles = createSessionTitleController<Model<string>>({
+  const titleDeps: Parameters<typeof createSessionTitleController<Model<string>>>[0] = {
     store: options.sessionTitleStore ?? null,
     generate: async (input, model, signal) => {
       const runtime = (await generation.getGeneration()).runtime;
@@ -286,7 +284,9 @@ export function createPiHost(options: PiHostOptions): PiHost {
       );
       return parseGeneratedTitle(textOfAssistantMessage(message));
     },
-  });
+  };
+  if (options.getSessionTitleModel) titleDeps.resolveModel = async (fallback) => resolveSessionTitleModel(await options.getSessionTitleModel?.(), (await generation.getGeneration()).runtime, fallback);
+  const titles = createSessionTitleController<Model<string>>(titleDeps);
   const modelsFile = createModelsFileRuntime();
   const trash = createTrashRuntime(options.trashFile);
   const toolResponses: ToolResponseRegistry = createToolResponseRegistry({
@@ -436,7 +436,7 @@ export function createPiHost(options: PiHostOptions): PiHost {
     findSession: async (sessionId, directory) => ((await sessionManager.list({ directory })).sessions.find((session) => session.sessionId === sessionId) ?? null),
     sessions: () => lifecycle.sessions.values(), inputQueue: () => sessionManager.inputQueue,
     publishResources: (sessionId) => publishSessionResources(sessionId), publishSettingChanged: () => publishCatalogChanged('global', null),
-    isSubsessionWaitsEnabled: options.isSubsessionWaitsEnabled ?? (async () => true), isSubsessionLeadEnabled: options.isSubsessionLeadEnabled ?? (async () => true), getSubsessionNewTaskPrompt: options.getSubsessionNewTaskPrompt ?? (async () => 'ask'),
+    isSubsessionWaitsEnabled: options.isSubsessionWaitsEnabled ?? (async () => true), isSubsessionLeadEnabled: options.isSubsessionLeadEnabled ?? (async () => true), isSubsessionLeadWakeImmediately: options.isSubsessionLeadWakeImmediately ?? (async () => false), isSubsessionLeadModelApproval: options.isSubsessionLeadModelApproval ?? (async () => false), getSubsessionNewTaskPrompt: options.getSubsessionNewTaskPrompt ?? (async () => 'ask'),
     toolResponses,
     sendHostNote: (sessionId, content, noteOptions) => {
       const hostMessage: Parameters<PiSessionManager['sendHostMessage']>[1] = { customType: noteOptions?.customType ?? 'subsession-proposal-started', content, display: false };
@@ -822,6 +822,7 @@ export function createPiHost(options: PiHostOptions): PiHost {
         const expected: Parameters<typeof sessionManager.removeQueued>[3] = {};
         if (input.queueRevision !== undefined) expected.queueRevision = input.queueRevision;
         if (input.expectedText !== undefined) expected.expectedText = input.expectedText;
+        if (input.submitted !== undefined) expected.submitted = input.submitted;
         return wireResult({ removed: await sessionManager.removeQueued(input.sessionId, input.kind, input.index, expected) });
       }
       case 'session.abort': {

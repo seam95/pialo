@@ -2,22 +2,40 @@ import * as React from 'react';
 
 import { Button } from '@/components/ui/button';
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import {
   getDesktopKeepAwake,
   getDesktopLaunchAtLogin,
   getDesktopMinimizeToTray,
+  getDesktopServerServiceStatus,
+  isDesktopKeepAwakeMode,
   isDesktopLocalOriginActive,
   isDesktopShell,
+  quitAndStopDesktopServer,
   restartDesktopApp,
+  restartDesktopServerService,
   setDesktopKeepAwake,
+  setDesktopKeepServerRunning,
   setDesktopLaunchAtLogin,
   setDesktopMinimizeToTray,
+  type DesktopKeepAwakeMode,
+  type DesktopServerServiceStatus,
 } from '@/lib/desktop';
+import { getDesktopAutoUpdate, setDesktopAutoUpdate } from '@/lib/desktopUpdates';
 import { useI18n } from '@/lib/i18n';
-import { loadDesktopSettings, updateDesktopSettings } from '@/lib/persistence';
+import { loadDesktopSettings, reportSettingsSaveState, updateDesktopSettings } from '@/lib/persistence';
 import {
   SettingsSection,
   SettingsCheckboxRow,
-  SETTINGS_OPTION_STACK_CLASS } from '@/components/sections/shared/SettingsSection';
+  SettingsFieldRow,
+  SETTINGS_OPTION_STACK_CLASS,
+  SETTINGS_SELECT_ROW_TRIGGER_CLASS,
+} from '@/components/sections/shared/SettingsSection';
 
 const SettingsErrorLine: React.FC<{ message: string | null }> = ({ message }) => (
   message ? <p className="typography-micro text-[var(--status-error)]">{message}</p> : null
@@ -40,8 +58,16 @@ export const DesktopAppSettings: React.FC = () => {
   const [savedLinuxNativeFrame, setSavedLinuxNativeFrame] = React.useState(false);
   const [draftLinuxNativeFrame, setDraftLinuxNativeFrame] = React.useState(false);
   const [keepAwakeSupported, setKeepAwakeSupported] = React.useState(false);
-  const [keepAwakeEnabled, setKeepAwakeEnabled] = React.useState(false);
+  const [keepAwakeSupportsPowerSource, setKeepAwakeSupportsPowerSource] = React.useState(false);
+  const [keepAwakeMode, setKeepAwakeMode] = React.useState<DesktopKeepAwakeMode>('off');
   const [isSavingKeepAwake, setIsSavingKeepAwake] = React.useState(false);
+  const [serverStatus, setServerStatus] = React.useState<DesktopServerServiceStatus | null>(null);
+  const [isSavingKeepRunning, setIsSavingKeepRunning] = React.useState(false);
+  const [isRestartingServer, setIsRestartingServer] = React.useState(false);
+  const [serverNotice, setServerNotice] = React.useState<string | null>(null);
+  const [autoUpdateSupported, setAutoUpdateSupported] = React.useState(false);
+  const [autoUpdateEnabled, setAutoUpdateEnabled] = React.useState(true);
+  const [isSavingAutoUpdate, setIsSavingAutoUpdate] = React.useState(false);
   const [appError, setAppError] = React.useState<string | null>(null);
 
   React.useEffect(() => {
@@ -135,7 +161,48 @@ export const DesktopAppSettings: React.FC = () => {
         return;
       }
       setKeepAwakeSupported(status?.supported === true);
-      setKeepAwakeEnabled(status?.enabled === true);
+      setKeepAwakeSupportsPowerSource(status?.supportsPowerSource === true);
+      setKeepAwakeMode(status?.mode ?? 'off');
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isLocalDesktop]);
+
+  React.useEffect(() => {
+    if (!isLocalDesktop) {
+      setServerStatus(null);
+      return;
+    }
+
+    let cancelled = false;
+    void (async () => {
+      const status = await getDesktopServerServiceStatus();
+      if (!cancelled) {
+        setServerStatus(status);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isLocalDesktop]);
+
+  React.useEffect(() => {
+    if (!isLocalDesktop) {
+      setAutoUpdateSupported(false);
+      return;
+    }
+
+    let cancelled = false;
+    void (async () => {
+      const status = await getDesktopAutoUpdate();
+      if (cancelled) {
+        return;
+      }
+      setAutoUpdateSupported(status?.supported === true);
+      setAutoUpdateEnabled(status?.enabled !== false);
     })();
 
     return () => {
@@ -194,29 +261,134 @@ export const DesktopAppSettings: React.FC = () => {
     }
   }, [isSavingMinimizeToTray, minimizeToTrayEnabled, minimizeToTraySupported, t]);
 
-  const handleKeepAwakeToggle = React.useCallback(async () => {
-    if (!keepAwakeSupported || isSavingKeepAwake) {
+  const keepAwakeOptions = React.useMemo(() => {
+    const options: Array<{ value: DesktopKeepAwakeMode; label: string }> = [
+      { value: 'off', label: t('settings.mobileApp.keepScreenAwake.option.off') },
+      { value: 'working', label: t('settings.mobileApp.keepScreenAwake.option.working') },
+    ];
+    if (keepAwakeSupportsPowerSource) {
+      options.push(
+        { value: 'plugged', label: t('settings.pialo.desktopNetwork.option.keepAwakePlugged') },
+        { value: 'working-or-plugged', label: t('settings.pialo.desktopNetwork.option.keepAwakeWorkingOrPlugged') },
+      );
+    }
+    options.push({ value: 'always', label: t('settings.mobileApp.keepScreenAwake.option.always') });
+    return options;
+  }, [keepAwakeSupportsPowerSource, t]);
+
+  const selectedKeepAwakeLabel = keepAwakeOptions.find((option) => option.value === keepAwakeMode)?.label
+    ?? t('settings.mobileApp.keepScreenAwake.option.off');
+
+  const handleKeepAwakeChange = React.useCallback(async (rawValue: string) => {
+    if (!keepAwakeSupported || isSavingKeepAwake || !isDesktopKeepAwakeMode(rawValue) || rawValue === keepAwakeMode) {
       return;
     }
 
-    const nextValue = !keepAwakeEnabled;
-    setKeepAwakeEnabled(nextValue);
+    const previousMode = keepAwakeMode;
+    setKeepAwakeMode(rawValue);
     setIsSavingKeepAwake(true);
     setAppError(null);
+    reportSettingsSaveState('saving');
 
     try {
-      const status = await setDesktopKeepAwake(nextValue);
-      if (!status?.supported) {
+      const status = await setDesktopKeepAwake(rawValue);
+      if (!status) {
+        throw new Error(t('settings.pialo.desktopNetwork.error.keepAwakeSaveFailed'));
+      }
+      if (!status.supported) {
         throw new Error(t('settings.pialo.desktopNetwork.error.keepAwakeUnsupported'));
       }
-      setKeepAwakeEnabled(status.enabled);
+      setKeepAwakeSupportsPowerSource(status.supportsPowerSource);
+      setKeepAwakeMode(status.mode);
+      reportSettingsSaveState('saved');
     } catch (cause) {
-      setKeepAwakeEnabled(!nextValue);
+      setKeepAwakeMode(previousMode);
       setAppError(cause instanceof Error ? cause.message : t('settings.pialo.desktopNetwork.error.keepAwakeSaveFailed'));
+      reportSettingsSaveState('error');
     } finally {
       setIsSavingKeepAwake(false);
     }
-  }, [isSavingKeepAwake, keepAwakeEnabled, keepAwakeSupported, t]);
+  }, [isSavingKeepAwake, keepAwakeMode, keepAwakeSupported, t]);
+
+  const handleKeepRunningToggle = React.useCallback(async (nextValue: boolean) => {
+    if (!serverStatus?.supported || serverStatus.blockedReason !== null || isSavingKeepRunning) {
+      return;
+    }
+    const previous = serverStatus.keepRunning;
+    setServerStatus((current) => (current ? { ...current, keepRunning: nextValue } : current));
+    setIsSavingKeepRunning(true);
+    setAppError(null);
+    setServerNotice(null);
+    reportSettingsSaveState('saving');
+    try {
+      const result = await setDesktopKeepServerRunning(nextValue);
+      if (!result) {
+        throw new Error(t('settings.pialo.desktopServer.error.saveFailed'));
+      }
+      setServerStatus((current) => (current ? { ...current, keepRunning: result.keepRunning } : current));
+      reportSettingsSaveState('saved');
+    } catch (cause) {
+      setServerStatus((current) => (current ? { ...current, keepRunning: previous } : current));
+      setAppError(cause instanceof Error ? cause.message : t('settings.pialo.desktopServer.error.saveFailed'));
+      reportSettingsSaveState('error');
+    } finally {
+      setIsSavingKeepRunning(false);
+    }
+  }, [isSavingKeepRunning, serverStatus, t]);
+
+  const handleRestartServer = React.useCallback(async () => {
+    if (!serverStatus?.supported || isRestartingServer) {
+      return;
+    }
+    setIsRestartingServer(true);
+    setAppError(null);
+    setServerNotice(null);
+    try {
+      const restarted = await restartDesktopServerService();
+      if (!restarted) {
+        throw new Error(t('settings.pialo.desktopServer.error.restartFailed'));
+      }
+      setServerNotice(t('settings.pialo.desktopServer.status.restarted'));
+    } catch (cause) {
+      setAppError(cause instanceof Error ? cause.message : t('settings.pialo.desktopServer.error.restartFailed'));
+    } finally {
+      setIsRestartingServer(false);
+    }
+  }, [isRestartingServer, serverStatus, t]);
+
+  const handleQuitAndStopServer = React.useCallback(async () => {
+    if (!serverStatus?.supported) {
+      return;
+    }
+    setAppError(null);
+    await quitAndStopDesktopServer();
+  }, [serverStatus]);
+
+  const handleAutoUpdateToggle = React.useCallback(async (nextValue: boolean) => {
+    if (!autoUpdateSupported || isSavingAutoUpdate) {
+      return;
+    }
+    const previous = autoUpdateEnabled;
+    setAutoUpdateEnabled(nextValue);
+    setIsSavingAutoUpdate(true);
+    setAppError(null);
+    reportSettingsSaveState('saving');
+    try {
+      const result = await setDesktopAutoUpdate(nextValue);
+      if (!result) {
+        throw new Error(t('settings.pialo.desktopUpdate.error.saveFailed'));
+      }
+      setAutoUpdateSupported(result.supported);
+      setAutoUpdateEnabled(result.enabled);
+      reportSettingsSaveState('saved');
+    } catch (cause) {
+      setAutoUpdateEnabled(previous);
+      setAppError(cause instanceof Error ? cause.message : t('settings.pialo.desktopUpdate.error.saveFailed'));
+      reportSettingsSaveState('error');
+    } finally {
+      setIsSavingAutoUpdate(false);
+    }
+  }, [autoUpdateEnabled, autoUpdateSupported, isSavingAutoUpdate, t]);
 
   const handleSaveAndRestart = React.useCallback(async () => {
     setIsSaving(true);
@@ -239,7 +411,8 @@ export const DesktopAppSettings: React.FC = () => {
     }
   }, [draftLinuxNativeFrame, t]);
 
-  const hasAppSettings = launchAtLoginSupported || isLinuxDesktop || minimizeToTraySupported || keepAwakeSupported;
+  const showServerSetting = Boolean(serverStatus && (serverStatus.supported || serverStatus.blockedReason === 'appimage'));
+  const hasAppSettings = launchAtLoginSupported || isLinuxDesktop || minimizeToTraySupported || keepAwakeSupported || showServerSetting || autoUpdateSupported;
 
   if (!hasAppSettings) {
     return null;
@@ -279,17 +452,62 @@ export const DesktopAppSettings: React.FC = () => {
         ) : null}
 
         {keepAwakeSupported ? (
-          <SettingsCheckboxRow
+          <SettingsFieldRow
             settingsItem="sessions.desktop-keep-awake"
-            checked={keepAwakeEnabled}
-            onChange={(checked) => {
-              if (checked === keepAwakeEnabled) return;
-              void handleKeepAwakeToggle();
-            }}
-            disabled={isSavingKeepAwake}
             label={t('settings.pialo.desktopNetwork.field.keepAwake')}
             info={t('settings.pialo.desktopNetwork.field.keepAwakeDescription')}
-            ariaLabel={t('settings.pialo.desktopNetwork.field.keepAwakeAria')}
+          >
+            <Select
+              value={keepAwakeMode}
+              onValueChange={(value) => {
+                void handleKeepAwakeChange(value);
+              }}
+              disabled={isSavingKeepAwake}
+            >
+              <SelectTrigger
+                aria-label={t('settings.pialo.desktopNetwork.field.keepAwakeAria')}
+                className={SETTINGS_SELECT_ROW_TRIGGER_CLASS}
+              >
+                <SelectValue>{selectedKeepAwakeLabel}</SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                {keepAwakeOptions.map((option) => (
+                  <SelectItem key={option.value} value={option.value}>
+                    {option.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </SettingsFieldRow>
+        ) : null}
+
+        {showServerSetting && serverStatus ? (
+          <SettingsCheckboxRow
+            settingsItem="sessions.desktop-keep-server-running"
+            checked={serverStatus.keepRunning}
+            onChange={(checked) => {
+              if (checked === serverStatus.keepRunning) return;
+              void handleKeepRunningToggle(checked);
+            }}
+            disabled={isSavingKeepRunning || serverStatus.blockedReason !== null}
+            label={t('settings.pialo.desktopServer.field.keepRunning')}
+            info={t('settings.pialo.desktopServer.field.keepRunningDescription')}
+            ariaLabel={t('settings.pialo.desktopServer.field.keepRunningAria')}
+          />
+        ) : null}
+
+        {autoUpdateSupported ? (
+          <SettingsCheckboxRow
+            settingsItem="sessions.desktop-auto-update"
+            checked={autoUpdateEnabled}
+            onChange={(checked) => {
+              if (checked === autoUpdateEnabled) return;
+              void handleAutoUpdateToggle(checked);
+            }}
+            disabled={isSavingAutoUpdate}
+            label={t('settings.pialo.desktopUpdate.field.autoDownload')}
+            info={t('settings.pialo.desktopUpdate.field.autoDownloadDescription')}
+            ariaLabel={t('settings.pialo.desktopUpdate.field.autoDownloadAria')}
           />
         ) : null}
 
@@ -306,7 +524,45 @@ export const DesktopAppSettings: React.FC = () => {
         ) : null}
       </div>
 
+      {serverStatus?.blockedReason === 'appimage' ? (
+        <p className="typography-micro text-muted-foreground">
+          {t('settings.pialo.desktopServer.blocked.appimage')}
+        </p>
+      ) : null}
+
+      {serverNotice ? (
+        <p className="typography-micro text-muted-foreground">{serverNotice}</p>
+      ) : null}
+
       <SettingsErrorLine message={appError} />
+
+      {serverStatus?.supported && serverStatus.running ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            size="xs"
+            variant="outline"
+            onClick={() => { void handleRestartServer(); }}
+            disabled={isRestartingServer}
+            className="!font-normal"
+          >
+            {isRestartingServer
+              ? t('settings.pialo.desktopServer.actions.restartingServer')
+              : t('settings.pialo.desktopServer.actions.restartServer')}
+          </Button>
+          {serverStatus.keepRunning ? (
+            <Button
+              type="button"
+              size="xs"
+              variant="outline"
+              onClick={() => { void handleQuitAndStopServer(); }}
+              className="!font-normal"
+            >
+              {t('settings.pialo.desktopServer.actions.quitAndStop')}
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
 
       {isLinuxDesktop ? (
         <Button

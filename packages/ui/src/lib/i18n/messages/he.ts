@@ -18,6 +18,8 @@ import { visualizeI18n } from './visualize.i18n';
 import { documentToolbarI18n } from './document-toolbar.i18n';
 import { updateDialogCanaryI18n } from './update-dialog-canary.i18n';
 import { aboutReleaseNotesI18n } from './about-release-notes.i18n';
+import { tourI18n } from './tour.i18n';
+import { voiceConversationI18n } from './voice-conversation.i18n';
 import { partLoadFailedI18n } from './part-load-failed.i18n';
 import { updateCheckErrorsI18n } from './update-check-errors.i18n';
 import { questionsInChatI18n } from './questions-in-chat.i18n';
@@ -85,6 +87,10 @@ import { backgroundCommandLogI18n } from './background-command-log.i18n';
 import { workStepsI18n } from './work-steps.i18n';
 import { contextInspectorI18n } from './context-inspector.i18n';
 import { unifiedChangesI18n } from './unified-changes.i18n';
+import { workStatusLayoutI18n } from './work-status-layout.i18n';
+import { approvalDenyReasonI18n } from './approval-deny-reason.i18n';
+import { pendingSteerI18n } from './pending-steer.i18n';
+import { desktopServerServiceI18n } from './desktop-server-service.i18n';
 
 export const dict = {
   'quota.family.zen': 'מודלי Zen',
@@ -119,6 +125,7 @@ export const dict = {
   'chat.liveActivity.toolCalls': 'קריאות לכלים: {count}',
   'chat.liveActivity.changedFile': 'שונה קובץ {count}',
   'chat.liveActivity.changedFiles': 'שונו {count} קבצים',
+  'chat.liveActivity.moreChangedFiles': 'עוד {count}',
   'chat.liveActivity.explored': 'סקר את בסיס הקוד',
   'chat.liveActivity.ranCommand': 'הורצה פקודה {count}',
   'chat.liveActivity.ranCommands': 'הורצו {count} פקודות',
@@ -207,6 +214,7 @@ export const dict = {
   'chat.message.context.codeCommentFile': 'הערה על {file}',
   'chat.message.context.chatQuote': 'ציטוט מהודעה קודמת',
   'chat.message.context.showQuoteSource': 'הצג בהודעה המקורית',
+  'chat.message.context.jumpToUserMessage': 'קפוץ להודעת המשתמש',
   'chat.message.context.fileQuote': 'בחירה מתוך {file}',
   'chat.chatInput.chatQuoteContextRemove': 'הסר ציטוטים מהצ\'אט',
   'chat.chatInput.contextPreview.edit': 'ערוך הערה',
@@ -634,7 +642,6 @@ export const dict = {
   'sessions.sidebar.empty.noMatches.description': 'אפשר לנסות כותרת או ענף אחרים.',
   'sessions.sidebar.activity.chatsTitle': 'צ\'אטים',
   'sessions.sidebar.activity.chatsEmpty': 'אין עדיין צ\'אטים.',
-  'chat.chatInput.chooseProject': 'בחר פרויקט',
   'sessions.sidebar.header.projectDisplay.label': 'הצג פרויקטים',
   'sessions.sidebar.header.projectDisplay.all': 'כל הפרויקטים',
   'sessions.sidebar.header.listGrouping.label': 'הפעלות',
@@ -2557,9 +2564,12 @@ export const dict = {
   'chat.chatInput.projectRoot': 'שורש הפרויקט',
   'chat.chatInput.branch': 'ענף',
   'chat.chatInput.draftPicker.projectTitle': 'פרויקט',
+  'chat.chatInput.draftPicker.standaloneChat': 'צ\'אט עצמאי',
   'chat.chatInput.draftPicker.searchProjects': 'חיפוש פרויקטים…',
+  'chat.chatInput.draftPicker.searchProjectsOrChats': 'חיפוש פרויקטים או צ\'אטים…',
   'chat.chatInput.draftPicker.searchBranches': 'חיפוש ענפים…',
   'chat.chatInput.draftPicker.noProjectsFound': 'לא נמצאו פרויקטים.',
+  'chat.chatInput.draftPicker.noProjectsOrChatsFound': 'לא נמצאו פרויקטים או צ\'אטים.',
   'chat.chatInput.draftPicker.addProject': 'הוסף פרויקט…',
   'chat.chatInput.worktrees': 'עצי עבודה',
   'chat.chatInput.worktreeQuick': 'עץ עבודה מהיר',
@@ -2673,6 +2683,8 @@ export const dict = {
   'chat.modelControls.release': 'תאריך שחרור',
   'chat.modelControls.model': 'מודל',
   'chat.modelControls.selectModel': 'בחר מודל',
+  'chat.modelControls.copyId': "העתקת מזהה המודל",
+  'chat.modelControls.idCopied': "מזהה המודל הועתק",
   'chat.modelControls.thinking': 'חשיבה',
   'chat.modelControls.thinkingLevel': 'רמת חשיבה',
   'chat.modelControls.inheritedVariantTooltip': 'חשיבה: {variant}, ברירת המחדל של המודל הזה',
@@ -3327,9 +3339,6 @@ export const dict = {
   'chat.workStatus.subagent.done': 'הסתיים',
   'chat.workStatus.subagent.failed': 'נכשל',
   'chat.workStatus.subagent.untitled': 'סוכן משנה',
-  'chat.workStatus.mcp.toggle': 'החלף מצב של {name}',
-  'chat.workStatus.mcp.needsAuth': 'התחבר',
-  'chat.workStatus.mcp.failed': 'נכשל',
   'chat.workStatus.pinned.unavailable': 'הודעה מוצמדת',
   'chat.workStatus.section.session': 'הפעלה',
   'chat.workStatus.section.project': 'פרויקט',
@@ -3704,6 +3713,8 @@ export const dict = {
   ...documentToolbarI18n.he,
   ...updateDialogCanaryI18n.he,
   ...aboutReleaseNotesI18n.he,
+  ...tourI18n.he,
+  ...voiceConversationI18n.he,
   ...partLoadFailedI18n.he,
   ...updateCheckErrorsI18n.he,
   ...questionsInChatI18n.he,
@@ -3770,6 +3781,10 @@ export const dict = {
   ...workStepsI18n['he'],
   ...contextInspectorI18n['he'],
   ...unifiedChangesI18n['he'],
+  ...workStatusLayoutI18n['he'],
+  ...approvalDenyReasonI18n['he'],
+  ...pendingSteerI18n['he'],
+  ...desktopServerServiceI18n['he'],
   'settings.usage.page.state.claudeSignedOutTitle': 'לא מחובר ל-Claude Code',
   'settings.usage.page.state.claudeSignInCommand': 'יש להריץ את הפקודה הזו במסוף:',
   'settings.pialo.visual.field.openLinksInBrowserPanel': 'פתיחת קישורים בדפדפן המובנה',

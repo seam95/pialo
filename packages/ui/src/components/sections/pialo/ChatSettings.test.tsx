@@ -15,6 +15,8 @@ describe('ChatSettings', () => {
   let host: HTMLDivElement;
   let root: Root;
   let initialLargeTextPasteBehavior: ReturnType<typeof useUIStore.getState>['largeTextPasteBehavior'];
+  let initialAttachmentSaveMode: ReturnType<typeof useUIStore.getState>['attachmentSaveMode'];
+  let initialSelectionQuickReplies: ReturnType<typeof useUIStore.getState>['selectionQuickReplies'];
   let initialActivityRenderMode: ReturnType<typeof useUIStore.getState>['activityRenderMode'];
   let initialStickyUserHeader: boolean;
   let initialCopyMessagesAsPlainText: boolean;
@@ -27,6 +29,8 @@ describe('ChatSettings', () => {
   beforeEach(async () => {
     windowInstance = new Window();
     initialLargeTextPasteBehavior = useUIStore.getState().largeTextPasteBehavior;
+    initialAttachmentSaveMode = useUIStore.getState().attachmentSaveMode;
+    initialSelectionQuickReplies = useUIStore.getState().selectionQuickReplies;
     initialActivityRenderMode = useUIStore.getState().activityRenderMode;
     initialStickyUserHeader = useUIStore.getState().stickyUserHeader;
     initialCopyMessagesAsPlainText = useUIStore.getState().copyMessagesAsPlainText;
@@ -58,6 +62,8 @@ describe('ChatSettings', () => {
     } finally {
       useUIStore.setState({
         largeTextPasteBehavior: initialLargeTextPasteBehavior,
+        attachmentSaveMode: initialAttachmentSaveMode,
+        selectionQuickReplies: initialSelectionQuickReplies,
         activityRenderMode: initialActivityRenderMode,
         stickyUserHeader: initialStickyUserHeader,
         copyMessagesAsPlainText: initialCopyMessagesAsPlainText,
@@ -84,7 +90,13 @@ describe('ChatSettings', () => {
     expect(host.querySelector('[data-settings-item="chat.composer"]')).not.toBeNull();
     expect(host.querySelector('[data-settings-item="chat.sticky-user-header"] [role="checkbox"]')).not.toBeNull();
     expect(host.querySelector('[data-settings-item="chat.copy-plain-text"] [role="checkbox"]')).not.toBeNull();
-    expect(host.querySelector('[data-settings-item="chat.save-pasted-images"] [role="checkbox"]')).not.toBeNull();
+    const saveModeGroup = host.querySelector('[data-settings-item="chat.attachment-save-mode"]');
+    expect(saveModeGroup).not.toBeNull();
+    const saveModeRadios = saveModeGroup?.querySelectorAll<HTMLElement>('[role="radio"]') ?? [];
+    expect(saveModeRadios.length).toBe(3);
+    await act(async () => saveModeRadios[2]?.click());
+    expect(useUIStore.getState().attachmentSaveMode).toBe('all');
+    expect(saveModeRadios[2]?.getAttribute('aria-checked')).toBe('true');
 
     for (const removed of [
       'chat.session-assistance',
@@ -205,5 +217,51 @@ describe('ChatSettings', () => {
     for (const anchor of chatAnchors) {
       expect(host.querySelector(`[data-settings-item="${anchor}"]`)).not.toBeNull();
     }
+  });
+
+  test('quick replies start with one default, focus an existing blank row, cap at five, and remove entries', async () => {
+    useUIStore.setState({ selectionQuickReplies: useUIStore.getInitialState().selectionQuickReplies });
+    await act(async () => root.render(<I18nProvider><ChatSettings /></I18nProvider>));
+
+    const fieldSelector = '[data-settings-item="chat.selection-quick-replies"] input[placeholder="Reply to insert"]';
+    const field = host.querySelector<HTMLInputElement>(fieldSelector);
+    if (!field) throw new Error('Missing selection quick reply field');
+    expect(field.value).toBe('Sounds good');
+    const setValue = Object.getOwnPropertyDescriptor(windowInstance.HTMLInputElement.prototype, 'value')?.set;
+    if (!setValue) throw new Error('Missing input value setter');
+
+    await act(async () => {
+      setValue.call(field, 'Ship this');
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(useUIStore.getState().selectionQuickReplies).toEqual([{ icon: 'thumb-up', prompt: 'Ship this' }]);
+
+    const add = [...host.querySelectorAll<HTMLButtonElement>('[data-settings-item="chat.selection-quick-replies"] button')]
+      .find((button) => button.textContent?.includes('Add quick reply'));
+    if (!add) throw new Error('Missing add quick reply action');
+    await act(async () => add.click());
+    expect(useUIStore.getState().selectionQuickReplies).toHaveLength(2);
+    await act(async () => add.click());
+    expect(useUIStore.getState().selectionQuickReplies).toHaveLength(2);
+    expect(document.activeElement).toBe(host.querySelectorAll(fieldSelector)[1]);
+
+    for (let count = 2; count < 5; count += 1) {
+      const fields = host.querySelectorAll<HTMLInputElement>(fieldSelector);
+      const lastField = fields[count - 1];
+      if (!lastField) throw new Error('Missing added quick reply field');
+      await act(async () => {
+        setValue.call(lastField, `Reply ${count}`);
+        lastField.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      await act(async () => add.click());
+      expect(host.querySelectorAll(fieldSelector)).toHaveLength(count + 1);
+    }
+    expect(add.disabled).toBe(true);
+
+    const remove = host.querySelector<HTMLButtonElement>('[data-settings-item="chat.selection-quick-replies"] button[aria-label="Remove quick reply 1"]');
+    if (!remove) throw new Error('Missing remove quick reply action');
+    await act(async () => remove.click());
+    expect(useUIStore.getState().selectionQuickReplies.map((reply) => reply.prompt)).toEqual(['Reply 2', 'Reply 3', 'Reply 4', '']);
+    expect(add.disabled).toBe(false);
   });
 });

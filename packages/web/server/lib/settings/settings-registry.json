@@ -65,6 +65,12 @@
         "desktop"
       ]
     },
+    "desktopKeepAwakeMode": {
+      "scope": "instance",
+      "surfaces": [
+        "desktop"
+      ]
+    },
     "desktopMinimizeToTrayEnabled": {
       "scope": "instance",
       "surfaces": [
@@ -167,6 +173,12 @@
       "scope": "instance"
     },
     "subsessionLeadEnabled": {
+      "scope": "instance"
+    },
+    "subsessionLeadWakeImmediately": {
+      "scope": "instance"
+    },
+    "subsessionLeadModelApproval": {
       "scope": "instance"
     },
     "autoDeleteEnabled": {
@@ -292,6 +304,10 @@
       "scope": "profile",
       "perSurface": true
     },
+    "sidebarGroupWorktreeSessions": {
+      "scope": "profile",
+      "perSurface": true
+    },
     "sidebarWorktreeNameByBranch": {
       "scope": "profile"
     },
@@ -348,6 +364,15 @@
       "perSurface": true
     },
     "copyMessagesAsPlainText": {
+      "scope": "profile"
+    },
+    "selectionApprovalText": {
+      "scope": "profile"
+    },
+    "selectionQuickReplies": {
+      "scope": "profile"
+    },
+    "mcpSwitchRuntimeOnly": {
       "scope": "profile"
     },
     "toolJsonViewMode": {
@@ -421,7 +446,7 @@
     "largeTextPasteBehavior": {
       "scope": "profile"
     },
-    "savePastedImagesAsFiles": {
+    "attachmentSaveMode": {
       "scope": "profile"
     },
     "followUpBehavior": {
@@ -441,6 +466,10 @@
       "perSurface": true
     },
     "uiFontSize": {
+      "scope": "profile",
+      "perSurface": true
+    },
+    "chatLineHeight": {
       "scope": "profile",
       "perSurface": true
     },
@@ -474,6 +503,9 @@
       "scope": "profile"
     },
     "defaultVariant": {
+      "scope": "profile"
+    },
+    "sessionTitleModel": {
       "scope": "profile"
     },
     "accountSwitchProviders": {
@@ -538,6 +570,9 @@
       "scope": "profile"
     },
     "notifyOnError": {
+      "scope": "profile"
+    },
+    "notifyOnSubagentErrors": {
       "scope": "profile"
     },
     "notifyOnQuestion": {
@@ -742,6 +777,20 @@
       ]
     },
     "desktopWindowState": {
+      "scope": "instance",
+      "owner": "desktop-shell",
+      "surfaces": [
+        "desktop"
+      ]
+    },
+    "desktopKeepServerRunning": {
+      "scope": "instance",
+      "owner": "desktop-shell",
+      "surfaces": [
+        "desktop"
+      ]
+    },
+    "desktopAutoUpdateEnabled": {
       "scope": "instance",
       "owner": "desktop-shell",
       "surfaces": [

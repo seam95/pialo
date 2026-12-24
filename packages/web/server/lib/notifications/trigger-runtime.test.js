@@ -216,6 +216,47 @@ describe('Pi session state notifications', () => {
     expect(sendPushToAllUiSessions).not.toHaveBeenCalled();
   });
 
+  it('mutes subagent error notifications by default unless notifyOnSubagentErrors and notifyOnError are on', async () => {
+    const failed = () => record({ completion: { completionId: 'completion:err_1', outcome: 'failed', failure: 'error' } });
+    const childMeta = async () => ({ pialo: { kind: 'operator-child', parentID: 'ses_parent' } });
+
+    const defaultChild = createRuntime({ readSessionMetadata: childMeta });
+    await defaultChild.runtime.handleSessionState(failed());
+    expect(defaultChild.sendPushToAllUiSessions).not.toHaveBeenCalled();
+
+    const mutedChild = createRuntime({
+      readSettingsFromDisk: async () => ({ notifyOnError: true, notifyOnSubagentErrors: false }),
+      readSessionMetadata: childMeta,
+    });
+    await mutedChild.runtime.handleSessionState(failed());
+    expect(mutedChild.sendPushToAllUiSessions).not.toHaveBeenCalled();
+
+    const optedInChild = createRuntime({
+      readSettingsFromDisk: async () => ({ notifyOnError: true, notifyOnSubagentErrors: true }),
+      readSessionMetadata: childMeta,
+    });
+    await optedInChild.runtime.handleSessionState(failed());
+    expect(optedInChild.sendPushToAllUiSessions.mock.calls[0][0]).toMatchObject({
+      data: { type: 'error', sessionId: 'ses_1' },
+    });
+
+    const masterOffChild = createRuntime({
+      readSettingsFromDisk: async () => ({ notifyOnError: false, notifyOnSubagentErrors: true }),
+      readSessionMetadata: childMeta,
+    });
+    await masterOffChild.runtime.handleSessionState(failed());
+    expect(masterOffChild.sendPushToAllUiSessions).not.toHaveBeenCalled();
+
+    const root = createRuntime({
+      readSettingsFromDisk: async () => ({ notifyOnError: true, notifyOnSubagentErrors: false }),
+      readSessionMetadata: async () => ({}),
+    });
+    await root.runtime.handleSessionState(failed());
+    expect(root.sendPushToAllUiSessions.mock.calls[0][0]).toMatchObject({
+      data: { type: 'error', sessionId: 'ses_1' },
+    });
+  });
+
   it('reads the whole reply without attaching the session so fenced code can be dropped before cutting', async () => {
     const readLastAssistantText = vi.fn(async () => 'All set');
     const { runtime } = createRuntime({ readLastAssistantText });

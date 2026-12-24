@@ -31,7 +31,23 @@ Audio context resume and explicit unlock run from a user gesture to satisfy brow
 
 ### Why sanitization preserves inline words and not code blocks
 
-Sanitization supplies speakable text when server summarization is skipped. Fenced code is unreadable aloud, but inline code often contains meaningful words such as a branch name. Absolute paths are removed while interword slashes in names such as `iOS/Android` and `origin/main` remain speech.
+Sanitization supplies speakable text when server summarization is skipped. Fenced code is unreadable aloud, but inline code often contains meaningful words such as a branch name. Absolute paths are removed while interword slashes in names such as `iOS/Android` and `origin/main` remain speech after pronunciation normalization runs, so dates like `18/12/2026` are normalized before slash replacement.
+
+### Why Chinese pronunciation keeps Latin acronyms
+
+`pronunciation/` normalizes numbers, dates, versions, units, and technical terms after markup and fenced code are stripped, so stripped code never steers language detection. Chinese rules replace only terms with common Chinese names (`Android`, `RAM`) and leave uppercase Latin acronyms (`API`, `TTS`, `HTTP`, `SQL`, `MCP`) untouched so mixed Chinese/English engines read them in English.
+
+### Why per-language voice preferences stay device-scoped and auto-only
+
+`languageVoices.ts` persists independent `local` and `say` arrays under `pialo.languageVoices.v1`. Changing the default voice leaves per-language overrides intact, and removing a language restores automatic matching. Only requests with `language: 'auto'` carry `languageVoices`, so manual previews in Settings always play the exact voice clicked.
+
+### Why speech turns stream past 30 seconds and retain failed audio
+
+`speechTurns.ts` segments 16 kHz / 32 ms frames (2 s initial lead buffer, 14-frame subsequent lead, 3-frame onset at 0.65, 0.38 continuation, 3 s end-of-turn silence) and flushes 1 s chunks after 30 s so long utterances never hit a five-minute cap. `finish()` drains trailing audio idempotently. `resemblesPlayback` filters speaker bleed and punctuation-only transcripts, `conversationVocabulary` extracts up to 12 recent words for optional local hotword hints, and `createPendingTurnQueue` caps queued turns at 4 while preserving failed audio for explicit retry or discard.
+
+### Why hands-free conversation isolates capture generations and strips approval payloads
+
+`speech.worker.ts` runs Silero v5.1.2 ONNX off the main thread (`onnxruntime-web/wasm`, 1 thread, 64-sample context + 512-sample frame) and flushes padded tail audio on `'finish'`. `conversation.ts` binds every capture run to an explicit generation counter invalidated on `pause()`, `end()`, `visibilitychange` (hidden), `pagehide`, and runtime endpoint changes so late transcripts never write into a newer session or draft. `ConversationSpeech` silences history on entry and only emits finalized assistant text parts (skipping tool output and thinking). `useConversationRequests` releases the microphone before speaking blocking requests and passes only localized action phrases for permissions and approval dialogs, never command arguments, file paths, or `toolInput`. `conversationAudio.ts` routes exclusively through Pialo endpoints (`/api/dictation/tts/speak`, `/api/tts/say/speak`, `/api/tts/speak`, or browser speech) under `activeReading` single ownership.
 
 ### Why speech keeps line boundaries and not flattened whitespace
 

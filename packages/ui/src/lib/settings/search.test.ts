@@ -184,6 +184,8 @@ describe('settings search', () => {
     expect(find('plain text')).toContain('chat.copy-plain-text');
     expect(find('input history scope')).not.toContain('chat.input-history-scope');
     expect(find('remember prompts')).not.toContain('chat.input-history-limit');
+    expect(find('quick replies')).toContain('chat.selection-quick-replies');
+    expect(find('lgtm')).toContain('chat.selection-quick-replies');
     expect(find('lgtm')).not.toContain('chat.selection-approval-text');
     expect(find('starter')).not.toContain('chat.draft-starters-visible');
     expect(find('mermaid')).not.toContain('chat.mermaid-rendering');
@@ -197,6 +199,7 @@ describe('settings search', () => {
 
     const mcp = ids('mcp');
     expect(mcp.some((entry) => entry.id === 'mcp.create' && entry.page === 'mcp')).toBe(true);
+    expect(mcp.some((entry) => entry.id === 'mcp.switchRuntimeOnly' && entry.page === 'mcp')).toBe(true);
     expect(mcp.some((entry) => entry.id === 'mcp.servers' && entry.page === 'mcp')).toBe(true);
     expect(mcp.some((entry) => entry.id === 'mcp.reload' && entry.page === 'projects')).toBe(true);
     expect(mcp.every((entry) => entry.page === 'mcp'
@@ -282,6 +285,8 @@ describe('settings search', () => {
     expect(find('界面缩放')).not.toContain('appearance.ui-font-size');
     expect(find('字体大小')).toContain('appearance.ui-font-size');
     expect(find('字体大小')).not.toContain('appearance.interface-font-size');
+    expect(find('行高')).toContain('appearance.chat-line-height');
+    expect(find('标题模型')).toContain('sessions.title-model');
   });
 
   test('does not index removed pages', () => {

@@ -1,5 +1,6 @@
 import React from 'react';
 import { isIMECompositionEvent } from '@/lib/ime';
+import { useUIStore } from '@/stores/useUIStore';
 import { useSessionUIStore } from '@/sync/session-ui-store';
 
 type ComposerAbortTarget = { sessionId: string | null; working: boolean };
@@ -63,6 +64,11 @@ export const useComposerAbortEscape = (options: Options) => {
   }, [armAbortPrompt, reset]);
 
   React.useEffect(() => () => reset(), [reset]);
+
+  const previewOpen = useUIStore((state) => state.isImagePreviewOpen);
+  React.useEffect(() => {
+    if (previewOpen) reset();
+  }, [previewOpen, reset]);
 
   return { handleKeyDown, reset };
 };

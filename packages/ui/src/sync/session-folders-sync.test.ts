@@ -12,6 +12,7 @@ mock.module('@/lib/pialoEvents', () => ({
 }));
 mock.module('@/lib/runtime-switch', () => ({ getRuntimeKey: () => runtimeKey }));
 mock.module('@/stores/useSessionFoldersStore', () => ({
+  startSessionFoldersSync: () => () => {},
   handleSessionFoldersChanged: () => {},
   handleSessionFoldersStreamReady: () => { reads += 1; },
 }));

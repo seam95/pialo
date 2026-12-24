@@ -14,3 +14,6 @@ Lead 长程统筹会话的后端：身份与摘要存 `session-metadata-store` �
 - `setEnabled(false)` 只取消该会话的睡眠定时器并刷新 leadCache；全局 `sleep.stop()` 仅在宿主关闭时调用。
 - `isActiveLead` 除校验 `pialo.lead.active` 外，还校验会话未归档（`summaryOf(id).archivedAt` 与宿主归档索引）；归档索引读取失败时按不可活跃处理，避免归档后的 Lead 被休眠压缩或工具钩子唤醒写盘。
 - 移交事务在树锁内执行：目标必须是同项目活跃未归档 Lead；回滚写入 `handover_rollback` 分离原因，与 `user_takeover` 区分以不污染 `hasLineageHistory`。
+- 常规汇报默认攒批（`subsessionLeadWakeImmediately` 默认 `false`）：托管子会话正常完成且无用户阻塞、无插话时，进入 `subsession-dispatch.json` 的 `batchedLeadReports` 队列（有其他运行中或挂起的托管兄弟时最长等待 20 分钟，全部空闲后按 2 秒防抖合批投递）；失败、用户阻塞、用户插话或超时看门狗通知会先冲出攒批再立即唤醒 Lead。攒批记录同样计入 `hasPendingDeliveryForParent`，防止零 LLM 休眠压缩在待汇报期间抢跑。
+- 子会话复用 Lead 模型审批（`subsessionLeadModelApproval` 默认 `false`）：开启后，Lead 首次为托管子会话使用某个 `provider/modelId` 时通过 `webUi.toolCallDialog` 申请一次确认；批准后记入 `pialo.lead.approvedModels`（上限 32），在后续任务和压缩后直接复用不再重复询问；拒绝时附带原因报错并阻止启动。
+- `lead_digest` 的 `tasks` 字段为可选结构化任务列表（最多 12 条，支持 `status`、`depends_on`、`elapsed_ms`、`evidence`、`session_id`），前端在摘要展开面板展示状态、耗时、依赖芯片、验证证据列表与打开子会话入口。

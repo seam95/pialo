@@ -1661,3 +1661,71 @@ describe('useUIStore v37 unified changes panel migration', () => {
     });
   });
 });
+
+describe('context rail dock', () => {
+  const panel = (dir = '/repo') => useUIStore.getState().contextPanelByDirectory[dir];
+
+  beforeEach(() => {
+    useUIStore.setState({
+      contextPanelByDirectory: {},
+      contextSurfaceZones: {},
+      expandedContextZone: null,
+    });
+  });
+
+  test('with the rail at the bottom, a surface nobody moved opens under the chat', () => {
+    const store = useUIStore.getState();
+    store.setContextRailDock('bottom');
+    store.openContextSurface('/repo', 'diff');
+
+    expect(panel()?.isOpen).toBe(false);
+    expect(panel()?.zones.bottom).toMatchObject({ isOpen: true, activeTabId: 'diff' });
+
+    store.openContextSurface('/repo', 'diff');
+    expect(panel()?.zones.bottom.isOpen).toBe(false);
+  });
+
+  test('moving the rail carries open surfaces along and keeps hand-placed ones in place', () => {
+    const store = useUIStore.getState();
+    store.moveContextSurfaceToZone('terminal', 'left');
+    store.openContextSurface('/repo', 'diff');
+    store.openContextSurface('/repo', 'terminal');
+
+    store.setContextRailDock('bottom');
+    expect(panel()?.isOpen).toBe(false);
+    expect(panel()?.zones.bottom).toMatchObject({ isOpen: true, activeTabId: 'diff' });
+    expect(panel()?.zones.left).toMatchObject({ isOpen: true, activeTabId: 'terminal' });
+
+    store.setContextRailDock('right');
+    expect(panel()).toMatchObject({ isOpen: true, activeTabId: 'diff' });
+    expect(panel()?.zones.bottom.isOpen).toBe(false);
+    expect(panel()?.zones.left).toMatchObject({ isOpen: true, activeTabId: 'terminal' });
+    expect(useUIStore.getState().contextSurfaceZones).toEqual({ terminal: 'left' });
+  });
+
+  test('a surface placed at the bottom by hand survives moving the rail to the bottom and back', () => {
+    const store = useUIStore.getState();
+    store.moveContextSurfaceToZone('terminal', 'bottom');
+    store.openContextSurface('/repo', 'terminal');
+
+    store.setContextRailDock('bottom');
+    store.setContextRailDock('right');
+
+    expect(useUIStore.getState().contextSurfaceZones).toEqual({ terminal: 'bottom' });
+    expect(panel()?.zones.bottom).toMatchObject({ isOpen: true, activeTabId: 'terminal' });
+  });
+
+  test('with the rail at the bottom a surface can move to right and back to follow the rail', () => {
+    const store = useUIStore.getState();
+    store.setContextRailDock('bottom');
+    store.openContextSurface('/repo', 'diff');
+
+    store.moveContextSurfaceToZone('diff', 'right');
+    expect(panel()).toMatchObject({ isOpen: true, activeTabId: 'diff' });
+    expect(useUIStore.getState().contextSurfaceZones).toEqual({ '*': 'bottom', diff: 'right' });
+
+    store.moveContextSurfaceToZone('diff', 'bottom');
+    expect(panel()?.zones.bottom).toMatchObject({ isOpen: true, activeTabId: 'diff' });
+    expect(useUIStore.getState().contextSurfaceZones).toEqual({ '*': 'bottom' });
+  });
+});

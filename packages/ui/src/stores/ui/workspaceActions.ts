@@ -1,5 +1,5 @@
 import { shownMobileWorkspaceTabs, storedMobileWorkspaceTabOrder } from '@/lib/mobileWorkspaceTabs';
-import { carrySurfaceToZone, getZoneView, withZoneView, zoneOfMode } from '@/lib/workspace/zones';
+import { carryShownSurfaces, carrySurfaceToZone, getZoneView, railDockOf, withRailDock, withZoneView, zoneOfMode } from '@/lib/workspace/zones';
 import type { ContextZonePlacement } from '@/lib/workspace/zones';
 import { sanitizeWorkStatusSectionOrder } from '@/components/chat/work-status/sections';
 import { clampContextEditorTreeWidth } from './preferences';
@@ -22,6 +22,7 @@ export const createWorkspaceActions: UIStoreSlice<
   | 'setContextZoneSize'
   | 'setContextZoneExpandedChatSize'
   | 'moveContextSurfaceToZone'
+  | 'setContextRailDock'
   | 'setWorkStatusSectionExpanded'
   | 'setMessageQueueExpanded'
   | 'setWorkStatusScrollTop'
@@ -135,7 +136,7 @@ export const createWorkspaceActions: UIStoreSlice<
       }
 
       const placement: ContextZonePlacement = { ...state.contextSurfaceZones };
-      if (zone === 'right') {
+      if (zone === railDockOf(placement)) {
         delete placement[mode];
       } else {
         placement[mode] = zone;
@@ -150,6 +151,20 @@ export const createWorkspaceActions: UIStoreSlice<
         contextSurfaceZones: placement,
         contextPanelByDirectory: byDirectory,
         expandedContextZone: state.expandedContextZone === from ? null : state.expandedContextZone,
+      };
+    });
+  },
+
+  setContextRailDock: (dock) => {
+    set((state) => {
+      if (railDockOf(state.contextSurfaceZones) === dock) {
+        return state;
+      }
+      const placement = withRailDock(state.contextSurfaceZones, dock);
+      return {
+        contextSurfaceZones: placement,
+        contextPanelByDirectory: carryShownSurfaces(state.contextPanelByDirectory, state.contextSurfaceZones, placement),
+        expandedContextZone: null,
       };
     });
   },

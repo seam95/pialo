@@ -106,6 +106,7 @@ export type PiEvent =
   | {
       type: "queue_update";
       steering: readonly string[];
+      submittedSteering?: readonly string[];
       followUp: readonly string[];
       hasImages?: true;
       queueRevision: number;
@@ -177,6 +178,7 @@ export type QueueLane = "steering" | "followUp";
 
 export interface SessionQueueState {
   steering: readonly string[];
+  submittedSteering?: readonly string[];
   followUp: readonly string[];
   hasImages?: true;
   queueRevision: number;
@@ -315,6 +317,7 @@ export type ExtUiRequest =
 export interface ExtUiResponse {
   id: string;
   value: string | boolean | null;
+  reason?: string;
 }
 
 export interface ToolResponsePendingDetails {

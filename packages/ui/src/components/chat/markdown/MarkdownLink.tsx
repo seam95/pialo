@@ -156,6 +156,7 @@ function ScreenMarkdownHref({ href, children: originalChildren, node, ...props }
   const { t: _t } = useI18n();
   const openChatLink = useOpenChatLink(directory);
   const openFile = useOpenMarkdownFile();
+  const openTapped = useOpenTappedMarkdownFile();
   const media = useMarkdownMedia();
   const text = textOf(node);
   const skill = parseSkillHref(href);
@@ -206,7 +207,11 @@ function ScreenMarkdownHref({ href, children: originalChildren, node, ...props }
     }
     if (skill) return;
     if (file) {
-      activateMarkdownFile(event, (external) => { void openFile(href, path ?? undefined, external, 'href'); });
+      const link = event.currentTarget;
+      activateMarkdownFile(event, (external) => {
+        if (presentation.fileReferences) void openFile(href, path ?? undefined, external, 'href');
+        else void openTapped(href, () => link instanceof Node && link.isConnected, 'href');
+      });
       return;
     }
     if (folder && revealPath) {

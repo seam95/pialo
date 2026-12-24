@@ -113,3 +113,7 @@ items, so focus-triggered hints would open immediately while scanning the menu.
 Pins ordered by creation can fill every switcher slot and hide recent conversations.
 Opening shows the cached recency list and refreshes authoritative records; Mini Chat
 reads only the newest page because it keeps no complete session list.
+
+### 为什么会话切换器显示待审批权限与待回答问题
+
+桌面端 `SessionSwitcherDropdown` 与移动端 `MobileSessionSwitcher` 打开时都会在刷新会话列表后补拉一次 `seedGlobalSessionStatusFromHost()`，并通过 `selectBlockingBadgeSessionScopes` 与 `useSessionBlockingRequests` 读取自身与折叠子会话的待处理阻塞请求。存在待审批权限或待回答问题时，行尾以 `SessionPendingMarks`（内部使用 `PendingRequestIcon`，默认渲染静态盾牌与问号图标，开启 `animatedActivityIndicators` 且未请求减少动态效果时切换为合成器 `ProgressGlyph`）替代活动指示器，移动端同时隐藏活动时长。

@@ -152,7 +152,7 @@ The main process hosts the server and spends its time waiting on file and socket
 external. `zod` is a declared dependency of this package, and the server loads
 its own copy at runtime; inlining a second copy into the bundle put two module
 graphs and two sets of compiled schema code in the main process. After the
-bundle writes `dist-bundle/{entry,main,early-startup}.mjs`, it runs the web
+bundle writes `dist-bundle/{entry,main,early-startup,service}.mjs` and `dist-bundle/server-build.json`, it runs the web
 package's `scripts/one-byte-source.mjs` over each output. V8 keeps a script's
 source for the process lifetime and holds the whole file as UTF-16 once one
 character is above U+00FF, which the main bundle reaches through translated
@@ -218,3 +218,16 @@ Extensions run inside the app and may call native `import()` or `createRequire()
 - Windows NSIS（`installer-swap.nsh`、`installer-swap-templates.nsh`、`installer-user-folder.nsh`）：替代默认「先卸载旧版再解压新版」的流程，改为同盘 `.update-new` 旁路解压、校验体积并刷盘后通过 NTFS 事务一次性替换（非事务卷采用带 `RunOnce` 中断恢复的可回滚重命名），避免更新中断导致应用丢失；同时替换 `setInstallModePerUser` 规避首次安装缓冲区越界崩溃。
 - Linux AppImage（`appimage-install.mjs`、`linux-relaunch.mjs`）：校验下载文件 `sha512` 并刷盘后直接原子 `rename` 覆盖原启动路径（跨文件系统时先复制至同目录临时文件再 `rename`）；重启时直接使用 `env.APPIMAGE`，避免 `app.relaunch()` 指向已卸载挂载点内的二进制。
 - `electron-updater` 升级至 `^6.8.12`，避免多段增量更新下载中断时抛出未捕获错误弹窗，自动回退完整下载。
+
+### 为什么独立后台服务默认关闭常驻且打包单独输出 `service.mjs`
+
+- 打包版非 AppImage 默认通过 `server-service/service.mjs` 独立子进程托管 `@pialo/web` 与 Pi 运行时，使桌面壳重启或窗口退出不会强制连带结束服务端；`dist-bundle/server-build.json` 记录 `@pialo/web`、`@pialo/contracts` 与锁文件摘要，避免升级桌面端后误附着旧版本服务。
+- `desktopKeepServerRunning` 默认保持 `false`，延续用户关闭/退出即停服的既有心智；用户可在「设置 -> 常规 -> 桌面应用」显式开启常驻后台，开启后应用菜单与系统托盘同步拆分并本地化「退出界面（保持服务运行）」与「完全退出（含后台服务）」，切换开关或界面语言时托盘即时刷新。
+- `desktop_server_*` IPC 命令仅对本地桌面页面开放，绝不加入 `COMMANDS_SAFE_FOR_REMOTE`；`mintOutsideFileGrant` 优先经控制通道转发至当前后台服务子进程签发，确保授权缓存与 HTTP 服务端进程一致。
+
+### 为什么后台自动下载默认开启且在常驻忙碌时延后安装
+
+- `auto-update.mjs` 默认在打包版且支持原地更新（非 Linux `.deb`/`.rpm`、macOS 位于 `/Applications` 且代码签名支持原地替换）时后台静默下载新版本（可通过 `desktopAutoUpdateEnabled` 关闭），并通过 `update-transfer.mjs` 向全部应用窗口广播 `pialo:update-transfer` 与 `pialo:update-downloaded`。
+- 退出时 `planQuitUpdate` 决定安装策略：关闭常驻后台时直接停止服务并安装；开启常驻后台时仅当 `getUpdateIdleStatus()` 明确返回 `idle` 才停服安装，忙碌、超时或不可达一律返回 `defer` 并写入 `<userData>/deferred-update`，避免打断在跑回合、后台命令、定时任务或远程中继。
+- `createSystemShutdownTracker` 监听 Windows `query-session-end`/`session-end` 与 macOS/Linux `powerMonitor` `shutdown`，在系统关机或注销期间抑制安装器拉起；`tryInstallUpdateOnQuit` 启动后设置 5 秒兜底计时器，若安装器未接管退出则记录日志并正常退出主进程。
+- `idle-update.mjs` 提供的空闲更新队列在挂起/恢复时重置倒计时，在目标版本变化、切换更新通道、关闭自动更新、关闭常驻后台或主进程退出时取消并清理 `<userData>/deferred-update`；存在任何可见窗口时 `readIdle` 返回忙碌，避免前台无提示自动重启。

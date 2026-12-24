@@ -10,12 +10,17 @@ const completions: Array<() => void> = [];
 let nextEngine = 0;
 let declineNextStart = false;
 
+const mockUseDictation = {
+    takeRecording: (reuse: boolean) => ({ chunks: ['AAAA'], stream: reuse ? undefined : undefined }),
+};
+
 mock.module('@/hooks/useDictation', () => ({
     useDictation: (options: UseDictationOptions) => {
         const [id] = React.useState(() => nextEngine++);
         const [status, setStatus] = React.useState<DictationStatus>('idle');
         return {
             status, partialTranscript: '', duration: 0, error: null, errorReason: null,
+            takeRecording: mockUseDictation.takeRecording,
             subscribeLevel: () => () => {},
             startDictation: async () => {
                 if (declineNextStart) {
@@ -26,7 +31,8 @@ mock.module('@/hooks/useDictation', () => ({
                 setStatus('recording');
                 return true;
             },
-            confirmDictation: async () => {
+            confirmDictation: async (onAccepted?: () => void) => {
+                onAccepted?.();
                 setStatus('uploading');
                 completions.push(() => { setStatus('idle'); options.onTranscript?.('transcript'); });
                 return null;
@@ -226,4 +232,30 @@ test('early start bail releases recording ownership so another composer can star
     focus('pinned');
     await toggle();
     expect(starts).toEqual([1]);
+});
+
+test('hands off active main dictation into conversation mode when enabled', async () => {
+    const { ConversationContext } = await import('./ConversationContext');
+    const handoffs: Array<{ chunks: readonly string[]; stream?: MediaStream } | undefined> = [];
+    await act(async () => root.render(
+        <ConversationContext.Provider value={{
+            allowed: true,
+            start: (takeRecording) => { handoffs.push(takeRecording?.(true)); },
+            phase: null,
+            duration: 0,
+            running: false,
+            instance: null,
+            detached: false,
+            preferred: () => false,
+        }}>
+            <Composer session="main" />
+        </ConversationContext.Provider>,
+    ));
+
+    focus('main');
+    await toggle();
+    const switchButton = Array.from(document.querySelectorAll('button')).find((button) => button.textContent === 'voice.chat.mode');
+    expect(switchButton).toBeDefined();
+    await act(async () => switchButton?.click());
+    expect(handoffs).toEqual([{ chunks: ['AAAA'], stream: undefined }]);
 });

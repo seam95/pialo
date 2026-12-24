@@ -74,6 +74,8 @@ export function SidebarHeader(props: Props): React.ReactNode {
   const setShowSessionTime = useSessionDisplayStore((state) => state.setShowSessionTime);
   const worktreeNameByBranch = useSessionDisplayStore((state) => state.worktreeNameByBranch);
   const setWorktreeNameByBranch = useSessionDisplayStore((state) => state.setWorktreeNameByBranch);
+  const groupWorktreeSessions = useSessionDisplayStore((state) => state.groupWorktreeSessions);
+  const setGroupWorktreeSessions = useSessionDisplayStore((state) => state.setGroupWorktreeSessions);
   const projectSortOrder = useSessionDisplayStore((state) => state.projectSortOrder);
   const setProjectSortOrder = useSessionDisplayStore((state) => state.setProjectSortOrder);
   const sidebarGrouping = useSessionDisplayStore(resolveSidebarGrouping);
@@ -160,6 +162,10 @@ export function SidebarHeader(props: Props): React.ReactNode {
       {toggleItem({ labelKey: 'sessions.sidebar.header.displayMode.showSessionTime', icon: 'time' }, showSessionTime, () => {
         setShowSessionTime(!showSessionTime);
         void updateDesktopSettings({ sidebarShowSessionTime: !showSessionTime });
+      })}
+      {toggleItem({ labelKey: 'sessions.sidebar.header.displayMode.groupWorktreeSessions', icon: 'worktree' }, groupWorktreeSessions, () => {
+        setGroupWorktreeSessions(!groupWorktreeSessions);
+        void updateDesktopSettings({ sidebarGroupWorktreeSessions: !groupWorktreeSessions });
       })}
       {toggleItem({ labelKey: 'sessions.sidebar.header.displayMode.worktreeNameByBranch', icon: 'git-branch' }, worktreeNameByBranch, () => {
         setWorktreeNameByBranch(!worktreeNameByBranch);

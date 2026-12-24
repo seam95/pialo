@@ -6,13 +6,29 @@ export const WORK_STATUS_SECTION_IDS = [
   'repository',
   'session',
   'tasks',
-  'telemetry',
   'subagents',
   'backgroundCommands',
   'pinned',
+  'telemetry',
+  'skills',
+  'mcp',
 ] as const;
 
 export type WorkStatusSectionId = (typeof WORK_STATUS_SECTION_IDS)[number];
+
+export type WorkStatusCategory = 'context' | 'execution' | 'info';
+
+export const WORK_STATUS_SECTION_CATEGORY = {
+  repository: 'context',
+  session: 'context',
+  tasks: 'execution',
+  subagents: 'execution',
+  backgroundCommands: 'execution',
+  pinned: 'execution',
+  telemetry: 'info',
+  skills: 'info',
+  mcp: 'info',
+} as const satisfies Record<WorkStatusSectionId, WorkStatusCategory>;
 
 export const WORK_STATUS_SECTION_LABEL_KEYS = {
   repository: 'chat.workStatus.section.project',
@@ -22,6 +38,8 @@ export const WORK_STATUS_SECTION_LABEL_KEYS = {
   subagents: 'chat.workStatus.section.subagents',
   backgroundCommands: 'chat.workStatus.section.backgroundCommands',
   pinned: 'chat.workStatus.section.pinned',
+  skills: 'chat.workStatus.section.skills',
+  mcp: 'chat.workStatus.section.mcp',
 } as const satisfies Record<WorkStatusSectionId, I18nKey>;
 
 export type WorkStatusPanelSectionId = WorkStatusSectionId;

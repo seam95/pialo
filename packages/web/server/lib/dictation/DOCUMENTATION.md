@@ -11,25 +11,38 @@ live transcript costs O(n^2) work for a result the final decode replaces. The
 composer shows no text while recording and inserts the full transcript on
 stop.
 
-Local TTS (Kokoro and Piper/VITS via sherpa-onnx OfflineTts, with espeak-ng
-phonemes from `piper-phonemize-node`) runs in the same worker process and is exposed as `POST /api/dictation/tts/speak` (JSON
-`{text, speakerId?, speed?, model?, language?, languageSample?}` → WAV bytes; 503 with
-`reasonCode` while the model is downloading). TTS models live in the same
-catalog/downloader as STT models (`local/model-catalog.js`
-`LOCAL_TTS_MODEL_CATALOG`) and are managed by the same status/download/delete
-routes.
+Local TTS (Kokoro and Piper/VITS via sherpa-onnx OfflineTts with espeak-ng
+phonemes from `piper-phonemize-node`, plus Supertonic 3 and Qwen3-TTS 0.6B via
+isolated CPython engines) runs behind `POST /api/dictation/tts/speak` (JSON
+`{text, speakerId?, speed?, pitch?, model?, language?, languageSample?, languageVoices?}` → WAV bytes; 503 with
+`reasonCode` while the model is downloading or missing). `supertonic-3`,
+`qwen3-tts-0.6b`, and Piper models are never downloaded silently during
+synthesis; users explicitly download them via `POST /api/dictation/models/:modelId/download`
+(optional JSON `{ source?: 'huggingface' | 'modelscope', acceptedLicense?: string }`).
+Supertonic 3 requires `acceptedLicense: 'OpenRAIL-M-2022-08-18'`, persisted in
+`.license-acceptances.json`; subsequent download requests reuse the stored acceptance when `acceptedLicense` is omitted. TTS models live in the same catalog/downloader as
+STT models (`local/model-catalog.ts` `LOCAL_TTS_MODEL_CATALOG`) and are managed
+by the same status/download/delete routes.
 
 Each TTS catalog entry declares the `languages` it speaks. With
 `language: 'auto'` the service detects the language of `languageSample` — the
 whole message the chunk belongs to, sent by the client with every chunk — or
 of `text` when no sample is given
 (`../tts/language-detect.js`, script plus function-word scoring, no
-dependencies) and keeps the caller's model when it speaks that language;
-otherwise it switches to the catalog model for the language, downloading it on
-first use like any other model, and starts from that model's default speaker
-(`defaultSpeakerByLanguage`) instead of the caller's speaker id. A language no
-catalog model covers keeps the caller's model, so text is always spoken. The
-response carries `X-Speech-Model` and `X-Speech-Language`.
+dependencies). When the request supplies `languageVoices`, `preferredSpeaker`
+checks that the model is valid, speaks the detected language, and (for
+`kokoro-multi-lang-v1_1`, where speakers `0..2` are English and `3..102` are
+Chinese) matches the speaker's language and index bounds before applying it
+when installed (or for the default English Kokoro model). Otherwise it keeps
+the caller's model when it speaks that language and the speaker matches, prefers
+an already-installed catalog model for that language, or falls back to the
+first catalog match and default speaker (`defaultSpeakerByLanguage`), downloading
+it on first use like any other non-bundle model. Requests
+without `language: 'auto'` ignore `languageVoices`, so manual previews always
+play the requested speaker. A language no catalog model covers keeps the
+caller's model, so text is always spoken. The response carries `X-Speech-Model`
+and `X-Speech-Language`. `GET /api/dictation/status` includes `languages` on
+each model entry so Settings can filter per-language voice choices.
 
 ## Ownership
 
@@ -55,8 +68,8 @@ response carries `X-Speech-Model` and `X-Speech-Language`.
     (`openai-compatible-session.js`, reuses `../tts/stt.js`). `connect()`
     runs the same URL check as every transcription
     (`normalizeCustomOpenAIBaseURL`) and the same endpoint path check
-    (`normalizeEndpointPath`), so a refused host or a malformed path — any
-    remote host in enterprise mode — fails before the user dictates. A
+    (`normalizeEndpointPath`), so a refused host or a malformed path fails
+    before the user dictates. A
     configured `endpointPath` replaces the fixed resource path on each
     committed segment.
 - `local/` — worker process + client (IPC, idle shutdown TTL), sherpa

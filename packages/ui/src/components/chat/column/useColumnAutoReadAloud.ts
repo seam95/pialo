@@ -4,6 +4,7 @@ import { useConfigStore } from '@/stores/useConfigStore';
 import { useMessageTTS } from '@/hooks/useMessageTTS';
 import { useAutoReadAloud } from '@/hooks/useAutoReadAloud';
 import { findLatestCompletedReply } from '@/lib/messages/latestReply';
+import { useConversationOwner } from '@/lib/voice/conversation';
 
 export const useColumnAutoReadAloud = ({
     pinned,
@@ -27,6 +28,8 @@ export const useColumnAutoReadAloud = ({
         [sessionMessages],
     );
     const autoReadAloudEnabled = useConfigStore((state) => state.autoReadAloudEnabled);
+    const conversationSessionId = useConversationOwner((state) => state.owner?.target.sessionId ?? null);
+    const conversationOwns = Boolean(currentSessionKey && conversationSessionId && currentSessionKey.includes(conversationSessionId));
     const { play: playAutoReadAloud } = useMessageTTS(latestCompletedReply?.messageId);
     const sessionIsActive = sessionIsWorking
         || sessionStatusType === 'busy'
@@ -38,7 +41,7 @@ export const useColumnAutoReadAloud = ({
         reply: latestCompletedReply,
         history: sessionMessages,
         olderCompletedReplyIds,
-        enabled: autoReadAloudEnabled && !pinned,
+        enabled: autoReadAloudEnabled && !pinned && !conversationOwns,
         play: playAutoReadAloud,
     });
 };

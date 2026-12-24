@@ -19,6 +19,8 @@ import { visualizeI18n } from './visualize.i18n';
 import { documentToolbarI18n } from './document-toolbar.i18n';
 import { updateDialogCanaryI18n } from './update-dialog-canary.i18n';
 import { aboutReleaseNotesI18n } from './about-release-notes.i18n';
+import { tourI18n } from './tour.i18n';
+import { voiceConversationI18n } from './voice-conversation.i18n';
 import { partLoadFailedI18n } from './part-load-failed.i18n';
 import { updateCheckErrorsI18n } from './update-check-errors.i18n';
 import { questionsInChatI18n } from './questions-in-chat.i18n';
@@ -86,6 +88,10 @@ import { backgroundCommandLogI18n } from './background-command-log.i18n';
 import { workStepsI18n } from './work-steps.i18n';
 import { contextInspectorI18n } from './context-inspector.i18n';
 import { unifiedChangesI18n } from './unified-changes.i18n';
+import { workStatusLayoutI18n } from './work-status-layout.i18n';
+import { approvalDenyReasonI18n } from './approval-deny-reason.i18n';
+import { pendingSteerI18n } from './pending-steer.i18n';
+import { desktopServerServiceI18n } from './desktop-server-service.i18n';
 
 export const dict: Record<I18nKey, string> = {
   'quota.family.zen': 'نماذج Zen',
@@ -120,6 +126,7 @@ export const dict: Record<I18nKey, string> = {
   'chat.liveActivity.toolCalls': 'عدد استدعاءات الأدوات: {count}',
   'chat.liveActivity.changedFile': 'تغيير {count} ملف',
   'chat.liveActivity.changedFiles': 'تغيير {count} ملفات',
+  'chat.liveActivity.moreChangedFiles': '{count} أخرى',
   'chat.liveActivity.explored': 'استكشاف قاعدة الشيفرة',
   'chat.liveActivity.ranCommand': 'تشغيل {count} أمر',
   'chat.liveActivity.ranCommands': 'تشغيل {count} أوامر',
@@ -208,6 +215,7 @@ export const dict: Record<I18nKey, string> = {
   'chat.message.context.codeCommentFile': 'تعليق على {file}',
   'chat.message.context.chatQuote': 'مقتبس من رسالة سابقة',
   'chat.message.context.showQuoteSource': 'إظهار في الرسالة الأصلية',
+  'chat.message.context.jumpToUserMessage': 'الانتقال إلى رسالة المستخدم',
   'chat.message.context.fileQuote': 'تحديد من {file}',
   'chat.chatInput.chatQuoteContextRemove': 'إزالة اقتباسات المحادثة',
   'chat.chatInput.contextPreview.edit': 'تعديل التعليق',
@@ -635,7 +643,6 @@ export const dict: Record<I18nKey, string> = {
   'sessions.sidebar.empty.noMatches.description': 'جرّب عنوانًا أو فرعًا مختلفًا.',
   'sessions.sidebar.activity.chatsTitle': 'المحادثات',
   'sessions.sidebar.activity.chatsEmpty': 'لا توجد محادثات بعد.',
-  'chat.chatInput.chooseProject': 'اختر مشروعًا',
   'sessions.sidebar.header.projectDisplay.label': 'إظهار المشاريع',
   'sessions.sidebar.header.projectDisplay.all': 'كل المشاريع',
   'sessions.sidebar.header.listGrouping.label': 'الجلسات',
@@ -2558,9 +2565,12 @@ export const dict: Record<I18nKey, string> = {
   'chat.chatInput.projectRoot': 'جذر المشروع',
   'chat.chatInput.branch': 'الفرع',
   'chat.chatInput.draftPicker.projectTitle': 'المشروع',
+  'chat.chatInput.draftPicker.standaloneChat': 'محادثة مستقلة',
   'chat.chatInput.draftPicker.searchProjects': 'البحث في المشاريع…',
+  'chat.chatInput.draftPicker.searchProjectsOrChats': 'البحث في المشاريع أو المحادثات…',
   'chat.chatInput.draftPicker.searchBranches': 'البحث في الفروع…',
   'chat.chatInput.draftPicker.noProjectsFound': 'لم يتم العثور على مشاريع.',
+  'chat.chatInput.draftPicker.noProjectsOrChatsFound': 'لم يتم العثور على مشاريع أو محادثات.',
   'chat.chatInput.draftPicker.addProject': 'إضافة مشروع…',
   'chat.chatInput.worktrees': 'أشجار العمل (worktrees)',
   'chat.chatInput.worktreeQuick': 'شجرة عمل سريعة',
@@ -2674,6 +2684,8 @@ export const dict: Record<I18nKey, string> = {
   'chat.modelControls.release': 'الإصدار',
   'chat.modelControls.model': 'النموذج',
   'chat.modelControls.selectModel': 'اختيار نموذج',
+  'chat.modelControls.copyId': "نسخ معرّف النموذج",
+  'chat.modelControls.idCopied': "تم نسخ معرّف النموذج",
   'chat.modelControls.thinking': 'التفكير',
   'chat.modelControls.thinkingLevel': 'مستوى التفكير',
   'chat.modelControls.inheritedVariantTooltip': 'التفكير: {variant}، الافتراضي لهذا النموذج',
@@ -3328,9 +3340,6 @@ export const dict: Record<I18nKey, string> = {
   'chat.workStatus.subagent.done': 'تم',
   'chat.workStatus.subagent.failed': 'فشل',
   'chat.workStatus.subagent.untitled': 'وكيل فرعي',
-  'chat.workStatus.mcp.toggle': 'تبديل {name}',
-  'chat.workStatus.mcp.needsAuth': 'تسجيل الدخول',
-  'chat.workStatus.mcp.failed': 'فشل',
   'chat.workStatus.pinned.unavailable': 'رسالة مثبّتة',
   'chat.workStatus.section.session': 'الجلسة',
   'chat.workStatus.section.project': 'المشروع',
@@ -3705,6 +3714,8 @@ export const dict: Record<I18nKey, string> = {
   ...documentToolbarI18n.ar,
   ...updateDialogCanaryI18n.ar,
   ...aboutReleaseNotesI18n.ar,
+  ...tourI18n.ar,
+  ...voiceConversationI18n.ar,
   ...partLoadFailedI18n.ar,
   ...updateCheckErrorsI18n.ar,
   ...questionsInChatI18n.ar,
@@ -3771,6 +3782,10 @@ export const dict: Record<I18nKey, string> = {
   ...workStepsI18n['ar'],
   ...contextInspectorI18n['ar'],
   ...unifiedChangesI18n['ar'],
+  ...workStatusLayoutI18n['ar'],
+  ...approvalDenyReasonI18n['ar'],
+  ...pendingSteerI18n['ar'],
+  ...desktopServerServiceI18n['ar'],
   'settings.usage.page.state.claudeSignedOutTitle': 'لم يتم تسجيل الدخول إلى Claude Code',
   'settings.usage.page.state.claudeSignInCommand': 'شغّل هذا الأمر في الطرفية:',
   'settings.pialo.visual.field.openLinksInBrowserPanel': 'فتح الروابط في المتصفح المدمج',

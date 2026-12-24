@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { Window } from 'happy-dom';
 
 import { useUIStore } from '@/stores/useUIStore';
-import { WorkStatusCollapsibleSection, WorkStatusSection } from './WorkStatusPrimitives.tsx';
+import { WorkStatusCollapsibleSection, WorkStatusPanelCard, WorkStatusSection } from './WorkStatusPrimitives.tsx';
 
 test('saved expansion overrides a section default, keeps chevrons visible, and aligns inline actions', async () => {
   const dom = new Window({ url: 'http://status.test' });
@@ -26,10 +26,11 @@ test('saved expansion overrides a section default, keeps chevrons visible, and a
   const previous = useUIStore.getState().workStatusExpandedSections;
 
   try {
-    await act(async () => useUIStore.setState({ workStatusExpandedSections: { extension: false } }));
+    await act(async () => useUIStore.setState({ workStatusExpandedSections: { tasks: false } }));
     await act(async () => root.render(
-      <>
+      <WorkStatusPanelCard settleKey="ses-1">
         <WorkStatusSection
+          sectionId="session"
           title="Session"
           icon="chat-4"
           action={<button type="button">Open context</button>}
@@ -37,9 +38,9 @@ test('saved expansion overrides a section default, keeps chevrons visible, and a
           <span>Session body</span>
         </WorkStatusSection>
         <WorkStatusCollapsibleSection
-          id="extension"
-          title="Extension"
-          icon="ai-agent"
+          id="tasks"
+          title="Tasks"
+          icon="list-check-2"
           defaultExpanded
           actionLayout="inline"
           summary={6}
@@ -48,7 +49,7 @@ test('saved expansion overrides a section default, keeps chevrons visible, and a
           <span>Frame body</span>
         </WorkStatusCollapsibleSection>
         <WorkStatusCollapsibleSection
-          id="below"
+          id="telemetry"
           title="Below"
           defaultExpanded={false}
           actionLayout="below"
@@ -56,8 +57,12 @@ test('saved expansion overrides a section default, keeps chevrons visible, and a
         >
           <span>Below body</span>
         </WorkStatusCollapsibleSection>
-      </>,
+      </WorkStatusPanelCard>,
     ));
+
+    const card = container.querySelector<HTMLElement>('.tr-work-status-card');
+    expect(card).not.toBeNull();
+    expect(card?.className).toContain('tr-tile');
 
     const headings = container.querySelectorAll<HTMLElement>('[data-work-status-heading]');
     expect(headings[0]?.className).toContain('ps-1.5');
@@ -66,8 +71,16 @@ test('saved expansion overrides a section default, keeps chevrons visible, and a
     expect(sessionGroup?.className).toContain('gap-2');
     expect(sessionGroup?.className).toContain('pe-0.5');
 
-    const extensionSection = container.querySelector<HTMLElement>('[data-work-status-section="extension"]');
-    const toggle = extensionSection?.querySelector<HTMLButtonElement>('button[aria-expanded]');
+    const sessionSection = container.querySelector<HTMLElement>('[data-work-status-section="session"]');
+    expect(sessionSection?.dataset.workStatusCategory).toBe('context');
+    expect(sessionSection?.className).not.toContain('tr-tile');
+
+    const tasksSection = container.querySelector<HTMLElement>('[data-work-status-section="tasks"]');
+    expect(tasksSection?.dataset.workStatusCategory).toBe('execution');
+    expect(tasksSection?.className).not.toContain('tr-tile');
+    const telemetrySection = container.querySelector<HTMLElement>('[data-work-status-section="telemetry"]');
+    expect(telemetrySection?.dataset.workStatusCategory).toBe('info');
+    const toggle = tasksSection?.querySelector<HTMLButtonElement>('button[aria-expanded]');
     if (!toggle) throw new Error('Section toggle did not render');
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
     expect(toggle.className).toContain('pe-0.5');
@@ -80,7 +93,7 @@ test('saved expansion overrides a section default, keeps chevrons visible, and a
     expect(container.textContent).not.toContain('Frame body');
 
     await act(async () => toggle.click());
-    expect(extensionSection?.textContent).toContain('Frame body');
+    expect(tasksSection?.textContent).toContain('Frame body');
     expect(toggle.querySelector('use')?.getAttribute('href') ?? '').toContain('arrow-down-s');
   } finally {
     await act(async () => useUIStore.setState({ workStatusExpandedSections: previous }));

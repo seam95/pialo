@@ -19,6 +19,8 @@ import { visualizeI18n } from './visualize.i18n';
 import { documentToolbarI18n } from './document-toolbar.i18n';
 import { updateDialogCanaryI18n } from './update-dialog-canary.i18n';
 import { aboutReleaseNotesI18n } from './about-release-notes.i18n';
+import { tourI18n } from './tour.i18n';
+import { voiceConversationI18n } from './voice-conversation.i18n';
 import { partLoadFailedI18n } from './part-load-failed.i18n';
 import { updateCheckErrorsI18n } from './update-check-errors.i18n';
 import { questionsInChatI18n } from './questions-in-chat.i18n';
@@ -86,6 +88,10 @@ import { backgroundCommandLogI18n } from './background-command-log.i18n';
 import { workStepsI18n } from './work-steps.i18n';
 import { contextInspectorI18n } from './context-inspector.i18n';
 import { unifiedChangesI18n } from './unified-changes.i18n';
+import { workStatusLayoutI18n } from './work-status-layout.i18n';
+import { approvalDenyReasonI18n } from './approval-deny-reason.i18n';
+import { pendingSteerI18n } from './pending-steer.i18n';
+import { desktopServerServiceI18n } from './desktop-server-service.i18n';
 
 export const dict: Record<I18nKey, string> = {
   'quota.family.zen': 'Zen 模型',
@@ -121,6 +127,7 @@ export const dict: Record<I18nKey, string> = {
   'chat.liveActivity.toolCalls': '调用了 {count} 次工具',
   'chat.liveActivity.changedFile': '更改了 {count} 个文件',
   'chat.liveActivity.changedFiles': '更改了 {count} 个文件',
+  'chat.liveActivity.moreChangedFiles': '另 {count} 个',
   'chat.liveActivity.explored': '探索了代码库',
   'chat.liveActivity.ranCommand': '运行了 {count} 条命令',
   'chat.liveActivity.ranCommands': '运行了 {count} 条命令',
@@ -216,6 +223,8 @@ export const dict: Record<I18nKey, string> = {
   ...documentToolbarI18n['zh-CN'],
    ...updateDialogCanaryI18n['zh-CN'],
   ...aboutReleaseNotesI18n['zh-CN'],
+  ...tourI18n['zh-CN'],
+  ...voiceConversationI18n['zh-CN'],
   ...partLoadFailedI18n['zh-CN'],
   ...updateCheckErrorsI18n['zh-CN'],
   ...questionsInChatI18n['zh-CN'],
@@ -282,6 +291,10 @@ export const dict: Record<I18nKey, string> = {
   ...workStepsI18n['zh-CN'],
   ...contextInspectorI18n['zh-CN'],
   ...unifiedChangesI18n['zh-CN'],
+  ...workStatusLayoutI18n['zh-CN'],
+  ...approvalDenyReasonI18n['zh-CN'],
+  ...pendingSteerI18n['zh-CN'],
+  ...desktopServerServiceI18n['zh-CN'],
   'terminalView.actions.attachSelection': '附加所选输出',
   'terminalView.actions.copySelection': '复制所选输出',
   'terminalView.toast.selectionCopied': '已复制输出',
@@ -297,6 +310,7 @@ export const dict: Record<I18nKey, string> = {
   'chat.message.context.codeCommentFile': '对 {file} 的评论',
   'chat.message.context.chatQuote': '引用自先前的消息',
   'chat.message.context.showQuoteSource': '在原消息中显示',
+  'chat.message.context.jumpToUserMessage': '跳转到用户消息',
   'chat.message.context.fileQuote': '来自 {file} 的选择',
   'chat.chatInput.chatQuoteContextRemove': '移除聊天引用',
   'chat.chatInput.contextPreview.edit': '编辑评论',
@@ -724,7 +738,6 @@ export const dict: Record<I18nKey, string> = {
   'sessions.sidebar.empty.noMatches.description': '请尝试其他标题或分支。',
   'sessions.sidebar.activity.chatsTitle': '聊天',
   'sessions.sidebar.activity.chatsEmpty': '暂无聊天。',
-  'chat.chatInput.chooseProject': '选择项目',
   'sessions.sidebar.header.projectDisplay.label': '显示项目',
   'sessions.sidebar.header.projectDisplay.all': '所有项目',
   'sessions.sidebar.header.listGrouping.label': '会话',
@@ -2630,9 +2643,12 @@ export const dict: Record<I18nKey, string> = {
   'chat.chatInput.projectRoot': '项目根目录',
   'chat.chatInput.branch': '分支',
   'chat.chatInput.draftPicker.projectTitle': '项目',
+  'chat.chatInput.draftPicker.standaloneChat': '独立聊天',
   'chat.chatInput.draftPicker.searchProjects': '搜索项目...',
+  'chat.chatInput.draftPicker.searchProjectsOrChats': '搜索项目或聊天...',
   'chat.chatInput.draftPicker.searchBranches': '搜索分支...',
   'chat.chatInput.draftPicker.noProjectsFound': '未找到项目。',
+  'chat.chatInput.draftPicker.noProjectsOrChatsFound': '未找到项目或聊天。',
   'chat.chatInput.draftPicker.addProject': '添加项目…',
   'chat.chatInput.worktrees': '工作树',
   'chat.chatInput.worktreeQuick': '快速工作树',
@@ -2746,6 +2762,8 @@ export const dict: Record<I18nKey, string> = {
   'chat.modelControls.release': '发布时间',
   'chat.modelControls.model': '模型',
   'chat.modelControls.selectModel': '选择模型',
+  'chat.modelControls.copyId': "复制模型 ID",
+  'chat.modelControls.idCopied': "已复制模型 ID",
   'chat.modelControls.thinking': '思考',
   'chat.modelControls.thinkingLevel': '思考强度',
   'chat.modelControls.inheritedVariantTooltip': '思考：{variant}，此模型的默认值',
@@ -3432,9 +3450,6 @@ export const dict: Record<I18nKey, string> = {
   'chat.workStatus.subagent.done': '已完成',
   'chat.workStatus.subagent.failed': '失败',
   'chat.workStatus.subagent.untitled': '子智能体',
-  'chat.workStatus.mcp.toggle': '切换 {name}',
-  'chat.workStatus.mcp.needsAuth': '登录',
-  'chat.workStatus.mcp.failed': '失败',
   'chat.workStatus.pinned.unavailable': '已固定的消息',
   'chat.workStatus.section.session': '会话',
   'chat.workStatus.section.project': '项目',

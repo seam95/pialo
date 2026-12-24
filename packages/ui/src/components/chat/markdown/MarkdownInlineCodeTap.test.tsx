@@ -125,7 +125,8 @@ test('a tap on a missing file shows a toast and asks again next time', async () 
 
   stat = () => Response.json({ path: '/repo/src/gone.ts', isFile: true });
   await tap(code());
-  expect(asked).toHaveLength(2);
+  expect(asked.filter((url) => url.includes('/api/fs/stat'))).toHaveLength(2);
+  expect(asked.filter((url) => url.includes('/api/fs/find-by-name'))).toHaveLength(1);
   expect(drawerOpened).toBe(1);
 });
 
@@ -144,6 +145,26 @@ test('a bare name finds its one file in the project', async () => {
   await tap(code());
   expect(openedPath()).toBe('/repo/src/helper.ts');
   expect(drawerOpened).toBe(1);
+});
+
+test('a short relative path suffix resolves through find-by-name for inline code and file links', async () => {
+  stat = () => Response.json({ path: 'x', exists: false });
+  names = ['/repo/packages/ui/src/helper.ts'];
+  await render('Open `ui/src/helper.ts` first.');
+  await tap(code());
+  expect(asked.some((url) => url.includes('/api/fs/find-by-name?name=ui%2Fsrc%2Fhelper.ts'))).toBe(true);
+  expect(openedPath()).toBe('/repo/packages/ui/src/helper.ts');
+  expect(drawerOpened).toBe(1);
+
+  asked.length = 0;
+  useUIStore.setState({ contextPanelByDirectory: {} });
+  await render('Open [helper](ui/src/helper.ts) first.');
+  const link = host.querySelector<HTMLAnchorElement>('a');
+  if (!link) throw new Error('Missing link');
+  await tap(link);
+  expect(asked.some((url) => url.includes('/api/fs/find-by-name?name=ui%2Fsrc%2Fhelper.ts'))).toBe(true);
+  expect(openedPath()).toBe('/repo/packages/ui/src/helper.ts');
+  expect(drawerOpened).toBe(2);
 });
 
 test('a failed name lookup and a name several files share do not read as missing', async () => {

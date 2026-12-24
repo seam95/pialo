@@ -45,6 +45,7 @@ export const createTrayController = ({ idleIconPath, unseenIconPath, statusIconP
   let lastTitle = null;
   let lastTooltip = null;
   let lastMenuKey = null;
+  let lastSnapshot = { sessions: [], approvals: [] };
 
   const idleFrame = toImage(idleIconPath);
   const unseenFrame = toImage(unseenIconPath);
@@ -76,6 +77,7 @@ export const createTrayController = ({ idleIconPath, unseenIconPath, statusIconP
 
   const update = (rawSnapshot) => {
     const snapshot = rawSnapshot && typeof rawSnapshot === 'object' ? rawSnapshot : {};
+    lastSnapshot = snapshot;
     const sessions = Array.isArray(snapshot.sessions) ? snapshot.sessions : [];
     const approvals = Array.isArray(snapshot.approvals) ? snapshot.approvals : [];
 
@@ -119,5 +121,12 @@ export const createTrayController = ({ idleIconPath, unseenIconPath, statusIconP
     lastMenuKey = null;
   };
 
-  return { update, destroy };
+  const refresh = (patch) => {
+    if (!tray || tray.isDestroyed?.()) return;
+    const next = { ...lastSnapshot };
+    if (patch && typeof patch === 'object') Object.assign(next, patch);
+    update(next);
+  };
+
+  return { update, refresh, destroy };
 };

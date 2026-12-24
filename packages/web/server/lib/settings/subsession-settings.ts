@@ -10,6 +10,8 @@ export interface SubsessionSettings {
   subsessionNewTaskPrompt?: SubsessionNewTaskPrompt | undefined;
   subsessionWaitsEnabled?: boolean | undefined;
   subsessionLeadEnabled?: boolean | undefined;
+  subsessionLeadWakeImmediately?: boolean | undefined;
+  subsessionLeadModelApproval?: boolean | undefined;
 }
 
 export const subsessionSettingsOf = (candidate: SettingsDocument): SubsessionSettings => {
@@ -20,6 +22,10 @@ export const subsessionSettingsOf = (candidate: SettingsDocument): SubsessionSet
   if (waitsEnabled.success) settings.subsessionWaitsEnabled = waitsEnabled.data;
   const leadEnabled = subsessionWaitsEnabledSchema.safeParse(candidate.subsessionLeadEnabled);
   if (leadEnabled.success) settings.subsessionLeadEnabled = leadEnabled.data;
+  const wakeImmediately = subsessionWaitsEnabledSchema.safeParse(candidate.subsessionLeadWakeImmediately);
+  if (wakeImmediately.success) settings.subsessionLeadWakeImmediately = wakeImmediately.data;
+  const modelApproval = subsessionWaitsEnabledSchema.safeParse(candidate.subsessionLeadModelApproval);
+  if (modelApproval.success) settings.subsessionLeadModelApproval = modelApproval.data;
   return settings;
 };
 
@@ -42,4 +48,18 @@ export const readSubsessionLeadEnabled = async (
 ): Promise<boolean> => {
   const settings = await readSettings();
   return settings?.subsessionLeadEnabled !== false;
+};
+
+export const readSubsessionLeadWakeImmediately = async (
+  readSettings: () => Promise<SettingsDocument | null>,
+): Promise<boolean> => {
+  const settings = await readSettings();
+  return settings?.subsessionLeadWakeImmediately === true;
+};
+
+export const readSubsessionLeadModelApproval = async (
+  readSettings: () => Promise<SettingsDocument | null>,
+): Promise<boolean> => {
+  const settings = await readSettings();
+  return settings?.subsessionLeadModelApproval === true;
 };

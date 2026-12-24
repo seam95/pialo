@@ -33,6 +33,7 @@ import { hideWindow, isWindowHidePending, showWindow } from './window-hide.mjs';
 import { parseExternalUrl } from './external-url-policy.mjs';
 import { createWindowNavigationGuards } from './window-navigation-guards.mjs';
 import { createWindowsStayAwake } from './windows-stay-awake.mjs';
+import { createKeepAwake, watchLocalWork } from './keep-awake.mjs';
 import { attachMacTrafficLightRefreshers, setMacTrafficLightHeaderHeight } from './window-traffic-lights.mjs';
 import { shouldBlockPreviewFrameNavigation } from './preview-frame-navigation.mjs';
 import {
@@ -88,8 +89,11 @@ import { requestRemoteHostUpdate } from './remote-host-update.mjs';
 import { assertUpdaterCapability, enableMacosDirectContentsUpdates, inspectMacCodeSignature, readLinuxPackageType } from './updater-capability.mjs';
 import { makeAppImageInstallAtomic } from './appimage-install.mjs';
 import { relaunchInstalledApp, runsFromAppImage } from './linux-relaunch.mjs';
-import { installLinuxPackage } from './linux-package-install.mjs';
-import { buildDesktopUpdateCheckResult, checkForDesktopUpdate, downloadPendingDesktopUpdate, formatDesktopReleaseNotes, markDesktopUpdateDownloaded } from './updater-check.mjs';
+import { installDownloadedDesktopUpdate } from './update-install.mjs';
+import { buildDesktopUpdateCheckResult, checkForDesktopUpdate, formatDesktopReleaseNotes } from './updater-check.mjs';
+import { createSystemShutdownTracker, downloadDesktopUpdateWithProgress, handleDesktopUpdatePreferenceCommand, isAutoUpdateSupported, planQuitUpdate, readAutoUpdateEnabled, startBackgroundDesktopUpdateDownload, tryInstallUpdateOnQuit } from './auto-update.mjs';
+import { createUpdateTransfer } from './update-transfer.mjs';
+import { createIdleUpdateQueue } from './idle-update.mjs';
 import { resolveUpdaterChannel } from './updater-channel.mjs';
 import { createContextMenuLabels, menuLabel, normalizeMenuLocale, roleMenuItem } from './menu-locales.mjs';
 import { menuAccelerator, normalizeMenuShortcuts } from './menu-shortcuts.mjs';
@@ -129,7 +133,12 @@ import { openWindowsShellTarget } from '@pialo/web/server/lib/fs/windows-shell-o
 import { fetchUpdateNotes } from '@pialo/web/server/lib/changelog/update-notes.js';
 import { compareVersions } from '@pialo/web/server/lib/version-order.js';
 import { applyConnectAttemptTimeout } from '@pialo/web/server/lib/network-defaults.js';
-import { assignDesktopServerEnv, builtInSkillsDirFor } from './desktop-server-env.mjs';
+import { builtInSkillsDirFor } from './desktop-server-env.mjs';
+import { applyLocalServerEnv, chooseLocalServerPort, lanBlockedWarning, resolveLocalServerConfig } from './local-server-config.mjs';
+import { createBackgroundServer, createServerServiceCommands } from './server-service/background.mjs';
+import { createDesktopServerService, isServerServiceEnabled, resolveServiceEntry, serverServiceSwitch, serviceAnswers, serviceBuildId, stopRunningService } from './server-service/desktop.mjs';
+import { installLinuxPackage } from './linux-package-install.mjs';
+import { createMacLoginAgent, reconcileMacLoginItems } from './server-service/login-agent.mjs';
 
 const execFileAsync = promisify(execFile);
 
@@ -244,9 +253,6 @@ const readAppMetadata = () => {
 const APP_METADATA = readAppMetadata();
 const APP_VERSION = APP_METADATA.version;
 
-const DEFAULT_DESKTOP_PORT = 57223;
-const LOOPBACK_BIND_HOST = '127.0.0.1';
-const LAN_BIND_HOST = '0.0.0.0';
 const LOCAL_DESKTOP_CLIENT_KIND = 'desktop-local';
 const LOCAL_DESKTOP_CLIENT_DEDUPE_KEY = 'desktop-local';
 const REMOTE_DESKTOP_CLIENT_KIND = 'desktop';
@@ -257,7 +263,7 @@ const GITHUB_FEATURE_REQUEST_URL = ISSUES_URL ? `${ISSUES_URL}/new?template=feat
 const DISCORD_INVITE_URL = process.env.PIALO_DISCORD_URL?.trim() || '';
 const INSTALLED_APPS_CACHE_TTL_SECS = 60 * 60 * 24;
 const INSTALLED_APPS_CACHE_FILE = 'discovered-apps.json';
-const INSTALLED_APPS_CACHE_VERSION = 4;
+const INSTALLED_APPS_CACHE_VERSION = 5;
 const LINUX_DESKTOP_ENTRIES_CACHE_TTL_MS = 30_000;
 const { autoUpdater } = updaterPkg;
 
@@ -278,6 +284,8 @@ const state = {
   quitConfirmed: false,
   quitInProgress: false,
   quitConfirmationPending: false,
+  stopServerOnQuit: false,
+  startingServer: null,
   backgroundShutdownComplete: false,
   backgroundShutdownPromise: null,
   sshShutdownPromise: null,
@@ -299,27 +307,17 @@ const state = {
   trayController: null,
   trayFocusListener: null,
   lastFocusedWindowId: null,
-  keepAwakeBlockerId: null,
 };
 
 const keepAwakeBlocker = process.platform === 'win32' ? createWindowsStayAwake({ log }) : powerSaveBlocker;
-const setDesktopKeepAwakeActive = (enabled) => {
-  const currentId = state.keepAwakeBlockerId;
-  const isActive = Number.isInteger(currentId) && keepAwakeBlocker.isStarted(currentId);
-  if (enabled) {
-    if (!isActive) state.keepAwakeBlockerId = keepAwakeBlocker.start('prevent-app-suspension');
-    return Number.isInteger(state.keepAwakeBlockerId) && keepAwakeBlocker.isStarted(state.keepAwakeBlockerId);
-  }
-  if (isActive) keepAwakeBlocker.stop(currentId);
-  state.keepAwakeBlockerId = null;
-  return false;
-};
-const readDesktopKeepAwakeStatus = () => {
-  const enabled = readSettingsRoot().desktopKeepAwakeEnabled === true;
-  const currentId = state.keepAwakeBlockerId;
-  const active = Number.isInteger(currentId) && keepAwakeBlocker.isStarted(currentId);
-  return { supported: true, enabled, active };
-};
+const keepAwake = createKeepAwake({
+  blocker: keepAwakeBlocker,
+  power: powerMonitor,
+  watch: (report) => (typeof state.serverHandle?.subscribeLocalWork === 'function'
+    ? state.serverHandle.subscribeLocalWork(report)
+    : watchLocalWork(() => state.sidecarUrl, readDesktopLocalClientToken, report)),
+  save: (mutate) => mutateSettingsRoot(mutate),
+});
 
 const readDesktopMinimizeToTrayStatus = () => {
   const supported = process.platform === 'win32' || process.platform === 'linux';
@@ -368,7 +366,7 @@ const quitConfirmationMessage = () => {
 
 const shutdownBackgroundServices = () => {
   if (!state.backgroundShutdownPromise) {
-    setDesktopKeepAwakeActive(false);
+    keepAwake.dispose();
     shellEnvironmentAbort.abort();
     state.backgroundShutdownPromise = Promise.all([
       startShellEnvironmentProbe().catch(() => {}),
@@ -441,7 +439,8 @@ const prepareForQuit = () => {
     }
   }
 
-  setDesktopKeepAwakeActive(false);
+  keepAwake.dispose();
+  idleUpdateQueue.stop();
 
   return Promise.all([flushRendererStorage(), shutdownBackgroundServices(), windowGeometryState.settled()]);
 };
@@ -454,34 +453,90 @@ const devRelaunchExitCode = Number(process.env.PIALO_ELECTRON_DEV_RELAUNCH_EXIT_
 
 const relaunchApp = () => devRelaunchExitCode || relaunchInstalledApp({ app, isLinuxPackageInstall });
 
-const performConfirmedQuit = async ({ relaunch = false } = {}) => {
-  if (state.updateInstallPending) {
-    log.info('[electron] quit suppressed: update install owns the exit');
-    return;
-  }
+const systemShutdown = createSystemShutdownTracker({ log, onCommitted: () => { state.quitRequested = true; } });
+const deferredUpdateFile = () => path.join(app.getPath('userData'), 'deferred-update');
+const clearDeferredUpdateFile = () => { try { fs.rmSync(deferredUpdateFile(), { force: true }); } catch {} };
+const wasDeferredUpdate = (version) => { try { return fs.readFileSync(deferredUpdateFile(), 'utf8').trim() === updateReleaseKey(version); } catch { return false; } };
+const queueIfDeferred = (release) => { if (release && keepsServerAfterQuit() && isDesktopAutoUpdateEnabled() && isDesktopAutoUpdateSupported() && wasDeferredUpdate(release.version)) void idleUpdateQueue.queue(release); };
+const updateReleaseKey = (version) => `${APP_VERSION}:${state.updaterChannel}:${version}`;
+const isDesktopAutoUpdateEnabled = () => readAutoUpdateEnabled(readSettingsRoot);
+const isDesktopAutoUpdateSupported = () => isAutoUpdateSupported({ app, isLinuxPackageInstall, isMacSignatureSupported: () => getMacUpdateSignature().supported });
+const quitUpdateCandidate = () => (state.pendingUpdate?.downloaded && isDesktopAutoUpdateEnabled() && isDesktopAutoUpdateSupported() ? state.pendingUpdate : null);
+
+const performConfirmedQuit = async ({ relaunch = false, installOnQuit = true, candidate = quitUpdateCandidate(), deferred = false } = {}) => {
+  if (state.updateInstallPending) { log.info('[electron] quit suppressed: update install owns the exit'); return; }
   if (state.quitInProgress) return;
   state.quitInProgress = true;
-
-  try {
-    await prepareForQuit();
-  } catch (error) {
-    log.warn('[electron] background shutdown failed:', error);
-  } finally {
+  const osShuttingDown = systemShutdown.isActive();
+  const release = !relaunch && installOnQuit && !osShuttingDown && candidate === quitUpdateCandidate() ? candidate : null;
+  const plan = deferred && release ? 'defer' : await planQuitUpdate({ release, keepRunning: keepsServerAfterQuit(), server: state.serverHandle });
+  const installAfterQuit = plan === 'install' && release === quitUpdateCandidate() && !systemShutdown.isActive();
+  if (plan === 'defer') {
+    log.info('[electron] update deferred on quit: background server not confirmed idle');
+    try { fs.writeFileSync(deferredUpdateFile(), updateReleaseKey(release.version)); } catch (error) { log.warn('[electron] could not save update deferral', error); }
+  }
+  if (installAfterQuit) state.stopServerOnQuit = true;
+  try { await prepareForQuit(); } catch (error) { log.warn('[electron] background shutdown failed:', error); } finally {
+    if (installAfterQuit) {
+      if (release === state.pendingUpdate && !systemShutdown.isActive()) {
+        clearDeferredUpdateFile();
+        if (tryInstallUpdateOnQuit({ app, autoUpdater, state, log, readAutoUpdateEnabled: isDesktopAutoUpdateEnabled, isLinuxPackageInstall, isMacSignatureSupported: () => getMacUpdateSignature().supported, onFallbackExit: () => app.exit(0) })) return;
+      } else log.warn('[electron] skipped install-on-quit', { releaseChanged: release !== state.pendingUpdate, osShuttingDown: systemShutdown.isActive() });
+    }
     app.exit(relaunch ? relaunchApp() : 0);
   }
 };
 
 for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
-  process.on(signal, () => {
-    void performConfirmedQuit();
-  });
+  process.on(signal, () => void performConfirmedQuit({ installOnQuit: false }));
 }
 
-const requestQuitWithConfirmation = async () => {
+const macLoginAgent = process.platform === 'darwin' && app.isPackaged
+  ? createMacLoginAgent({ app, mainExecutable: process.execPath })
+  : { available: false, enabled: () => false, set: () => false };
+let attachedToRunningService = false;
+let macAgentAtStart;
+const serverServiceEnabled = () => (
+  attachedToRunningService
+  || isServerServiceEnabled({ packaged: app.isPackaged })
+  || (macAgentAtStart ??= macLoginAgent.available && macLoginAgent.enabled())
+);
+const backgroundServer = createBackgroundServer({
+  isServiceEnabled: serverServiceEnabled,
+  readSettingsRoot,
+  mutateSettingsRoot: (mutator) => mutateSettingsRoot(mutator),
+});
+const keepsServerAfterQuit = () => backgroundServer.keepsRunning() && !state.stopServerOnQuit && !state.updateInstallPending;
+const reconcileMacLoginItem = () => reconcileMacLoginItems({
+  app,
+  agent: macLoginAgent,
+  wantsAgent: macLoginAgent.available && serverServiceEnabled() && backgroundServer.keepsRunning(),
+  backgroundArg: BACKGROUND_START_ARG,
+  log,
+});
+const quitAndStopServer = () => { state.stopServerOnQuit = true; void requestQuitWithConfirmation({ stopServer: true }); };
+const serverServiceCommands = createServerServiceCommands({
+  background: backgroundServer, getHandle: () => state.serverHandle, quitAndStopServer,
+  onKeepRunningChanged: () => {
+    const keepRunning = backgroundServer.keepsRunning();
+    applyApplicationMenu();
+    state.trayController?.refresh({ keepServerRunning: keepRunning, locale: readPreferredLocale() });
+    if (!keepRunning) { clearDeferredUpdateFile(); idleUpdateQueue.cancel(); }
+    reconcileMacLoginItem();
+  },
+});
+
+const requestQuitWithConfirmation = async ({ stopServer = false, relaunch = false, installOnQuit = true } = {}) => {
+  const candidate = !relaunch && installOnQuit ? quitUpdateCandidate() : null;
+  const plan = await planQuitUpdate({ release: candidate, keepRunning: !stopServer && keepsServerAfterQuit(), server: state.serverHandle });
+  if (!stopServer && plan !== 'install' && keepsServerAfterQuit()) {
+    await performConfirmedQuit({ relaunch, installOnQuit, candidate, deferred: plan === 'defer' });
+    return;
+  }
   await refreshQuitRiskFlags();
 
   if (!shouldRequireQuitConfirmation()) {
-    performConfirmedQuit();
+    await performConfirmedQuit({ relaunch, installOnQuit, candidate, deferred: plan === 'defer' });
     return;
   }
 
@@ -502,20 +557,16 @@ const requestQuitWithConfirmation = async () => {
 
   try {
     const result = await dialog.showMessageBox({
-      type: 'warning',
-      title: 'Quit Pialo?',
-      message: 'Quit Pialo?',
-      detail: quitConfirmationMessage(),
-      buttons: ['Quit', 'Cancel'],
-      defaultId: 1,
-      cancelId: 1,
+      type: 'warning', title: 'Quit Pialo?', message: 'Quit Pialo?', detail: quitConfirmationMessage(),
+      buttons: ['Quit', 'Cancel'], defaultId: 1, cancelId: 1,
     });
     state.quitConfirmationPending = false;
-    if (result.response === 0) {
-      performConfirmedQuit();
-    }
+    if (result.response === 0) await performConfirmedQuit({ relaunch, installOnQuit, candidate, deferred: plan === 'defer' });
+    else { state.quitRequested = false; if (stopServer) state.stopServerOnQuit = false; }
   } catch (error) {
     state.quitConfirmationPending = false;
+    state.quitRequested = false;
+    if (stopServer) state.stopServerOnQuit = false;
     log.warn('[electron] quit confirmation dialog failed:', error);
   }
 };
@@ -819,33 +870,6 @@ const waitForHealth = async (url, timeoutMs = 20_000, initialPollMs = 250, maxPo
   return false;
 };
 
-const pickUnusedPort = async (host = '127.0.0.1') => {
-  const net = await import('node:net');
-  return await new Promise((resolve, reject) => {
-    const server = net.createServer();
-    server.listen(0, host, () => {
-      const address = server.address();
-      const port = typeof address === 'object' && address ? address.port : 0;
-      server.close(() => resolve(port));
-    });
-    server.on('error', reject);
-  });
-};
-
-const isPortFree = async (port, host = '127.0.0.1') => {
-  if (!Number.isFinite(port) || port <= 0) return false;
-  const net = await import('node:net');
-  return await new Promise((resolve) => {
-    const test = net.createServer();
-    const done = (value) => {
-      try { test.close(); } catch {}
-      resolve(value);
-    };
-    test.once('error', () => done(false));
-    test.listen(port, host, () => done(true));
-  });
-};
-
 const detectLanIPv4Address = async () => {
   const ip = await new Promise((resolve) => {
     const socket = dgram.createSocket('udp4');
@@ -1102,56 +1126,34 @@ const shouldSkipLocalServer = async () => {
   return process.env.PIALO_SKIP_LOCAL_SERVER === '1';
 };
 
-const spawnLocalServer = async () => {
-  const serverStartedAt = performance.now();
-  recordElectronStartupPerformance('electron.server.start');
-  await inheritUserShellEnv();
+const localDesktopUpdater = {
+  check: async () => {
+    const updateInfo = await handleInvoke(null, 'desktop_check_for_updates');
+    return updateInfo.installBlocked || !isLinuxPackageInstall()
+      ? updateInfo
+      : { ...updateInfo, installBlocked: 'desktop-host' };
+  },
+  install: async () => {
+    const updateInfo = await handleInvoke(null, 'desktop_check_for_updates');
+    if (!updateInfo.available || updateInfo.installBlocked) return updateInfo;
+    if (isLinuxPackageInstall()) return { ...updateInfo, installBlocked: 'desktop-host' };
+    await handleInvoke(null, 'desktop_download_and_install_update');
+    return updateInfo;
+  },
+  restart: () => handleInvoke(null, 'desktop_restart'),
+};
 
-  const settings = readSettingsRoot();
-  const storedPort = Number.isFinite(settings.desktopLocalPort) ? settings.desktopLocalPort : null;
-  const lanAccessEnabled = settings.desktopLanAccessEnabled === true;
-  setDesktopKeepAwakeActive(settings.desktopKeepAwakeEnabled === true);
-  const desktopUiPassword = typeof settings.desktopUiPassword === 'string' ? settings.desktopUiPassword.trim() : '';
-  const lanAccessBlockedByMissingPassword = lanAccessEnabled && !desktopUiPassword;
-  const effectiveLanAccessEnabled = lanAccessEnabled && !lanAccessBlockedByMissingPassword;
-  const bindHost = effectiveLanAccessEnabled ? LAN_BIND_HOST : LOOPBACK_BIND_HOST;
-  if (lanAccessBlockedByMissingPassword) {
-    log.warn('[desktop] LAN access was requested without a desktop UI password; starting on loopback only.');
-  }
-
-  const candidates = [storedPort, DEFAULT_DESKTOP_PORT].filter((v) => Number.isFinite(v) && v > 0);
-  let chosenPort = 0;
-  for (const candidate of candidates) {
-    if (await isPortFree(candidate, bindHost)) {
-      chosenPort = candidate;
-      break;
-    }
-  }
-  if (chosenPort === 0) {
-    chosenPort = await pickUnusedPort(bindHost);
-  }
-
-  if (!lanAccessBlockedByMissingPassword) {
-    delete process.env.PIALO_DESKTOP_LAN_ACCESS_BLOCKED_REASON;
-  }
-  if (!desktopUiPassword) {
-    delete process.env.PIALO_UI_PASSWORD;
-  }
-  assignDesktopServerEnv({
-    bindHost,
-    lanAccessActive: effectiveLanAccessEnabled,
-    lanAccessBlocked: lanAccessBlockedByMissingPassword,
+const startEmbeddedServer = async (config) => {
+  applyLocalServerEnv(process.env, config, {
     webDistDir: resolveWebDistDir(),
     builtInSkillsDir: builtInSkillsDirFor({ packaged: app.isPackaged, resourcesPath: process.resourcesPath }),
-    uiPassword: desktopUiPassword,
   });
-
+  const chosenPort = await chooseLocalServerPort(config.storedPort, config.bindHost);
   const { startWebUiServer } = await import('@pialo/web/server/index.js');
-
   const handle = await startWebUiServer({
     port: chosenPort,
-    host: bindHost,
-    uiPassword: desktopUiPassword || null,
+    host: config.bindHost,
+    uiPassword: config.uiPassword,
     attachSignals: false,
     exitOnShutdown: false,
     apiOnly: false,
@@ -1162,48 +1164,100 @@ const spawnLocalServer = async () => {
       apiBaseUrl: state.apiBaseUrl || '',
       requestHeaders: sanitizeRuntimeRequestHeaders(state.requestHeaders || {}),
     }),
-    desktopUpdater: {
-      check: async () => {
-        const updateInfo = await handleInvoke(null, 'desktop_check_for_updates');
-        return updateInfo.installBlocked || !isLinuxPackageInstall()
-          ? updateInfo
-          : { ...updateInfo, installBlocked: 'desktop-host' };
-      },
-      install: async () => {
-        const updateInfo = await handleInvoke(null, 'desktop_check_for_updates');
-        if (!updateInfo.available || updateInfo.installBlocked) return updateInfo;
-        if (isLinuxPackageInstall()) return { ...updateInfo, installBlocked: 'desktop-host' };
-        await handleInvoke(null, 'desktop_download_and_install_update');
-        return updateInfo;
-      },
-      restart: () => handleInvoke(null, 'desktop_restart'),
-    },
+    desktopUpdater: localDesktopUpdater,
   });
-
   const port = handle.getPort();
-  const url = buildLocalUrl(port);
+  await persistSettingRootQuietly(mutateSettingsRoot, log.warn.bind(log), '[electron] failed to persist desktopLocalPort:', (root) => { root.desktopLocalPort = port; });
+  return handle;
+};
 
+const startServerService = async (config) => {
+  const entryPath = resolveServiceEntry(__dirname);
+  const service = createDesktopServerService({
+    app,
+    BrowserWindow,
+    webRequest: session.defaultSession.webRequest,
+    launch: {
+      userDataDir: app.getPath('userData'),
+      settingsPath: settingsFilePath(),
+      appVersion: APP_VERSION,
+      buildId: serviceBuildId(APP_VERSION, entryPath),
+      packaged: app.isPackaged,
+      resourcesPath: process.resourcesPath,
+      webDistDir: resolveWebDistDir(),
+      builtInSkillsDir: builtInSkillsDirFor({ packaged: app.isPackaged, resourcesPath: process.resourcesPath }) || '',
+      loginShellEnv: await startShellEnvironmentProbe().catch(() => null),
+      keepRunning: false,
+      entryPath,
+      serverConfig: config,
+    },
+    logsDir: app.getPath('logs'),
+    getRuntimeConfig: () => ({
+      apiBaseUrl: state.apiBaseUrl || '',
+      requestHeaders: sanitizeRuntimeRequestHeaders(state.requestHeaders || {}),
+    }),
+    onNotification: (payload) => maybeShowNativeNotification({ ...payload, runtimeKey: 'local' }),
+    trashFile: (targetPath) => shell.trashItem(targetPath),
+    updater: localDesktopUpdater,
+    onPortChanged: () => void performConfirmedQuit({ relaunch: true, installOnQuit: false }),
+    onInstallChanged: () => void performConfirmedQuit({ relaunch: true }),
+    onGaveUp: () => log.warn('[service] the Pialo server could not be restarted'),
+    log,
+  });
+  state.startingServer = service.handle;
+  await service.start().finally(() => { state.startingServer = null; });
+  return service.handle;
+};
+
+const spawnLocalServer = async () => {
+  const serverStartedAt = performance.now();
+  recordElectronStartupPerformance('electron.server.start');
+  await inheritUserShellEnv();
+  const config = resolveLocalServerConfig(readSettingsRoot());
+  const warning = lanBlockedWarning(config.lanBlockedReason);
+  if (warning) log.warn(warning);
+  const userDataDir = app.getPath('userData');
+  const appImageKeepsServerInMain = process.platform === 'linux' && Boolean(process.env.APPIMAGE) && serverServiceSwitch() !== 'on';
+  if (serverServiceSwitch() === 'off' || appImageKeepsServerInMain) {
+    await stopRunningService({ userDataDir, log });
+  } else if (!serverServiceEnabled() && await serviceAnswers(userDataDir)) {
+    attachedToRunningService = true;
+    applyApplicationMenu();
+  }
+  const handle = serverServiceEnabled() ? await startServerService(config) : await startEmbeddedServer(config);
+  reconcileMacLoginItem();
+  const url = buildLocalUrl(handle.getPort());
   state.serverHandle = handle;
   state.sidecarUrl = url;
-  recordElectronStartupPerformance('electron.server.ready', {
-    durationMs: performance.now() - serverStartedAt,
-  });
-
-  await persistSettingRootQuietly(mutateSettingsRoot, log.warn.bind(log), '[electron] failed to persist desktopLocalPort:', (root) => { root.desktopLocalPort = port; });
-
+  recordElectronStartupPerformance('electron.server.ready', { durationMs: performance.now() - serverStartedAt });
   return url;
 };
+
+const STARTING_SERVER_STOP_LIMIT_MS = 15_000;
 
 const killSidecar = async () => {
   const handle = state.serverHandle;
   state.serverHandle = null;
   state.sidecarUrl = null;
+  const starting = state.startingServer;
+  const stopAsked = state.stopServerOnQuit || state.updateInstallPending;
+  if (!handle && serverServiceEnabled() && (stopAsked || (!keepsServerAfterQuit() && process.env.PIALO_SKIP_LOCAL_SERVER !== '1'))) {
+    const stopping = starting ? starting.stop() : stopRunningService({ userDataDir: app.getPath('userData'), log });
+    await Promise.race([stopping, new Promise((resolve) => setTimeout(resolve, STARTING_SERVER_STOP_LIMIT_MS))])
+      .catch((error) => log.warn('[service] could not stop the starting server:', error?.message || error));
+  }
   if (!handle) return;
-
+  if (handle.detach && keepsServerAfterQuit()) return handle.detach();
   await stopEmbeddedServer(handle, {
     warn: (error) => log.warn('[electron] embedded server shutdown failed:', error),
   });
 };
+
+const mintLocalOutsideFileGrant = async (filePath) => (
+  state.serverHandle?.mintOutsideFileGrant
+    ? state.serverHandle.mintOutsideFileGrant(filePath, ['stat', 'read', 'raw'])
+    : mintOutsideFileGrant(filePath, { scopes: ['stat', 'read', 'raw'], fsPromises: fsp, path })
+);
 
 const buildInitScript = (localOrigin, bootOutcome, apiBaseUrl = '', clientToken = '', requestHeaders = {}) => {
   const home = JSON.stringify(os.homedir() || '');
@@ -1666,6 +1720,7 @@ const menuKey = (id, fallback) => menuAccelerator(menuShortcuts, id, fallback);
 
 const applyApplicationMenu = () => {
   Menu.setApplicationMenu(process.platform === 'darwin' ? buildMacMenu(appMenuLocale) : buildAutoHiddenMenu());
+  state.trayController?.refresh({ locale: appMenuLocale });
 };
 
 const getMenuTargetWindow = () => {
@@ -2288,6 +2343,7 @@ const resolveInitialUrl = async ({ onPlainLocalBoot = null } = {}) => {
   }
 
   state.sidecarUrl = localUrl;
+  keepAwake.start(readSettingsRoot());
   state.localUiUrl = localUiUrl;
   const localAvailable = Boolean(localUrl);
 
@@ -2393,8 +2449,27 @@ const readUpdateChannel = () => normalizeUpdateChannel(readSettingsRoot().deskto
 
 const getMacUpdateSignature = () => (state.macUpdateSignature ??= inspectMacCodeSignature({ packaged: app.isPackaged }));
 
+const backgroundTransfer = createUpdateTransfer({ state, emitToAllWindows });
+const idleUpdateQueue = createIdleUpdateQueue({
+  readIdle: () => (BrowserWindow.getAllWindows().some((w) => !w.isDestroyed() && w.isVisible()) ? Promise.resolve({ state: 'busy', reasons: ['visible-window'] }) : (state.serverHandle?.getUpdateIdleStatus?.() ?? Promise.resolve({ state: 'busy' }))),
+  onChange: (snapshot) => emitToAllWindows('pialo:idle-update-state', snapshot),
+  install: () => installDownloadedUpdate(),
+});
+const maybeDownloadUpdateInBackground = () => {
+  void startBackgroundDesktopUpdateDownload({
+    app, autoUpdater, state, log, readAutoUpdateEnabled: isDesktopAutoUpdateEnabled,
+    isLinuxPackageInstall, isMacSignatureSupported: () => getMacUpdateSignature().supported,
+    onTransfer: backgroundTransfer.publish,
+  });
+};
+
 const applyUpdaterChannel = (channel) => {
-  if (state.updaterChannel !== null && state.updaterChannel !== channel) state.pendingUpdate = null;
+  if (state.updaterChannel !== null && state.updaterChannel !== channel) {
+    backgroundTransfer.reset();
+    state.pendingUpdate = null;
+    clearDeferredUpdateFile();
+    void idleUpdateQueue.noteRelease(null);
+  }
   const feed = resolveUpdaterFeed({ testBuild: UPDATER_E2E_BUILD, channel });
   state.updaterChannel = channel;
   state.updaterSource = feed ? feed.provider : 'none';
@@ -2419,9 +2494,7 @@ const applyUpdaterChannel = (channel) => {
 };
 
 const setupAutoUpdater = () => {
-  if (!app.isPackaged) {
-    return;
-  }
+  if (!app.isPackaged) return;
   enableMacosDirectContentsUpdates({ app, systemPreferences });
   autoUpdater.autoDownload = false;
   autoUpdater.autoInstallOnAppQuit = false;
@@ -2430,118 +2503,17 @@ const setupAutoUpdater = () => {
   autoUpdater.disableWebInstaller = false;
   autoUpdater.logger = log;
   if (runsFromAppImage({ app, isLinuxPackageInstall })) makeAppImageInstallAtomic({ updater: autoUpdater, log });
-  if (!applyUpdaterChannel(readUpdateChannel())) {
-    return;
-  }
-
-  autoUpdater.on('download-progress', (progress) => {
-    const total = Number(progress.total || 0);
-    const transferred = Number(progress.transferred || 0);
-    setTaskbarProgress(total > 0 ? Math.max(0, Math.min(1, transferred / total)) : 0.01);
-    emitToAllWindows('pialo:update-progress', mapUpdaterProgressEvent({
-      event: 'Progress',
-      data: {
-        chunkLength: Math.max(0, Math.round(progress.bytesPerSecond || 0)),
-        downloaded: Math.round(progress.transferred || 0),
-        total: Math.round(progress.total || 0),
-      },
-    }));
-  });
-
-  autoUpdater.on('update-downloaded', (info) => {
-    log.info(`[electron] update-downloaded version=${info?.version || 'unknown'}`);
-    setTaskbarProgress(-1);
-    markDesktopUpdateDownloaded(state.pendingUpdate, info);
-  });
-
-  autoUpdater.on('error', (err) => {
-    setTaskbarProgress(-1);
-    log.error('[electron] autoUpdater error', err);
-  });
+  if (!applyUpdaterChannel(readUpdateChannel())) return;
+  backgroundTransfer.attach({ autoUpdater, log, setTaskbarProgress, mapUpdaterProgressEvent, idleUpdateController: idleUpdateQueue, onDownloaded: queueIfDeferred });
 };
 
-const UPDATE_INSTALL_GRACE_MS = 15_000;
-
-const UPDATE_SHUTDOWN_TIMEOUT_MS = 40_000;
-
-const installDownloadedUpdate = () => new Promise((resolve, reject) => {
-  let settled = false;
-  let graceTimer;
-  let backendStopped = false;
-
-  state.updateInstallPending = true;
-
-  const rollbackQuitState = () => {
-    state.updateInstallPending = false;
-    state.quitRequested = false;
-    state.installingUpdate = false;
-  };
-
-  const fail = (error) => {
-    if (settled) return;
-    settled = true;
-    clearTimeout(graceTimer);
-    autoUpdater.off('error', fail);
-    rollbackQuitState();
-    log.error('[electron] update install failed', error);
-    reject(error instanceof Error ? error : new Error(String(error)));
-    if (backendStopped) {
-      log.info('[electron] relaunching on the current version after the failed install');
-      void performConfirmedQuit({ relaunch: true });
-    }
-  };
-
-  autoUpdater.on('error', fail);
-
-  setImmediate(async () => {
-    let shutdownTimer;
-    try {
-      backendStopped = true;
-      await Promise.race([
-        shutdownBackgroundServices(),
-        new Promise((resolveTimeout) => {
-          shutdownTimer = setTimeout(() => {
-            log.warn('[electron] background shutdown timed out before update install; continuing');
-            resolveTimeout(null);
-          }, UPDATE_SHUTDOWN_TIMEOUT_MS);
-        }),
-      ]);
-      if (settled) return;
-      if (isLinuxPackageInstall()) {
-        log.info('[electron] installing the downloaded package');
-        autoUpdater.off('error', fail);
-        await installLinuxPackage({
-          packageType: readLinuxPackageType(),
-          file: state.pendingUpdate?.downloadedFile,
-          downgrade: state.pendingUpdate?.downgrade === true,
-        });
-        settled = true;
-        autoUpdater.off('error', fail);
-        resolve(null);
-        log.info('[electron] package installed; restarting into the new version');
-        state.updateInstallPending = false;
-        void performConfirmedQuit({ relaunch: true });
-        return;
-      }
-      graceTimer = setTimeout(() => {
-        if (settled) return;
-        settled = true;
-        autoUpdater.off('error', fail);
-        resolve(null);
-      }, UPDATE_INSTALL_GRACE_MS);
-      state.quitRequested = true;
-      state.installingUpdate = true;
-      state.quitConfirmationPending = false;
-      log.info('[electron] handing control to the platform installer');
-      autoUpdater.quitAndInstall();
-      state.updateInstallPending = false;
-    } catch (error) {
-      fail(error);
-    } finally {
-      clearTimeout(shutdownTimer);
-    }
+const installDownloadedUpdate = () => {
+  clearDeferredUpdateFile();
+  return installDownloadedDesktopUpdate({
+    state, autoUpdater, log, shutdownBackgroundServices,
+    isLinuxPackageInstall, installLinuxPackage, readLinuxPackageType, performConfirmedQuit,
   });
-});
+};
 
 const parseRelevantChangelogNotes = (fromVersion, toVersion) => fetchUpdateNotes(fromVersion, toVersion, compareVersions);
 
@@ -2868,7 +2840,7 @@ const handleInvoke = async (browserWindow, command, args = {}, senderFrame = nul
       }
       if (process.platform !== 'darwin' && process.platform !== 'win32') return { supported: false, enabled: false };
       const settings = app.getLoginItemSettings(getLoginItemOptions());
-      return { supported: true, enabled: settings.openAtLogin === true };
+      return { supported: true, enabled: settings.openAtLogin === true || (macLoginAgent.available && macLoginAgent.enabled()) };
     }
 
     case 'desktop_set_launch_at_login': {
@@ -2882,6 +2854,10 @@ const handleInvoke = async (browserWindow, command, args = {}, senderFrame = nul
       }
       if (process.platform !== 'darwin' && process.platform !== 'win32') return { supported: false, enabled: false };
       const enabled = args.enabled === true;
+      if (macLoginAgent.available && serverServiceEnabled() && backgroundServer.keepsRunning()) {
+        return { supported: true, enabled: macLoginAgent.set(enabled) };
+      }
+      if (macLoginAgent.available && macLoginAgent.enabled()) macLoginAgent.set(false);
       const settingsArgs = {
         openAtLogin: enabled,
         ...(process.platform === 'win32' ? getLoginItemOptions() : { args: enabled ? [BACKGROUND_START_ARG] : [] }),
@@ -2891,6 +2867,12 @@ const handleInvoke = async (browserWindow, command, args = {}, senderFrame = nul
       const settings = app.getLoginItemSettings(getLoginItemOptions());
       return { supported: true, enabled: settings.openAtLogin === true };
     }
+
+    case 'desktop_server_service_status':
+    case 'desktop_server_set_keep_running':
+    case 'desktop_server_restart':
+    case 'desktop_server_quit_and_stop':
+      return serverServiceCommands(command, args);
 
     case 'desktop_get_minimize_to_tray': {
       return readDesktopMinimizeToTrayStatus();
@@ -2907,16 +2889,11 @@ const handleInvoke = async (browserWindow, command, args = {}, senderFrame = nul
     }
 
     case 'desktop_get_keep_awake': {
-      return readDesktopKeepAwakeStatus();
+      return keepAwake.status();
     }
 
     case 'desktop_set_keep_awake': {
-      const enabled = args.enabled === true;
-      await mutateSettingsRoot((root) => {
-        root.desktopKeepAwakeEnabled = enabled;
-      });
-      const active = setDesktopKeepAwakeActive(enabled);
-      return { supported: true, enabled, active };
+      return keepAwake.set(args.mode);
     }
 
     case 'desktop_save_markdown_file': {
@@ -2991,7 +2968,7 @@ const handleInvoke = async (browserWindow, command, args = {}, senderFrame = nul
     case 'desktop_tray_update':
       if (state.trayController) {
         try {
-          state.trayController.update(args || {});
+          state.trayController.update({ ...(args || {}), keepServerRunning: backgroundServer.keepsRunning(), locale: readPreferredLocale() });
         } catch (error) {
           log.warn('[electron] tray update failed', error);
         }
@@ -3331,76 +3308,48 @@ const handleInvoke = async (browserWindow, command, args = {}, senderFrame = nul
       return null;
     }
 
-    case 'desktop_get_update_channel': {
-      return { channel: readUpdateChannel() };
-    }
-
-    case 'desktop_set_update_channel': {
-      if (!isUpdateChannel(args?.channel)) {
-        throw new Error('Unknown update channel');
-      }
-      const channel = args.channel;
-      await mutateSettingsRoot((root) => {
-        root.desktopUpdateChannel = channel;
+    case 'desktop_get_update_channel':
+    case 'desktop_set_update_channel':
+    case 'desktop_get_auto_update':
+    case 'desktop_set_auto_update':
+      return handleDesktopUpdatePreferenceCommand({
+        command,
+        args,
+        readUpdateChannel,
+        isUpdateChannel,
+        readAutoUpdateEnabled: isDesktopAutoUpdateEnabled,
+        isSupported: isDesktopAutoUpdateSupported,
+        mutateSettingsRoot,
+        onChannelChanged: () => { clearDeferredUpdateFile(); idleUpdateQueue.cancel(); },
+        onAutoUpdateEnabled: maybeDownloadUpdateInBackground,
+        onAutoUpdateDisabled: () => { clearDeferredUpdateFile(); idleUpdateQueue.cancel(); },
       });
-      return { channel };
-    }
 
     case 'desktop_check_for_updates': {
-      if (state.updaterDisabled) {
-        return { available: false, currentVersion: APP_VERSION, disabled: true };
-      }
+      if (state.updaterDisabled) return { available: false, currentVersion: APP_VERSION, disabled: true };
       assertUpdaterCapability({ packaged: app.isPackaged });
-      if (state.updateCheck && readUpdateChannel() !== state.updaterChannel) {
-        await state.updateCheck.catch(() => null);
-      }
-      const channel = readUpdateChannel();
-      if (!applyUpdaterChannel(channel)) {
-        return { available: false, currentVersion: APP_VERSION, disabled: true };
-      }
+      if (state.updateCheck && readUpdateChannel() !== state.updaterChannel) await state.updateCheck.catch(() => null);
+      if (!applyUpdaterChannel(readUpdateChannel())) return { available: false, currentVersion: APP_VERSION, disabled: true };
       const currentVersion = APP_VERSION;
-      const check = checkForDesktopUpdate({
-        autoUpdater,
-        currentVersion,
-        pendingUpdate: state.pendingUpdate,
-      });
+      const check = checkForDesktopUpdate({ autoUpdater, currentVersion, pendingUpdate: state.pendingUpdate });
       state.updateCheck = check;
       let result;
-      try {
-        result = await check;
-      } finally {
-        if (state.updateCheck === check) state.updateCheck = null;
-      }
+      try { result = await check; } finally { if (state.updateCheck === check) state.updateCheck = null; }
       const { available, updateInfo, nextVersion, pendingUpdate } = result;
       state.pendingUpdate = pendingUpdate;
+      const manualInstallRequired = !getMacUpdateSignature().supported;
+      if (available && !manualInstallRequired) {
+        if (state.pendingUpdate?.downloaded) queueIfDeferred({ version: state.pendingUpdate.version, channel: state.updaterChannel });
+        else maybeDownloadUpdateInBackground();
+      }
       const body = formatDesktopReleaseNotes(updateInfo?.releaseNotes) || await parseRelevantChangelogNotes(currentVersion, nextVersion);
-      return buildDesktopUpdateCheckResult({ available, currentVersion, nextVersion, updateInfo, body, releaseUrl: buildGitHubReleaseUrl(nextVersion, process.env, { testBuild: UPDATER_E2E_BUILD }), manualInstallRequired: !getMacUpdateSignature().supported });
+      return buildDesktopUpdateCheckResult({ available, currentVersion, nextVersion, updateInfo, body, releaseUrl: buildGitHubReleaseUrl(nextVersion, process.env, { testBuild: UPDATER_E2E_BUILD }), manualInstallRequired });
     }
 
     case 'desktop_download_and_install_update':
       if (state.updaterDisabled) throw new Error('Updates are not configured for this installation');
-      assertUpdaterCapability({ packaged: app.isPackaged });
       if (!getMacUpdateSignature().supported) throw new Error('This macOS build uses an ad-hoc or missing code signature and cannot install updates in place. Download the latest release from GitHub.');
-      if (!state.pendingUpdate) {
-        throw new Error('No pending update');
-      }
-      setTaskbarProgress(0.01);
-      emitToAllWindows('pialo:update-progress', mapUpdaterProgressEvent({
-        event: 'Started',
-        data: {
-          contentLength: null,
-        },
-      }));
-      try {
-        await downloadPendingDesktopUpdate({ autoUpdater, state });
-        emitToAllWindows('pialo:update-progress', mapUpdaterProgressEvent({
-          event: 'Finished',
-          data: {},
-        }));
-        return null;
-      } finally {
-        setTaskbarProgress(-1);
-      }
+      return downloadDesktopUpdateWithProgress({ app, autoUpdater, state, assertUpdaterCapability, setTaskbarProgress, emitToAllWindows, mapUpdaterProgressEvent });
 
     case 'desktop_restart': {
       const applyUpdate = Boolean(state.pendingUpdate?.downloaded && app.isPackaged && !state.updaterDisabled);
@@ -3639,6 +3588,13 @@ const handleInvoke = async (browserWindow, command, args = {}, senderFrame = nul
   }
 };
 
+const quitMenuItems = (t, roleItem, macAccelerator = false) => {
+  if (!backgroundServer.keepsRunning()) return [roleItem('quit', 'quit')];
+  const keepItem = { label: t('quitKeepServer'), click: () => app.quit() };
+  if (macAccelerator) keepItem.accelerator = 'Cmd+Q';
+  return [keepItem, { label: t('quitAndStopServer'), click: () => quitAndStopServer() }];
+};
+
 const buildMacMenu = (locale = 'en') => {
   const dispatchAction = (action) => dispatchMenuAction(action);
   const t = (key) => menuLabel(locale, key);
@@ -3664,7 +3620,7 @@ const buildMacMenu = (locale = 'en') => {
         roleItem('hide', 'hide'),
         roleItem('hideOthers', 'hideOthers'),
         { type: 'separator' },
-        roleItem('quit', 'quit'),
+        ...quitMenuItems(t, roleItem, true),
       ],
     },
     {
@@ -3768,7 +3724,7 @@ const buildAutoHiddenMenu = (locale = 'en') => {
         { label: t('restart'), click: () => relaunchFromMenu() },
         { label: t('commandPalette'), accelerator: 'Ctrl+P', click: () => dispatchAction('command-palette') },
         { type: 'separator' },
-        roleItem('quit', 'quit'),
+        ...quitMenuItems(t, roleItem),
       ],
     },
     {
@@ -3781,7 +3737,7 @@ const buildAutoHiddenMenu = (locale = 'en') => {
         { type: 'separator' },
         { label: t('addWorkspace'), click: () => dispatchAction('change-workspace') },
         { type: 'separator' },
-        roleItem('quit', 'quit'),
+        ...quitMenuItems(t, roleItem),
       ],
     },
     {
@@ -3962,7 +3918,7 @@ ipcMain.handle('pialo:dialog:open', async (event, options) => {
   const grantFilePath = async (filePath) => {
     if (options?.directory) return { path: filePath };
     try {
-      const grant = await mintOutsideFileGrant(filePath, { scopes: ['stat', 'read', 'raw'], fsPromises: fsp, path });
+      const grant = await mintLocalOutsideFileGrant(filePath);
       return { path: grant.path, outsideFileGrant: grant.outsideFileGrant, expiresAt: grant.expiresAt };
     } catch (error) {
       log.warn(`[ipc] failed to mint outside file grant: ${error?.message || error}`);
@@ -3990,7 +3946,7 @@ ipcMain.handle('pialo:file:grant-existing', async (event, filePath) => {
     throw new Error('Path is required');
   }
 
-  const grant = await mintOutsideFileGrant(targetPath, { scopes: ['stat', 'read', 'raw'], fsPromises: fsp, path });
+  const grant = await mintLocalOutsideFileGrant(targetPath);
   return {
     path: grant.path,
     outsideFileGrant: grant.outsideFileGrant,
@@ -4053,7 +4009,7 @@ const setupTray = () => {
       ...assets,
       onAction: (action) => { void dispatchTrayAction(action); },
     });
-    state.trayController.update({ sessions: [], approvals: [] });
+    state.trayController.update({ sessions: [], approvals: [], keepServerRunning: backgroundServer.keepsRunning(), locale: readPreferredLocale() });
     if (!state.trayFocusListener) {
       state.trayFocusListener = (_event, browserWindow) => {
         if (browserWindow && !browserWindow.isDestroyed()) {
@@ -4106,6 +4062,11 @@ const dispatchTrayAction = async (action) => {
 
   if (action.type === 'quit') {
     app.quit();
+    return;
+  }
+
+  if (action.type === 'quit-and-stop') {
+    quitAndStopServer();
     return;
   }
 
@@ -4180,7 +4141,7 @@ app.on('before-quit', (event) => {
     return;
   }
 
-  if (process.platform === 'darwin' && !state.quitConfirmed) {
+  if (!state.quitConfirmed && !systemShutdown.isActive()) {
     event.preventDefault();
     void requestQuitWithConfirmation();
     return;
@@ -4276,6 +4237,7 @@ app.whenReady().then(async () => {
   registerPackagedUiProtocol();
   keepCameraFromAppWindows({ session: session.defaultSession, log });
   setupAutoUpdater();
+  systemShutdown.attachApp({ app, BrowserWindow, powerMonitor });
 
   applyApplicationMenu();
   if (process.platform === 'darwin') {
@@ -4338,7 +4300,11 @@ app.whenReady().then(async () => {
   replayDeferredAppEvents();
   scheduleCompileCacheSettle();
 
+  powerMonitor.on('suspend', () => {
+    void idleUpdateQueue.noteSuspend();
+  });
   powerMonitor.on('resume', () => {
+    void idleUpdateQueue.noteResume();
     emitToAllWindows('pialo:system-resume', { timestamp: Date.now() });
   });
 }).catch((error) => {

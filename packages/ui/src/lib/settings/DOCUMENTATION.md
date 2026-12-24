@@ -32,7 +32,8 @@
 - **Parsers are plain functions over `unknown`.** Each receives the untrusted document and returns a value or `undefined`; `undefined` rejects, never defaults. Malformed entries inside a collection (a project, provider logo, shortcut, model reference, tunnel preset, skill catalog) are dropped individually, so one bad entry does not reject the rest. Hidden-section ids no longer known are dropped because they would hide nothing and accumulate forever.
 - **Empty and whitespace stay meaningful.** `parseTrimmedString` keeps `''` because some keys use it as unset; `parseTextUpTo` keeps whitespace because it is content; `parseStringList` keeps duplicates and order because they are the user's, while `parseStringSet` deduplicates.
 - 会话权限模式仍接受旧版本的布尔值，服务端在首次读取时转换。
-- **Some instance facts are owned elsewhere.** `serverUpdateChannel` is the npm-installed server's own channel (Settings → About in its browser page); the desktop app uses `desktopUpdateChannel`. `pwaAppName` and `pwaOrientation` are instance facts because the server serves the PWA manifest from them, even though only the installed web app shows them. `browserProvider` names `builtin` or an installed extension id, and the server falls back to `builtin` when that extension cannot serve. `customProviderLogos` is written by the server's provider-logo routes together with the image file; the client only reads it.
+- **Some instance facts are owned elsewhere.** `serverUpdateChannel` is the npm-installed server's own channel (Settings → About in its browser page); the desktop app uses `desktopUpdateChannel`. `desktopKeepAwakeMode` stores the desktop shell's keep-awake mode (`off`, `working`, `plugged`, `working-or-plugged`, `always`) while keeping `desktopKeepAwakeEnabled` synchronized (`mode !== 'off'`) for compatibility. `pwaAppName` and `pwaOrientation` are instance facts because the server serves the PWA manifest from them, even though only the installed web app shows them. `browserProvider` names `builtin` or an installed extension id, and the server falls back to `builtin` when that extension cannot serve. `customProviderLogos` is written by the server's provider-logo routes together with the image file; the client only reads it.
+- `selectionQuickReplies` 是共享的 profile 偏好，在聊天输入框设置中编辑。默认包含一条点赞回复 `Sounds good`，最多 5 条 `{ icon, prompt }` 预设。点击按钮把所选内容和去除首尾空白后的回复文本附加为 `chat-quote` 草稿，不自动发送。显式空列表隐藏全部快捷回复；校验时只保留已知图标并限制回复长度。
 ## Adding a setting
 
 
@@ -45,6 +46,10 @@
 `DesktopSettings`, `SettingsPayload`, the client sanitizer, the mirror, the apply step and the auto-save all follow from step 1; no second list has to stay in step for persistence.
 
 ## Decisions
+
+### Why the old approval prompt stays readable
+
+`selectionApprovalText` 仅用于把升级前保存的旧配置或本地 UI 快照迁移为单条点赞快捷回复。显式保存的 `selectionQuickReplies`（包括空数组）始终优先，因此清空全部快捷回复后不会重新恢复旧文本；新编辑只保存 `selectionQuickReplies`。
 
 ### Why the Settings view passes its voice availability snapshot
 

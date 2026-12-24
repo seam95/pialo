@@ -1,12 +1,17 @@
 
 import path from 'path';
+import { detectQwenBackend, speechModels } from './speech-models.js';
 
 const PIALO_MODEL_BASE_URL = process.env.PIALO_MODEL_BASE_URL?.trim() || '';
 
 export interface LocalModelCatalogEntry {
-  type: 'nemo_transducer' | 'whisper' | 'qwen3_asr' | 'kokoro' | 'vits';
-  archiveUrl: string;
+  type: 'nemo_transducer' | 'whisper' | 'qwen3_asr' | 'kokoro' | 'vits' | 'supertonic' | 'qwen';
+  archiveUrl?: string;
   archiveSha256?: string;
+  bundle?: 'supertonic' | 'qwenMlx' | 'qwenOnnx';
+  speakers?: string[];
+  licenseId?: string;
+  licenseUrl?: string;
   extractedDir: string;
   replacesDirs?: string[];
   files: Record<string, string>;
@@ -291,6 +296,7 @@ export const LOCAL_TTS_MODEL_CATALOG: LocalModelCatalog = {
     },
     description: 'Piper TTS (Swedish)',
   },
+  ...speechModels(detectQwenBackend()),
 };
 
 export const DEFAULT_LOCAL_STT_MODEL = 'parakeet-ultra-int8';
@@ -328,6 +334,10 @@ export function getLocalSttModelSpec(modelId: string) {
     ...spec,
     requiredFiles: Object.values(spec.files),
   };
+}
+
+export function listLocalTtsModelsForLanguage(language: string): string[] {
+  return LOCAL_TTS_MODEL_IDS.filter((modelId) => LOCAL_TTS_MODEL_CATALOG[modelId]?.languages?.includes(language) === true);
 }
 
 export function resolveLocalTtsModelForLanguage(language: string, preferredModelId?: string) {

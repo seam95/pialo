@@ -1,6 +1,7 @@
 import React from 'react';
 
 import { Icon } from "@/components/icon/Icon";
+import { ShimmerText } from '@/components/ui/shimmer-text';
 import { cn } from '@/lib/utils';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useI18n } from '@/lib/i18n';
@@ -48,9 +49,9 @@ const WorkingPillBody: React.FC<{ onClick: () => void }> = ({ onClick }) => {
     return (
         <>
             <ScrollAction onClick={onClick}>
-                <span className={cn('-ms-px min-w-0 truncate text-[0.8125rem] leading-5 text-muted-foreground', working.canBackground ? 'pe-1' : 'pe-2')}>
+                <ShimmerText className={cn('-ms-px min-w-0 truncate text-[0.8125rem] leading-5 text-muted-foreground', working.canBackground ? 'pe-1' : 'pe-2')}>
                     {label}
-                </span>
+                </ShimmerText>
             </ScrollAction>
         </>
     );

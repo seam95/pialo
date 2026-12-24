@@ -15,9 +15,11 @@ import { GlassRedrawGuard } from '@/components/ui/glass-redraw-guard';
 import { commandSearchAtBottomClass, usePopupSideOnOpen } from '@/components/ui/popup-side';
 import {
     Command,
+    CommandGroup,
     CommandInput,
     CommandItem,
     CommandList,
+    CommandSeparator,
 } from '@/components/ui/command';
 import { handleDropdownNavigationKey, shouldDismissDropdown } from '@/components/ui/dropdown-navigation';
 import { isIMECompositionEvent } from '@/lib/ime';
@@ -47,6 +49,20 @@ import { DraftsHerePicker, MobileDraftsHerePicker } from './DraftsHerePicker';
 import { sessionEvents } from '@/lib/sessionEvents';
 
 const ADD_PROJECT_ITEM = '__add_project__';
+
+function useChatSearchTerms(): readonly string[] {
+    const { t } = useI18n();
+    return React.useMemo(
+        () => [t('layout.mainTab.chat'), t('sessions.sidebar.activity.chatsTitle')],
+        [t],
+    );
+}
+
+function getDraftTargetSearchTerms(project: DraftTargetProject, chatTerms: readonly string[]): readonly string[] {
+    return project.kind === 'chat'
+        ? [getProjectDisplayLabel(project), ...chatTerms]
+        : [getProjectDisplayLabel(project), project.path];
+}
 
 interface BranchOption {
     value: string;
@@ -208,11 +224,28 @@ function DraftTargetSelectorsView(props: DraftTargetProps) {
     });
 
     const orderedProjects = useProjectsInSidebarOrder(projects, openPicker === 'project');
+    const hasChatOption = React.useMemo(
+        () => projects.some((project) => project.kind === 'chat'),
+        [projects],
+    );
+    const chatSearchTerms = useChatSearchTerms();
     const filteredProjects = React.useMemo(
         () => openPicker === 'project'
-            ? rankByQuery(orderedProjects, projectQuery, (project) => [getProjectDisplayLabel(project), project.path])
+            ? rankByQuery(orderedProjects, projectQuery, (project) => getDraftTargetSearchTerms(project, chatSearchTerms))
             : orderedProjects,
-        [openPicker, orderedProjects, projectQuery],
+        [chatSearchTerms, openPicker, orderedProjects, projectQuery],
+    );
+    const filteredChatItems = React.useMemo(
+        () => filteredProjects.filter((project) => project.kind === 'chat'),
+        [filteredProjects],
+    );
+    const filteredProjectItems = React.useMemo(
+        () => filteredProjects.filter((project) => project.kind !== 'chat'),
+        [filteredProjects],
+    );
+    const selectableProjects = React.useMemo(
+        () => [...filteredChatItems, ...filteredProjectItems],
+        [filteredChatItems, filteredProjectItems],
     );
 
     React.useEffect(() => {
@@ -224,10 +257,10 @@ function DraftTargetSelectorsView(props: DraftTargetProps) {
     React.useEffect(() => {
         if (openPicker !== 'project') return;
         setProjectActiveId((current) => {
-            if (current && filteredProjects.some((project) => project.id === current)) return current;
-            return filteredProjects[0]?.id ?? null;
+            if (current && selectableProjects.some((project) => project.id === current)) return current;
+            return selectableProjects[0]?.id ?? null;
         });
-    }, [filteredProjects, openPicker]);
+    }, [openPicker, selectableProjects]);
 
     const addProjectShortcut = formatShortcutForDisplay(getEffectiveShortcutCombo('add_project', shortcutOverrides), '');
 
@@ -238,9 +271,33 @@ function DraftTargetSelectorsView(props: DraftTargetProps) {
     };
 
     const handleProjectSelect = (projectId: string) => {
-        if (!filteredProjects.some((project) => project.id === projectId)) return;
+        if (!selectableProjects.some((project) => project.id === projectId)) return;
         handleProjectChange(projectId);
     };
+
+    const renderProjectCommandItem = (project: DraftTargetProject) => (
+        <CommandItem
+            key={project.id}
+            value={project.id}
+            onSelect={handleProjectSelect}
+            aria-current={project.id === selectedProject.id ? true : undefined}
+            className="max-w-full"
+        >
+            <span className="min-w-0 flex-1 truncate">
+                <ProjectLabel project={project} theme={theme} />
+            </span>
+            {project.id === selectedProject.id ? (
+                <Icon name="check" className="size-4 shrink-0 text-muted-foreground" />
+            ) : null}
+        </CommandItem>
+    );
+
+    const searchPlaceholder = hasChatOption
+        ? t('chat.chatInput.draftPicker.searchProjectsOrChats')
+        : t('chat.chatInput.draftPicker.searchProjects');
+    const emptyLabel = hasChatOption
+        ? t('chat.chatInput.draftPicker.noProjectsOrChatsFound')
+        : t('chat.chatInput.draftPicker.noProjectsFound');
 
     const handleDirectoryChange = (directory: string) => {
         onDirectoryChange(directory);
@@ -293,9 +350,7 @@ function DraftTargetSelectorsView(props: DraftTargetProps) {
                     }
                 >
                     <span className="flex min-w-0 items-center gap-1.5">
-                        {selectedProject.kind === 'chat'
-                            ? <span className="truncate typography-ui-label">{t('chat.chatInput.chooseProject')}</span>
-                            : <ProjectLabel project={selectedProject} theme={theme} />}
+                        <ProjectLabel project={selectedProject} theme={theme} />
                         <Icon name="arrow-down-s" className="size-4 shrink-0 opacity-50" />
                     </span>
                 </Popover.Trigger>
@@ -331,8 +386,8 @@ function DraftTargetSelectorsView(props: DraftTargetProps) {
                             >
                                 <CommandInput
                                     ref={projectSearchRef}
-                                    aria-label={t('chat.chatInput.draftPicker.searchProjects')}
-                                    placeholder={t('chat.chatInput.draftPicker.searchProjects')}
+                                    aria-label={searchPlaceholder}
+                                    placeholder={searchPlaceholder}
                                     value={projectQuery}
                                     onValueChange={setProjectQuery}
                                     onKeyDown={(event) => {
@@ -350,40 +405,39 @@ function DraftTargetSelectorsView(props: DraftTargetProps) {
                                     }}
                                 />
                                 <CommandList label={t('chat.chatInput.draftPicker.projectTitle')}>
-                                    {filteredProjects.length === 0 ? (
+                                    {filteredChatItems.length > 0 ? (
+                                        <CommandGroup>
+                                            {filteredChatItems.map(renderProjectCommandItem)}
+                                        </CommandGroup>
+                                    ) : null}
+                                    {filteredChatItems.length > 0 && filteredProjectItems.length > 0 ? (
+                                        <CommandSeparator alwaysRender className="mx-0" />
+                                    ) : null}
+                                    {filteredProjectItems.length > 0 ? (
+                                        <CommandGroup heading={hasChatOption ? t('sessions.sidebar.activity.projectsTitle') : undefined}>
+                                            {filteredProjectItems.map(renderProjectCommandItem)}
+                                        </CommandGroup>
+                                    ) : null}
+                                    {selectableProjects.length === 0 ? (
                                         <div role="status" className="px-3 py-6 text-center typography-ui-label text-muted-foreground">
-                                            {t('chat.chatInput.draftPicker.noProjectsFound')}
+                                            {emptyLabel}
                                         </div>
-                                    ) : (
-                                        filteredProjects.map((project) => (
-                                            <CommandItem
-                                                key={project.id}
-                                                value={project.id}
-                                                onSelect={handleProjectSelect}
-                                                aria-current={project.id === selectedProject.id ? true : undefined}
-                                                className="max-w-full"
-                                            >
-                                                <span className="min-w-0 flex-1 truncate">
-                                                    <ProjectLabel project={project} theme={theme} />
-                                                </span>
-                                                {project.id === selectedProject.id ? (
-                                                    <Icon name="check" className="size-4 shrink-0 text-muted-foreground" />
-                                                ) : null}
-                                            </CommandItem>
-                                        ))
-                                    )}
-                                    <CommandItem
-                                        value={ADD_PROJECT_ITEM}
-                                        onSelect={() => {
-                                            setOpenPicker(null);
-                                            sessionEvents.requestDirectoryDialog();
-                                        }}
-                                        className="max-w-full"
-                                    >
-                                        <Icon name="folder-add" className="size-4 shrink-0 text-muted-foreground" />
-                                        <span className="min-w-0 flex-1 truncate">{t('chat.chatInput.draftPicker.addProject')}</span>
-                                        {addProjectShortcut ? <span className="shrink-0 ps-3 typography-meta text-muted-foreground">{addProjectShortcut}</span> : null}
-                                    </CommandItem>
+                                    ) : null}
+                                    <CommandSeparator alwaysRender className="mx-0" />
+                                    <CommandGroup>
+                                        <CommandItem
+                                            value={ADD_PROJECT_ITEM}
+                                            onSelect={() => {
+                                                setOpenPicker(null);
+                                                sessionEvents.requestDirectoryDialog();
+                                            }}
+                                            className="max-w-full"
+                                        >
+                                            <Icon name="folder-add" className="size-4 shrink-0 text-muted-foreground" />
+                                            <span className="min-w-0 flex-1 truncate">{t('chat.chatInput.draftPicker.addProject')}</span>
+                                            {addProjectShortcut ? <span className="shrink-0 ps-3 typography-meta text-muted-foreground">{addProjectShortcut}</span> : null}
+                                        </CommandItem>
+                                    </CommandGroup>
                                 </CommandList>
                             </Command>
                             <GlassRedrawGuard />
@@ -481,9 +535,7 @@ export function MobileDraftTargetTriggers(
                 className="inline-flex h-7 min-w-0 max-w-[42vw] flex-shrink cursor-pointer items-center gap-1 rounded-lg px-1.5 typography-micro font-medium text-foreground/80 hover:bg-[var(--interactive-hover)]"
                 onClick={() => onOpenPicker('project')}
             >
-                {selectedProject.kind === 'chat'
-                    ? <span className="truncate typography-ui-label">{t('chat.chatInput.chooseProject')}</span>
-                    : <ProjectLabel project={selectedProject} theme={theme} />}
+                <ProjectLabel project={selectedProject} theme={theme} />
                 <Icon name="arrow-down-s" className="h-3.5 w-3.5 flex-shrink-0 text-muted-foreground" />
             </button>
             {showBranchSelector ? (
@@ -524,11 +576,43 @@ export function ProjectPickerSheet({
     searchPlaceholder,
     addProjectLabel,
 }: ProjectPickerSheetProps) {
+    const { t } = useI18n();
     const [query, setQuery] = React.useState('');
 
     React.useEffect(() => {
         setQuery('');
     }, [open]);
+
+    const hasChatOption = React.useMemo(
+        () => projects.some((project) => project.kind === 'chat'),
+        [projects],
+    );
+    const chatSearchTerms = useChatSearchTerms();
+    const ranked = React.useMemo(
+        () => rankByQuery(projects, query, (project) => getDraftTargetSearchTerms(project, chatSearchTerms)),
+        [chatSearchTerms, projects, query],
+    );
+    const chatItems = React.useMemo(
+        () => ranked.filter((project) => project.kind === 'chat'),
+        [ranked],
+    );
+    const projectItems = React.useMemo(
+        () => ranked.filter((project) => project.kind !== 'chat'),
+        [ranked],
+    );
+
+    const renderProjectRow = (project: DraftTargetProject) => (
+        <MobileSheetRow
+            key={project.id}
+            selected={project.id === selectedProjectId}
+            onClick={() => {
+                onSelectProject(project.id);
+                onClose();
+            }}
+        >
+            <ProjectLabel project={project} theme={theme} />
+        </MobileSheetRow>
+    );
 
     return (
         <MobileOverlayPanel
@@ -537,29 +621,41 @@ export function ProjectPickerSheet({
             onClose={onClose}
             subheader={<MobileSheetSearch value={query} onChange={setQuery} placeholder={searchPlaceholder} />}
         >
-            {rankByQuery(projects, query, (project) => [getProjectDisplayLabel(project), project.path])
-                .map((project) => (
+            {hasChatOption ? (
+                <>
+                    {chatItems.length > 0 ? (
+                        <div className="pb-2">
+                            {chatItems.map(renderProjectRow)}
+                        </div>
+                    ) : null}
+                    {projectItems.length > 0 ? (
+                        <div className={chatItems.length > 0 ? 'border-t border-edge-muted pt-1' : undefined}>
+                            <MobileSheetSection title={t('sessions.sidebar.activity.projectsTitle')}>
+                                {projectItems.map(renderProjectRow)}
+                            </MobileSheetSection>
+                        </div>
+                    ) : null}
+                    {ranked.length === 0 ? (
+                        <div role="status" className="px-3 py-6 text-center typography-ui-label text-muted-foreground">
+                            {t('chat.chatInput.draftPicker.noProjectsOrChatsFound')}
+                        </div>
+                    ) : null}
+                </>
+            ) : (
+                projectItems.map(renderProjectRow)
+            )}
+            {addProjectLabel ? (
+                <div className="mt-2 border-t border-edge-muted pt-2">
                     <MobileSheetRow
-                        key={project.id}
-                        selected={project.id === selectedProjectId}
+                        icon="folder-add"
                         onClick={() => {
-                            onSelectProject(project.id);
                             onClose();
+                            sessionEvents.requestDirectoryDialog();
                         }}
                     >
-                        <ProjectLabel project={project} theme={theme} />
+                        {addProjectLabel}
                     </MobileSheetRow>
-                ))}
-            {addProjectLabel ? (
-                <MobileSheetRow
-                    icon="folder-add"
-                    onClick={() => {
-                        onClose();
-                        sessionEvents.requestDirectoryDialog();
-                    }}
-                >
-                    {addProjectLabel}
-                </MobileSheetRow>
+                </div>
             ) : null}
         </MobileOverlayPanel>
     );
@@ -606,7 +702,7 @@ export function MobileDraftTargetSheets(
                 onSelectProject={onProjectChange}
                 theme={theme}
                 title={t('chat.chatInput.draftPicker.projectTitle')}
-                searchPlaceholder={t('chat.chatInput.draftPicker.searchProjects')}
+                searchPlaceholder={t('chat.chatInput.draftPicker.searchProjectsOrChats')}
                 addProjectLabel={t('chat.chatInput.draftPicker.addProject')}
             />
             <MobileOverlayPanel

@@ -615,6 +615,22 @@ button:enabled:hover > .tr-action-disc:not([data-idle]) {
 
 /* Cards and list tiles: elevated neutral surface framed by a crisp 1px hairline
    border and a single soft light-mode shadow. */
+.tr-status-reveal {
+  transition: opacity var(--tr-motion-layout-duration) cubic-bezier(0.217, 0.267, 0.068, 1.106);
+}
+
+@starting-style {
+  .tr-status-reveal {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tr-status-reveal {
+    transition: none;
+  }
+}
+
 .tr-tile {
   background-color: var(--surface-elevated);
   box-shadow:
@@ -627,6 +643,32 @@ button:enabled:hover > .tr-action-disc:not([data-idle]) {
   box-shadow: inset 0 0 0 1px var(--tr-elevation-ring);
 }
 
+.tr-work-status-card:empty {
+  display: none;
+}
+
+.tr-work-status-card > [data-work-status-category]:not(:first-child) {
+  margin-top: 0.25rem;
+}
+
+.tr-work-status-card > [data-work-status-category='context'] + [data-work-status-category]:not([data-work-status-category='context']),
+.tr-work-status-card > [data-work-status-category='execution'] + [data-work-status-category]:not([data-work-status-category='execution']),
+.tr-work-status-card > [data-work-status-category='info'] + [data-work-status-category]:not([data-work-status-category='info']) {
+  position: relative;
+  margin-top: 1.0625rem;
+}
+
+.tr-work-status-card > [data-work-status-category='context'] + [data-work-status-category]:not([data-work-status-category='context'])::before,
+.tr-work-status-card > [data-work-status-category='execution'] + [data-work-status-category]:not([data-work-status-category='execution'])::before,
+.tr-work-status-card > [data-work-status-category='info'] + [data-work-status-category]:not([data-work-status-category='info'])::before {
+  content: '';
+  position: absolute;
+  inset-inline: 0.625rem;
+  top: -0.5625rem;
+  height: 1px;
+  background-color: color-mix(in srgb, var(--foreground) 9%, transparent);
+}
+
 /* A row in the composer's top slot (goal, background commands, queue, hints).
    mobile.css makes it taller on touch layouts, where its buttons grow to the
    36px touch floor. */
@@ -637,6 +679,17 @@ button:enabled:hover > .tr-action-disc:not([data-idle]) {
 .tr-tile-inset {
   background-color: color-mix(in srgb, var(--foreground) var(--tr-tile-inset-tone), transparent);
   box-shadow: inset 0 0 0 1px var(--tr-edge-muted);
+}
+
+.tr-checkerboard {
+  background-color: var(--background);
+  background-image: conic-gradient(
+    color-mix(in srgb, var(--foreground) 14%, var(--background)) 25%,
+    transparent 0 50%,
+    color-mix(in srgb, var(--foreground) 14%, var(--background)) 0 75%,
+    transparent 0
+  );
+  background-size: var(--tr-checker-size, 16px) var(--tr-checker-size, 16px);
 }
 
 .tr-tile-hover:hover {

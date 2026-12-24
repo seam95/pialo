@@ -43,3 +43,11 @@ export const parseModelSelection = (
   if (chosen !== undefined && (!chosen || chosen.includes('#'))) return { providerID, modelID };
   return chosen ? { providerID, modelID, variant: chosen } : { providerID, modelID };
 };
+
+export const formatModelSelection = ({ providerID, modelID, variant }: ModelSelection): string | null => {
+  const provider = providerID.trim();
+  const model = modelID.trim();
+  if (!provider || !model) return null;
+  const trimmedVariant = variant?.trim();
+  return trimmedVariant ? `${provider}/${model}#${trimmedVariant}` : `${provider}/${model}`;
+};

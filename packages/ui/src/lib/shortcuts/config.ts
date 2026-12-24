@@ -245,6 +245,12 @@ const SHORTCUT_GROUPS = {
       settingsLabelKey: 'settings.pialo.keyboardShortcuts.action.toggle_sidebar.label',
     },
     {
+      id: 'toggle_work_status',
+      defaultBinding: 'mod+alt+b',
+      customizable: true,
+      settingsLabelKey: 'settings.pialo.keyboardShortcuts.action.toggle_work_status.label',
+    },
+    {
       id: 'toggle_prompt_navigator',
       defaultBinding: 'mod+k n',
       customizable: true,

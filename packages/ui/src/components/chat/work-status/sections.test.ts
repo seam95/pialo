@@ -24,18 +24,24 @@ describe('section registry', () => {
     const repository = WORK_STATUS_SECTION_IDS.indexOf('repository');
     const session = WORK_STATUS_SECTION_IDS.indexOf('session');
     const tasks = WORK_STATUS_SECTION_IDS.indexOf('tasks');
+    const telemetry = WORK_STATUS_SECTION_IDS.indexOf('telemetry');
+    const skills = WORK_STATUS_SECTION_IDS.indexOf('skills');
+    const mcp = WORK_STATUS_SECTION_IDS.indexOf('mcp');
     expect(repository).toBe(0);
     expect(session).toBe(1);
     expect(tasks).toBeGreaterThan(session);
-    expect(tasks).toBeLessThan(WORK_STATUS_SECTION_IDS.indexOf('telemetry'));
+    expect(tasks).toBeLessThan(telemetry);
+    expect(skills).toBeGreaterThan(telemetry);
+    expect(skills).toBeLessThan(mcp);
     expect(WORK_STATUS_SECTION_LABEL_KEYS.tasks).toBe('chat.workStatus.section.tasks');
+    expect(WORK_STATUS_SECTION_LABEL_KEYS.skills).toBe('chat.workStatus.section.skills');
   });
 
   test('adopts the default order when unarranged and preserves custom order when arranged', () => {
     expect(sanitizeWorkStatusSectionOrder(['session', 'repository', 'tasks'], false))
       .toEqual([...WORK_STATUS_SECTION_IDS]);
     expect(sanitizeWorkStatusSectionOrder(['session', 'repository', 'tasks'], true))
-      .toEqual(['session', 'repository', 'tasks', 'telemetry', 'subagents', 'backgroundCommands', 'pinned']);
+      .toEqual(['session', 'repository', 'tasks', 'subagents', 'backgroundCommands', 'pinned', 'telemetry', 'skills', 'mcp']);
   });
 
   test('every section has a label, and every label a section', () => {

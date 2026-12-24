@@ -1,6 +1,9 @@
 
-import type { Part } from '@/lib/pi/model';
+import type { FilePart, Part } from '@/lib/pi/model';
+import { attachmentBasename } from '@/lib/attachmentIdentity';
+import { decodeDataUrlText } from '@/lib/messages/attachmentPreview';
 import { readContextPart, type ContextPartPayload } from '@/lib/messages/contextParts';
+import { isPathNoteDataUrl, savedFileNoteName, withRestoredPathNoteMarker } from '@/sync/attachment-files';
 
 type CodeComment = Extract<ContextPartPayload, { kind: 'code-comment' }>;
 
@@ -24,7 +27,29 @@ const repeatsCodeComment = (url: string, comments: readonly CodeComment[]): bool
     });
 };
 
+const isNote = (part: Part): boolean => (
+    part.type === 'file'
+    && Boolean(part.filename)
+    && (part.mime?.startsWith('text/plain') ?? false)
+    && isPathNoteDataUrl(withRestoredPathNoteMarker(part.url))
+);
+
+const savedCopyNotes = (parts: Part[]): Set<Part> => {
+    const notes = parts.filter((part): part is FilePart => isNote(part));
+    if (notes.length === 0) return new Set();
+    const carried = new Set(parts.flatMap((part) => (
+        part.type === 'file' && part.filename && !isNote(part) ? [attachmentBasename(part.filename)] : []
+    )));
+    return new Set(notes.filter((note) => {
+        const name = attachmentBasename(note.filename ?? '');
+        if (!carried.has(name)) return false;
+        const text = decodeDataUrlText(note.url);
+        return text !== null && savedFileNoteName(text) === name;
+    }));
+};
+
 export const normalizeUserDisplayParts = (parts: Part[]): Part[] => {
     const comments = parts.map(readContextPart).filter((payload) => payload?.kind === 'code-comment');
-    return parts.filter((part) => !(part.type === 'file' && repeatsCodeComment(part.url, comments)));
+    const copyNotes = savedCopyNotes(parts);
+    return parts.filter((part) => !copyNotes.has(part) && !(part.type === 'file' && repeatsCodeComment(part.url, comments)));
 };

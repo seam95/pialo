@@ -1,9 +1,11 @@
 import type { ImageContent, PromptDisplay, PromptFileMention, WireJson, WireModel, WsParams } from "@pialo/contracts"
 import { WS_METHODS } from "@pialo/contracts"
 
+import { attachmentBasename } from "@/lib/attachmentIdentity"
 import { decodeBase64Bytes } from "@/lib/base64"
 import { readContextPart } from "@/lib/messages/contextParts"
 import { runtimeFetch } from "@/lib/runtime-fetch"
+import { isPathNoteDataUrl, savedFileNoteName, withRestoredPathNoteMarker } from "./path-note"
 import type { SyntheticContextInput } from "./client-types"
 import { assertPiImageBudget, PiImageBudgetError, preparePiImage } from "./image-attachment"
 import type { ModelSelection } from "./model"
@@ -174,12 +176,38 @@ export async function sendPiMessage(
 ): Promise<string> {
   params.beforeSend?.()
   const files = params.files ?? []
+  const carriedBasenames = new Set(
+    files
+      .filter((file) => !isPathNoteDataUrl(withRestoredPathNoteMarker(file.url)))
+      .map((file) => attachmentBasename(file.filename ?? ""))
+      .filter(Boolean),
+  )
   const preparedImages = await Promise.all(files.map(async (file) => ({ image: await fileImage(file), name: file.filename ?? null })))
   const preparedTexts = await Promise.all(files.map(async (file) => {
     const content = await fileText(file)
-    return content === null ? null : { filename: file.filename ?? "attachment.txt", content, path: file.referencePath ?? null }
+    if (content === null) return null
+    const basename = attachmentBasename(file.filename ?? "")
+    const isCompanionCopy = isPathNoteDataUrl(withRestoredPathNoteMarker(file.url))
+      && basename.length > 0
+      && carriedBasenames.has(basename)
+      && savedFileNoteName(content) === basename
+    return {
+      filename: file.filename ?? "attachment.txt",
+      content,
+      path: file.referencePath ?? null,
+      isCompanionCopy,
+    }
   }))
-  const textAttachments = preparedTexts.flatMap((attachment) => attachment ? [attachment] : [])
+  const savedCopyNotes: string[] = []
+  const textAttachments: Array<{ filename: string; content: string; path: string | null }> = []
+  for (const attachment of preparedTexts) {
+    if (!attachment) continue
+    if (attachment.isCompanionCopy) {
+      savedCopyNotes.push(attachment.content.trimEnd())
+      continue
+    }
+    textAttachments.push({ filename: attachment.filename, content: attachment.content, path: attachment.path })
+  }
   const images: ImageContent[] = []
   const imageNames: Array<string | null> = []
   for (const { image, name } of preparedImages) {
@@ -199,7 +227,7 @@ export async function sendPiMessage(
     ...files.filter(isPlaceholderTextAttachment).map((file) => ({ filename: file.filename ?? "attachment.txt", path: file.referencePath ?? null })),
   ]
   assertPiImageBudget(images)
-  const text = assembleText(params, [...modelContext, ...attachmentContext])
+  const text = assembleText(params, [...modelContext, ...savedCopyNotes, ...attachmentContext])
   const contextParts = context.flatMap((item) => {
     const payload = readContextPart(item)
     if (!item.metadata || !payload) return []
@@ -208,7 +236,7 @@ export async function sendPiMessage(
   })
   const fileMentions = files.flatMap((file) => file.fileMentions ?? [])
   const inputDisplay: PromptDisplay = {}
-  if (params.displayText !== undefined || contextParts.length || displayedAttachments.length
+  if (params.displayText !== undefined || contextParts.length || displayedAttachments.length || savedCopyNotes.length > 0
     || (modelContext.length && params.text.trim()) || leadingSkillCommand(params.text) || params.skills?.names.length) {
     inputDisplay.text = params.displayText ?? params.text
   }

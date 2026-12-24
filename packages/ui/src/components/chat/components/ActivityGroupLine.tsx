@@ -10,7 +10,7 @@ import type { ChatMessageEntry } from '../lib/turns/types';
 import { fileBaseName, formatLiveActivityLabels, resolveActivityGroupIcon } from './activitySummaryLabel';
 import { ChangedFileChip } from './ChangedFileChip';
 
-const MAX_INLINE_FILE_CHIPS = 2;
+const MAX_INLINE_FILE_CHIPS = 1;
 
 export interface ActivityGroupLineProps {
     groupKey: string;
@@ -68,11 +68,11 @@ export const ActivityGroupLine: React.FC<ActivityGroupLineProps> = ({
     }, [onTogglePreview, view]);
 
     const leadingIcon = (
-        <span className="relative inline-flex size-4 shrink-0 items-center justify-center" aria-hidden="true">
+        <span className="relative inline-flex size-3.5 shrink-0 items-center justify-center" aria-hidden="true">
             <Icon
                 name={groupIcon}
                 className={cn(
-                    'size-4 text-[var(--tools-icon)] transition-opacity',
+                    'size-3.5 text-[var(--tools-icon)] transition-opacity',
                     isOpen
                         ? 'opacity-0'
                         : 'opacity-100 group-hover/fold:opacity-0 group-focus-visible/fold:opacity-0 group-has-[:focus-visible]/fold:opacity-0 [@media(hover:none)]:opacity-0',
@@ -81,7 +81,7 @@ export const ActivityGroupLine: React.FC<ActivityGroupLineProps> = ({
             <Icon
                 name={isOpen ? 'arrow-down-s' : 'arrow-right-s'}
                 className={cn(
-                    'absolute inset-0 m-auto size-3.5 text-[var(--tools-detail)] transition-opacity group-hover/fold:text-foreground',
+                    'absolute inset-0 m-auto size-3 text-[var(--tools-detail)] transition-opacity group-hover/fold:text-foreground',
                     isOpen
                         ? 'opacity-100'
                         : 'opacity-0 group-hover/fold:opacity-100 group-focus-visible/fold:opacity-100 group-has-[:focus-visible]/fold:opacity-100 [@media(hover:none)]:opacity-100',
@@ -97,7 +97,7 @@ export const ActivityGroupLine: React.FC<ActivityGroupLineProps> = ({
             className="@container first:pt-0 pt-1.5 pb-1"
         >
             {showInlineChangedFiles ? (
-                <div className="group/fold flex min-h-6 w-fit max-w-full items-center gap-2 py-0.5 typography-meta text-[var(--tools-description)] select-none">
+                <div className="group/fold flex min-h-8 w-fit max-w-full items-center gap-1.5 py-1 typography-meta text-[var(--tools-description)] select-none">
                     <button
                         type="button"
                         data-activity-group-trigger={groupKey}
@@ -105,7 +105,7 @@ export const ActivityGroupLine: React.FC<ActivityGroupLineProps> = ({
                         aria-label={label}
                         aria-expanded={isOpen}
                         title={label}
-                        className="inline-flex min-w-0 shrink-0 cursor-pointer items-center gap-2 rounded-xs transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring"
+                        className="inline-flex min-w-0 shrink-0 cursor-pointer items-center gap-1.5 rounded-xs transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring"
                     >
                         {leadingIcon}
                         <span className={singleChangedFile ? 'shrink-0' : 'min-w-0 truncate'}>
@@ -115,14 +115,18 @@ export const ActivityGroupLine: React.FC<ActivityGroupLineProps> = ({
                     {singleChangedFile ? (
                         <ChangedFileChip filePath={singleChangedFile.path} />
                     ) : (
-                        <span className="hidden @[460px]:inline-flex min-w-0 items-center gap-2">
-                            {inlineFiles.map((file) => (
-                                <ChangedFileChip key={file.path} filePath={file.path} />
-                            ))}
+                        <>
+                            <span className="hidden @[460px]:inline-flex min-w-0 items-center gap-1.5">
+                                {inlineFiles.map((file) => (
+                                    <ChangedFileChip key={file.path} filePath={file.path} />
+                                ))}
+                            </span>
                             {overflowFileCount > 0 ? (
-                                <span className="shrink-0 text-[var(--tools-detail)]">+{overflowFileCount}</span>
+                                <span className="shrink-0 text-[var(--tools-detail)]">
+                                    {t('chat.liveActivity.moreChangedFiles', { count: overflowFileCount })}
+                                </span>
                             ) : null}
-                        </span>
+                        </>
                     )}
                     {summary.hasCompleteDiff && (summary.additions > 0 || summary.deletions > 0) ? (
                         <DiffCount added={summary.additions} removed={summary.deletions} />
@@ -136,7 +140,7 @@ export const ActivityGroupLine: React.FC<ActivityGroupLineProps> = ({
                     aria-label={label}
                     aria-expanded={isOpen}
                     title={label}
-                    className="group/fold inline-flex h-auto min-h-6 w-fit max-w-full cursor-pointer items-center justify-start gap-2 rounded-md py-0.5 text-[var(--tools-description)] select-none transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring"
+                    className="group/fold inline-flex h-auto min-h-8 w-fit max-w-full cursor-pointer items-center justify-start gap-1.5 rounded-md py-1 text-[var(--tools-description)] select-none transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring"
                 >
                     {leadingIcon}
                     {fileLabel ? (
@@ -155,7 +159,7 @@ export const ActivityGroupLine: React.FC<ActivityGroupLineProps> = ({
                 </button>
             )}
             {showEarlierButton ? (
-                <div className="relative ms-2 ps-4 before:pointer-events-none before:absolute before:inset-y-0 before:inset-s-0 before:border-s before:border-edge-muted">
+                <div className="relative ms-2 ps-4 before:pointer-events-none before:absolute before:inset-y-0 before:inset-s-[-1px] before:border-s before:border-edge-muted">
                     <button
                         type="button"
                         data-activity-group-earlier="true"

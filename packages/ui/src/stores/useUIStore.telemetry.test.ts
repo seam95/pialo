@@ -9,8 +9,26 @@ afterEach(() => {
 });
 
 describe('telemetry settings migration', () => {
-  test('shows telemetry by default', () => {
-    expect(useUIStore.getInitialState().workStatusHiddenSections).toEqual([]);
+  test('shows telemetry and hides mcp by default', () => {
+    expect(useUIStore.getInitialState().workStatusHiddenSections).toEqual(['mcp']);
+  });
+
+  test('migrates implicit v40 state to hide mcp without overriding explicit user choices', async () => {
+    useUIStore.persist.setOptions({ storage: {
+      getItem: () => ({ version: 40, state: { ...useUIStore.getInitialState(), workStatusHiddenSections: [], workStatusHiddenSectionsExplicit: false } }),
+      setItem: () => undefined,
+      removeItem: () => undefined,
+    } });
+    await useUIStore.persist.rehydrate();
+    expect(useUIStore.getState().workStatusHiddenSections).toEqual(['mcp']);
+
+    useUIStore.persist.setOptions({ storage: {
+      getItem: () => ({ version: 40, state: { ...useUIStore.getInitialState(), workStatusHiddenSections: [], workStatusHiddenSectionsExplicit: true } }),
+      setItem: () => undefined,
+      removeItem: () => undefined,
+    } });
+    await useUIStore.persist.rehydrate();
+    expect(useUIStore.getState().workStatusHiddenSections).toEqual([]);
   });
 
   for (const version of [18, 19, 20]) {

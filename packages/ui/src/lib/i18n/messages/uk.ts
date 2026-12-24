@@ -19,6 +19,8 @@ import { visualizeI18n } from './visualize.i18n';
 import { documentToolbarI18n } from './document-toolbar.i18n';
 import { updateDialogCanaryI18n } from './update-dialog-canary.i18n';
 import { aboutReleaseNotesI18n } from './about-release-notes.i18n';
+import { tourI18n } from './tour.i18n';
+import { voiceConversationI18n } from './voice-conversation.i18n';
 import { partLoadFailedI18n } from './part-load-failed.i18n';
 import { updateCheckErrorsI18n } from './update-check-errors.i18n';
 import { questionsInChatI18n } from './questions-in-chat.i18n';
@@ -86,6 +88,10 @@ import { backgroundCommandLogI18n } from './background-command-log.i18n';
 import { workStepsI18n } from './work-steps.i18n';
 import { contextInspectorI18n } from './context-inspector.i18n';
 import { unifiedChangesI18n } from './unified-changes.i18n';
+import { workStatusLayoutI18n } from './work-status-layout.i18n';
+import { approvalDenyReasonI18n } from './approval-deny-reason.i18n';
+import { pendingSteerI18n } from './pending-steer.i18n';
+import { desktopServerServiceI18n } from './desktop-server-service.i18n';
 
 export const dict: Record<I18nKey, string> = {
   'quota.family.zen': 'Моделі Zen',
@@ -121,6 +127,7 @@ export const dict: Record<I18nKey, string> = {
   'chat.liveActivity.toolCalls': 'Виклики інструментів: {count}',
   'chat.liveActivity.changedFile': 'Змінено {count} файл',
   'chat.liveActivity.changedFiles': 'Змінено файлів: {count}',
+  'chat.liveActivity.moreChangedFiles': 'ще {count}',
   'chat.liveActivity.explored': 'Досліджено кодову базу',
   'chat.liveActivity.ranCommand': 'Виконано {count} команду',
   'chat.liveActivity.ranCommands': 'Виконано команд: {count}',
@@ -226,6 +233,8 @@ export const dict: Record<I18nKey, string> = {
   ...documentToolbarI18n.uk,
   ...updateDialogCanaryI18n.uk,
   ...aboutReleaseNotesI18n.uk,
+  ...tourI18n.uk,
+  ...voiceConversationI18n.uk,
   ...partLoadFailedI18n.uk,
   ...updateCheckErrorsI18n.uk,
   ...questionsInChatI18n.uk,
@@ -292,6 +301,10 @@ export const dict: Record<I18nKey, string> = {
   ...workStepsI18n['uk'],
   ...contextInspectorI18n['uk'],
   ...unifiedChangesI18n['uk'],
+  ...workStatusLayoutI18n['uk'],
+  ...approvalDenyReasonI18n['uk'],
+  ...pendingSteerI18n['uk'],
+  ...desktopServerServiceI18n['uk'],
   'terminalView.actions.attachSelection': 'Прикріпити вибраний вивід',
   'terminalView.actions.copySelection': 'Скопіювати вибраний вивід',
   'terminalView.toast.selectionCopied': 'Вивід скопійовано',
@@ -307,6 +320,7 @@ export const dict: Record<I18nKey, string> = {
   "chat.message.context.codeCommentFile": "Коментар до {file}",
   'chat.message.context.chatQuote': 'Цитата з попереднього повідомлення',
   'chat.message.context.showQuoteSource': 'Показати в оригінальному повідомленні',
+  'chat.message.context.jumpToUserMessage': 'Перейти до повідомлення користувача',
   'chat.message.context.fileQuote': 'Виділене з {file}',
   'chat.chatInput.chatQuoteContextRemove': 'Прибрати цитати з чату',
   'chat.chatInput.contextPreview.edit': 'Редагувати коментар',
@@ -733,7 +747,6 @@ export const dict: Record<I18nKey, string> = {
   "sessions.sidebar.empty.noMatches.description": "Спробуйте інший заголовок або гілку.",
   "sessions.sidebar.activity.chatsTitle": "Чати",
   "sessions.sidebar.activity.chatsEmpty": "Чатів ще немає.",
-  "chat.chatInput.chooseProject": "Вибрати проєкт",
   "sessions.sidebar.header.projectDisplay.label": "Показувати проєкти",
   "sessions.sidebar.header.projectDisplay.all": "Усі проєкти",
   "sessions.sidebar.header.listGrouping.label": "Сесії",
@@ -2620,9 +2633,12 @@ export const dict: Record<I18nKey, string> = {
   "chat.chatInput.projectRoot": "Корінь проєкту",
   "chat.chatInput.branch": "гілка",
   "chat.chatInput.draftPicker.projectTitle": "Проєкт",
+  "chat.chatInput.draftPicker.standaloneChat": "Окремий чат",
   "chat.chatInput.draftPicker.searchProjects": "Пошук проєктів...",
+  "chat.chatInput.draftPicker.searchProjectsOrChats": "Пошук проєктів або чатів...",
   "chat.chatInput.draftPicker.searchBranches": "Пошук гілок...",
   "chat.chatInput.draftPicker.noProjectsFound": "Проєктів не знайдено.",
+  "chat.chatInput.draftPicker.noProjectsOrChatsFound": "Проєктів або чатів не знайдено.",
   "chat.chatInput.draftPicker.addProject": "Додати проєкт…",
   "chat.chatInput.worktrees": "Worktree",
   "chat.chatInput.worktreeQuick": "Швидкий worktree",
@@ -2736,6 +2752,8 @@ export const dict: Record<I18nKey, string> = {
   "chat.modelControls.release": "Реліз",
   "chat.modelControls.model": "Модель",
   "chat.modelControls.selectModel": "Вибрати модель",
+  "chat.modelControls.copyId": "Скопіювати ID моделі",
+  "chat.modelControls.idCopied": "ID моделі скопійовано",
   "chat.modelControls.thinking": "Мислення",
   "chat.modelControls.thinkingLevel": "Рівень мислення",
   "chat.modelControls.inheritedVariantTooltip": "Мислення: {variant}, типовий рівень цієї моделі",
@@ -3422,9 +3440,6 @@ export const dict: Record<I18nKey, string> = {
   'chat.workStatus.subagent.done': 'Готово',
   'chat.workStatus.subagent.failed': 'Помилка',
   'chat.workStatus.subagent.untitled': 'Сабагент',
-  'chat.workStatus.mcp.toggle': 'Перемкнути {name}',
-  'chat.workStatus.mcp.needsAuth': 'Увійти',
-  'chat.workStatus.mcp.failed': 'Помилка',
   'chat.workStatus.pinned.unavailable': 'Запінене повідомлення',
   'chat.workStatus.section.session': 'Сесія',
   'chat.workStatus.section.project': 'Проєкт',

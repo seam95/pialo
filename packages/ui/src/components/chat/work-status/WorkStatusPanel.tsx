@@ -10,8 +10,10 @@ import { WORK_STATUS_PANEL_WIDTH } from './useWorkStatusVisibility';
 import { setWorkStatusColumn } from '@/components/layout/rightSlot';
 import { LAYOUT_ANIMATION_EASING } from '@/lib/layoutAnimation';
 import { useLayoutAnimationMs } from '@/hooks/useLayoutAnimationMs';
+import { useLayoutAnimationOnChange } from '@/hooks/useLayoutAnimationOnChange';
 import { WorkStatusSectionsDialog } from './WorkStatusSectionsDialog';
 import { WorkStatusSectionList } from './WorkStatusSectionList';
+import { WorkStatusPanelCard } from './WorkStatusPrimitives';
 import { getWorkStatusPanelPresentation } from './sections';
 import { useWorkStatusSectionLayout } from './useWorkStatusSectionLayout';
 import { WorkStatusPresenceProvider } from './presence';
@@ -65,6 +67,8 @@ export const WorkStatusPanel: React.FC<Props> = ({ sessionId, directory, visible
     setWorkStatusColumn(wantsColumn, wantsColumnBesidePanel);
     return () => setWorkStatusColumn(false, false);
   }, [overlay, wantsColumn, wantsColumnBesidePanel]);
+
+  useLayoutAnimationOnChange(!overlay && visible && wantsColumn, panelTransitionMs);
 
   const restore = React.useCallback((node: HTMLElement | null) => {
     if (!node) return;
@@ -124,8 +128,7 @@ export const WorkStatusPanel: React.FC<Props> = ({ sessionId, directory, visible
           'max-h-[calc(100%-1.5rem)]',
         ],
         'motion-reduce:transition-none',
-        'tr-panel-edge rounded-lg',
-        !overlay && 'bg-background',
+        overlay ? 'tr-panel-edge rounded-xl' : 'rounded-xl',
       )}
       data-edge-hidden={overlay && !interactive ? '' : undefined}
       data-edge-floating={overlay ? '' : undefined}
@@ -144,7 +147,7 @@ export const WorkStatusPanel: React.FC<Props> = ({ sessionId, directory, visible
     >
       <DockedPanelSurfaceContext.Provider value={!overlay}>
       <div
-        className={cn('relative flex min-h-0 flex-1 flex-col', overlay && 'tr-glass-panel')}
+        className={cn('relative flex min-h-0 flex-1 flex-col', overlay && 'tr-glass-panel rounded-[inherit]')}
         style={overlay ? {
           opacity: interactive ? 1 : 0,
           transitionProperty: 'opacity',
@@ -158,7 +161,7 @@ export const WorkStatusPanel: React.FC<Props> = ({ sessionId, directory, visible
             type="button"
             aria-label={t('chat.workStatus.sections.open')}
             onClick={() => setSectionsDialogOpen(true)}
-            className="absolute inset-e-2.5 top-2.5 z-10 inline-flex h-6 items-center rounded px-1 text-muted-foreground transition-colors hover:text-foreground"
+            className="absolute inset-e-3.5 top-4 z-10 inline-flex h-6 items-center rounded px-1 text-muted-foreground transition-colors hover:text-foreground"
           >
             <Icon name="list-settings" className="size-[13px]" />
           </button>
@@ -172,18 +175,18 @@ export const WorkStatusPanel: React.FC<Props> = ({ sessionId, directory, visible
         ref={restore}
         onScroll={handleScroll}
         size={24}
-        surface={overlay ? undefined : 'var(--background)'}
-        className="tr-hide-scrollbar min-h-0 flex-1 overflow-y-auto overflow-x-hidden p-2.5 [&>section:first-child>[data-work-status-heading]]:pe-7"
+        className="tr-hide-scrollbar min-h-0 flex-1 overflow-y-auto overflow-x-hidden p-2 [&_.tr-work-status-card>:first-child>:first-child]:pe-7"
       >
-        <WorkStatusSectionList
-          sessionId={sessionId}
-          directory={directory}
-          repositoryEnabled={repositoryEnabled}
-          layout={sectionLayout}
-          visible={visible}
-        />
+        <WorkStatusPanelCard settleKey={visible ? sessionId ?? '' : null}>
+          <WorkStatusSectionList
+            sessionId={sessionId}
+            directory={directory}
+            repositoryEnabled={repositoryEnabled}
+            layout={sectionLayout}
+          />
+        </WorkStatusPanelCard>
       </ScrollShadow>
-      {overlay ? null : <ScrollShadowBands surface="var(--background)" size={24} />}
+      {overlay ? null : <ScrollShadowBands surface="var(--tr-chat-background, var(--background))" size={24} />}
       </WorkStatusPresenceProvider>
       ) : null}
 

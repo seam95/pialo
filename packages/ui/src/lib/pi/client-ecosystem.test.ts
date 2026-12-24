@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test';
 import { backgroundCommandOutput, mcpSetServerEnabled } from './client-ecosystem';
 import type { PiWsClient } from './ws-client';
 
-type EnabledParams = { scope?: string; directory?: string; name: string; enabled: boolean };
+type EnabledParams = { scope?: string; directory?: string; name: string; enabled: boolean; temporary?: boolean };
 
 const recordingClient = () => {
   const requests: Array<{ method: string; params: EnabledParams }> = [];
@@ -47,6 +47,20 @@ describe('MCP server switch requests', () => {
     await mcpSetServerEnabled(client, '/repo/alpha', 'docs', false);
 
     expect(requests[0]?.params).toEqual({ directory: '/repo/alpha', name: 'docs', enabled: false });
+  });
+
+  test('forwards temporary when explicitly passed', async () => {
+    const { client, requests } = recordingClient();
+
+    await mcpSetServerEnabled(client, '/repo/alpha', 'docs', false, 'project', true);
+
+    expect(requests[0]?.params).toEqual({
+      scope: 'project',
+      directory: '/repo/alpha',
+      name: 'docs',
+      enabled: false,
+      temporary: true,
+    });
   });
 });
 

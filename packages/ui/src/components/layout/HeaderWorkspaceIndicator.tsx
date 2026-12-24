@@ -13,9 +13,9 @@ const HeaderWorkspaceIndicatorComponent: React.FC = () => {
 
   const directoryKey = contextDirectory ? normalizeContextPanelDirectoryKey(contextDirectory) : '';
   const openContextSurface = useUIStore((state) => state.openContextSurface);
-  const gitShown = useUIStore((state) => (
+  const filesShown = useUIStore((state) => (
     directoryKey !== ''
-    && shownContextModes(state.contextPanelByDirectory[directoryKey], state.contextSurfaceZones).has('diff')
+    && shownContextModes(state.contextPanelByDirectory[directoryKey], state.contextSurfaceZones).has('file')
   ));
 
   if (!workspaceInfo) {
@@ -50,9 +50,9 @@ const HeaderWorkspaceIndicatorComponent: React.FC = () => {
       <TooltipTrigger asChild>
         <button
           type="button"
-          onClick={() => openContextSurface(targetDirectory, 'diff')}
+          onClick={() => openContextSurface(targetDirectory, 'file')}
           aria-label={ariaLabel}
-          aria-pressed={gitShown}
+          aria-pressed={filesShown}
           className={cn(
             'app-region-no-drag inline-flex h-6 max-w-[9.5rem] sm:max-w-[14rem] md:max-w-[18rem] shrink-0 items-center gap-1.5 rounded-md px-2 typography-meta transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
             worktreeMissing
@@ -61,7 +61,7 @@ const HeaderWorkspaceIndicatorComponent: React.FC = () => {
                 ? 'bg-[var(--status-info-background)] text-[var(--status-info-text)] hover:ring-1 hover:ring-[var(--status-info-border)]'
                 : cn(
                   'bg-[var(--surface-subtle)] text-muted-foreground hover:bg-[var(--interactive-hover)] hover:text-foreground',
-                  gitShown && 'text-foreground',
+                  filesShown && 'text-foreground',
                 ),
           )}
         >
@@ -98,7 +98,7 @@ const HeaderWorkspaceIndicatorComponent: React.FC = () => {
             <span dir="ltr" className="min-w-0 break-all font-mono text-muted-foreground">{workspaceInfo.directory}</span>
           </div>
           <div className="pt-0.5 typography-micro text-muted-foreground">
-            {t('header.workspace.tooltip.openGitHint')}
+            {t('header.workspace.tooltip.openFilesHint')}
           </div>
         </div>
       </TooltipContent>

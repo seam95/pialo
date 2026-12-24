@@ -224,4 +224,27 @@ describe('sendPiMessage with a leading skill command', () => {
     expect(requests[0]?.params.text).toBe(`File: pasted-context-1.txt\n\nline 1\n\n${text}`);
     expect(requests[0]?.params.inputDisplay).toEqual({ text, textAttachmentNames: ['pasted-context-1.txt'] });
   });
+
+  test('delivers a companion saved-copy note to the model without duplicating the visible attachment', async () => {
+    const { client, requests } = recordingClient();
+    const noteText = 'File saved on disk: [notes.txt](/tmp/pialo/notes.txt)\nThe same file is attached to this message.\n';
+    const text = 'Check [notes.txt]';
+    await sendPiMessage(client, 1, () => 1, {
+      id: 'session-1',
+      providerID: 'fixture',
+      text,
+      files: [
+        { type: 'file', mime: 'text/plain', filename: 'notes.txt', url: `data:text/plain;base64,${Buffer.from('hello').toString('base64')}` },
+        { type: 'file', mime: 'text/plain', filename: 'notes.txt', url: `data:text/plain;x-pialo=path-note;base64,${Buffer.from(noteText).toString('base64')}` },
+      ],
+    });
+    const sent = requests[0]?.params;
+    expect(sent?.text).toBe(`${noteText.trimEnd()}\n\nFile: notes.txt\n\nhello\n\n${text}`);
+    expect(sent?.inputDisplay).toEqual({ text, textAttachmentNames: ['notes.txt'] });
+    const { parts } = userRecord({ role: 'user', timestamp: 1, content: sent?.text ?? '', inputDisplay: sent?.inputDisplay }, 'session-1', 'message');
+    const files = parts.filter((part) => part.type === 'file');
+    expect(files).toHaveLength(1);
+    expect(files[0]?.filename).toBe('notes.txt');
+    expect(resolveAttachmentOpenTarget(files[0], files)).toMatchObject({ kind: 'popup', popup: { content: 'hello' } });
+  });
 });

@@ -17,7 +17,7 @@ Object.assign(globalThis, { window: browser, document: browser.document, CustomE
 Object.defineProperty(globalThis, 'IS_REACT_ACT_ENVIRONMENT', { configurable: true, value: true });
 Object.defineProperty(globalThis, 'customElements', { configurable: true, value: browser.customElements });
 const state = { copyMessagesAsPlainText: false, openContextFile: (_directory: string, _path: string) => undefined, openContextFileAtLine: (_directory: string, _path: string, _line: number, _column: number) => undefined };
-mock.module('@/stores/useUIStore', () => ({ MIN_UI_FONT_SIZE: 8, DEFAULT_UI_FONT_SIZE: 13, DEFAULT_CODE_FONT_SIZE: 14, DEFAULT_SELECTION_APPROVAL_TEXT: 'Sounds good', DEFAULT_CONTEXT_EDITOR_TREE_WIDTH: 208, clampContextEditorTreeWidth: (w: number) => Math.min(480, Math.max(200, Math.round(w))), useUIStore: Object.assign((select: (value: typeof state) => never) => select(state), { getState: () => state, subscribe: () => () => undefined }), normalizeContextPanelDirectoryKey: (value: string) => value }));
+mock.module('@/stores/useUIStore', () => ({ MIN_UI_FONT_SIZE: 8, DEFAULT_UI_FONT_SIZE: 13, DEFAULT_CODE_FONT_SIZE: 14, DEFAULT_CONTEXT_EDITOR_TREE_WIDTH: 208, clampContextEditorTreeWidth: (w: number) => Math.min(480, Math.max(200, Math.round(w))), useUIStore: Object.assign((select: (value: typeof state) => never) => select(state), { getState: () => state, subscribe: () => () => undefined }), normalizeContextPanelDirectoryKey: (value: string) => value }));
 mock.module('@/lib/router/openSessionFromRoute', () => ({
   openSession: async () => undefined,
   openSessionLink: async () => undefined,
@@ -262,6 +262,7 @@ test('whole-message plain copy retains Mermaid source after rich normalization',
   await act(async () => { output = await renderMarkdownForExport(`\`\`\`mermaid\n${source}\n\`\`\``, { purpose: 'copy' }); });
   expect(output?.querySelector('pre code')?.textContent).toBe(source);
   expect(output && serializeRenderedMarkdown(output, 'plain')).toBe(source);
+  expect(output?.querySelector('[data-pialo-copy]')).not.toBeNull();
 });
 
 test('code rows and selection preserve intentional trailing blank lines', async () => {

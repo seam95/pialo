@@ -16,6 +16,8 @@ import {
 import {
   SortableContext,
   arrayMove,
+  horizontalListSortingStrategy,
+  rectSortingStrategy,
   useSortable,
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
@@ -44,7 +46,7 @@ import { normalizeContextPanelDirectoryKey, useUIStore } from '@/stores/useUISto
 import { useSubagentList } from '@/hooks/useSubagentList';
 import { useSessionUIStore } from '@/sync/session-ui-store';
 import { useSessionMessageRecords } from '@/sync/sync-context';
-import { shownContextModes, zoneOfMode } from '@/lib/workspace/zones';
+import { railDockOf, shownContextModes, zoneOfMode } from '@/lib/workspace/zones';
 import { ContextRailSurfacesDialog } from './ContextRailSurfacesDialog';
 import { ContextRailTooltipDetails } from './ContextRailUsage';
 import { ZoneMoveMenuItems } from './ZoneMoveMenuItems';
@@ -54,6 +56,7 @@ import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/component
 
 const RAIL_TOOLTIP_DELAY_MS = 150;
 const RAIL_SCROLL_FADE_PX = 24;
+const RAIL_DRAG_OUT_PX = 16;
 const RAIL_NUMBER_HOLD_DELAY_MS = 500;
 
 const restrictToVerticalRail: Modifier = ({ transform, draggingNodeRect, containerNodeRect }) => {
@@ -64,6 +67,16 @@ const restrictToVerticalRail: Modifier = ({ transform, draggingNodeRect, contain
     y = Math.min(Math.max(y, minY), maxY);
   }
   return { ...transform, x: 0, y };
+};
+
+const restrictToHorizontalRail: Modifier = ({ transform, draggingNodeRect, containerNodeRect }) => {
+  let x = transform.x;
+  if (draggingNodeRect && containerNodeRect) {
+    const minX = containerNodeRect.left - draggingNodeRect.left;
+    const maxX = containerNodeRect.right - draggingNodeRect.right;
+    x = Math.min(Math.max(x, minX), maxX);
+  }
+  return { ...transform, x, y: 0 };
 };
 
 type RailItemProps = {
@@ -77,7 +90,7 @@ type RailItemProps = {
   badgeDescription?: string | null;
   orderNumber?: number | null;
   showOrderNumber?: boolean;
-  tooltipSide: 'left' | 'right';
+  tooltipSide: 'left' | 'right' | 'top';
   onSelect: (surface: ContextSurfaceDescriptor) => void;
 };
 
@@ -177,7 +190,8 @@ const ContextPanelRailItem = React.memo(function ContextPanelRailItem({
 
 export const ContextPanelRail: React.FC = () => {
   const { t, direction } = useI18n();
-  const tooltipSide = getInlineStartSide(direction);
+  const horizontal = useUIStore((state) => railDockOf(state.contextSurfaceZones) === 'bottom');
+  const tooltipSide: 'left' | 'right' | 'top' = horizontal ? 'top' : getInlineStartSide(direction);
   const effectiveDirectory = useEffectiveDirectory();
   const directoryKey = effectiveDirectory ? normalizeContextPanelDirectoryKey(effectiveDirectory) : '';
 
@@ -309,16 +323,19 @@ export const ContextPanelRail: React.FC = () => {
   const zoneGestureRef = React.useRef<ZoneDragGesture | null>(null);
   const handleDragStart = React.useCallback((event: DragStartEvent) => {
     const surface = surfaces.find((entry) => entry.id === event.active.id);
-    const railLeft = railRef.current?.getBoundingClientRect().left;
-    if (!surface || railLeft === undefined) return;
+    const rail = railRef.current?.getBoundingClientRect();
+    if (!surface || !rail) return;
     zoneGestureRef.current?.cancel();
     zoneGestureRef.current = startZoneDragGesture({
       mode: surface.mode,
       label: surface.label ?? t(surface.labelKey),
       icon: surface.icon,
       from: zoneOfMode(useUIStore.getState().contextSurfaceZones, surface.mode),
-    }, (point) => point.x < railLeft - 16);
-  }, [surfaces, t]);
+    }, (point) => (horizontal
+      ? point.y < rail.top - RAIL_DRAG_OUT_PX || point.y > rail.bottom + RAIL_DRAG_OUT_PX
+      : point.x < rail.left - RAIL_DRAG_OUT_PX || point.x > rail.right + RAIL_DRAG_OUT_PX
+    ));
+  }, [horizontal, surfaces, t]);
   const handleDragCancel = React.useCallback(() => {
     zoneGestureRef.current?.cancel();
     zoneGestureRef.current = null;
@@ -381,23 +398,36 @@ export const ContextPanelRail: React.FC = () => {
   }
 
   let orderNumber = 0;
+  const sortingStrategy = !horizontal
+    ? verticalListSortingStrategy
+    : direction === 'rtl' ? rectSortingStrategy : horizontalListSortingStrategy;
 
   return (
     <nav
       ref={railRef}
       aria-label={t('contextRail.aria.rail')}
-      className="flex h-full w-11 flex-shrink-0 flex-col items-center gap-2 bg-background pb-2"
+      data-rail-dock={horizontal ? 'bottom' : 'right'}
+      className={cn(
+        'flex flex-shrink-0 items-center gap-2 bg-background',
+        horizontal ? 'h-11 w-full flex-row pe-2' : 'h-full w-11 flex-col pb-2',
+      )}
     >
-      <div className="relative flex min-h-0 w-full flex-1 flex-col">
+      <div className={cn('relative flex flex-1', horizontal ? 'h-full min-w-0 flex-row' : 'min-h-0 w-full flex-col')}>
       <ScrollShadow
         surface="var(--background)"
         size={RAIL_SCROLL_FADE_PX}
-        className="scrollbar-none flex min-h-0 w-full flex-1 flex-col items-center gap-2.5 overflow-y-auto overflow-x-hidden pt-2"
+        orientation={horizontal ? 'horizontal' : 'vertical'}
+        className={cn(
+          'scrollbar-none flex flex-1 items-center gap-2.5',
+          horizontal
+            ? 'h-full min-w-0 flex-row overflow-x-auto overflow-y-hidden ps-2'
+            : 'min-h-0 w-full flex-col overflow-y-auto overflow-x-hidden pt-2',
+        )}
       >
-      <DndContext sensors={sensors} collisionDetection={collisionDetection} modifiers={[restrictToVerticalRail]} onDragStart={handleDragStart} onDragCancel={handleDragCancel} onDragEnd={handleDragEnd}>
+      <DndContext sensors={sensors} collisionDetection={collisionDetection} modifiers={[horizontal ? restrictToHorizontalRail : restrictToVerticalRail]} onDragStart={handleDragStart} onDragCancel={handleDragCancel} onDragEnd={handleDragEnd}>
         {groups.map((group, groupIndex) => (
-          <div key={contextSurfaceGroup(group[0])} className="flex flex-col items-center gap-2.5">
-          <SortableContext items={groupIds[groupIndex]} strategy={verticalListSortingStrategy}>
+          <div key={contextSurfaceGroup(group[0])} className={cn('flex items-center gap-2.5', horizontal ? 'flex-row' : 'flex-col')}>
+          <SortableContext items={groupIds[groupIndex]} strategy={sortingStrategy}>
           {group.map((surface) => {
             orderNumber += 1;
             const label = surface.label ?? t(surface.labelKey);
@@ -436,7 +466,7 @@ export const ContextPanelRail: React.FC = () => {
         ))}
       </DndContext>
       </ScrollShadow>
-      <ScrollShadowBands surface="var(--background)" size={RAIL_SCROLL_FADE_PX} />
+      <ScrollShadowBands surface="var(--background)" size={RAIL_SCROLL_FADE_PX} orientation={horizontal ? 'horizontal' : 'vertical'} />
       </div>
       <Tooltip delayDuration={RAIL_TOOLTIP_DELAY_MS}>
         <TooltipTrigger asChild>

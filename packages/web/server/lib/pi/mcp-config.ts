@@ -169,6 +169,7 @@ export interface McpConfigRuntime {
     name: string,
     enabled: boolean,
     scope?: 'global' | 'project',
+    temporary?: boolean,
   ) => McpStatusSnapshot;
   revokeToolGrants: (directory: string, name: string) => McpStatusSnapshot;
   reload: (directory: string | null | undefined) => McpStatusSnapshot;
@@ -192,6 +193,8 @@ export interface McpConfigRuntime {
 export function createMcpConfigRuntime(options: McpConfigRuntimeOptions): McpConfigRuntime {
   const grantsPath = path.join(options.dataDir, MCP_GRANTS_FILE);
   const statusCache = new Map<string, CachedServerStatus>();
+  const runtimeGlobalOverrides = new Map<string, boolean>();
+  const runtimeDirectoryOverrides = new Map<string, Map<string, boolean>>();
 
   const pruneStatusCache = (directory: string, entries: readonly McpEntry[]): void => {
     const names = new Set(entries.map((entry) => entry.name));
@@ -390,6 +393,8 @@ export function createMcpConfigRuntime(options: McpConfigRuntimeOptions): McpCon
 
   const globalEnabledOf = (grants: McpGrantsData, entry: McpEntry): boolean => {
     if (entry.userBase === undefined) return true;
+    const runtime = runtimeGlobalOverrides.get(entry.name);
+    if (runtime !== undefined) return runtime;
     const override = grants.globalOverrides[entry.name]?.enabled;
     if (override !== undefined) return override;
     return entry.userBase.enabled !== false;
@@ -398,6 +403,8 @@ export function createMcpConfigRuntime(options: McpConfigRuntimeOptions): McpCon
   const entryEnabled = (directory: string, entry: McpEntry, grants: McpGrantsData): boolean => {
     if (!globalEnabledOf(grants, entry)) return false;
     const key = storageKeyOf(directory);
+    const runtime = key === '' ? undefined : runtimeDirectoryOverrides.get(key)?.get(entry.name);
+    if (runtime !== undefined) return runtime;
     const override = key === '' ? undefined : grants.directories[key]?.overrides[entry.name]?.enabled;
     if (override !== undefined) return override;
     if (entry.scope === 'user') return true;
@@ -443,6 +450,11 @@ export function createMcpConfigRuntime(options: McpConfigRuntimeOptions): McpCon
     const targetLabel = targetLabelOf(entry.config);
     if (targetLabel !== undefined) view.targetLabel = targetLabel;
     const key = storageKeyOf(directory);
+    const hasTemporaryOverride = directory === ''
+      ? runtimeGlobalOverrides.has(entry.name)
+      : (entry.userBase !== undefined && runtimeGlobalOverrides.has(entry.name))
+        || (key !== '' && (runtimeDirectoryOverrides.get(key)?.has(entry.name) ?? false));
+    if (hasTemporaryOverride) view.temporary = true;
     const grant = key === '' ? undefined : grants.directories[key]?.toolGrants[entry.name];
     if (grant && grant.target === target) view.grantedTools = [...grant.tools];
     const valuesOf = (key: 'env' | 'headers'): string[] => {
@@ -605,8 +617,11 @@ export function createMcpConfigRuntime(options: McpConfigRuntimeOptions): McpCon
       if (probe.servers[name] !== undefined) dropEntryFromFile(probe.filePath, name);
     }
     invalidateStatus(scope === 'user' ? null : directory, name);
+    if (scope === 'user') runtimeGlobalOverrides.delete(name);
     if (directory !== null) {
       const key = storageKeyOf(directory);
+      runtimeDirectoryOverrides.get(key)?.delete(name);
+      if (runtimeDirectoryOverrides.get(key)?.size === 0) runtimeDirectoryOverrides.delete(key);
       const grants = readGrants();
       delete grants.directories[key]?.toolGrants[name];
       delete grants.directories[key]?.overrides[name];
@@ -627,15 +642,20 @@ export function createMcpConfigRuntime(options: McpConfigRuntimeOptions): McpCon
       return writeServer(scope, directory, name, config, expected, 'update');
     },
     removeServer,
-    setServerEnabled: (directoryInput, name, enabled, requestedScope) => {
+    setServerEnabled: (directoryInput, name, enabled, requestedScope, temporary = false) => {
       const resolved = requestedScope ?? (directoryInput ? 'project' : 'global');
       if (resolved === 'global') {
         const userEntry = entriesOf(readConfigFileSafe(userConfigPath(), 'user', undefined), 'user', userConfigPath())
           .find((entry) => entry.name === name);
         if (!userEntry) throw new PiHostError('MCP_CONFIG_INVALID', `Unknown MCP server: ${name}`);
-        const grants = readGrants();
-        grants.globalOverrides[name] = { enabled };
-        writeGrants(grants);
+        if (temporary) {
+          runtimeGlobalOverrides.set(name, enabled);
+        } else {
+          runtimeGlobalOverrides.delete(name);
+          const grants = readGrants();
+          grants.globalOverrides[name] = { enabled };
+          writeGrants(grants);
+        }
         invalidateStatus(null, name);
         return status(undefined);
       }
@@ -647,9 +667,21 @@ export function createMcpConfigRuntime(options: McpConfigRuntimeOptions): McpCon
       if (enabled && !globalEnabledOf(grants, entry)) {
         throw new PiHostError('INVALID_PARAMS', 'The server is disabled globally');
       }
-      const scoped = directoryGrants(grants, directory);
-      scoped.overrides[name] = { enabled };
-      writeGrants(grants);
+      const key = storageKeyOf(directory);
+      if (temporary) {
+        let overrides = runtimeDirectoryOverrides.get(key);
+        if (!overrides) {
+          overrides = new Map<string, boolean>();
+          runtimeDirectoryOverrides.set(key, overrides);
+        }
+        overrides.set(name, enabled);
+      } else {
+        runtimeDirectoryOverrides.get(key)?.delete(name);
+        if (runtimeDirectoryOverrides.get(key)?.size === 0) runtimeDirectoryOverrides.delete(key);
+        const scoped = directoryGrants(grants, directory);
+        scoped.overrides[name] = { enabled };
+        writeGrants(grants);
+      }
       invalidateStatus(directory, name);
       return status(directory);
     },

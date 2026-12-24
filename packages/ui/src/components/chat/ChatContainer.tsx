@@ -17,6 +17,7 @@ import { useKeybind } from '@/hooks/useKeybind';
 import { isForeignEditableFocus } from '@/components/views/diffFind/findShortcutClaim';
 import { useChatSearch } from '@/hooks/useChatSearch';
 import { ChatSearchBar } from './search/ChatSearchBar';
+import { revealSearchMatchInMessage } from './search/scrollSearchMatch';
 import { WorkStatusPanel } from './work-status/WorkStatusPanel';
 import { TimelineDialog } from './TimelineDialog';
 import { ExtUiPromptDialog } from './ExtUiPromptDialog';
@@ -47,6 +48,9 @@ import { filterBtwTailMessages } from '@/lib/btw';
 import { ProjectTrustBanner } from '@/components/sections/projects/ProjectTrustBanner';
 import { SubsessionPendingTaskBanner } from './column/SubsessionPendingTaskBanner';
 import { useWorkStatusPlacement } from './column/useWorkStatusPlacement';
+import { ConversationProvider } from '@/components/dictation/ConversationProvider';
+import { ActiveConversationBridge } from './column/BackgroundConversation';
+import { clampChatLineHeight, getChatLineHeightStyle } from '@/lib/typography';
 
 type ChatContainerProps = {
     active?: boolean;
@@ -94,6 +98,11 @@ const SessionChatContainer: React.FC<Omit<ChatContainerProps, 'externalTranscrip
     const isExpandedInput = useUIStore((state) => (pinned ? false : state.isExpandedInput));
     const stickyUserHeader = useUIStore((state) => state.stickyUserHeader);
     const questionsInChat = useUIStore((state) => state.questionsInChat);
+    const chatLineHeight = useUIStore((state) => state.chatLineHeight);
+    const chatLineHeightStyle = React.useMemo(
+        () => getChatLineHeightStyle(chatLineHeight),
+        [chatLineHeight],
+    );
     const { columnRootRef, columnActions, isTimelineDialogOpen, setTimelineDialogOpen } = useChatColumnControls({
         pinned,
         setPinnedSelection,
@@ -267,15 +276,30 @@ const SessionChatContainer: React.FC<Omit<ChatContainerProps, 'externalTranscrip
         hasRenderableSessionSnapshot,
         loadStatus: sessionMessageLoadState.status,
     });
+    const chatSearchQueryRef = React.useRef('');
+    const chatSearchNavSeqRef = React.useRef(0);
+    const chatSearchScrollNodeRef = React.useRef<HTMLDivElement | null>(null);
+    chatSearchScrollNodeRef.current = scrollNode;
     const chatSearch = useChatSearch({
         sessionId: currentSessionId,
         directory: effectiveSessionDirectory,
         onNavigate: async (hit) => {
             if (hit.target.kind !== 'session') return false;
+            const seq = ++chatSearchNavSeqRef.current;
             await Promise.resolve(controllerLoadHistoryUntilMessage(hit.target.entryId, { maxBatches: 20 })).catch(() => false);
-            return Promise.resolve(timelineController.scrollToMessage(hit.target.entryId)).catch(() => false);
+            const scrolled = await Promise.resolve(timelineController.scrollToMessage(hit.target.entryId)).catch(() => false);
+            if (scrolled && typeof requestAnimationFrame !== 'undefined') {
+                requestAnimationFrame(() => {
+                    if (seq !== chatSearchNavSeqRef.current) return;
+                    const node = chatSearchScrollNodeRef.current;
+                    const query = chatSearchQueryRef.current;
+                    if (node && query) revealSearchMatchInMessage(node, hit.target.entryId, query);
+                });
+            }
+            return scrolled;
         },
     });
+    chatSearchQueryRef.current = chatSearch.state.query;
     const [chatSearchFocusNonce, setChatSearchFocusNonce] = React.useState(0);
     useKeybind('find_in_file', (event) => {
         if (!active || event.defaultPrevented) return false;
@@ -392,6 +416,9 @@ const SessionChatContainer: React.FC<Omit<ChatContainerProps, 'externalTranscrip
             data-chat-column={pinned ? 'pinned' : 'main'}
             data-chat-session-id={pinned ? currentSessionId ?? undefined : undefined}
             data-chat-working={pinned && sessionIsWorking ? 'true' : undefined}
+            data-chat-line-height={chatLineHeightStyle ? clampChatLineHeight(chatLineHeight) : undefined}
+            // SAFETY: CSS custom properties are valid inline style keys omitted from React.CSSProperties.
+            style={chatLineHeightStyle as React.CSSProperties | undefined}
             className="flex h-full min-h-0 bg-background"
         >
             <ChatColumnProviders
@@ -406,6 +433,16 @@ const SessionChatContainer: React.FC<Omit<ChatContainerProps, 'externalTranscrip
                     scrollNode={scrollNode}
                     loadHistoryUntilMessage={loadQuoteSource}
                     scrollToMessage={scrollToQuoteSource}
+                />
+                <ConversationProvider allowed={!pinned && !readOnly}>
+                <ActiveConversationBridge
+                    sessionId={currentSessionId}
+                    working={sessionIsWorking}
+                    blocked={promptReadOnly}
+                    messages={visibleSessionMessages}
+                    ready={hasRenderableSessionSnapshot && sessionMessageLoadState.status === 'ready'}
+                    streamingMessageId={streamingMessageId}
+                    directory={effectiveSessionDirectory}
                 />
                 <div
                     ref={chatRootRef}
@@ -486,6 +523,7 @@ const SessionChatContainer: React.FC<Omit<ChatContainerProps, 'externalTranscrip
                         onLoadEarlier={handleLoadOlderClick}
                     />
                 </div>
+                </ConversationProvider>
             </ChatColumnProviders>
             {workStatusPanelMountable && workStatusHost ? createPortal(
                 <WorkStatusPanel

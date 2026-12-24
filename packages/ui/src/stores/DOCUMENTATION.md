@@ -39,11 +39,19 @@ Every store that caches server state is scoped by the runtime key from
 publish into another. Stores with directory-scoped data also key their maps by
 a normalized directory.
 
+### 会话文件夹为什么在订阅时才同步
+
+组件脚本也能提供 `window`。导入时就请求服务端会让脚本因重试定时器无法退出。文件夹存储在导入时读取本地数据，等应用订阅当前运行时后才与服务端同步。取消订阅会清除重试和延迟上传定时器，迟到的响应不能重启同步。
+
+超时和临时网络故障沿用退避重试。地址无效时暂停该端点的读写，保留本地文件夹和待上传修改。手机连接同一台设备时也可能更换服务地址，因此暂停只对当前端点配置生效。地址变更后，即使运行时标识相同，下一次同步也会继续处理队列。同源网页和中继连接可以使用空的 API 基址。
+
 ### 停止后恢复的消息
 
 停止运行时，Pi 宿主取出尚未交付的消息，并返回给当前客户端。消息队列存储保留这些本地条目，直到用户发送、编辑或移除它们。宿主推送只更新宿主持有的条目。
 
 Queue 模式下在忙碌会话输入 `/compact` 时，客户端将它存为本地 `action: 'compact'` 条目（保留已捕获的模型与指令参数），不经宿主消息队列发送也不消费行内评论或附件；宿主 `queue_update` 推送会保留这些本地动作条目，`takeForSend`、`ArrowUp` 与编辑器发送按钮也跳过它们。
+
+`messageQueueStore` 将 `submittedSteering`、`steering` 与 `followUp` 分开分区协调与重排，防止跨分区拖拽和索引错位。批量 `takeForSend` 跳过已提交的插话；`withdrawSteeringMessage` 通过带 `queueRevision` 的 `removeQueued` 撤回插话并区分 `withdrawn` 与 `delivered`；`deferSteeringToFollowUp` 撤回后强制写入 `followUp` 通道，即使当前默认偏好为 `steer`，并在缺少模型配置或重排失败时返回 `restore` 交由输入框恢复。
 
 ### Catalog freshness
 
@@ -175,6 +183,7 @@ Settings sidebar order and search. Page implementations live in
 ## Invariants
 
 - Closing the last file tab leaves `contextEditorTreeVisible` unchanged. A tree the user hid stays hidden, and a visible one stays visible; the panel does not force it open.
+- `useSessionTabsStore.ensureTab` consumes a pending `pinTab` request even when the target session already exists as a preview tab in the entered scope, so `Open in` -> `New tab` asked for before a scope switch promotes that preview tab to a kept tab instead of dropping the pin.
 
 - One store instance serves every consumer. Compose new slices into the
   existing `useConfigStore` or `useUIStore` instead of creating a second store

@@ -79,7 +79,8 @@ shared layers; the deleted upstream runtime has no remaining dependency path.
 | `subsessions-tools.ts` | `start_session`、`hand_off_to_session`、`dismiss_task` 的参数 Schema、校验与结果信封；移交仅对非子会话注册；`<side-sessions-event>` 自动唤醒回合允许在当前项目以 `context: 'fresh'` 启动新会话（每次人工发言后上限 5 次），拒绝 `fork` 与其他非用户回合的 `user_asked`。`fresh` 简报至少 80 字符、`prompt + background` 不超过 32000 字符，`offer` 通过 `ToolResponseRegistry` 挂起并在返回前提交 details。 |
 | `subsessions-family-tools.ts` | `session_list` / `session_info` / `session_read` / `session_search` / `session_send` / `session_stop` / `session_archive` 七个 `session_management` 命名空间工具（开启 `tool_search` 时 `exposure: 'deferred'`，关闭时降级 `direct`）的参数 Schema 与结果信封；工具描述与 `SUBSESSIONS_TOOL_DETAILS` 同源供插件目录复用。 |
 | `session-wake-budget.ts` | 每会话自动唤醒预算：连续自动唤醒上限（父会话 30、Lead 50）、用户中止/出错后暂停并给出 `wake_cap` / `stopped` / `error` 原因，用户发言或手动 `subsession.resumeWake` 清零恢复；状态随 dispatch 文档持久化。 |
-| `subsession-dispatch.ts` | 独立派发引擎：`<PIALO_DATA_DIR>/subsession-dispatch/state.json`（0600、临时文件原子替换、写链串行、损坏文件先备份再重建）；每个子会话一条跟踪记录（ownership、follow、唤醒偏好、游标、待发/挂起投递），按子会话独立投递，投递前 `deliveryId` 先落盘再发送并以 `parentBranchHasDelivery` 幂等去重；冷盘目标 `ensureAttached` 拉活、归档目标静默清理，后台守望在最后一条后台命令结束 30 秒宽限后补发 `background_ended`，协作子会话仅入队不唤醒。 |
+| `subsession-dispatch.ts` | 独立派发引擎：`<PIALO_DATA_DIR>/subsession-dispatch/state.json`（0600、临时文件原子替换、写链串行、损坏文件先备份再重建）；每个子会话一条跟踪记录（ownership、follow、唤醒偏好、游标、待发/挂起投递），按子会话独立投递，投递前 `deliveryId` 先落盘再发送并以 `parentBranchHasDelivery` 幂等去重；冷盘目标 `ensureAttached` 拉活、归档目标静默清理，后台守望在最后一条后台命令结束 30 秒宽限后补发 `background_ended`，协作子会话仅入队不唤醒。配合 `lead-report-batch.ts` 对 Lead 常规托管子会话汇报默认攒批并在异常/阻塞/超时看门狗到达时先冲批再立即唤醒；`hasPendingDeliveryForParent` 覆盖攒批队列以保护零 LLM 休眠压缩不抢跑。 |
+| `lead-report-batch.ts` | Lead 常规汇报攒批控制器与纯格式化：按同父会话持久化 `batchedLeadReports`，同子会话同 `leafId` 去重，有其他活跃托管兄弟时按 20 分钟窗口、否则按 2 秒防抖合批投递。 |
 | `subsession-report.ts` | 子会话结算报告的纯格式化：16,000 字符预算的头尾 60/40 裁切、插话块置顶、运行中工作与后台收尾段落、`needs_user` 去抖与投递状态判定。 |
 | `subsession-watchdog.ts` | 确定性看门狗：60 秒扫描一次派发跟踪的子会话，静默 15 分钟发 `stalled`、回合超 30 分钟每 30 分钟发 `long_running`；活动变化重置节流锚，单次扫描每子会话至多一条通知；只向父会话投递 `<subsession-watchdog>` 通知，绝不主动终止子会话。 |
 | `session-activity.ts` | Pi 事件流驱动的会话活动心跳：`turnStartedAt`、按 5 秒节流刷新的 `lastActivityAt`、活跃工具快照（名称、120 字符脱敏参数预览、起始时间），结算时清零；`sanitizeSensitiveText`/`sanitizeToolPreview` 是 token/secret/password/api key/authorization 值的统一脱敏出口。 |
@@ -97,7 +98,8 @@ shared layers; the deleted upstream runtime has no remaining dependency path.
 | `session-waits-routes.ts` | `session.listWaits` / `session.stopWait` RPC：zod 校验参数、调用运行时快照，`stopWait` 后向订阅者推送变更快照。 |
 | `session-lead/brief-document.ts` | Lead 简报文档纯逻辑：自由区 + `<!-- pialo:strands -->` + `### <id>` 条线解析（手写标题归入自由区、条线内标题终止该条线），单条线 600 字符、整份 12,000 字符、9,000 警戒；find 唯一性原子编辑，任一 miss 或多次命中整体拒绝。 |
 | `session-lead/brief-store.ts` | 简报持久化：`<PIALO_DATA_DIR>/leads/<id>.md` 与 `.entry.md`，0600、临时文件原子替换、按会话文件锁、拒符号链接；会话删除时清理。 |
-| `session-lead/tools.ts` | `lead_brief` / `lead_digest` 工具：无参读取、brief/edits/strands 原子更新（返回文件路径与占用）、digest 3/8/5/3 行上限且需非空简报、自动剔除已忽略建议；`before_agent_start` 按设置与 Lead 身份门控并附加静态 LEAD_GUIDANCE，`context` 钩子每对话段注入一次 entry 快照。 |
+| `session-lead/tools.ts` | `lead_brief` / `lead_digest` 工具：无参读取、brief/edits/strands 原子更新（返回文件路径与占用）、digest 3/8/5/3 行上限与可选 12 条结构化 `tasks`（依赖/耗时/证据/子会话 ID）且需非空简报、自动剔除已忽略建议；`before_agent_start` 按设置与 Lead 身份门控并按 `isModelApprovalEnabled` 附加 `leadGuidance`，`context` 钩子每对话段注入一次 entry 快照。 |
+| `session-lead/model-approval.ts` | 可选的 Lead 托管子会话模型一次性审批（默认关闭）：批准后写入 `pialo.lead.approvedModels` 并在后续任务中复用，拒绝时附带原因中止创建。 |
 | `session-lead/runtime.ts` | Lead 运行时：`pialo.lead` 元数据读写、`setEnabled`（子会话拒绝）、`handOverSession`、`dismissSuggestion`（50 条 FIFO）、`readBrief`、睡眠压缩与恢复、quiet 标志。 |
 | `session-lead/handover.ts` | 移交事务：拒绝跨项目主仓库、已归档、Lead 自身、子会话与带活跃子会话目标；树锁内写谱系+镜像元数据+注册 dispatch+唤醒 Lead，任一步失败按序补偿回滚。 |
 | `session-lead/sleep-compaction.ts` | 零模型睡眠压缩：缓存 TTL（Claude 5m、其余 60m）+30 秒调度，需可读非空简报与 token 阈值（200k 与 75% 窗口取小）；2 分钟令牌 + quiet 标志，`before_compact` 返回简报摘要（零 LLM），简报丢失强制 `cancel: true` 绝不回落付费摘要；回合开始取消定时器。 |
@@ -546,7 +548,9 @@ Pi 在用户提交时创建 steer 和 follow-up 的消息对象，两者要等�
   never waits on a model. That name comes from what the person typed, with
   session links and image chips removed; the message text would name the
   session after the attachment or the reference instead. As that turn starts,
-  one request with the session's own model runs in parallel and replaces the
+  one request with the configured `sessionTitleModel` (when it is available in
+  Pi's live snapshot, otherwise falling back to the session's own model) runs in
+  parallel and replaces the
   name with three to seven words. The request and its write guard both read the
   message text, because the display text holds only placeholders. Comparing the
   two, as an earlier version did, dropped the generated title for every
@@ -593,6 +597,12 @@ Pi 在用户提交时创建 steer 和 follow-up 的消息对象，两者要等�
   queued while the abort was in flight survive as restored content.
 - **已提交的 steering 消息移出输入框队列。** Pi 在下一个可交付时机前持有这些消息。宿主在 Pi 确认入队的事件中记录提交标记。输入钩子在独立上下文中运行，钩子触发的其他输入不会继承标记。按索引移除条目时使用公开的队列顺序，重放已提交的输入时保留标记和 Pi 已接纳的内容。压缩前清理队列时，若仍有已提交的消息等待交付，宿主拒绝清理。停止当前运行时，宿主仍可把尚未交付的消息恢复到队列。
 - **宿主通知由 Pi 管理。** 流式期间，`sendHostMessage` 传入 `triggerTurn: false`，Pi 在当前回合结束时写入通知。会话空闲时，唤醒类通知（子智能体完成、`<side-sessions-event>`）使用 `followUp` 和 `triggerTurn: true` 启动一轮请求，并在收到 `agent_start` 后立即返回，避免阻塞唤醒队列（在 Pi 的 `agent_settled` 回调窗口内由 Pi 排入回调后启动并立即返回）；启动前失败仍抛出以便调用方回滚状态。后台命令完成通知按自然退出/失败（`wakeIfIdle: true`）与主动停止（`wakeIfIdle: false`）区分，支持流式 `followUp` 与空闲 `triggerTurn: true`。删除排队消息时重放宿主通知会导致重复投递。
+- **Temporary MCP switches.** `mcp.setServerEnabled` accepts `temporary: true`.
+  `mcp-config.ts` holds temporary global and per-directory overrides only in
+  memory without writing `mcp-grants.json`, marks affected entries with
+  `temporary: true`, and drops them on host restart or on a subsequent persistent
+  write for the same scope.
+
 - **Frame budget on the serialized envelope.** A character count misses JSON
   escaping, and a per-field check misses the envelope and summary around a page.
   The gateway therefore measures `Buffer.byteLength` of the exact frame it sends
@@ -1154,3 +1164,11 @@ MCP 2026-07-28 的服务不保留会话，每个请求都带完整上下文，�
 ### 为什么暂时跳过 MCP 写工具交互审批
 
 此前 `mcp-host.ts` 会在调用未声明 `readOnlyHint: true` 的 MCP 工具时弹出四选项审批框，并把 `Always allow` 按项目与工具名写入 `mcp-grants.json`。该拦截现已暂时屏蔽，已启用 MCP 服务的工具调用直接放行，只保留服务不存在或已禁用时的拒绝逻辑。后续将由统一的权限体系替代，因此 `mcp-grants.json` 读写、RPC 撤销接口与 `toolCallDialog` 注入依赖暂时保留不动。
+
+### 审批拒绝原因透传
+
+`ExtUiResponse` 新增可选的 `reason` 字段，`session.extUiReply` 校验其长度上限为 4000 字符。`web-ui-context.ts` 在 `reply()` 中裁剪空白并在非空时随 `dismiss()` 传回挂起对话框；`toolCallDialog.selectForToolCallWithReason()` 返回 `{ choice, reason? }`，原有的 `selectForToolCall()` 仍只返回选中项以保持向后兼容。
+
+### 已提交插话队列撤回
+
+`SessionQueueState` 和 `queue_update` 事件新增可选的 `submittedSteering` 列表，单独上报用户已经提交、尚未投递到当前轮次的插话，不改变原有 `steering` 列表的语义。`session.removeQueued` 支持 `submitted: true` 并带 `queueRevision` 与 `expectedText` 校验，仅从已提交插话分区原子撤回指定项，剩余消息按原 `submitted` 标记重放；若消息已投递则返回 `removed: null`。

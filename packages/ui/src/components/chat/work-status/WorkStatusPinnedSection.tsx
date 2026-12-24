@@ -11,10 +11,12 @@ import { readMessageFocusInFlight, requestMessageFocus, subscribeMessageFocusSta
 import { useGlobalSessionsStore } from '@/stores/useGlobalSessionsStore';
 import { getContextObligatoryMessages } from '@/lib/contextObligatoryMessages';
 import { setContextObligatoryMessage } from '@/sync/session-actions';
-import { WorkStatusRow, WorkStatusSection } from './WorkStatusPrimitives';
+import { WorkStatusRow, WorkStatusRowFold, WorkStatusSection } from './WorkStatusPrimitives';
 import { useLeaveWorkStatus } from './leaveWorkStatus';
 import { useReportWorkStatusPresence } from './presenceContext';
 import type { State } from '@/sync/types';
+
+const PINNED_LIMIT = 3;
 
 type Props = {
   sessionId: string | null;
@@ -119,41 +121,45 @@ export const WorkStatusPinnedSection: React.FC<Props> = ({ sessionId, directory 
   if (pinned.length === 0) return null;
 
   return (
-    <WorkStatusSection title={t('chat.workStatus.section.pinned')} icon="pushpin">
-      {pinned.map((entry) => (
-        <WorkStatusRow
-          key={entry.id}
-          leading={(
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <span className="pointer-events-auto inline-flex shrink-0">
-                  <button
-                    type="button"
-                    disabled={busyId === entry.id}
-                    aria-label={t('chat.workStatus.pinned.unpin')}
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      void handleUnpin(entry.id);
-                    }}
-                    className="-m-0.5 shrink-0 rounded p-0.5 opacity-70 transition-opacity hover:opacity-100 disabled:opacity-40"
-                  >
-                    <Icon name="pushpin-2-fill" className="size-[13px]" style={{ color: 'var(--primary)' }} />
-                  </button>
-                </span>
-              </TooltipTrigger>
-              <TooltipContent side="top" sideOffset={4}>{t('chat.workStatus.pinned.unpin')}</TooltipContent>
-            </Tooltip>
-          )}
-          muted
-          label={entry.text ?? t('chat.workStatus.pinned.unavailable')}
-          labelDir={entry.text ? 'auto' : undefined}
-          value={inFlightId === entry.id
-            ? <Icon name="loader-4" className="size-[13px] animate-spin text-muted-foreground" aria-hidden />
-            : undefined}
-          onClick={() => handleReveal(entry.id)}
-          ariaLabel={t('chat.workStatus.pinned.reveal')}
-        />
-      ))}
+    <WorkStatusSection sectionId="pinned" title={t('chat.workStatus.section.pinned')} icon="pushpin">
+      <WorkStatusRowFold
+        resetKey={sessionId}
+        limit={PINNED_LIMIT}
+        rows={pinned.map((entry) => (
+          <WorkStatusRow
+            key={entry.id}
+            leading={(
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <span className="pointer-events-auto inline-flex shrink-0">
+                    <button
+                      type="button"
+                      disabled={busyId === entry.id}
+                      aria-label={t('chat.workStatus.pinned.unpin')}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        void handleUnpin(entry.id);
+                      }}
+                      className="-m-0.5 shrink-0 rounded p-0.5 opacity-70 transition-opacity hover:opacity-100 disabled:opacity-40"
+                    >
+                      <Icon name="pushpin-2-fill" className="size-[13px]" style={{ color: 'var(--primary)' }} />
+                    </button>
+                  </span>
+                </TooltipTrigger>
+                <TooltipContent side="top" sideOffset={4}>{t('chat.workStatus.pinned.unpin')}</TooltipContent>
+              </Tooltip>
+            )}
+            muted
+            label={entry.text ?? t('chat.workStatus.pinned.unavailable')}
+            labelDir={entry.text ? 'auto' : undefined}
+            value={inFlightId === entry.id
+              ? <Icon name="loader-4" className="size-[13px] animate-spin text-muted-foreground" aria-hidden />
+              : undefined}
+            onClick={() => handleReveal(entry.id)}
+            ariaLabel={t('chat.workStatus.pinned.reveal')}
+          />
+        ))}
+      />
     </WorkStatusSection>
   );
 };

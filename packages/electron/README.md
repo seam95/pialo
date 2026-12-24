@@ -206,6 +206,8 @@ ELECTRON_RUN_AS_NODE=1 /Applications/Pialo.app/Contents/MacOS/Pialo \
   packages/electron/scripts/smoke-packaged-speech.mjs /Applications/Pialo.app/Contents/Resources "$(mktemp -d)" arm64
 ```
 
+The context menu (`context-menu-clipboard.mjs`) also exposes `showPasteAndMatchStyle: true` with localized labels for all 15 supported locales in `context-menu-locales.mjs` (re-exported by `menu-locales.mjs`), allowing users to paste formatted clipboard contents as plain text when desired.
+
 The local diagnostics IPC combines the desktop log with the SSH manager's in-memory history. `main.mjs` classifies SSH messages in the native process before returning them; host names, stderr and other raw SSH output never cross to the renderer. Remote SSH files are not read.
 
 A window whose renderer crashes is reloaded (`renderer-recovery.mjs`). A crash
@@ -248,6 +250,7 @@ and the open chat stay; a crash they cause still stops at the fourth crash.
 | `linux-app-discovery.mjs` | Linux "Open in": installed FreeDesktop entries, their icons, launch candidates and the chain that runs them. The generic "Terminal" id tries `xdg-terminal-exec` first with `--dir=<path>`, the only spelling the reference implementation parses. The binary runs only after its file, or the file a packaged launcher forwards to, shows support for `--dir=`, and `--print-id` runs bounded only where that file lists it, because older versions ignore that flag and `--help` and open a terminal. Explicit apps reach it only after their own entry fails. Every terminal candidate starts in the project directory; entries get it as an argument through `%f`/`%F` or a known working-directory option. A single-instance terminal without either opens in its own directory. A candidate that exits non-zero within 1 second counts as failed and the chain moves on (#6092) |
 | `preload.cjs` | Safe bridge from the rendered UI to Electron IPC (CommonJS, runs in sandboxed renderers) |
 | `ssh-manager.mjs` | SSH host import, connection lifecycle, tunnel/port forwarding helpers |
+| `keep-awake.mjs` | 多模式防休眠控制器与本机工作状态流客户端：支持 `off`、`working`、`plugged`、`working-or-plugged`、`always` 五种模式，新用户默认 `off`，旧版 `desktopKeepAwakeEnabled: true` 迁移为 `working`；Linux 无电源来源监听时隐藏并回退电源模式（`working-or-plugged` -> `working`，`plugged` -> `off`）；优先通过进程内 `serverHandle.subscribeLocalWork` 订阅活跃 Pi 会话与定时任务，不可用时回退至 `/api/desktop/work` |
 | `startup-ssh.mjs` | Opening the default SSH instance's tunnel during startup, bounded, with teardown so a failed attempt boots Local (`sshStartupFallbackHostId` in the boot outcome) |
 | `dev-dock-identity.mjs` | Unpackaged macOS runs only: the dev icon, the app icon behind construction tape, in the Dock and the issue or PR number from the checked-out branch on its badge, so copies from several worktrees can be told apart. On a numbered branch the number keeps the badge over the unread-chats count; without a number the count works as in the packaged app |
 | `dev-window-tape.mjs` | Unpackaged runs only, every platform: a 5px strip of the same construction tape along the top edge of the main and mini chat windows, so a dev window can be told apart on screen. It ignores the pointer, so clicks and window dragging pass through |
@@ -255,7 +258,7 @@ and the open chat stay; a crash they cause still stops at the fourth crash.
 | `scripts/ensure-electron.mjs` | Verifies the installed Electron binary is complete and repairs it via the postinstall under Bun |
 | `scripts/build-web-assets.mjs` | Builds `packages/web` and stages UI assets into `resources/web-dist` and the built-in skills into `resources/built-in-skills` |
 | `scripts/windows-executable.mjs` | Reads the CPU architecture of a Windows executable from its PE header |
-| `scripts/bundle-main.mjs` | Bundles Electron main code into `dist-bundle/{entry,main,early-startup}.mjs` for packaging |
+| `scripts/bundle-main.mjs` | Bundles Electron main code into `dist-bundle/{entry,main,early-startup,service}.mjs` and `dist-bundle/server-build.json` for packaging |
 | `scripts/rebuild-native.mjs` | Rebuilds native modules against the Electron runtime |
 | `scripts/package.mjs` | Runs `electron-builder`, with unsigned Windows builds when signing env is missing. With `PIALO_DESKTOP_CHANNEL=canary` it passes the configuration from `scripts/canary-build-config.mjs`, which swaps in the Canary icons |
 | `scripts/package-windows-on-macos.mjs` | Builds the Windows NSIS installer on macOS: stages the win32-x64 ripgrep binary, the sherpa-onnx Windows package and node-pty's prebuilds before `electron-builder` runs (see *Building the Windows installer on macOS*) |
@@ -355,7 +358,7 @@ That runs, in order:
 
 1. `build:web-assets` to build the web UI and copy it into `packages/electron/resources/web-dist`, and to copy the server's built-in skills into `packages/electron/resources/built-in-skills`.
 2. `prepare:ripgrep` to download/cache the target architecture's ripgrep and copy it into `packages/electron/resources/ripgrep`.
-3. `bundle:main` to create `packages/electron/dist-bundle/{entry,main,early-startup}.mjs`.
+3. `bundle:main` to create `packages/electron/dist-bundle/{entry,main,early-startup,service}.mjs` and `dist-bundle/server-build.json`.
 4. `rebuild:native` to rebuild native modules for Electron.
 5. `package.mjs` to run `electron-builder`; its `afterPack` hook stages the compiled macOS icon asset catalog and gives the macOS main executable its own UUID.
 

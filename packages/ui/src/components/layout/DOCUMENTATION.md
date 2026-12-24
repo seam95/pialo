@@ -96,6 +96,7 @@ the fixed session view once the fork exists.
 the web and desktop header while `sessionTabsEnabled` is on.
 关闭 `sessionTabsEnabled` 时，`Header.tsx` 显示会话标题。
 
+- A click in the session list opens a preview tab that the next click replaces. The session menu's `Open in` -> `New tab` opens the session as a kept tab, the same as a double-click on the preview tab or a sent message; the item hides when the session already has a kept tab in the tab set on screen or is archived, and for a session kept in another project's set it switches to that tab.
 - The store keeps ids and order only. An id whose session is not in the
   loaded list stays stored and does not render, so a partial session list
   never destroys the working set.
@@ -104,7 +105,7 @@ the web and desktop header while `sessionTabsEnabled` is on.
   edge fade while tabs hide behind it.
 - A long title fades out at its end (`.session-tab-title` in `index.css`)
   rather than ending in an ellipsis, which read as clutter next to the state
-  mark. 仅外层 `.session-tab-title` 负责裁切标题，并通过上下扩展遮罩内边距配等量负外边距为字母下伸部留出空间且保持居中。
+  mark. 仅外层 `.session-tab-title` 负责裁切标题，并通过上下扩展遮罩内边距配等量负外边距为字母下伸部留出空间且保持居中。标签可见时顶栏使用 `--surface-muted`，激活标签是 `--surface-elevated` 的 8px 圆角浮片加 `--tr-elevation-raised` 阴影；未激活标签图标降饱和并降低不透明度，标题渐隐在末端留出 4px 缓冲；末尾的 `+` 与标签同高 28px。
 - 所有标签页放在滚动容器内一个按自身宽度裁切的内容容器（`overflow-clip`）中，避免拖拽标签页的位移撑宽可滚动范围，导致边缘自动滚动一直滑进空白区域。当标签页溢出时（`data-tabs-overflow`），滚动视口作为单一的 `no-drag` 区域，并将直接子容器（`<div role="presentation">`）和内部 `.app-region-no-drag` 的 `-webkit-app-region` 重置为 `initial`，防止不可见宽度覆盖侧边栏顶部拖拽区；仅视口内可见的标签间距（`data-gap-in-view`）恢复 `drag`。
 - The running or unread mark sits at the tab's end and takes room only while
   shown. The project icon sits at the start; on hover or keyboard focus the
@@ -469,7 +470,9 @@ and branch visible in the header prevents editing the main checkout by mistake
 when the work-status panel is collapsed or covered by a context panel.
 Putting the distinction in the header's own title subtitle or duplicating it
 inside the work-status card would either hide behind session tabs and panel
-toggles or split the signal across two places.
+toggles or split the signal across two places. Clicking the indicator toggles
+the Files surface for the session checkout; Git changes open from the rail and
+the work-status card.
 
 ### Why Git decides the checkout type and the indicator never follows the Git tab
 
@@ -498,3 +501,7 @@ strip. Icons sit on a single 10px rhythm with no extra gap between surface
 groups. Groups still bound drag targets and keep their surfaces contiguous,
 but they no longer read as separate blocks: the extra gap made a short rail
 look scattered and the group boundaries were hard to see anyway. 每个分组用独立的竖排容器包裹并配合 `restrictToVerticalRail`，拖拽排序时图标只在本组轨道内纵向移动，拖出轨道跨区停靠时预览芯片携带对应面板图标。
+
+### 为什么会话标签改用浮片和微底顶栏
+
+激活标签原来用 1px 内描边，在白色顶栏里像嵌在顶栏里的输入框。会话标签可见时顶栏改用 `--surface-muted`，激活标签用 `--surface-elevated` 浮片配 `--tr-elevation-raised` 阴影形成明度差；标签宽度仍固定 `w-44`，不改成随数量收缩。滚动视口和 `overflow-clip` 内容容器各带 8px 内边距并用等量负外边距抵消布局，避免浮片阴影被裁切。未激活标签图标降低饱和与不透明度，标题渐隐在末端提前 4px 淡完，避免截断文字贴住运行状态点。标签模式顶栏把局部的 `--surface-subtle` 指向 `--surface-elevated`，使 Main 徽章在 `surface-subtle` 回落到与 `surface-muted` 相同的主题里仍有底色。

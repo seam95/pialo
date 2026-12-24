@@ -16,10 +16,12 @@ This module owns turn headers, activity-fold presentation and motion, prompt nav
   按住 Alt 点击总摘要进入深展开，打开整轮和当前及后续全部活动组。
 - 简洁档默认 `TurnFold` 保持原有布局：展开态与收起态下方保留低对比度浅灰横线（`border-edge-muted`）与 12 px 留白，箭头放在文案末尾，展开态隐藏统计标签以与 `FoldedActivityDivider` 互斥。
 - 标准档 `ActivityGroupLine` 与 `FoldedActivityDivider` 共用 `ChangedFileChip`、`fileBaseName` 和 `resolveActivityGroupIcon`。
+  摘要行、总摘要与工具/推理行统一 32 px 行高，行首图标 14 px、图标到文字间距 6 px；命令行使用等宽小字并截断。
   组头行首放活动图标槽，悬停、聚焦、触屏或展开时切换为方向箭头；统计口径传入 `includePiExploration: true`，把 Pi 的 `find`、`ls` 计入探索数。
-  纯文件修改且收起时，可点击打开文件或 Diff 的 `ChangedFileChip` 放在折叠触发按钮外侧，避免嵌套交互控件。
+  纯文件修改且收起时，可点击打开文件或 Diff 的 `ChangedFileChip` 放在折叠触发按钮外侧，避免嵌套交互控件；
+  多文件时只展示第一个文件名，其余写成「另 N 个」；容器窄于 460 px 时隐藏文件名芯片、只保留「另 N 个」。芯片使用 12 px 单色文件图标，不再显示彩色文件类型徽标。
   活跃组还有被预览窗口隐藏的更早步骤时，在左侧细竖线内渲染独立的 `data-activity-group-earlier="true"` 按钮，带 `aria-expanded` 和本地化文案。
-  展开后的组子步骤由 `TurnRow` 包裹在单层 `[data-standard-group-step="true"]` 缩进容器中，与 `[data-folded-activity-group-body="true"]` 共用 `typography.css` 里的竖线、隐藏子项图标和展开卡片样式，同时把内层 `.chat-message-column` 拉满并去掉水平内边距。
+  展开后的组子步骤由 `TurnRow` 包裹在单层 `[data-standard-group-step="true"]` 缩进容器中，与 `[data-folded-activity-group-body="true"]` 共用 `typography.css` 里的竖线、展开卡片样式，以及降低一档的子项图标与文字颜色，同时把内层 `.chat-message-column` 拉满并去掉水平内边距。
 - `ActivityScrollBox` 仅继续服务于简洁档的 `FoldedActivityDivider`，DOM 观测、双节点尺寸监听与自动跟随状态机封装在 `hooks/useActivityScrollBox.ts`。
   简洁档运行中的最新段在摘要行追加当前工具详情或思考首行；轮次结算或该段变为历史段后立即停止显示。
 - 总摘要不统计最终回复或中间内容，只描述整轮工作时长；分段摘要仍负责描述每段被收起的工作步骤。
@@ -75,8 +77,12 @@ The button sits beside status text the reader follows while the agent works. The
 
 外层整体缩进会和分段组内部的缩进、行首图标叠出多条左边界，使中间说明、分组与最终回复来回错位。
 总摘要保留淡横线并留出 12 px 间距，顶层块（文件修改、中间说明、分段摘要、最终回复）统一贴齐主列左边界，
-拉开约 12–16 px 的块间留白；只有点开单个分段组时，才在其内部画一条对齐图标中心的细左竖线并隐藏子项图标、收紧行距到 8 px，
+拉开约 12–16 px 的块间留白；只有点开单个分段组时，才在其内部画一条对齐图标中心的细左竖线并保留 14 px 子项图标、把图标与文字颜色降低一档，
 靠块间距差异和单层左竖线建立清晰层级。
+
+### 为什么多文件改动只保留一个文件名并写成「另 N 个」
+
+一行里并排两个彩色文件类型徽标、文件名和两个不同含义的加号（未显示文件数与新增行数）让活动列表最吵的位置难以阅读。只展示首个文件并按余下数量写成「另 N 个」，配合 12 px 单色图标，既保留了可点击跳转的文件入口，也让颜色只留给增删行数。
 
 ### 为什么 `ActivityScrollBox` 要限定高度并阻断内部行展开事件
 

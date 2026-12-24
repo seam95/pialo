@@ -48,6 +48,38 @@ const createRuntime = async ({
 };
 
 describe('settings runtime', () => {
+  it.each([[true, 'pasted-images'], [false, 'none']])(
+    'migrates an attachment preference stored only in preferences.json (%s)',
+    async (legacy, mode) => {
+      const { runtime, settingsFilePath, tempRoot, cleanup } = await createRuntime({
+        mergePersistedSettings: (current, changes) => ({ ...current, ...changes }),
+      });
+      try {
+        const preferences = path.join(tempRoot, 'preferences.json');
+        await fsPromises.writeFile(settingsFilePath, '{}');
+        await fsPromises.writeFile(preferences, JSON.stringify({
+          version: 1, fields: { savePastedImagesAsFiles: { value: legacy, updatedAt: 42 } },
+        }));
+        expect((await runtime.readSettingsFromDisk()).attachmentSaveMode).toBe(mode);
+        await runtime.persistSettings({ lastDirectory: '/unrelated' });
+        expect((await runtime.readSettingsFromDisk()).attachmentSaveMode).toBe(mode);
+        const saved = JSON.parse(await fsPromises.readFile(preferences, 'utf8'));
+        expect(saved.fields.attachmentSaveMode).toEqual({ value: mode, updatedAt: 42 });
+        expect(saved.fields.savePastedImagesAsFiles).toEqual({ value: legacy, updatedAt: 42 });
+        const instance = JSON.parse(await fsPromises.readFile(settingsFilePath, 'utf8'));
+        expect(instance).not.toHaveProperty('attachmentSaveMode');
+        expect(instance.savePastedImagesAsFiles).toBe(legacy);
+        await runtime.persistSettings({ attachmentSaveMode: 'all' });
+        expect((await runtime.readSettingsFromDisk()).attachmentSaveMode).toBe('all');
+        const rollback = JSON.parse(await fsPromises.readFile(settingsFilePath, 'utf8'));
+        expect(rollback.savePastedImagesAsFiles).toBe(true);
+        expect(rollback).not.toHaveProperty('saveAllAttachmentsAsFiles');
+      } finally {
+        await cleanup();
+      }
+    },
+  );
+
   it('serializes session project registration with settings writes without changing navigation', async () => {
     const { runtime, settingsFilePath, cleanup } = await createRuntime({ mergePersistedSettings: (current, changes) => ({ ...current, ...changes }) });
     try {
@@ -822,12 +854,13 @@ describe('settings runtime: preferences.json split', () => {
 
       expect(await runtime.readSettingsFromDisk()).toEqual({ desktopLanAccessEnabled: true });
 
-      await expect(runtime.persistSettings({ fontSize: 130, desktopKeepAwakeEnabled: true }))
+      await expect(runtime.persistSettings({ fontSize: 130, desktopKeepAwakeEnabled: true, desktopKeepAwakeMode: 'working' }))
         .rejects.toThrow(/Preferences file is unreadable; unsaved fields/);
 
       expect(await fsPromises.readFile(preferencesPath, 'utf8')).toBe('{ not json');
       const settings = await readJson(settingsFilePath);
       expect(settings.desktopKeepAwakeEnabled).toBe(true);
+      expect(settings.desktopKeepAwakeMode).toBe('working');
       // The refused profile write must not land in the legacy copy either.
       expect(settings).not.toHaveProperty('fontSize');
     } finally {
@@ -1091,6 +1124,27 @@ describe('settings runtime with the real sanitizer', () => {
       await expect(runtime.persistSettings({ themeVariant: 'light' })).rejects.toThrow(/Preferences file is unreadable/);
     } finally {
       await fsPromises.rm(tempRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('defaults notifyOnSubagentErrors to false during migration without overriding true', async () => {
+    const tempRoot = await fsPromises.mkdtemp(path.join(os.tmpdir(), 'pialo-settings-subagent-errors-'));
+    const explicitRoot = await fsPromises.mkdtemp(path.join(os.tmpdir(), 'pialo-settings-subagent-errors-true-'));
+    try {
+      const settingsFilePath = path.join(tempRoot, 'settings.json');
+      await fsPromises.writeFile(settingsFilePath, JSON.stringify({ locale: 'en' }));
+      const runtime = await createRealSanitizerRuntime(settingsFilePath);
+      const defaulted = await runtime.readSettingsFromDiskMigrated();
+      expect(defaulted.notifyOnSubagentErrors).toBe(false);
+
+      const explicitSettingsPath = path.join(explicitRoot, 'settings.json');
+      await fsPromises.writeFile(explicitSettingsPath, JSON.stringify({ locale: 'en', notifyOnSubagentErrors: true }));
+      const explicitRuntime = await createRealSanitizerRuntime(explicitSettingsPath);
+      const explicit = await explicitRuntime.readSettingsFromDiskMigrated();
+      expect(explicit.notifyOnSubagentErrors).toBe(true);
+    } finally {
+      await fsPromises.rm(tempRoot, { recursive: true, force: true });
+      await fsPromises.rm(explicitRoot, { recursive: true, force: true });
     }
   });
 });

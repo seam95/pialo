@@ -37,7 +37,7 @@ const ARCHIVE_PACKAGES = [
 const target = (platform = process.platform, arch = process.arch) => ({ platform, arch });
 
 const completeApp = (architecture = target()) => [
-  ...['dist-bundle/entry.mjs', 'dist-bundle/main.mjs', 'dist-bundle/early-startup.mjs', 'preload.cjs', 'package.json'],
+  ...['dist-bundle/entry.mjs', 'dist-bundle/main.mjs', 'dist-bundle/early-startup.mjs', 'dist-bundle/service.mjs', 'dist-bundle/server-build.json', 'preload.cjs', 'package.json'],
   `${web}/package.json`,
   `${web}/build/server/index.js`,
   `${web}/build/server/index.js.map`,

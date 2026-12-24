@@ -16,7 +16,7 @@ interface SessionWaitsStripProps {
 
 const MINUTE_MS = 60_000;
 
-const STOP_BUTTON_CLASS = 'shrink-0 text-status-error/80 hover:bg-transparent hover:text-status-error';
+const STOP_BUTTON_CLASS = 'shrink-0 typography-meta text-status-error/80 hover:bg-transparent hover:text-status-error';
 
 const pauseHintKey = (reason: SubsessionWakePauseReason): 'chat.sessionWaits.paused.wakeCap' | 'chat.sessionWaits.paused.stopped' | 'chat.sessionWaits.paused.error' => {
   switch (reason) {
@@ -48,7 +48,7 @@ const WaitRow: React.FC<{
   return (
     <div className="flex tr-composer-row items-center gap-2 ps-3 pe-1.5">
       <Icon name={wait.source === 'script' ? 'refresh' : 'timer'} className="size-3.5 shrink-0 text-muted-foreground" />
-      <span dir="auto" className="min-w-0 flex-1 truncate typography-ui-label text-foreground" title={wait.label}>
+      <span dir="auto" className="min-w-0 flex-1 truncate typography-meta text-foreground" title={wait.label}>
         {wait.label}
       </span>
       <span className="shrink-0 typography-meta text-muted-foreground">{t(sourceKey(wait))}</span>
@@ -138,7 +138,7 @@ export const SessionWaitsStrip: React.FC<SessionWaitsStripProps> = React.memo(({
               onMouseDown={(event) => event.preventDefault()}
               aria-expanded={expanded}
               aria-controls={expanded ? listId : undefined}
-              className="min-w-0 flex-1 shrink justify-start gap-2 px-0 text-sm font-normal normal-case text-muted-foreground hover:!bg-transparent hover:text-foreground has-[>svg]:px-0"
+              className="min-w-0 flex-1 shrink justify-start gap-2 px-0 typography-meta font-normal normal-case text-muted-foreground hover:!bg-transparent hover:text-foreground has-[>svg]:px-0"
             >
               <Icon name="timer" className="size-3.5 shrink-0" aria-hidden="true" />
               <span className="min-w-0 flex-1 truncate text-start">

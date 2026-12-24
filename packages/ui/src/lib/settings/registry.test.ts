@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 
 import { useUIStore } from '@/stores/useUIStore';
+import { DEFAULT_SELECTION_QUICK_REPLIES } from '@/lib/selectionQuickReplies';
 import { useConfigStore } from '@/stores/useConfigStore';
 import { useSessionDisplayStore } from '@/stores/useSessionDisplayStore';
 import { installHookTestDom } from '@/components/session/sidebar/test-utils/testDom';
@@ -51,6 +52,85 @@ describe('settings registry', () => {
     } finally {
       useConfigStore.setState({ dictationAutoSend: original });
       dom.restore();
+    }
+  });
+
+  test('round-trips selection quick replies and migrates legacy selectionApprovalText', async () => {
+    const options = useUIStore.persist.getOptions();
+    const original = useUIStore.getState();
+    let saved: Parameters<NonNullable<typeof options.storage>['setItem']>[1] = { state: original, version: options.version };
+    try {
+      useUIStore.persist.setOptions({ storage: { getItem: () => saved, setItem: (_name, value) => { saved = value; }, removeItem: () => undefined } });
+      const lists = [
+        [{ icon: 'thumb-up', prompt: '认可此方案 👍' }, { icon: 'question-mark', prompt: 'What changed?' }],
+        [],
+      ] as const;
+      for (const replies of lists) {
+        const parsed = parseSettingsDocument(JSON.parse(JSON.stringify({ selectionQuickReplies: replies })));
+        expect(parsed).toEqual({ selectionQuickReplies: replies });
+        if (!parsed) throw new Error('Expected valid settings');
+        applySettingsToStores(parsed);
+        expect(readAutoSaveSnapshot().selectionQuickReplies).toEqual(replies);
+        const persisted = saved;
+        useUIStore.persist.setOptions({ storage: { getItem: () => persisted, setItem: () => undefined, removeItem: () => undefined } });
+        useUIStore.getState().setSelectionQuickReplies([{ icon: 'bug', prompt: 'other' }]);
+        await useUIStore.persist.rehydrate();
+        expect(useUIStore.getState().selectionQuickReplies).toEqual(replies);
+        useUIStore.persist.setOptions({ storage: { getItem: () => saved, setItem: (_name, value) => { saved = value; }, removeItem: () => undefined } });
+      }
+      expect(parseSettingsDocument({ selectionApprovalText: '  Keep this  ' })?.selectionQuickReplies).toEqual([
+        { icon: 'thumb-up', prompt: 'Keep this' },
+      ]);
+      expect(parseSettingsDocument({ selectionApprovalText: 'Keep this', selectionQuickReplies: [] })?.selectionQuickReplies).toEqual([]);
+      expect(parseSettingsDocument({ selectionApprovalText: 'x'.repeat(1500) })?.selectionQuickReplies?.[0]?.prompt).toHaveLength(1000);
+      expect(parseSettingsDocument({ selectionQuickReplies: [{ icon: 'unknown', prompt: 'x' }, { icon: 'bug', prompt: 42 }] })).toEqual({});
+      expect(parseSettingsDocument({ selectionQuickReplies: 42, selectionApprovalText: '' })).toEqual({ selectionApprovalText: '' });
+      expect(parseSettingsDocument({ selectionQuickReplies: 'thumb-up' })).toEqual({});
+
+      useUIStore.persist.setOptions({
+        storage: {
+          getItem: () => ({ state: { selectionApprovalText: '  Keep this offline  ' }, version: 39 }),
+          setItem: () => undefined,
+          removeItem: () => undefined,
+        },
+      });
+      await useUIStore.persist.rehydrate();
+      expect(useUIStore.getState().selectionQuickReplies).toEqual([{ icon: 'thumb-up', prompt: 'Keep this offline' }]);
+    } finally {
+      useUIStore.persist.setOptions(options);
+      useUIStore.setState({ ...original, selectionQuickReplies: [...DEFAULT_SELECTION_QUICK_REPLIES] }, true);
+    }
+  });
+
+  test('round-trips attachment save modes and migrates legacy savePastedImagesAsFiles', async () => {
+    const options = useUIStore.persist.getOptions();
+    const original = useUIStore.getState();
+    try {
+      expect(useUIStore.getInitialState().attachmentSaveMode).toBe('none');
+      expect(parseSettingsDocument({ attachmentSaveMode: true })).toEqual({});
+      for (const mode of ['none', 'pasted-images', 'all'] as const) {
+        expect(parseSettingsDocument({ attachmentSaveMode: mode, savePastedImagesAsFiles: true }))
+          .toEqual({ attachmentSaveMode: mode });
+        applySettingsToStores({ attachmentSaveMode: mode });
+        expect(readAutoSaveSnapshot().attachmentSaveMode).toBe(mode);
+      }
+      for (const legacy of [true, false]) {
+        const expected = legacy ? 'pasted-images' : 'none';
+        expect(parseSettingsDocument({ savePastedImagesAsFiles: legacy })).toEqual({ attachmentSaveMode: expected });
+        useUIStore.persist.setOptions({
+          storage: {
+            getItem: () => ({ version: 38, state: { savePastedImagesAsFiles: legacy } }),
+            setItem: () => undefined,
+            removeItem: () => undefined,
+          },
+        });
+        await useUIStore.persist.rehydrate();
+        expect(useUIStore.getState().attachmentSaveMode).toBe(expected);
+        expect(Object.hasOwn(useUIStore.getState(), 'savePastedImagesAsFiles')).toBe(false);
+      }
+    } finally {
+      useUIStore.persist.setOptions(options);
+      useUIStore.setState(original, true);
     }
   });
 
@@ -245,11 +325,55 @@ describe('settings registry', () => {
     expect(useUIStore.getState().expandReasoningWhileStreaming).toBe(true);
   });
 
+  test('defaults groupWorktreeSessions off, marks it perSurface, and round-trips booleans', () => {
+    const previous = useSessionDisplayStore.getState().groupWorktreeSessions;
+    try {
+      expect(useSessionDisplayStore.getInitialState().groupWorktreeSessions).toBe(false);
+      expect(SETTINGS_REGISTRY.sidebarGroupWorktreeSessions.scope).toBe('profile');
+      expect(SETTINGS_REGISTRY.sidebarGroupWorktreeSessions.perSurface).toBe(true);
+      expect(parseSettingsDocument({ sidebarGroupWorktreeSessions: 'true' })).toEqual({});
+
+      const parsed = parseSettingsDocument({ sidebarGroupWorktreeSessions: true });
+      expect(parsed).toEqual({ sidebarGroupWorktreeSessions: true });
+      if (!parsed) throw new Error('Expected parsed settings');
+      applySettingsToStores(parsed);
+      expect(useSessionDisplayStore.getState().groupWorktreeSessions).toBe(true);
+      applySettingsToStores({});
+      expect(useSessionDisplayStore.getState().groupWorktreeSessions).toBe(true);
+    } finally {
+      useSessionDisplayStore.getState().setGroupWorktreeSessions(previous);
+    }
+  });
+
+  test('defaults subagent error notifications off, round-trips booleans, and stays independent of agent errors', () => {
+    const original = useUIStore.getState();
+    try {
+      expect(useUIStore.getInitialState().notifyOnSubagentErrors).toBe(false);
+      expect(SETTINGS_REGISTRY.notifyOnSubagentErrors.scope).toBe('profile');
+      expect(parseSettingsDocument({ notifyOnSubagentErrors: 'false' })).toEqual({});
+
+      const parsed = parseSettingsDocument(JSON.parse(JSON.stringify({ notifyOnSubagentErrors: true })));
+      expect(parsed).toEqual({ notifyOnSubagentErrors: true });
+      if (!parsed) throw new Error('Expected parsed settings');
+      applySettingsToStores(parsed);
+      expect(useUIStore.getState().notifyOnSubagentErrors).toBe(true);
+      expect(readAutoSaveSnapshot().notifyOnSubagentErrors).toBe(true);
+
+      useUIStore.getState().setNotifyOnError(false);
+      expect(useUIStore.getState().notifyOnSubagentErrors).toBe(true);
+      useUIStore.getState().setNotifyOnSubagentErrors(false);
+      expect(useUIStore.getState().notifyOnError).toBe(false);
+      expect(readAutoSaveSnapshot().notifyOnSubagentErrors).toBe(false);
+    } finally {
+      useUIStore.setState(original, true);
+    }
+  });
+
   test('applies the hidden-sections list together with its explicit marker', () => {
-    applySettingsToStores({ workStatusHiddenSections: ['mcp', 'telemetry'] });
+    applySettingsToStores({ workStatusHiddenSections: ['removed_section', 'telemetry'] });
     expect(useUIStore.getState().workStatusHiddenSections).toEqual([]);
     expect(useUIStore.getState().workStatusHiddenSectionsExplicit).toBe(false);
-    applySettingsToStores({ workStatusHiddenSections: ['mcp', 'telemetry'], workStatusHiddenSectionsExplicit: true });
+    applySettingsToStores({ workStatusHiddenSections: ['removed_section', 'telemetry'], workStatusHiddenSectionsExplicit: true });
     expect(useUIStore.getState().workStatusHiddenSections).toEqual(['telemetry']);
     expect(useUIStore.getState().workStatusHiddenSectionsExplicit).toBe(true);
   });

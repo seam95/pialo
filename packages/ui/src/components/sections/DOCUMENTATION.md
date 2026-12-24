@@ -16,7 +16,7 @@ branches in `SettingsView.tsx`.
 
 ## Behavior 与 AGENTS.md 自动保存
 
-`behavior/` 聚合智能体的默认执行行为，单页依次展示新会话默认（模型、思考级别、权限模式）、运行中消息调度（插话/排队及多条投递方式）、上下文自动压缩和全局 `AGENTS.md`。
+`behavior/` 聚合智能体的默认执行行为，单页依次展示新会话默认（模型、思考级别、会话标题模型、权限模式）、运行中消息调度（插话/排队及多条投递方式）、上下文自动压缩和全局 `AGENTS.md`。
 
 `behavior/AgentsMdEditor.tsx` 是唯一使用 `shared/SettingsAutosave.tsx` 的组件，同时服务于全局“行为”页和“项目 > 能力 > 指令”视图：
 
@@ -26,6 +26,10 @@ branches in `SettingsView.tsx`.
 - 在本机桌面端（`isDesktopLocalOriginActive()`）且文件已存在时，提供“打开文件”按钮调用系统默认编辑器；Web 与移动端仅展示路径。
 
 页面上其他控件不走 `useAutosave`，改变时直接调用对应 store 或宿主 RPC。
+
+## 桌面端防休眠模式
+
+`pialo/DesktopAppSettings.tsx` 通过 `getDesktopKeepAwake` 与 `setDesktopKeepAwake` 将防休眠控制从复选框改为五档下拉选择器（`off`、`working`、`plugged`、`working-or-plugged`、`always`）。`supportsPowerSource` 为 `false`（Linux）时仅展示 `off`、`working`、`always`；切换期间上报 `reportSettingsSaveState`，失败或返回空值时回滚到上一模式并展示错误提示。
 
 ## Providers
 
@@ -40,7 +44,7 @@ branches in `SettingsView.tsx`.
 
 `mcp/McpSettingsPage.tsx` is a page in the `host` group with no project
 context: it reads `mcp.status` without a directory, so it lists user servers
-and offers the user-level actions. `McpWorkbench` holds the list, editor and
+and offers the user-level actions. `McpWorkbench` includes `McpSwitchRuntimeOnlyCheckbox` (`mcpSwitchRuntimeOnly`) so toggles can stay in memory until host restart without overwriting `mcp-grants.json`. `McpWorkbench` holds the list, editor and
 login flow, and the project capability tab renders the same workbench with
 the project directory. The workbench subscribes to `mcp.status` pushes only
 for its own directory, reloads on `catalog.changed` for the global scope or

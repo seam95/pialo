@@ -3,10 +3,17 @@ import {
   ACCEPTED_ATTACHMENT_EXTENSIONS,
   ATTACHMENT_ACCEPT,
   HeicConversionError,
+  PATH_NOTE_MEDIA_TYPE,
+  countShownAttachments,
   getAttachmentInputModality,
   getUnsupportedAttachmentInputs,
   isReadOnSendMentionFilename,
+  isSavedCopyNoteAttachment,
   prepareAttachmentFile,
+  savedCopyNoteId,
+  savedFileNoteName,
+  savedFileNoteText,
+  withRestoredPathNoteMarker,
 } from "./attachment-files"
 
 let decodeHeic = async (): Promise<Blob> => new Blob(["jpeg-data"], { type: "image/jpeg" })
@@ -146,6 +153,36 @@ describe("attachment file preparation", () => {
     expect(result?.file.name).toBe("photo.jpg")
     expect(result?.file.type).toBe("image/jpeg")
     expect(await result?.file.text()).toBe("jpeg-data")
+  })
+
+  test("accepts explicit audio and video files while keeping arbitrary binary rejection", async () => {
+    const mp3 = await prepare(new File([new Uint8Array([0x49, 0x44, 0x33, 0])], "clip.mp3", { type: "audio/mpeg" }))
+    const wav = await prepare(new File([new Uint8Array([0x52, 0x49, 0x46, 0x46])], "beeps.wav", { type: "application/octet-stream" }))
+    const mp4 = await prepare(new File([new Uint8Array([0, 0, 0, 0x18])], "video.mp4", { type: "video/mp4" }))
+    const unknown = await prepare(new File([new Uint8Array([0, 1, 2, 3])], "archive.bin", { type: "application/octet-stream" }))
+
+    expect(mp3?.mimeType).toBe("audio/mpeg")
+    expect(wav?.mimeType).toBe("audio/wav")
+    expect(mp4?.mimeType).toBe("video/mp4")
+    expect(unknown).toBe(undefined)
+    expect(ACCEPTED_ATTACHMENT_EXTENSIONS.includes("mp3")).toBe(true)
+    expect(ACCEPTED_ATTACHMENT_EXTENSIONS.includes("mp4")).toBe(true)
+    expect(ATTACHMENT_ACCEPT.includes("audio/*")).toBe(true)
+    expect(ATTACHMENT_ACCEPT.includes("video/*")).toBe(true)
+  })
+
+  test("builds, parses, restores, and counts saved-copy path notes", () => {
+    const text = savedFileNoteText("beeps.wav", "/tmp/a b/beeps.wav", "The same file is attached to this message.")
+    expect(text).toBe("File saved on disk: [beeps.wav](</tmp/a b/beeps.wav>)\nThe same file is attached to this message.\n")
+    expect(savedFileNoteName(text)).toBe("beeps.wav")
+    const legacyUrl = `data:text/plain;base64,${btoa(text)}`
+    expect(withRestoredPathNoteMarker(legacyUrl)).toBe(`data:${PATH_NOTE_MEDIA_TYPE};base64,${btoa(text)}`)
+    const ordinaryUrl = `data:text/plain;base64,${btoa("plain text")}`
+    expect(withRestoredPathNoteMarker(ordinaryUrl)).toBe(ordinaryUrl)
+    const files = [{ id: "a1" }, { id: savedCopyNoteId("a1") }, { id: "orphan-saved-copy" }]
+    expect(isSavedCopyNoteAttachment(files[1], files)).toBe(true)
+    expect(isSavedCopyNoteAttachment(files[2], files)).toBe(false)
+    expect(countShownAttachments(files)).toBe(2)
   })
 
   test("refuses a HEIC the decoder cannot read instead of reporting nothing", async () => {

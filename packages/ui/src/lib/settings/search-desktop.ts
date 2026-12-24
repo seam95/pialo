@@ -30,11 +30,27 @@ export const DESKTOP_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
     isAvailable: (ctx) => ctx.isDesktopLocalOrigin && (ctx.isWindows || ctx.isLinux),
   },
   {
+    id: 'sessions.desktop-keep-server-running',
+    page: 'general',
+    titleKey: 'settings.pialo.desktopServer.field.keepRunning',
+    descriptionKey: 'settings.pialo.desktopServer.field.keepRunningDescription',
+    keywords: ['desktop', 'server', 'background', 'quit', 'keep', 'running', 'service', 'relay', '后台', '常驻'],
+    isAvailable: (ctx) => ctx.isDesktopLocalOrigin,
+  },
+  {
+    id: 'sessions.desktop-auto-update',
+    page: 'general',
+    titleKey: 'settings.pialo.desktopUpdate.field.autoDownload',
+    descriptionKey: 'settings.pialo.desktopUpdate.field.autoDownloadDescription',
+    keywords: ['desktop', 'update', 'download', 'auto', 'background', '更新', '自动下载'],
+    isAvailable: (ctx) => ctx.isDesktopLocalOrigin,
+  },
+  {
     id: 'sessions.desktop-keep-awake',
     page: 'general',
     titleKey: 'settings.pialo.desktopNetwork.field.keepAwake',
     descriptionKey: 'settings.pialo.desktopNetwork.field.keepAwakeDescription',
-    keywords: ['desktop', 'sleep', 'awake', 'server', 'mobile', 'phone'],
+    keywords: ['desktop', 'sleep', 'awake', 'power', 'battery', 'plugged', 'working', 'server', 'mobile', 'phone'],
     isAvailable: (ctx) => ctx.isDesktopLocalOrigin,
   },
   {

@@ -1,11 +1,11 @@
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { z } from 'zod';
 
-import type { LeadDigest, LeadQuestion, WireJson } from '@pialo/contracts';
+import type { LeadDigest, LeadDigestTask, LeadQuestion, WireJson } from '@pialo/contracts';
 
 import { applyToolSettingGate, type ToolGateContext, type ToolGateEvent, type ToolLoadoutApi } from '../extensions/tool-setting-gate.js';
 import type { LeadBriefStore } from './brief-store.js';
-import { LEAD_GUIDANCE, leadBriefEntry } from './guidance.js';
+import { leadBriefEntry, leadGuidance } from './guidance.js';
 
 export const LEAD_BRIEF_TOOL = 'lead_brief';
 export const LEAD_DIGEST_TOOL = 'lead_digest';
@@ -63,6 +63,24 @@ const leadDigestParameters = {
     now: { type: 'array', items: { type: 'string' }, maxItems: 8, description: 'Currently active work lines.' },
     news: { type: 'array', items: { type: 'string' }, maxItems: 5, description: 'Key changes since the last digest.' },
     suggestions: { type: 'array', items: { type: 'string' }, maxItems: 3, description: 'Optional next moves.' },
+    tasks: {
+      type: 'array',
+      maxItems: 12,
+      description: 'Structured work items with status, dependencies, elapsed milliseconds, evidence, and child session id.',
+      items: {
+        type: 'object',
+        properties: {
+          title: { type: 'string' },
+          status: { type: 'string', enum: ['active', 'waiting', 'blocked', 'done', 'failed'] },
+          depends_on: { type: 'array', items: { type: 'string' }, maxItems: 6 },
+          elapsed_ms: { type: 'number' },
+          evidence: { type: 'array', items: { type: 'string' }, maxItems: 5 },
+          session_id: { type: 'string' },
+        },
+        required: ['title'],
+        additionalProperties: false,
+      },
+    },
   },
   additionalProperties: false,
 };
@@ -90,11 +108,20 @@ const digestQuestionSchema = z.object({
   options: z.array(z.string().min(1).max(200)).min(1).max(4),
   recommended: z.string().min(1).max(200).optional(),
 }).strict();
+const digestTaskSchema = z.object({
+  title: z.string().min(1).max(200),
+  status: z.enum(['active', 'waiting', 'blocked', 'done', 'failed']).optional(),
+  depends_on: z.array(z.string().min(1).max(160)).max(6).optional(),
+  elapsed_ms: z.number().finite().nonnegative().optional(),
+  evidence: z.array(z.string().min(1).max(300)).max(5).optional(),
+  session_id: z.string().min(1).max(128).optional(),
+}).strict();
 const digestArgsSchema = z.object({
   needs_you: z.array(digestQuestionSchema).max(3).optional(),
   now: z.array(digestLine).max(8).optional(),
   news: z.array(digestLine).max(5).optional(),
   suggestions: z.array(digestLine).max(3).optional(),
+  tasks: z.array(digestTaskSchema).max(12).optional(),
 }).strict();
 
 interface LeadToolResult {
@@ -112,6 +139,7 @@ export interface LeadToolsDependencies {
   briefStore: LeadBriefStore;
   isActiveLead: () => Promise<boolean>;
   isEnabled: () => Promise<boolean>;
+  isModelApprovalEnabled?: (() => Promise<boolean> | boolean) | undefined;
   readDismissedSuggestions?: (() => Promise<string[]>) | undefined;
   writeDigest: (digest: LeadDigest, filteredSuggestions: string[]) => Promise<void>;
   writeDismissedSuggestions?: ((dismissed: string[]) => Promise<void>) | undefined;
@@ -146,6 +174,16 @@ export interface LeadContextResult {
 const normalizeQuestion = (question: z.infer<typeof digestQuestionSchema>): LeadQuestion => {
   const item: LeadQuestion = { question: question.question, options: [...question.options] };
   if (question.recommended !== undefined) item.recommended = question.recommended;
+  return item;
+};
+
+const normalizeTask = (task: z.infer<typeof digestTaskSchema>): LeadDigestTask => {
+  const item: LeadDigestTask = { title: task.title };
+  if (task.status !== undefined) item.status = task.status;
+  if (task.depends_on !== undefined) item.dependsOn = [...task.depends_on];
+  if (task.elapsed_ms !== undefined) item.elapsedMs = task.elapsed_ms;
+  if (task.evidence !== undefined) item.evidence = [...task.evidence];
+  if (task.session_id !== undefined) item.sessionId = task.session_id;
   return item;
 };
 
@@ -222,6 +260,7 @@ export const registerLeadTools = (pi: ToolLoadoutApi & {
           news: input.news ?? [],
           suggestions,
         };
+        if (input.tasks !== undefined) digest.tasks = input.tasks.map(normalizeTask);
         await dependencies.writeDigest(digest, filtered);
         const filteredNote = filtered.length === 0
           ? ''
@@ -245,7 +284,8 @@ export const registerLeadTools = (pi: ToolLoadoutApi & {
         entryType: LEAD_TOOLS_ENTRY,
       });
       if (!active) return undefined;
-      return { systemPrompt: `${event.systemPrompt}\n\n${LEAD_GUIDANCE}` };
+      const requireModelApproval = await dependencies.isModelApprovalEnabled?.() === true;
+      return { systemPrompt: `${event.systemPrompt}\n\n${leadGuidance({ requireModelApproval })}` };
     } catch (error) {
       dependencies.log?.warn('Lead tool gate failed', error instanceof Error ? error : new Error(String(error)));
       return undefined;

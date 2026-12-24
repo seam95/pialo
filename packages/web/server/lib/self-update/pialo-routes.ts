@@ -133,6 +133,16 @@ export const registerPialoRoutes = (app: Application, dependencies: PialoRouteDe
     return { storedOptions, launchMode, isForegroundService, systemdServiceUnit, isLaunchdService, launchdPlistPath };
   };
 
+  app.get('/api/pialo/enterprise-policy', (_req, res) => {
+    const rawEnterprise = process.env.PIALO_ENTERPRISE_MODE?.trim().toLowerCase();
+    const enterpriseMode = rawEnterprise === '1' || rawEnterprise === 'true';
+    const rawSkip = process.env.PIALO_SKIP_ONBOARDING?.trim();
+    const isDev = process.env.PIALO_ALLOW_DEV_ORIGINS === '1' || process.env.PIALO_ELECTRON_DEV === '1';
+    const skipOnboarding = rawSkip === '1' || (isDev && rawSkip !== '0');
+    const remoteAccessRestricted = enterpriseMode && !String(process.env.PIALO_RELAY_URL ?? '').trim();
+    res.json({ enterpriseMode, remoteAccessRestricted, skipOnboarding });
+  });
+
   app.get('/api/pialo/update-check', async (req, res) => {
     try {
       const parseString = (value: QueryValue | undefined) => (isString(value) && value.trim().length > 0 ? value.trim() : undefined);

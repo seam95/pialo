@@ -6,6 +6,7 @@ import { useDurationTickerNow } from '@/hooks/useDurationTicker';
 import { formatSessionActivityDuration } from '@/components/session/sessionActivityDurationFormat';
 import { ACTION_ELAPSED_SHOWN_MS } from '@/lib/elapsedDisplay';
 import { ProviderLogo } from '@/components/ui/ProviderLogo';
+import { ShimmerText } from '@/components/ui/shimmer-text';
 import { formatRetryCountdown, toRetryTargetTimestamp } from '@/lib/retryCountdown';
 
 interface WorkingPlaceholderProps {
@@ -221,7 +222,7 @@ export function WorkingPlaceholder({
       data-waiting={displayedPermission ? 'true' : undefined}
     >
       {providerLogo}
-      <span className="text-[0.8125rem] leading-4 tabular-nums">{shownLabel}</span>
+      <ShimmerText still={displayedPermission} className="text-[0.8125rem] leading-4 tabular-nums">{shownLabel}</ShimmerText>
     </div>
   );
 }

@@ -168,10 +168,23 @@ const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
     keywords: ['code', 'terminal', 'editor', 'font', 'text size'],
   },
   {
+    id: 'appearance.animated-activity-indicators',
+    page: 'appearance',
+    titleKey: 'settings.pialo.visual.field.animatedActivityIndicators',
+    descriptionKey: 'settings.pialo.visual.field.animatedActivityIndicatorsInfo',
+    keywords: ['animation', 'animated', 'running', 'indicator', 'spinner', 'glyph', 'shimmer', 'motion', 'energy', 'battery', '动画', '指示器'],
+  },
+  {
     id: 'appearance.spacing-density',
     page: 'appearance',
     titleKey: 'settings.pialo.visual.field.spacingDensity',
     keywords: ['density', 'compact', 'comfortable', 'spacing'],
+  },
+  {
+    id: 'appearance.chat-line-height',
+    page: 'appearance',
+    titleKey: 'settings.pialo.visual.field.chatLineHeight',
+    keywords: ['line height', 'leading', 'line spacing', 'chat', '行高', '行距'],
   },
   {
     id: 'appearance.input-bar-offset',
@@ -208,6 +221,13 @@ const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
     titleKey: 'settings.pialo.visual.field.sessionTabsGroup',
     descriptionKey: 'settings.pialo.visual.field.sessionTabsInfo',
     keywords: ['session', 'tabs', 'header', 'working set'],
+    isAvailable: (ctx) => !ctx.isMobile,
+  },
+  {
+    id: 'appearance.panel-rail-position',
+    page: 'general',
+    titleKey: 'settings.pialo.visual.field.panelRailPosition',
+    keywords: ['panel', 'panels', 'rail', 'dock', 'bottom', 'right', 'position', 'portrait', 'layout'],
     isAvailable: (ctx) => !ctx.isMobile,
   },
   {
@@ -259,11 +279,18 @@ const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
     keywords: ['copy', 'clipboard', 'plain text', 'markdown', 'selection'],
   },
   {
-    id: 'chat.save-pasted-images',
+    id: 'chat.selection-quick-replies',
     page: 'chat',
-    titleKey: 'settings.pialo.visual.field.savePastedImagesAsFiles',
-    descriptionKey: 'settings.pialo.visual.field.savePastedImagesAsFilesInfo',
-    keywords: ['image', 'screenshot', 'paste', 'vision', 'text-only', 'model', 'path', 'attachment', 'file', 'link'],
+    titleKey: 'settings.pialo.visual.field.selectionQuickReplies',
+    descriptionKey: 'settings.pialo.visual.field.selectionQuickRepliesInfo',
+    keywords: ['quick reply', 'quick replies', 'selection', 'citation', 'comment', 'approval', 'lgtm', 'thumbs up', '👍'],
+  },
+  {
+    id: 'chat.attachment-save-mode',
+    page: 'chat',
+    titleKey: 'settings.pialo.visual.field.attachmentSaveMode',
+    descriptionKey: 'settings.pialo.visual.field.saveAllAttachmentsAsFilesInfo',
+    keywords: ['attachment', 'file', 'path', 'server', 'upload', 'pdf', 'text', 'image', 'tools', 'screenshot', 'paste', 'vision', 'text-only', 'model', 'link'],
   },
   {
     id: 'chat.follow-up-behavior',
@@ -320,6 +347,13 @@ const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
     page: 'behavior',
     titleKey: 'settings.pialo.defaults.field.defaultModel',
     keywords: ['model', 'provider', 'new sessions', 'thinking', 'reasoning', 'variant'],
+  },
+  {
+    id: 'sessions.title-model',
+    page: 'behavior',
+    titleKey: 'settings.pialo.defaults.titleModel.title',
+    descriptionKey: 'settings.pialo.defaults.titleModel.description',
+    keywords: ['session title', 'title model', 'auto title', 'rename', '会话标题', '标题模型'],
   },
 
   {
@@ -528,6 +562,13 @@ const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
     keywords: ['reload', 'sessions', 'restart'],
   },
   {
+    id: 'mcp.switchRuntimeOnly',
+    page: 'mcp',
+    titleKey: 'settings.mcp.grid.switchRuntimeOnly',
+    descriptionKey: 'settings.mcp.grid.switchRuntimeOnlyInfo',
+    keywords: ['switch', 'toggle', 'temporary', 'runtime', 'session', 'mcp', '临时'],
+  },
+  {
     id: 'plugins.install',
     page: 'plugins',
     titleKey: 'settings.plugins.workbench.install',
@@ -652,6 +693,17 @@ const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
     keywords: ['tts', 'read aloud', 'automatic', 'auto', 'speech', 'finished', 'reply'],
   },
   {
+    id: 'voice.local-tts-models',
+    page: 'voice',
+    titleKey: 'settings.voice.page.localTts.modelsTitle',
+    descriptionKey: 'settings.voice.page.localTts.downloadSourceInfo',
+    keywords: ['tts', 'local', 'model', 'supertonic', 'qwen', 'kokoro', 'huggingface', 'modelscope', 'download'],
+    isAvailable: (ctx) => {
+      const state = ctx.voiceSettings ?? useConfigStore.getState();
+      return (state.showMessageTTSButtons || state.autoReadAloudEnabled) && state.voiceProvider === 'local';
+    },
+  },
+  {
     id: 'voice.speech-recognition',
     page: 'voice',
     titleKey: 'settings.voice.page.section.speechRecognition',
@@ -739,11 +791,24 @@ const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
     keywords: ['completion', 'subtasks', 'errors', 'questions'],
   },
   {
+    id: 'notifications.subagentErrors',
+    page: 'general',
+    titleKey: 'settings.notifications.page.events.subagentErrorsLabel',
+    keywords: ['subagent', 'subagents', 'error', 'errors'],
+  },
+  {
     id: 'notifications.push',
     page: 'general',
     titleKey: 'settings.notifications.page.push.title',
     keywords: ['background', 'push'],
     isAvailable: (ctx) => ctx.isWeb && !ctx.isDesktop,
+  },
+  {
+    id: 'about.tour',
+    page: 'about',
+    titleKey: 'tour.replay',
+    keywords: ['tour', 'onboarding', 'walkthrough', 'welcome', 'guide', '导览', '引导'],
+    isAvailable: (ctx) => !ctx.isMobile,
   },
   ] as const;
 

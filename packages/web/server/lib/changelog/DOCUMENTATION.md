@@ -19,6 +19,10 @@ belongs to `../package-manager.js`.
   identifiers, so dated Canary runs order within a release and before its Stable
   version. Canary notes use the nightly feed with the same Markdown section
   shape as release notes.
+- Optional `presentation` payloads are normalized and validated at the network
+  boundary with `parseReleasePresentation` from `@pialo/contracts`. Invalid or
+  oversized payloads are dropped without dropping the release entry; valid
+  payloads emit a single `<!--pialo-art:...-->` marker line in rendered Markdown.
 
 ## Decisions
 

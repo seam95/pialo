@@ -150,9 +150,9 @@ const SessionTabItem: React.FC<{
                     }
                   }}
                   className={cn(
-                    'session-tab group/session-tab relative flex h-7 w-full min-w-0 select-none items-center rounded-sm px-2 transition-colors',
+                    'session-tab group/session-tab relative flex h-7 w-full min-w-0 select-none items-center rounded-md px-2 transition-colors',
                     isActive
-                      ? 'bg-[var(--surface-elevated)] text-foreground shadow-[inset_0_0_0_1px_var(--tr-edge)]'
+                      ? 'bg-[var(--surface-elevated)] text-foreground shadow-[var(--tr-elevation-raised)]'
                       : 'cursor-pointer text-muted-foreground hover:bg-interactive-hover hover:text-foreground',
                   )}
                 >
@@ -160,7 +160,10 @@ const SessionTabItem: React.FC<{
                     <span className="relative me-1.5 inline-flex size-3.5 shrink-0 items-center justify-center">
                       <SessionProjectIcon
                         directory={resolveGlobalSessionDirectory(tab.session)}
-                        className={cn(!suppressControls && 'group-hover/session-tab:opacity-0 group-has-[:focus-visible]/session-tab:opacity-0')}
+                        className={cn(
+                          !isActive && 'opacity-70 saturate-[0.75]',
+                          !suppressControls && 'group-hover/session-tab:opacity-0 group-has-[:focus-visible]/session-tab:opacity-0',
+                        )}
                       />
                       {!suppressControls ? (
                         <Tooltip>
@@ -362,11 +365,11 @@ export const SessionTabsStrip: React.FC<{
         ref={scrollRef}
         onScroll={updateEdges}
         onWheel={scrollTabsWithWheel}
-        className="session-tabs-scroll flex min-w-0 flex-initial items-center gap-1.5 overflow-x-auto overscroll-x-contain"
+        className="session-tabs-scroll flex min-w-0 flex-initial items-center gap-1.5 overflow-x-auto overscroll-x-contain px-2 -mx-2"
         style={maskImage ? { maskImage, WebkitMaskImage: maskImage } : undefined}
         data-tabs-overflow={edges.left || edges.right ? '' : undefined}
       >
-        <div role="presentation" className="flex h-full w-max flex-none items-center gap-1.5 overflow-clip">
+        <div role="presentation" className="flex w-max flex-none items-center gap-1.5 overflow-clip px-2 -mx-2 py-2">
           <DndContext
             sensors={sensors}
             collisionDetection={closestCenter}
@@ -399,7 +402,7 @@ export const SessionTabsStrip: React.FC<{
             <div
               role="tab"
               aria-selected
-              className="app-region-no-drag session-tab-slot flex h-7 w-44 shrink-0 items-center rounded-sm bg-[var(--surface-elevated)] px-2 text-foreground shadow-[inset_0_0_0_1px_var(--tr-edge)]"
+              className="app-region-no-drag session-tab-slot flex h-7 w-44 shrink-0 items-center rounded-md bg-[var(--surface-elevated)] px-2 text-foreground shadow-[var(--tr-elevation-raised)]"
               data-active="true"
               data-active-session-tab
             >
@@ -415,7 +418,7 @@ export const SessionTabsStrip: React.FC<{
             <div
               role="tab"
               aria-selected
-              className="app-region-no-drag session-tab-slot flex h-7 w-44 shrink-0 items-center rounded-sm bg-[var(--surface-elevated)] px-2 text-foreground shadow-[inset_0_0_0_1px_var(--tr-edge)]"
+              className="app-region-no-drag session-tab-slot flex h-7 w-44 shrink-0 items-center rounded-md bg-[var(--surface-elevated)] px-2 text-foreground shadow-[var(--tr-elevation-raised)]"
               data-active="true"
             >
               <div className="min-w-0 flex-1 overflow-hidden whitespace-nowrap">{children}</div>
@@ -429,7 +432,7 @@ export const SessionTabsStrip: React.FC<{
             type="button"
             onClick={openNewSessionHere}
             aria-label={t('sessions.sidebar.header.actions.newSession')}
-            className="app-region-no-drag ms-1 inline-flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="app-region-no-drag ms-1 inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-interactive-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <Icon name="add" className="size-4" />
           </button>

@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import type {
   ExtUiDialogRequest,
   ExtUiRequest,
+  ExtUiResponse,
   SessionStateRecord,
   WireJson,
   WsMethodName,
@@ -199,8 +200,15 @@ export function notePiPush(push: WsPush): void {
   }
 }
 
-export async function respondExtUiDialog(request: ExtUiDialogRequest, value: string | boolean | null): Promise<void> {
-  await piClient.extUiReply({ id: request.id, value })
+export async function respondExtUiDialog(
+  request: ExtUiDialogRequest,
+  value: string | boolean | null,
+  reason?: string,
+): Promise<void> {
+  const trimmed = reason?.trim()
+  const response: ExtUiResponse = { id: request.id, value }
+  if (trimmed) response.reason = trimmed
+  await piClient.extUiReply(response)
   notePiExtensionUi({ id: request.id, sessionId: request.sessionId, kind: 'dismiss' })
 }
 

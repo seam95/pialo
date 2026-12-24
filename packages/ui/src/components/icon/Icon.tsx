@@ -62,6 +62,7 @@ const DIRECTIONAL_ICONS: ReadonlySet<IconName> = new Set<IconName>([
   "arrow-left-s",
   "arrow-right-s",
   "arrow-go-back",
+  "redo-2",
   "layout-left",
   "layout-right",
   "panel-left",

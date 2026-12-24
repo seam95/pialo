@@ -3,13 +3,17 @@ import React, { act, Profiler } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { Window } from 'happy-dom';
 import { I18nProvider } from '@/lib/i18n';
+import { useSessionDisplayStore } from '@/stores/useSessionDisplayStore';
 import { useTerminalStore } from '@/stores/useTerminalStore';
 import { DirectoryActionIndicator } from './DirectoryActionIndicator';
 
 let browser: Window;
 let root: Root;
+let initialAnimated = false;
 const descriptors = new Map<string, PropertyDescriptor | undefined>();
 beforeEach(() => {
+  initialAnimated = useSessionDisplayStore.getState().animatedActivityIndicators;
+  useSessionDisplayStore.setState({ animatedActivityIndicators: false });
   browser = new Window({ url: 'http://localhost' });
   for (const [key, value] of Object.entries({ window: browser, document: browser.document, navigator: browser.navigator, HTMLElement: browser.HTMLElement, IS_REACT_ACT_ENVIRONMENT: true })) {
     descriptors.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
@@ -22,6 +26,7 @@ beforeEach(() => {
 });
 afterEach(async () => {
   await act(async () => root.unmount());
+  useSessionDisplayStore.setState({ animatedActivityIndicators: initialAnimated });
   useTerminalStore.getState().clearAll();
   await browser.happyDOM.close();
   for (const [key, descriptor] of descriptors) {
@@ -39,6 +44,10 @@ test('shows only live actions in its exact directory and follows start, stop and
   await act(async () => { store.allocateActionExecution('/repo', tab, 'dev'); });
   expect(document.querySelectorAll('[data-action-directory]')).toHaveLength(1);
   expect(document.querySelector('[data-action-directory]')?.getAttribute('data-action-directory')).toBe('/repo');
+  expect(document.querySelector('use')?.getAttribute('href')).toBe('#tr-pulse');
+  await act(async () => useSessionDisplayStore.setState({ animatedActivityIndicators: true }));
+  expect(document.querySelector('[data-progress-glyph="projectAction"]')).not.toBeNull();
+  await act(async () => useSessionDisplayStore.setState({ animatedActivityIndicators: false }));
   expect(document.querySelector('use')?.getAttribute('href')).toBe('#tr-pulse');
   await act(async () => store.setTabLifecycle('/repo', tab, 'stopping'));
   expect(document.querySelectorAll('[data-action-directory]')).toHaveLength(1);

@@ -3,13 +3,28 @@
 ## Ownership
 
 This module owns the desktop connection recovery flow, the local setup screen it
-can open, and the remote connection form used by recovery. Host
-persistence, probing, pairing import and server update belong to
-`lib/desktopHosts`; the desktop shell owns the boot outcome and the restart
-call.
+can open, the remote connection form used by recovery, and the localized
+first-run product tour (`tour.ts`, `TourDialog.tsx`, `TourPreview.tsx`,
+`ProductTour.tsx`). Host persistence, probing, pairing import and server update
+belong to `lib/desktopHosts`; the desktop shell owns the boot outcome and the
+restart call; `useProductTour` coordinates tour scheduling and policy loading.
 
 ## Invariants
 
+- The tour completion mark (`pialo.tour.seen`) lives only in browser-local
+  storage and is never written to shared `settings.json`.
+- Automatic tour presentation requires all three gates simultaneously: server
+  projects snapshot loaded without failure, enterprise policy status `known`
+  for the active runtime, and no blocking screen or Settings dialog open.
+- `PIALO_SKIP_ONBOARDING=1` (defaulted on in dev/HMR launch scripts unless
+  overridden with `0`) suppresses automatic opening only. Manual replay from
+  Settings > About or the `pialo:replay-tour` event ignores both
+  `pialo.tour.seen` and `PIALO_SKIP_ONBOARDING`. `canReplayTour` keeps replay
+  available on desktop even if policy loading failed, `AboutSettings` checks
+  and retries policy loading once per mount or runtime key, and `shouldOpenTour`
+  opens a manually requested tour whenever policy loading is not in flight.
+- In enterprise mode, provider setup is removed from the tour and remote access
+  is removed unless `PIALO_RELAY_URL` is configured.
 - The local setup screen polls `/health` every 1.2 seconds and continues by
   itself when the server answers. Check now runs the same read once.
 - Recording a choice sets `initialHostChoiceCompleted`. Choosing local in recovery

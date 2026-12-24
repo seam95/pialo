@@ -114,6 +114,8 @@ const createSendingDeps = (overrides: {
       messageQueueTarget: overrides.messageQueueTarget,
       addToQueue: overrides.addToQueue ?? (async () => {}),
       popQueuedToInput: async () => null,
+      withdrawSteeringMessage: async () => ({ status: 'missing' }),
+      deferSteeringToFollowUp: async () => ({ status: 'missing' }),
       takeForSend: overrides.takeForSend ?? (async () => []),
     },
     language: { readSessionMentionsBeforeSend: async () => true, availableSkills: [], sessionMentionsIn: () => [], rememberSessionMentions: () => {} },
@@ -130,6 +132,7 @@ const createSendingDeps = (overrides: {
     expansion: { setExpandedInput: () => {} },
     permissionSettings: { pendingBtwPermissionMode: undefined },
     draftHistory: { handoffDraft: () => {}, restoreDraft: () => {}, persistDraftImmediately: () => {}, clearDraft: () => {}, messageHistory: emptyMessageHistory, migrateDraft: () => {} },
+    mobileShell: { mobileShell: { holdSend: () => {} } },
   };
 };
 

@@ -30,6 +30,7 @@ import { resetSessionActivityTiming } from '@/sync/session-activity-timing';
 import { syncDesktopSettings } from '@/lib/persistence';
 import { useSessionMultiSelectStore } from '@/stores/useSessionMultiSelectStore';
 import { useUsageStatsStore } from '@/stores/useUsageStatsStore';
+import { useEnterprisePolicyStore } from '@/stores/useEnterprisePolicyStore';
 
 export const reconnectAppForTransportSwitch = (): void => {
   disposeTerminalInputTransport();
@@ -53,6 +54,7 @@ export const resetAppForRuntimeEndpointChange = (detail: RuntimeEndpointChangedD
   useGlobalSessionsStore.getState().resetForRuntimeSwitch();
   useSessionMultiSelectStore.getState().disable();
   useUsageStatsStore.getState().reset();
+  useEnterprisePolicyStore.getState().resetForRuntimeSwitch();
   replaceGlobalSessionStatusById(new Map());
   resetPiPendingQuestionsState();
   resetGlobalBlockingRequests();

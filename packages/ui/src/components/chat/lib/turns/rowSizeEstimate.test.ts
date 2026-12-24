@@ -109,15 +109,15 @@ test('turn-group estimates header height and optional earlier-steps button witho
     const few = rowsOf([assistant('m', [tool('t1', 'read'), tool('t2', 'grep')])], 'Explain', { activityRenderMode: 'standard' });
     const fewRow = few.find((row) => row.kind === 'turn-group');
     if (!fewRow) throw new Error('Missing turn-group row');
-    expect(estimateTimelineRowSize({ ...fewRow, gapBelow: false }, metrics)).toBe(32);
+    expect(estimateTimelineRowSize({ ...fewRow, gapBelow: false }, metrics)).toBe(40);
 
     const manyTools = Array.from({ length: 10 }, (_, index) => tool(`t${index}`, 'read'));
     const many = rowsOf([assistant('m', manyTools)], 'Explain', { activityRenderMode: 'standard' });
     const manyRow = many.find((row) => row.kind === 'turn-group');
     if (!manyRow) throw new Error('Missing turn-group row');
-    expect(estimateTimelineRowSize({ ...manyRow, gapBelow: false }, { ...metrics, lineHeight: 32 })).toBe(60);
-    expect(estimateTimelineRowSize({ ...manyRow, gapBelow: false }, { ...metrics, lineHeight: 36 })).toBe(60);
-    expect(estimateTimelineRowSize({ ...manyRow, gapBelow: true }, { ...metrics, lineHeight: 36 })).toBe(68);
+    expect(estimateTimelineRowSize({ ...manyRow, gapBelow: false }, { ...metrics, lineHeight: 32 })).toBe(68);
+    expect(estimateTimelineRowSize({ ...manyRow, gapBelow: false }, { ...metrics, lineHeight: 36 })).toBe(68);
+    expect(estimateTimelineRowSize({ ...manyRow, gapBelow: true }, { ...metrics, lineHeight: 36 })).toBe(76);
 });
 
 test('an expanded compact segment summary sits above the content that follows it', () => {
@@ -125,7 +125,7 @@ test('an expanded compact segment summary sits above the content that follows it
     const expanded = { expandedTurns: new Map([['user', true]]) };
     const compact = messageRow(rowsOf(messages, 'Explain', { activityRenderMode: 'compact', ...expanded }), 'answer');
     const detailed = messageRow(rowsOf(messages, 'Explain', { ...expanded }), 'answer');
-    expect(estimateTimelineRowSize(compact, metrics)! - estimateTimelineRowSize(detailed, metrics)!).toBe(34);
+    expect(estimateTimelineRowSize(compact, metrics)! - estimateTimelineRowSize(detailed, metrics)!).toBe(42);
 });
 
 test('a collapsed final answer estimates only its visible content', () => {
@@ -183,7 +183,7 @@ test('intermediate reply-only rows include their bottom block gap without wideni
     const collapsedFinal = estimateTimelineRowSize(messageRow(collapsedRows, 'answer'), metrics)!;
     // detailedStage has body + shell (36px), expandedStage is replyOnly so body + bottom gap (8px)
     expect(detailedStage - expandedStage).toBe(36 - 8);
-    expect(expandedFinal - collapsedFinal).toBe(34);
+    expect(expandedFinal - collapsedFinal).toBe(42);
 });
 
 test('a non-leading folded divider inside a message adds its top spacing to the estimate', () => {
@@ -205,8 +205,8 @@ test('a non-leading folded divider inside a message adds its top spacing to the 
     });
     const expandedHeight = estimateTimelineRowSize(messageRow(expanded, 'answer'), metrics)!;
     const collapsedHeight = estimateTimelineRowSize(messageRow(collapsed, 'answer'), metrics)!;
-    // leading text already precedes the divider, so divider adds 34px + 8px top padding
-    expect(expandedHeight - collapsedHeight).toBe(42);
+    // leading text already precedes the divider, so divider adds 42px + 8px top padding
+    expect(expandedHeight - collapsedHeight).toBe(50);
 });
 
 const heightOfAnswer = (body: string): number => {

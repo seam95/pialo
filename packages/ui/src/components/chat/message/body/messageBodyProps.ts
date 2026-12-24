@@ -32,6 +32,7 @@ export interface MessageBodyProps {
     hasTextContent?: boolean;
     onCopyMessage?: () => void | boolean | Promise<void | boolean>;
     onEditMessage?: () => void;
+    onRevertMessage?: () => void;
     onCopyTurn?: () => Promise<boolean>;
     copiedMessage?: boolean;
     onCopyLink?: () => void;

@@ -3,7 +3,7 @@ import { create } from "zustand"
 import type { AttachedFile } from "@/stores/types/sessionTypes"
 import type { SyntheticContextPart } from "./synthetic-context-part"
 import type { InlineCommentDraftTarget } from "@/stores/useInlineCommentDraftStore"
-import { HeicConversionError, prepareAttachmentFiles } from "./attachment-files"
+import { HeicConversionError, PATH_NOTE_MEDIA_TYPE, prepareAttachmentFiles } from "./attachment-files"
 import { getChatDraftIdentityKey, subscribeChatDraftDeletion, type ChatDraftIdentity } from "@/lib/chatDraftPersistence"
 import { pathForDroppedFile } from "@/lib/desktop"
 import { attachmentBasename, attachmentReferencePath } from "@/lib/attachmentIdentity"
@@ -12,7 +12,7 @@ import { formatFileSize } from "@/lib/fileSize"
 import { formatMessage, useI18nStore } from "@/lib/i18n/store"
 import { piClient } from "@/lib/pi/client"
 
-const MAX_INLINE_ATTACHMENT_BYTES = 10 * 1024 * 1024
+export const MAX_INLINE_ATTACHMENT_BYTES = 10 * 1024 * 1024
 const MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024
 const MAX_ATTACHMENT_PREPARATION_ATTEMPTS = 3
 const INTAKE_REDACTED_FILENAME = /\.(har|ipynb)$/i
@@ -66,7 +66,10 @@ export const prepareLocalAttachments = async (
   const preparedFiles = preparedOrPending instanceof Promise ? await preparedOrPending : preparedOrPending
   if (!preparedFiles || preparedFiles.length === 0) return
 
-  if (referencePath && preparedFiles[0].mimeType === "application/pdf") return [await prepareFileReference(file, referencePath)]
+  const firstMime = preparedFiles[0].mimeType
+  if (referencePath && (firstMime === "application/pdf" || firstMime.startsWith("audio/") || firstMime.startsWith("video/"))) {
+    return [await prepareFileReference(file, referencePath)]
+  }
 
   const sourceDocumentId = preparedFiles.length > 1
     ? `${Date.now()}-${Math.random().toString(36).slice(2)}`
@@ -104,7 +107,7 @@ const prepareFileReference = async (file: File, path: string): Promise<AttachedF
   return {
     id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
     file: note,
-    dataUrl: await readFileAsDataUrl(note, "text/plain"),
+    dataUrl: await readFileAsDataUrl(note, PATH_NOTE_MEDIA_TYPE),
     mimeType: "text/plain",
     filename: file.name,
     size: file.size,
@@ -197,7 +200,7 @@ export type InputState = {
   setPendingSyntheticParts: (parts: SyntheticContextPart[] | null, target?: string | null) => void
   consumePendingSyntheticParts: (target?: string | null, only?: readonly SyntheticContextPart[]) => SyntheticContextPart[] | null
   getPendingSyntheticParts: (target?: string | null) => SyntheticContextPart[] | null
-  addAttachedFile: (file: File, target?: ChatDraftIdentity | null, onAttached?: (files: readonly AttachedFile[]) => void, originalFile?: File) => Promise<boolean>
+  addAttachedFile: (file: File, target?: ChatDraftIdentity | null, onAttached?: (files: readonly AttachedFile[]) => void, originalFile?: File, signal?: AbortSignal) => Promise<boolean>
   removeAttachedFile: (id: string) => void
   getAttachedFiles: (target?: ChatDraftIdentity | null) => AttachedFile[]
   setAttachedFiles: (files: AttachedFile[], target?: ChatDraftIdentity | null) => void
@@ -328,12 +331,13 @@ export const useInputStore = create<InputState>()((set, get) => ({
     target === null ? get().pendingSyntheticParts : get().pinnedSyntheticParts.get(target) ?? null
   ),
 
-  addAttachedFile: async (file, target, onAttached, originalFile = file) => {
+  addAttachedFile: async (file, target, onAttached, originalFile = file, signal) => {
     const generation = attachmentReadGeneration
+    const isStale = () => signal?.aborted === true || generation !== attachmentReadGeneration
     const referencePath = localReferencePath(originalFile)
     const attachReference = async (path: string): Promise<boolean> => {
       const reference = await prepareFileReference(file, path)
-      if (generation !== attachmentReadGeneration) return false
+      if (isStale()) return false
       set((state) => appendAttachedFiles(state, [reference], target))
       onAttached?.([reference])
       return true
@@ -351,19 +355,21 @@ export const useInputStore = create<InputState>()((set, get) => ({
     }
 
     for (let attempt = 0; attempt < MAX_ATTACHMENT_PREPARATION_ATTEMPTS; attempt += 1) {
+      if (isStale()) return false
       const reservedFilenames = attachedFilesFor(get(), target).map((attachment) => attachment.filename)
       let attachedFiles: AttachedFile[] | undefined
       try {
         attachedFiles = await prepareLocalAttachments(file, reservedFilenames, referencePath)
       } catch (error) {
-        if (!(error instanceof HeicConversionError) || generation !== attachmentReadGeneration) return false
+        if (!(error instanceof HeicConversionError) || isStale()) return false
         const path = referencePath ?? await saveWhereHostRuns(file, target?.directory)
+        if (isStale()) return false
         if (path) return attachReference(path)
         throw new Error(formatMessage(useI18nStore.getState().dictionary, 'chat.fileAttachment.toast.heicConversionFailed', {
           name: file.name,
         }))
       }
-      if (generation !== attachmentReadGeneration) return false
+      if (isStale()) return false
       if (!attachedFiles) return referencePath ? attachReference(referencePath) : false
 
       const generatedFilenames = attachedFiles.slice(1).map((attachment) => attachment.filename)

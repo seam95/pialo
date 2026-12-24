@@ -15,6 +15,8 @@ permission and control streams. Runtime identity lives in
 `sync-runtime-context.ts`. `viewed-sessions.ts` keeps view tracking private and
 exposes reads through accessors.
 
+`session-folders-sync.ts` 在订阅时启动当前运行时的文件夹同步，取消订阅时停止。首次读取独立于事件流，连接恢复和窗口重新可见时再刷新。重试和本地队列由 [文件夹存储](../stores/DOCUMENTATION.md#会话文件夹为什么在订阅时才同步) 管理。
+
 ## Event flow
 
 `piClient` connects to `/api/pi/ws`. `pi-event-pipeline.ts` receives the pushes
@@ -78,6 +80,7 @@ streamed; its own `start` names the end.
 
 - 切换会话分支后，以新分支的历史替换切换前已加载的消息。读取失败时保留原缓存，并向调用者报告失败。
 - `queued-compaction.ts` 在 `session.idle` 批次状态与阻塞请求发布完成后（以及 `/compact` 入队时若会话已空闲）检查会话空闲、无待处理阻塞请求且宿主普通消息队列为空后，原子取出一条本地 `action: 'compact'` 条目并按入队时捕获的模型配置与指令调用 `compactSession`，失败时提示错误而不自动重新入队。
+- `draft-selection.ts` 按 `workDraftId` 和 runtime 在 `useSelectionStore` 中保存未发送草稿的手动模型与推理强度选择。切换草稿、关闭草稿、切换 runtime 或触发 `pagehide` 时仅在 `activeDirectoryKey` 仍属于该草稿目录时落盘；重新打开同一草稿或切换回 runtime 时优先恢复已保存的手动选择，未手动选择过的草稿继续跟随默认模型。worktree 草稿解析起始目录期间若用户已手动选择，激活目录时保留该选择。
 - The pipeline translates and coalesces wire events without reading store
   state. The reducer sees the state produced by every preceding event, so it
   owns snapshot-versus-delta decisions.
@@ -415,7 +418,12 @@ never offers.
 | `background-shells.ts`, `background-command-actions.ts`, `background-images.ts` | Session-owned background commands, their stop requests and image jobs |
 | `sync-catalog-refresh.ts` | Config and project reloads after catalog events |
 | `persist-cache.ts` | Per-directory and global session cache in storage |
-| `attachment-files.ts`, `document-attachments.ts` | Attachment normalization and Office/OpenDocument extraction |
+| `attachment-files.ts`, `document-attachments.ts` | Attachment normalization, audio/video acceptance, path-note helpers (`PATH_NOTE_MEDIA_TYPE`), and Office/OpenDocument extraction |
+| `text-model-images.ts` | 发送与入队前将 Pi 无法直传的附件（纯文本模型的图片、`application/pdf`、`audio/*`、`video/*`、非 PNG/JPEG/GIF/WebP 图片）转为宿主临时文件或磁盘路径说明（`File saved on disk: [name](path)`）；支持 `PATH_NOTE_MEDIA_TYPE` 防重复转存，并在队列行以 `<id>-saved-copy` 伴生记录承载副本说明 |
+
+### 为什么 `attachmentSaveMode: 'all'` 基于待发送附件保存副本
+
+当用户在设置中选择「所有附件」时，Send 和 Queue 会把可直读的 `data:` 附件保存到运行 Pialo 的主机临时目录，并附带 `File saved on disk: [name](path)` 伴生说明，让智能体工具也能通过路径访问这些文件。保存准备后的待发送字节可以保留 HAR 脱敏与文档转换结果；`file://` 引用、已带路径说明的附件或正文里已有本地链接 `[name](/path)` 的粘贴图片不会重复写入副本。该选项默认关闭（`none`），旧版 `savePastedImagesAsFiles` 会迁移为 `pasted-images` 或 `none`，并在持久化时继续回写兼容字段供旧版本读取。
 | `input-store.ts`, `selection-store.ts`, `viewport-store.ts` | Composer input, model picks, scroll anchors |
 | `user-message-history.ts` | 会话内输入框上下键历史回溯，仅收录用户自己输入的提问（过滤带 `metadata.pialo.promptedBy` 的跨会话投递消息）与回退边界之前的记录 |
 

@@ -9,7 +9,7 @@ import type { useOpenInAppsStore as useOpenInAppsStoreHook } from '@/stores/useO
 type InvokeArgs = { projectPath?: string; appId?: string; appName?: string; path?: string; app?: string; apps?: string[] };
 type Invoke = { command: string; args: InvokeArgs };
 
-const INSTALLED_APPS = ['Finder', 'Terminal', 'Visual Studio Code', 'Otty', 'winc'];
+const INSTALLED_APPS = ['Finder', 'Terminal', 'Visual Studio Code', 'Otty', 'winc', 'OpenIDEA'];
 const PROJECT = '/Users/dev/project';
 const invokes: Invoke[] = [];
 
@@ -131,7 +131,7 @@ test('the icon opens the selected app and the arrow lists the installed apps', a
 
   await act(async () => { buttonByLabel(host, 'Choose app').click(); });
   const items = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].map((entry) => entry.textContent);
-  expect(items).toEqual(['Copy Path', 'Finder', 'Terminal', 'Otty', 'Winc', 'VS Code']);
+  expect(items).toEqual(['Copy Path', 'Finder', 'Terminal', 'Otty', 'Winc', 'OpenIDEA', 'VS Code']);
 });
 
 test('choosing an app from the arrow menu opens the directory with it and remembers the choice', async () => {
@@ -165,10 +165,22 @@ test('a newly listed app opens with the bundle name the desktop shell looks for'
   invokes.length = 0;
 
   await act(async () => { buttonByLabel(host, 'Choose app').click(); });
-  expect(document.querySelectorAll('[role="menuitem"]').length).toBe(6);
+  expect(document.querySelectorAll('[role="menuitem"]').length).toBe(7);
   await act(async () => { menuItem('Winc').click(); });
 
   expect(buttonInvokes()).toEqual([
     { command: 'desktop_open_in_app', args: { projectPath: PROJECT, appId: 'winc', appName: 'winc' } },
+  ]);
+});
+
+test('OpenIDEA opens with the bundle name the desktop shell looks for', async () => {
+  const host = await mount();
+  invokes.length = 0;
+
+  await act(async () => { buttonByLabel(host, 'Choose app').click(); });
+  await act(async () => { menuItem('OpenIDEA').click(); });
+
+  expect(buttonInvokes()).toEqual([
+    { command: 'desktop_open_in_app', args: { projectPath: PROJECT, appId: 'openidea', appName: 'OpenIDEA' } },
   ]);
 });

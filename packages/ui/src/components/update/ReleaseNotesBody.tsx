@@ -1,4 +1,5 @@
 import React from 'react';
+import { Icon } from '@/components/icon/Icon';
 import { SimpleMarkdownRenderer } from '@/components/chat/MarkdownRenderer';
 import { useI18n } from '@/lib/i18n';
 import { openExternalUrl } from '@/lib/url';
@@ -51,13 +52,53 @@ const ReleaseGroup: React.FC<{ group: ReleaseNotesContent['groups'][number] }> =
 type ReleaseNotesBodyProps = {
   notes: ReleaseNotesContent;
   folded: boolean;
+  compact?: boolean;
 };
 
-export const ReleaseNotesBody: React.FC<ReleaseNotesBodyProps> = ({ notes, folded }) => {
+export const ReleaseNotesBody: React.FC<ReleaseNotesBodyProps> = ({ notes, folded, compact }) => {
   const { t } = useI18n();
   const [unfolded, setUnfolded] = React.useState(false);
   const foldGroups = folded && !unfolded && notes.groups.length > 1;
   const groups = foldGroups ? notes.groups.slice(0, 1) : notes.groups;
+  if (compact || notes.presentation) {
+    const highlights: string[] = [];
+    const rest = notes.groups.map((group) => ({
+      ...group,
+      bullets: group.bullets.filter((line) => {
+        if (!line.startsWith('**') || highlights.length === 3) return true;
+        highlights.push(line);
+        return false;
+      }),
+    }));
+    const nonEmptyRest = rest.filter((group) => group.bullets.length > 0);
+    return (
+      <div onClickCapture={openLinksExternally} className="space-y-3">
+        {notes.title && <p className="text-[15px] font-semibold text-foreground">{notes.title}</p>}
+        {notes.intro && <div className={MARKDOWN_CLASS}><Markdown content={notes.intro} /></div>}
+        {highlights.map((line, index) => (
+          <div key={index} className="flex items-start gap-2.5">
+            <Icon name={notes.presentation?.icons[index] ?? 'sparkling'} className="mt-0.5 size-4 shrink-0 text-[var(--primary-base)]" />
+            <div className={`min-w-0 ${MARKDOWN_CLASS}`}><Markdown content={line} /></div>
+          </div>
+        ))}
+        {nonEmptyRest.length > 0 && (
+          <div className="divide-y divide-border">
+            {nonEmptyRest.map((group) => (
+              <details key={group.key} open={highlights.length === 0 && group.key === nonEmptyRest[0]?.key}>
+                <summary className="cursor-pointer py-2 typography-ui-label">
+                  {t(GROUP_LABEL_KEYS[group.key])}{' '}
+                  <span className="text-muted-foreground">{group.bullets.length}</span>
+                </summary>
+                <div className={`pb-2 ${MARKDOWN_CLASS}`}>
+                  <Markdown content={group.bullets.map((bullet) => `- ${bullet}`).join('\n')} />
+                </div>
+              </details>
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  }
   return (
     <div onClickCapture={openLinksExternally}>
       {notes.title && <p className="typography-ui-label mb-2 font-semibold text-foreground">{notes.title}</p>}

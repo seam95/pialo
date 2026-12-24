@@ -29,11 +29,11 @@
 - **外链需要真实手势。** 只有 `isTrusted` 的点击且 `navigator.userActivation.isActive === true` 时才向宿主发 `open-link`；协议限 `http:`/`https:`/`mailto:`。宿主侧 `readVisualizationPortMessage` 再校验一次协议，`javascript:`、`file:`、`pialo-ui:` 一律丢弃。
 - **高度与选区都有上限。** 端口消息拒绝非有限、非正、超过 `VISUALIZATION_MAX_HEIGHT`（20 000）的高度，拒绝超长选区与非法矩形；锚点校验失败时降级为“无锚点的选区”，不丢整条消息。
 - **独立导出与 `srcdoc` 走不同装配。** 导出文档不带引导脚本与握手（没有宿主可握手），用离线 CSP 内联壳样式、`text/tailwindcss` 样式表与 `tailwind-browser.js`、壳运行时、`standalone-host-bridge`，以及片段实际导入的 `@pialo/viz/*` 模块。模块经 `runtimeFetch` 拉取后写成 `data:` URL，放进导出文档自己的 `importmap`；CSP 的 `script-src` 因此同时允许 `'unsafe-inline'` 与 `data:`。模型按技能用 Tailwind 类名写的片段在下载后必须与聊天里长得一样，且断网可交互。
-- **内联帧才登记划词引用。** 只有非 `readOnly` 的内联帧持有 `[data-html-render]`、`pageQuoteBridge` 注册、`rememberedHeights` 与 `[data-chat-viewport]` 的 `data-has-wide-viz` 计数；全屏 `<Dialog>` 里的 iframe 是镜像，使用独立 `MessagePort`，关闭时不会注销内联注册。镜像不复用内联端口，也不注册 `pageQuoteBridge` / `Tweak` 分组；它的端口只接收主题、微件状态与调参预览。
+- **内联帧才登记划词引用。** 只有非 `readOnly` 的内联帧持有 `[data-html-render]`、`pageQuoteBridge` 注册、`rememberedHeights` 与 `[data-chat-viewport]` 的 `data-has-wide-viz` 计数；全屏 `<Dialog>` 里的 iframe 是镜像，使用独立 `MessagePort`，关闭时不会注销内联注册。镜像不复用内联端口，也不注册 `pageQuoteBridge` / `Tweak` 分组；它的端口只接收主题、微件状态与调参预览。引导脚本按可选 `number` 在 iframe 内挂载 `.tr-chat-quote-capsule` 编号胶囊，点击下划线或胶囊通过 `pageQuoteBridge.notifyPageMarkClick` 把视口坐标交给宿主打开 `ChatQuoteMarkPopover`。
 - **非只读镜像可写。** 镜像透传同一份 `onWidgetStateWrite` 与 `onFollowUp`，全屏下交互微件能持久化状态，追问仍走同一个确认框；只读帧两侧都不注册写入回调。
 - **`entryId` 决定请求是否发出。** `entryId` 取 `message.info.entryID`（由 `turn_end.entryId` 回填）；流式未结束或围栏未闭合时只显示骨架，绝不向服务端发送前端合成的 `pi:...` ID。
 - **`refIndex` 只由契约决定。** 帧收到的 `refIndex` 来自 `@pialo/contracts` 对未过滤完整 `message.parts` 的逐块计数；帧不解析 Markdown，也不相信围栏 `meta` 里的任何索引。
-- **宽画布跟随聊天视口。** `.viz-wide-container` 只在 `@container chat-viewport (min-width: 52rem)` 且根节点没有 `data-chat-width="wider"|"full"` 时外扩，上限 `min(64rem, calc(100cqi - 3rem))`；`/btw`、子代理侧栏和窄屏自然回落列宽。
+- **宽画布跟随聊天视口。** `.viz-wide-container` 与放开 `.message-content-text` 裁切的规则共用 `@container chat-viewport (min-width: 52rem)` 且要求根节点没有 `data-chat-width="wider"|"full"`；外扩上限为 `min(64rem, calc(100cqi - 3rem))`，`/btw`、子代理侧栏和窄屏自然回落列宽。`.message-content-text:has(.viz-wide-container)` 在该条件下必须同时放开双轴 `overflow: visible !important` 并配 `display: flow-root`。
 - **内联帧与全屏镜像保持透明无框，视口高度层不带边框和内边距。** 只有加载骨架与提示/错误卡保留卡片边框和背景；正常渲染的 iframe 直接透出宿主背景，`[data-visualization-viewport]` 只承载测量高度，使内嵌 iframe 的实际高度严格等于上报内容高度。
 - **iframe 高度可随内容回缩且不在溢出内容上振荡。** `measure()` 在 `document.body` 尚未解析时不提前上报，避免加载期把高度压成 120px；计算内容高度时把未裁剪 `body` 的溢出底边（`body.scrollHeight` 经 `bodyRect.top` 与缩放换算）纳入 `contentHeight`，仅在 `root.scrollHeight > root.clientHeight` 时提升到 `root.scrollHeight` 并锚定对应的内容高度，避免根元素 `scrollHeight` 被视口托底导致无法回缩，也避免溢出元素触发扩高与回缩之间的振荡。
 - **握手失败会降级。** 端口 8 秒内未建立时中止该次握手（注销 window 上的捕获监听，避免迟到的 ready 把端口交给无人持有的 `port1`）、进入错误卡并允许重试；骨架不会永久挂起。
@@ -125,6 +125,10 @@ iframe 侧的 `isTrusted` + `source` + `nonce` 检查证明消息来自父窗口
 ### Why the wide canvas is a container query and not a message-column class
 
 聊天列始终停在 48rem；只有可视化向外扩，不能让正文、代码块和导航条一起变宽。容器查询读取聊天视口宽度，因此 `/btw`、子代理侧栏和手机自然不满足 `52rem`，无需按会话类型分支。根节点已有 `wider`/`full` 聊天宽度时也不外扩，避免和用户选择的列宽叠加。
+
+### Why the wide canvas releases both overflow axes on the same container query
+
+`AssistantMessageBody` 给 `.message-content-text` 挂了 `overflow-hidden`。如果只覆盖 `overflow-x: visible` 而保留 `overflow-y: hidden`，CSS 规范会把 `overflow-x` 强制算成 `auto`，让正文容器变成与列宽相等的横向滚动容器；宽画布的负 `margin-inline` 会把左侧标题拉进负坐标不可滚区域直接切掉，右侧溢出则会撑出一条横向滚动条。改为在 unlayered 的 `@container chat-viewport (min-width: 52rem)` 下同时设置 `overflow: visible !important` 与 `display: flow-root`（保持 BFC 外边距隔离），既压过 Tailwind `.overflow-hidden` 和触屏下 `mobile.css` 的 `!important` 覆盖，又避免旧的 `@media (min-width: 768px)` 在界面缩放调小时与 `52rem` 阈值脱节。
 
 ### Why the resolve request carries no title or mode
 

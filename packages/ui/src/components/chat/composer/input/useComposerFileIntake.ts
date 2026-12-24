@@ -51,9 +51,9 @@ export function useComposerFileIntake({
         insertTextAtSelection(insertionText, getFileMentionInputSourceForInsertedText(insertionText));
     }, [insertTextAtSelection, composerText, composerRef]);
 
-    const savePastedImagesAsFiles = useUIStore((state) => state.savePastedImagesAsFiles);
+    const saveImageCopies = useUIStore((state) => state.attachmentSaveMode !== 'none');
 
-    const imageSaveMode = imageSaveModeForModel(savePastedImagesAsFiles, currentModelMetadata?.modalities?.input);
+    const imageSaveMode = imageSaveModeForModel(saveImageCopies, currentModelMetadata?.modalities?.input);
 
     const currentModelName = currentModelMetadata?.name ?? currentModelId ?? '';
 
@@ -148,7 +148,7 @@ export function useComposerFileIntake({
         const usedNames = () => [
             ...useInputStore.getState().attachedFiles.map((file) => file.filename),
             ...pendingPastedAttachmentFilenamesRef.current,
-            ...(savePastedImagesAsFiles ? findImagePathCitationNames(composerRef.current?.getValue() ?? composerText.get()) : []),
+            ...(saveImageCopies ? findImagePathCitationNames(composerRef.current?.getValue() ?? composerText.get()) : []),
         ];
 
         let savedAny = false;
@@ -222,7 +222,7 @@ export function useComposerFileIntake({
         if (files.length > 0 && !attached && !savedAny && !reported) {
             toast.error(t('chat.chatInput.toast.attachFileFailed'));
         }
-    }, [addAttachedFile, imageSaveMode, insertCitationAtSelection, renameCitation, savePastedImagesAsFiles, saveImagesWithPathCitation, t, composerText, composerRef, pendingPastedAttachmentFilenamesRef]);
+    }, [addAttachedFile, imageSaveMode, insertCitationAtSelection, renameCitation, saveImageCopies, saveImagesWithPathCitation, t, composerText, composerRef, pendingPastedAttachmentFilenamesRef]);
 
     const seenVSCodeAttachmentsRef = React.useRef<{ draftKey: string; ids: Set<string> } | null>(null);
 

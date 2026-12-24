@@ -2,6 +2,7 @@ import React from 'react';
 import { Icon } from '@/components/icon/Icon';
 import { SETTINGS_SECTION_TITLE_CLASS, SettingsSection } from '@/components/sections/shared/SettingsSection';
 import { fetchReleaseNotes, formatReleaseDate, type ReleaseNotesRelease } from '@/components/update/releaseNotes';
+import { ReleaseIllustration } from '@/components/update/ReleaseIllustration';
 import { ReleaseNotesBody } from '@/components/update/ReleaseNotesBody';
 import { getCurrentIntlLocale, useI18n } from '@/lib/i18n';
 import { formatCanaryBuild, parseCanaryVersion } from '@/lib/updateChannel';
@@ -28,19 +29,30 @@ type ReleaseCardProps = {
   label: { version: string; date: string | null } | null;
 };
 
-const ReleaseCard: React.FC<ReleaseCardProps> = ({ release, label }) => (
-  <div className="tr-tile rounded-lg p-4">
-    {label && (
-      <div className="mb-3 flex items-center gap-3">
-        <span className="typography-ui-label rounded bg-[var(--primary-base)]/10 px-1.5 py-0.5 font-mono text-[var(--primary-base)]">
-          {label.version}
-        </span>
-        {label.date && <span className="typography-meta text-muted-foreground">{label.date}</span>}
+const ReleaseCard: React.FC<ReleaseCardProps> = ({ release, label }) => {
+  const art = release.presentation;
+  return (
+    <div className="tr-tile relative overflow-hidden rounded-lg p-4">
+      {art && (
+        <ReleaseIllustration
+          presentation={art}
+          className="pointer-events-none absolute end-2 top-1 w-[140px] opacity-90 sm:w-[190px]"
+        />
+      )}
+      <div className={art ? 'relative pe-28 sm:pe-40' : 'relative'}>
+        {label && (
+          <div className="mb-3 flex items-center gap-3">
+            <span className="typography-ui-label rounded bg-[var(--primary-base)]/10 px-1.5 py-0.5 font-mono text-[var(--primary-base)]">
+              {label.version}
+            </span>
+            {label.date && <span className="typography-meta text-muted-foreground">{label.date}</span>}
+          </div>
+        )}
+        <ReleaseNotesBody notes={release} folded={label !== null} />
       </div>
-    )}
-    <ReleaseNotesBody notes={release} folded={label !== null} />
-  </div>
-);
+    </div>
+  );
+};
 
 type AboutReleaseNotesProps = {
   version: string;

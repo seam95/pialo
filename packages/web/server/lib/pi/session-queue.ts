@@ -145,6 +145,10 @@ function visibleLane(entry: PiSessionEntry, lane: QueueLane): TrackedQueuedMessa
   return trackedLane(entry, lane).filter((message) => !message.submitted);
 }
 
+function submittedSteeringLane(entry: PiSessionEntry): TrackedQueuedMessage[] {
+  return trackedLane(entry, 'steering').filter((message) => message.submitted === true);
+}
+
 function shownText(message: TrackedQueuedMessage): string {
   return message.inputDisplay?.text ?? message.text;
 }
@@ -160,6 +164,8 @@ export function queueStateOf(entry: PiSessionEntry): SessionQueueState {
     followUp: trackedLane(entry, 'followUp').map(shownText),
     queueRevision: entry.queueRevision,
   };
+  const submittedSteering = submittedSteeringLane(entry).map(shownText);
+  if (submittedSteering.length > 0) state.submittedSteering = submittedSteering;
   if (hasQueuedImages(entry)) state.hasImages = true;
   return state;
 }
@@ -242,7 +248,7 @@ export interface SessionQueue {
     sessionId: string,
     kind: QueueLane,
     index: number,
-    expected?: { queueRevision?: number; expectedText?: string },
+    expected?: { queueRevision?: number; expectedText?: string; submitted?: boolean },
   ) => Promise<RemovedQueuedMessage>;
   abort: (sessionId: string, restoreQueue?: boolean, entry?: PiSessionEntry) => Promise<SessionQueueContent | undefined>;
 }
@@ -546,7 +552,7 @@ export function createSessionQueue(dependencies: SessionQueueDependencies): Sess
     sessionId: string,
     kind: QueueLane,
     index: number,
-    expected: { queueRevision?: number; expectedText?: string } = {},
+    expected: { queueRevision?: number; expectedText?: string; submitted?: boolean } = {},
   ): Promise<RemovedQueuedMessage> => {
     const live = lifecycle.get(sessionId);
     if (!live) {
@@ -562,7 +568,7 @@ export function createSessionQueue(dependencies: SessionQueueDependencies): Sess
     if (expected.queueRevision !== undefined && expected.queueRevision !== live.queueRevision) {
       throw new PiHostError('SESSION_BUSY', 'The queued messages changed before this removal');
     }
-    const lane = visibleLane(live, kind);
+    const lane = kind === 'steering' && expected.submitted === true ? submittedSteeringLane(live) : visibleLane(live, kind);
     const expectedText = expected.expectedText;
     const selected = (expectedText === undefined ? undefined : lane.find((message) => matchesText(message, expectedText)))
       ?? lane[index];

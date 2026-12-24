@@ -40,6 +40,8 @@ import { readContextPart } from '@/lib/messages/contextParts';
 import { MessageSelectionMark } from './messageSelection/MessageSelectionMark';
 import { MESSAGE_SELECT_UNIT_ATTRIBUTE } from './messageSelection/useMessageSelectionClicks';
 import { useMessageSelectionEntry } from './messageSelection/useMessageSelectionEntry';
+import { RevertMessageDialog } from './message/body/RevertMessageDialog';
+import { useUserRevertAction } from './message/body/useUserRevertAction';
 
 const ToolOutputDialog = lazyWithChunkRecovery(() => import('./message/ToolOutputDialog'));
 
@@ -227,7 +229,28 @@ const ChatMessage: React.FC<ChatMessageProps> = ({
         const timeInfo = message.info.time as { created?: number } | undefined;
         return typeof timeInfo?.created === 'number' ? timeInfo.created : null;
     }, [message.info.time]);
-    const { focusInput: focusColumnInput } = useChatColumnActions();
+    const { focusInput: focusColumnInput, pinned } = useChatColumnActions();
+    const canRevertFromHere = isUser
+        && message.info.role === 'user'
+        && chatSurfaceMode !== 'peek'
+        && editMessage.enabled
+        && Boolean(sessionId);
+    const {
+        isRevertDialogOpen,
+        isRevertDialogMounted,
+        isReverting,
+        setIsRevertDialogOpen,
+        handleOpenRevertDialog,
+        handleConfirmRevert,
+    } = useUserRevertAction({
+        sessionId,
+        messageId: message.info.id,
+        entryId: message.info.entryID,
+        enabled: canRevertFromHere,
+        pinned,
+        isMobile,
+        focusInput: focusColumnInput,
+    });
     const isPinnedIntoContext = useGlobalSessionsStore((state) => {
         const session = state.entityById.get(sessionId);
         return getContextObligatoryMessages(session).some((entry) => entry.id === message.info.id);
@@ -572,6 +595,7 @@ const ChatMessage: React.FC<ChatMessageProps> = ({
                                         hasTextContent={hasTextContent}
                                         onCopyMessage={handleCopyMessage}
                                         onEditMessage={message.info.role === 'user' && chatSurfaceMode !== 'peek' && editMessage.enabled ? handleEditMessage : undefined}
+                                        onRevertMessage={canRevertFromHere ? handleOpenRevertDialog : undefined}
                                         onCopyLink={handleCopyLink}
                                         copiedMessage={copiedMessage}
                                         onSelectMessages={onSelectMessages}
@@ -639,6 +663,15 @@ const ChatMessage: React.FC<ChatMessageProps> = ({
                     isMobile={isMobile}
                 />
             </React.Suspense>
+            {isRevertDialogMounted ? (
+                <RevertMessageDialog
+                    open={isRevertDialogOpen}
+                    onOpenChange={setIsRevertDialogOpen}
+                    previewText={messageTextContent}
+                    submitting={isReverting}
+                    onConfirm={handleConfirmRevert}
+                />
+            ) : null}
         </>
     );
 };

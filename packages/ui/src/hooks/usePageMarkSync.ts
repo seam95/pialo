@@ -11,7 +11,9 @@ export function usePageMarkSync(marks: readonly ChatQuoteMark[], focusedMarkId: 
       const page = mark.anchor.page
       if (!page) continue
       const list = byPart.get(page.partId) ?? []
-      list.push({ id: mark.id, anchor: mark.anchor, focused: mark.id === focusedMarkId })
+      const pageMark: PageQuoteMark = { id: mark.id, anchor: mark.anchor, focused: mark.id === focusedMarkId, readOnly: mark.readOnly }
+      if (mark.number !== undefined) pageMark.number = mark.number
+      list.push(pageMark)
       byPart.set(page.partId, list)
     }
     for (const partId of parts.current) if (!byPart.has(partId)) setPageMarks(partId, [])

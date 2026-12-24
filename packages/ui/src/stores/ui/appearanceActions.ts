@@ -1,4 +1,4 @@
-import { fontScaleCss } from '@/lib/typography';
+import { clampChatLineHeight, fontScaleCss } from '@/lib/typography';
 import { DEFAULT_UI_FONT_SIZE, MIN_UI_FONT_SIZE } from './preferences';
 import type { UIStoreSlice } from './types';
 
@@ -7,6 +7,7 @@ export const createAppearanceActions: UIStoreSlice<
   | 'setFontSize'
   | 'setUiFontSize'
   | 'setCodeFontSize'
+  | 'setChatLineHeight'
   | 'setUiFont'
   | 'setMonoFont'
   | 'setCustomUiFont'
@@ -39,6 +40,10 @@ export const createAppearanceActions: UIStoreSlice<
     const rounded = Math.round(size);
     const clamped = Math.max(9, Math.min(52, rounded));
     set({ codeFontSize: clamped });
+  },
+
+  setChatLineHeight: (percent) => {
+    set({ chatLineHeight: clampChatLineHeight(percent) });
   },
 
   setUiFont: (font) => {

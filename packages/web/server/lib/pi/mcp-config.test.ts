@@ -495,4 +495,36 @@ describe('MCP config runtime', () => {
     expect(runtime.status(project).servers[0]?.state).toBe('idle');
     expect(runtime.status(project).servers[0]?.detail).toBeUndefined();
   });
+
+  test('keeps temporary toggles in memory without touching mcp-grants.json and clears them on restart or persistent write', () => {
+    writeJson(path.join(agent, 'mcp.json'), {
+      mcpServers: { docs: { command: 'node', args: ['v1.mjs'] } },
+    });
+    const grantsFile = path.join(data, 'mcp-grants.json');
+    const runtime = createMcpConfigRuntime({ dataDir: data, agentDir: agent, isProjectTrusted: () => true });
+
+    const tempGlobal = runtime.setServerEnabled(undefined, 'docs', false, 'global', true);
+    expect(tempGlobal.servers[0]).toMatchObject({ name: 'docs', enabled: false, temporary: true });
+    expect(fs.existsSync(grantsFile)).toBe(false);
+
+    expect(() => runtime.setServerEnabled(project, 'docs', true, 'project', true)).toThrow('The server is disabled globally');
+
+    const restarted = createMcpConfigRuntime({ dataDir: data, agentDir: agent, isProjectTrusted: () => true });
+    expect(restarted.status(undefined).servers[0]).toMatchObject({ name: 'docs', enabled: true });
+    expect(restarted.status(undefined).servers[0]?.temporary).toBeUndefined();
+
+    const tempProject = runtime.setServerEnabled(undefined, 'docs', true, 'global', true);
+    expect(tempProject.servers[0]).toMatchObject({ name: 'docs', enabled: true, temporary: true });
+    const scopedTemp = runtime.setServerEnabled(project, 'docs', false, 'project', true);
+    expect(scopedTemp.servers[0]).toMatchObject({ name: 'docs', enabled: false, temporary: true });
+    expect(fs.existsSync(grantsFile)).toBe(false);
+
+    const persisted = runtime.setServerEnabled(project, 'docs', true, 'project', false);
+    expect(persisted.servers[0]).toMatchObject({ name: 'docs', enabled: true, temporary: true });
+    expect(fs.existsSync(grantsFile)).toBe(true);
+
+    const persistedGlobal = runtime.setServerEnabled(undefined, 'docs', true, 'global', false);
+    expect(persistedGlobal.servers[0]?.temporary).toBeUndefined();
+    expect(runtime.status(project).servers[0]?.temporary).toBeUndefined();
+  });
 });

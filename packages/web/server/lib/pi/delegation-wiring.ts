@@ -42,6 +42,7 @@ import { invalidateSessionDiscoveryCache } from './session-scan.js';
 import { attachSessionLead } from './session-lead/attach.js';
 import type { MetadataStore } from './session-lead/metadata-store.js';
 import { createSessionLeadRoutes } from './session-lead/routes.js';
+import { createLeadModelApprovalGate } from './session-lead/model-approval.js';
 import { registerLeadTools } from './session-lead/tools.js';
 
 export interface DelegationWiringDependencies {
@@ -115,6 +116,8 @@ export interface DelegationWiringDependencies {
   isSubsessionWaitsEnabled?: (() => Promise<boolean>) | undefined;
   isSubsessionLeadEnabled?: (() => Promise<boolean>) | undefined;
   isSessionInPlanMode?: ((sessionId: string) => boolean) | undefined;
+  isSubsessionLeadWakeImmediately?: (() => Promise<boolean>) | undefined;
+  isSubsessionLeadModelApproval?: (() => Promise<boolean>) | undefined;
   sessionWakeBudget?: import('./session-wake-budget.js').SessionWakeBudget | undefined;
   onArchivedSessions?: ((ids: readonly string[]) => Promise<void>) | undefined;
   toolResponses: Pick<ToolResponseRegistry, 'forSession'>;
@@ -206,6 +209,7 @@ export function createLineageWriter(dependencies: {
 
 export function createDelegationWiring(dependencies: DelegationWiringDependencies): DelegationWiring {
   const { trust, catalog } = dependencies;
+  const leadModelApprovalGate = createLeadModelApprovalGate();
   const appendLineage = (sessionId: string, lineage: Parameters<typeof appendSessionLineage>[1]): void => {
     const entry = dependencies.sessionEntry(sessionId);
     if (!entry) throw new Error(`Unknown subsession: ${sessionId}`);
@@ -304,6 +308,7 @@ export function createDelegationWiring(dependencies: DelegationWiringDependencie
     const entry = dependencies.sessionEntry(sessionId);
     return entry ? lineageOfManager(entry.session.sessionManager) !== null : false;
   };
+  let leadRuntimeRef: ReturnType<typeof attachSessionLead> | null = null;
   const subsessionsDeps: Parameters<typeof createSubsessionsRuntime>[0] = {
     dataDir: dependencies.dataDir,
     trust,
@@ -364,6 +369,27 @@ export function createDelegationWiring(dependencies: DelegationWiringDependencie
     coldManagerOf: dependencies.coldManagerOf,
     readSessionMetadata: dependencies.readSessionMetadata,
     isSubsessionWaitsEnabled: dependencies.isSubsessionWaitsEnabled,
+    isLeadImmediateWake: dependencies.isSubsessionLeadWakeImmediately,
+    beforeManagedStart: async ({ parentSessionId, toolCallId, title, modelRef, signal }) => {
+      const currentLead = leadRuntimeRef;
+      if (!currentLead) return;
+      await leadModelApprovalGate.ensureApproved({
+        parentSessionId,
+        toolCallId,
+        title,
+        modelRef,
+        isEnabled: async () => trust.isSubsessionsEnabled() && await (dependencies.isSubsessionLeadEnabled?.() ?? true) && await (dependencies.isSubsessionLeadModelApproval?.() ?? false),
+        isActiveLead: (sessionId) => currentLead.isActiveLead(sessionId),
+        readApprovedModels: (sessionId) => currentLead.readApprovedModels(sessionId),
+        approveModel: (sessionId, approved) => currentLead.approveModel(sessionId, approved),
+        requestApproval: (anchor, promptTitle, options, abortSignal) => {
+          const entry = dependencies.sessionEntry(parentSessionId);
+          if (!entry) return Promise.resolve({ choice: undefined });
+          return entry.webUi.toolCallDialog.selectForToolCallWithReason(anchor, promptTitle, options, abortSignal ? { signal: abortSignal } : undefined);
+        },
+        signal,
+      });
+    },
     budget: dependencies.sessionWakeBudget,
     onArchivedSessions: dependencies.onArchivedSessions,
   };
@@ -450,6 +476,7 @@ export function createDelegationWiring(dependencies: DelegationWiringDependencie
     },
     directoryOf: (sessionId) => dependencies.sessionEntry(sessionId)?.directory ?? dependencies.knownDirectoryOf?.(sessionId) ?? '',
   });
+  leadRuntimeRef = lead;
   const leadRoutes = createSessionLeadRoutes(lead);
 
   return {
@@ -464,6 +491,7 @@ export function createDelegationWiring(dependencies: DelegationWiringDependencie
         briefStore: lead.briefStore,
         isActiveLead: () => lead.isActiveLead(sessionId),
         isEnabled: async () => trust.isSubsessionsEnabled() && await (dependencies.isSubsessionLeadEnabled?.() ?? true),
+        isModelApprovalEnabled: () => dependencies.isSubsessionLeadModelApproval?.() ?? false,
         readDismissedSuggestions: () => lead.readDismissedSuggestions(sessionId),
         writeDigest: (digest, filteredSuggestions) => lead.writeDigest({ sessionId, digest, filteredSuggestions }),
         writeDismissedSuggestions: (dismissed) => lead.writeDismissedSuggestions({ sessionId, dismissed }),

@@ -5,7 +5,7 @@ import path from 'node:path';
 
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
 
-import type { WireJson } from '@pialo/contracts';
+import type { LeadDigestTask, WireJson } from '@pialo/contracts';
 
 import { LEAD_BRIEF_TOOL, LEAD_DIGEST_TOOL, registerLeadTools, type LeadContextEvent, type LeadContextResult, type LeadGateResult, type LeadToolContext, type LeadToolEvent } from './tools.js';
 import { createLeadBriefStore } from './brief-store.js';
@@ -25,11 +25,12 @@ interface DigestCall {
     now: string[];
     news: string[];
     suggestions: string[];
+    tasks?: LeadDigestTask[];
   };
   filteredSuggestions: string[];
 }
 
-const harness = (options: { isActiveLead?: boolean; enabled?: boolean; dataDir: string }) => {
+const harness = (options: { isActiveLead?: boolean; enabled?: boolean; isModelApprovalEnabled?: boolean; dataDir: string }) => {
   const tools = new Map<string, ToolDefinition>();
   let beforeAgentStart: ((event: LeadToolEvent, ctx: LeadToolContext) => Promise<LeadGateResult | LeadContextResult | void>) | undefined;
   let contextHook: ((event: LeadContextEvent) => Promise<LeadGateResult | LeadContextResult | void>) | undefined;
@@ -57,6 +58,7 @@ const harness = (options: { isActiveLead?: boolean; enabled?: boolean; dataDir: 
     briefStore,
     isActiveLead: async () => isActiveLead,
     isEnabled: async () => enabled,
+    isModelApprovalEnabled: async () => options.isModelApprovalEnabled === true,
     writeDigest: async (digest, filteredSuggestions) => {
       digestCalls.push({ digest, filteredSuggestions });
     },
@@ -178,4 +180,36 @@ describe('lead tools', () => {
     expect(reInjected.length).toBe(1);
     expect(JSON.stringify(secondTurn?.messages?.[0])).toContain('pialo-lead-brief');
     });
+
+  test('normalizes structured digest tasks and includes model approval guidance only when enabled', async () => {
+    const off = harness({ dataDir: root, isModelApprovalEnabled: false });
+    const offGate = await off.runGate();
+    expect(offGate?.systemPrompt).not.toContain('Model approval:');
+
+    const on = harness({ dataDir: root, isModelApprovalEnabled: true });
+    const onGate = await on.runGate();
+    expect(onGate?.systemPrompt).toContain('Model approval:');
+
+    await on.briefStore.applyUpdate('lead-1', { brief: '# Goal\nShip D8' });
+    const result = await on.execute({
+      needs_you: [],
+      tasks: [{
+        title: 'Build batching',
+        status: 'done',
+        depends_on: ['Contracts'],
+        elapsed_ms: 95_000,
+        evidence: ['bun test passed'],
+        session_id: 'child-1',
+      }],
+    });
+    expect(result.isError).toBeUndefined();
+    expect(on.digestCalls[0]?.digest.tasks).toEqual([{
+      title: 'Build batching',
+      status: 'done',
+      dependsOn: ['Contracts'],
+      elapsedMs: 95_000,
+      evidence: ['bun test passed'],
+      sessionId: 'child-1',
+    }]);
+  });
 });

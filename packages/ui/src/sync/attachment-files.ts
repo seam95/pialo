@@ -5,6 +5,8 @@ const ACCEPTED_ATTACHMENT_TYPES = [
   "image/webp",
   "image/heic",
   "image/heif",
+  "audio/*",
+  "video/*",
   "application/pdf",
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   "application/vnd.openxmlformats-officedocument.presentationml.presentation",
@@ -103,6 +105,17 @@ const ACCEPTED_ATTACHMENT_TYPES = [
   ".xlsx",
   ".yaml",
   ".yml",
+  ".aac",
+  ".flac",
+  ".m4a",
+  ".mkv",
+  ".mov",
+  ".mp3",
+  ".mp4",
+  ".ogg",
+  ".opus",
+  ".wav",
+  ".webm",
   ".zig",
   ".zsh",
 ] as const
@@ -117,6 +130,17 @@ const PICKER_MIME_EXTENSIONS = new Map<string, string>([
   ["image/heic", "heic"],
   ["image/heif", "heif"],
   ["application/pdf", "pdf"],
+  ["audio/aac", "aac"],
+  ["audio/flac", "flac"],
+  ["audio/mp4", "m4a"],
+  ["audio/mpeg", "mp3"],
+  ["audio/ogg", "ogg"],
+  ["audio/opus", "opus"],
+  ["audio/wav", "wav"],
+  ["video/mp4", "mp4"],
+  ["video/quicktime", "mov"],
+  ["video/webm", "webm"],
+  ["video/x-matroska", "mkv"],
   ["application/vnd.openxmlformats-officedocument.wordprocessingml.document", "docx"],
   ["application/vnd.openxmlformats-officedocument.presentationml.presentation", "pptx"],
   ["application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "xlsx"],
@@ -149,8 +173,21 @@ type AttachmentMimeType =
   | "image/webp"
   | "application/pdf"
   | "text/plain"
+  | `audio/${string}`
+  | `video/${string}`
 
 export type AttachmentInputModality = "text" | "image" | "pdf" | "audio" | "video"
+
+export {
+  PATH_NOTE_MEDIA_TYPE,
+  countShownAttachments,
+  isPathNoteDataUrl,
+  isSavedCopyNoteAttachment,
+  savedCopyNoteId,
+  savedFileNoteName,
+  savedFileNoteText,
+  withRestoredPathNoteMarker,
+} from "@/lib/pi/path-note"
 
 export const getAttachmentInputModality = (mimeType: string): AttachmentInputModality | undefined => {
   const normalizedMimeType = mimeType.toLowerCase().split(";", 1)[0]?.trim() ?? ""
@@ -185,11 +222,22 @@ const SUPPORTED_BINARY_MIMES = new Map<string, AttachmentMimeType>([
   ["application/pdf", "application/pdf"],
 ])
 const SUPPORTED_BINARY_EXTENSIONS = new Map<string, AttachmentMimeType>([
+  ["aac", "audio/aac"],
+  ["flac", "audio/flac"],
   ["gif", "image/gif"],
   ["jpeg", "image/jpeg"],
   ["jpg", "image/jpeg"],
+  ["m4a", "audio/mp4"],
+  ["mkv", "video/x-matroska"],
+  ["mov", "video/quicktime"],
+  ["mp3", "audio/mpeg"],
+  ["mp4", "video/mp4"],
+  ["ogg", "audio/ogg"],
+  ["opus", "audio/opus"],
   ["pdf", "application/pdf"],
   ["png", "image/png"],
+  ["wav", "audio/wav"],
+  ["webm", "video/webm"],
   ["webp", "image/webp"],
 ])
 const TEXT_MIMES = new Set([
@@ -236,12 +284,20 @@ const inspectTextContent = async (file: File): Promise<"text/plain" | undefined>
   return "text/plain"
 }
 
+const mediaMimeOf = (type: string): `audio/${string}` | `video/${string}` | undefined => {
+  if (type.startsWith("audio/")) return `audio/${type.slice("audio/".length)}`
+  if (type.startsWith("video/")) return `video/${type.slice("video/".length)}`
+  return undefined
+}
+
 const attachmentMime = (
   file: File,
 ): AttachmentMimeType | Promise<"text/plain" | undefined> | undefined => {
   const type = declaredMimeOf(file)
   const supportedMime = SUPPORTED_BINARY_MIMES.get(type)
   if (supportedMime) return supportedMime
+  const mediaMime = mediaMimeOf(type)
+  if (mediaMime) return mediaMime
 
   const extension = extensionOf(file.name)
   const fallback = SUPPORTED_BINARY_EXTENSIONS.get(extension)

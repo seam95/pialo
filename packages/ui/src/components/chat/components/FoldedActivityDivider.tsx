@@ -10,7 +10,7 @@ import { ActivityScrollBox } from './ActivityScrollBox';
 import { ChangedFileChip } from './ChangedFileChip';
 import { FoldedActivityGroupBody } from './FoldedActivityGroupBody';
 
-const MAX_INLINE_FILE_CHIPS = 2;
+const MAX_INLINE_FILE_CHIPS = 1;
 
 interface FoldedActivityDividerProps {
     group: FoldedActivityGroup;
@@ -74,7 +74,7 @@ export const FoldedActivityDivider: React.FC<FoldedActivityDividerProps> = ({
         <Icon
             name={expanded ? 'arrow-down-s' : 'arrow-right-s'}
             className={cn(
-                'size-3.5 shrink-0 text-[var(--tools-detail)] transition-opacity',
+                'size-3 shrink-0 text-[var(--tools-detail)] transition-opacity',
                 expanded
                     ? 'opacity-100'
                     : 'opacity-0 group-hover/fold:opacity-100 group-focus-visible/fold:opacity-100 group-has-[:focus-visible]/fold:opacity-100 [@media(hover:none)]:opacity-100',
@@ -89,7 +89,7 @@ export const FoldedActivityDivider: React.FC<FoldedActivityDividerProps> = ({
             className={cn('@container first:pt-0 pt-2 pb-2', className)}
         >
             {showInlineChangedFiles ? (
-                <div className="group/fold flex min-h-6 w-fit max-w-full items-center gap-2 py-0.5 typography-meta text-[var(--tools-description)] select-none">
+                <div className="group/fold flex min-h-8 w-fit max-w-full items-center gap-1.5 py-1 typography-meta text-[var(--tools-description)] select-none">
                     <button
                         type="button"
                         data-folded-activity-trigger="true"
@@ -98,11 +98,11 @@ export const FoldedActivityDivider: React.FC<FoldedActivityDividerProps> = ({
                         aria-expanded={expanded}
                         aria-controls={contentId}
                         title={label}
-                        className="inline-flex min-w-0 shrink-0 cursor-pointer items-center gap-2 rounded-xs transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring"
+                        className="inline-flex min-w-0 shrink-0 cursor-pointer items-center gap-1.5 rounded-xs transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring"
                     >
                         <Icon
                             name={groupIcon}
-                            className="size-4 shrink-0 text-[var(--tools-icon)] transition-colors group-hover/fold:text-foreground"
+                            className="size-3.5 shrink-0 text-[var(--tools-icon)] transition-colors group-hover/fold:text-foreground"
                         />
                         <span className={singleChangedFile ? 'shrink-0' : 'min-w-0 truncate'}>
                             {singleChangedFile ? t('chat.liveActivity.changed') : fileLabel}
@@ -111,14 +111,18 @@ export const FoldedActivityDivider: React.FC<FoldedActivityDividerProps> = ({
                     {singleChangedFile ? (
                         <ChangedFileChip filePath={singleChangedFile.path} />
                     ) : (
-                        <span className="hidden @[460px]:inline-flex min-w-0 items-center gap-2">
-                            {inlineFiles.map((file) => (
-                                <ChangedFileChip key={file.path} filePath={file.path} />
-                            ))}
+                        <>
+                            <span className="hidden @[460px]:inline-flex min-w-0 items-center gap-1.5">
+                                {inlineFiles.map((file) => (
+                                    <ChangedFileChip key={file.path} filePath={file.path} />
+                                ))}
+                            </span>
                             {overflowFileCount > 0 ? (
-                                <span className="shrink-0 text-[var(--tools-detail)]">+{overflowFileCount}</span>
+                                <span className="shrink-0 text-[var(--tools-detail)]">
+                                    {t('chat.liveActivity.moreChangedFiles', { count: overflowFileCount })}
+                                </span>
                             ) : null}
-                        </span>
+                        </>
                     )}
                     {summary.hasCompleteDiff && (summary.additions > 0 || summary.deletions > 0) ? (
                         <DiffCount added={summary.additions} removed={summary.deletions} />
@@ -136,11 +140,11 @@ export const FoldedActivityDivider: React.FC<FoldedActivityDividerProps> = ({
                     aria-expanded={expanded}
                     aria-controls={contentId}
                     title={label}
-                    className="group/fold inline-flex h-auto min-h-6 w-fit max-w-full cursor-pointer items-center justify-start gap-2 rounded-md py-0.5 text-[var(--tools-description)] select-none transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring"
+                    className="group/fold inline-flex h-auto min-h-8 w-fit max-w-full cursor-pointer items-center justify-start gap-1.5 rounded-md py-1 text-[var(--tools-description)] select-none transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring"
                 >
                     <Icon
                         name={groupIcon}
-                        className="size-4 shrink-0 text-[var(--tools-icon)] transition-colors group-hover/fold:text-foreground"
+                        className="size-3.5 shrink-0 text-[var(--tools-icon)] transition-colors group-hover/fold:text-foreground"
                     />
                     {fileLabel ? (
                         <span className="inline-flex min-w-0 shrink items-center gap-1.5 typography-meta">
@@ -172,7 +176,7 @@ export const FoldedActivityDivider: React.FC<FoldedActivityDividerProps> = ({
                         scrollId={contentId}
                         autoFollow={false}
                         className="mt-2"
-                        contentClassName="relative ms-2 ps-4 before:pointer-events-none before:absolute before:inset-y-0 before:inset-s-0 before:border-s before:border-edge-muted"
+                        contentClassName="relative ms-2 ps-4 before:pointer-events-none before:absolute before:inset-y-0 before:inset-s-[-1px] before:border-s before:border-edge-muted"
                     >
                         <div data-folded-activity-group-body="true" className="min-w-0">
                             <FoldedActivityGroupBody messages={messages} />

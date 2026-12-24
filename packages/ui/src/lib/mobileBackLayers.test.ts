@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { Window } from 'happy-dom';
-import { closeTopmostBackLayer, isTopmostBackLayer, registerBackLayer } from './mobileBackLayers';
+import { closeAllBackLayers, closeTopmostBackLayer, isTopmostBackLayer, registerBackLayer } from './mobileBackLayers';
 
 describe('mobile back layers', () => {
   const cleanups: Array<() => void> = [];
@@ -59,5 +59,14 @@ describe('mobile back layers', () => {
     expect(closeTopmostBackLayer()).toBe(true);
     expect(keys).toEqual(['Escape']);
     expect(closed).toEqual([]);
+  });
+
+  test('closeAllBackLayers invokes dismiss instead of step-back close in reverse order', () => {
+    const events: string[] = [];
+    cleanups.push(registerBackLayer(() => events.push('first-step'), () => events.push('first-dismiss')));
+    cleanups.push(registerBackLayer(() => events.push('second-step'), () => events.push('second-dismiss')));
+
+    closeAllBackLayers();
+    expect(events).toEqual(['second-dismiss', 'first-dismiss']);
   });
 });

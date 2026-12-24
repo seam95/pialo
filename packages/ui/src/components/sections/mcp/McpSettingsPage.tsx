@@ -20,8 +20,10 @@ import { SettingsPageLayout } from '@/components/sections/shared/SettingsPageLay
 import { SettingsSection } from '@/components/sections/shared/SettingsSection';
 import { ProviderLoginDialog } from '@/components/sections/shared/ProviderLoginDialog';
 import { McpImportPanel } from './McpImportPanel';
+import { McpSwitchRuntimeOnlyCheckbox } from './McpSwitchRuntimeOnlyCheckbox';
 import { McpServerDetail } from './McpServerDetail';
 import { McpServerEditorDialog } from './McpServerEditorDialog';
+import { useMcpPendingSelection } from '@/hooks/useMcpPendingSelection';
 import {
   MCP_STATE_DOT_CLASS,
   MCP_STATE_LABEL_KEY,
@@ -57,6 +59,10 @@ export const McpWorkbench: React.FC<{ directory: string | null }> = ({ directory
 
   const backToList = (): void => { setSelection(null); };
   useCapabilityDetailReset(backToList, `${directory ?? ''}\0${runtimeKey}`);
+
+  useMcpPendingSelection(directory, actions.status, actions.loading, (scope, name) => {
+    setSelection({ directory, runtimeKey, scope, name });
+  });
 
   const servers = actions.status?.servers ?? [];
   const filtered = servers.filter((server) => (
@@ -220,6 +226,11 @@ export const McpWorkbench: React.FC<{ directory: string | null }> = ({ directory
                   {t('settings.capability.globalDisabled')}
                 </span>
               ) : null}
+              {server.temporary ? (
+                <span className="typography-micro text-muted-foreground">
+                  {t('settings.mcp.workbench.temporaryBadge')}
+                </span>
+              ) : null}
               {hostUnknown ? (
                 <span className="typography-micro text-[var(--status-warning)]">
                   {t('settings.mcp.workbench.hostTooOld')}
@@ -351,6 +362,9 @@ export const McpWorkbench: React.FC<{ directory: string | null }> = ({ directory
       ) : null}
 
       <SettingsSection settingsItem="mcp.servers">
+        <div className="mb-3">
+          <McpSwitchRuntimeOnlyCheckbox />
+        </div>
         {actions.loading && !actions.status ? (
           <p className="typography-meta text-muted-foreground">{t('settings.capability.state.loading')}</p>
         ) : servers.length === 0 ? (

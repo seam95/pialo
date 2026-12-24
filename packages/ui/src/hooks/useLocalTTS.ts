@@ -1,6 +1,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { runtimeFetch } from '@/lib/runtime-fetch';
+import { languageVoiceRequest } from '@/lib/voice/languageVoices';
 import type { ReadingPlayback } from '@/lib/voice/readingAudioFocus';
 
 export interface LocalTTSSpeakOptions {
@@ -163,6 +164,7 @@ export function useLocalTTS(): UseLocalTTSReturn {
                     ...(typeof options?.speed === 'number' ? { speed: options.speed } : {}),
                     language: options?.language,
                     languageSample,
+                    ...languageVoiceRequest('local', options?.language),
                 }),
                 signal: session.abort.signal,
             });

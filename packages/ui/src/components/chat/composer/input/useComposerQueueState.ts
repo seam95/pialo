@@ -9,7 +9,7 @@ type Dependencies = {
 };
 
 type ComposerQueueState = Pick<ReturnType<typeof useMessageQueueStore.getState>,
-    'addToQueue' | 'takeForSend' | 'followUpBehavior'> & {
+    'addToQueue' | 'takeForSend' | 'withdrawSteeringMessage' | 'deferSteeringToFollowUp' | 'followUpBehavior'> & {
     popQueuedToInput: ReturnType<typeof useMessageQueueStore.getState>['popToInput'];
     queuedMessages: QueuedMessage[];
     messageQueueTarget: ReturnType<typeof createMessageQueueTarget> | null;
@@ -56,8 +56,13 @@ export function useComposerQueueState({
 
     const popQueuedToInput = useMessageQueueStore((state) => state.popToInput);
 
+    const withdrawSteeringMessage = useMessageQueueStore((state) => state.withdrawSteeringMessage);
+
+    const deferSteeringToFollowUp = useMessageQueueStore((state) => state.deferSteeringToFollowUp);
+
     return {
-        queuedMessages, messageQueueTarget, addToQueue, popQueuedToInput, takeForSend, followUpBehavior,
+        queuedMessages, messageQueueTarget, addToQueue, popQueuedToInput, takeForSend,
+        withdrawSteeringMessage, deferSteeringToFollowUp, followUpBehavior,
         parentMessageQueueTarget,
     };
 }

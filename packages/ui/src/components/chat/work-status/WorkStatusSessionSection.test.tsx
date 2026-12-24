@@ -282,7 +282,7 @@ describe('WorkStatusSessionSection', () => {
     });
   };
 
-  test('renders headline usage, single meter with reserve, cache hit, open-context action, and omits duplicated breakdown tables', async () => {
+  test('renders compact context ring row, remaining space, cache hit, open-context action, and omits duplicated breakdown tables', async () => {
     const openedOverviews: string[] = [];
     useUIStore.setState({ openContextOverview: (dir) => { openedOverviews.push(dir); } });
 
@@ -296,8 +296,8 @@ describe('WorkStatusSessionSection', () => {
     expect(text).toContain('Context');
     expect(text).toContain('57.0%');
     expect(text).toContain('57K / 100K');
-    expect(text).toContain('Cache hit');
-    expect(text).toContain('80.4%');
+    expect(text).toContain('Cache 80.4%');
+    expect(text).toContain('43K free');
 
     expect(harness.host.querySelector('[data-session-breakdown]')).toBeNull();
     expect(harness.host.querySelector('[data-session-group]')).toBeNull();
@@ -305,11 +305,12 @@ describe('WorkStatusSessionSection', () => {
     expect(text).not.toContain('MCP tools (deferred)');
 
     expect(harness.host.querySelectorAll('[data-breakdown-segment]')).toHaveLength(0);
-    const fill = harness.host.querySelector<HTMLElement>('[data-context-fill]');
-    expect(Number.parseFloat(fill?.style.width ?? '')).toBeCloseTo(57, 5);
-    const reserve = harness.host.querySelector<HTMLElement>('[data-reserve-meter]');
-    expect(reserve).not.toBeNull();
-    expect(reserve?.style.width).toBe('15%');
+    expect(harness.host.querySelector('[data-context-fill]')).toBeNull();
+    expect(harness.host.querySelector('[data-reserve-meter]')).toBeNull();
+    const ring = harness.host.querySelector<SVGElement>('[data-context-ring]');
+    expect(ring).not.toBeNull();
+    const arc = ring?.querySelectorAll('circle')[1];
+    expect(Number.parseFloat(arc?.getAttribute('stroke-dashoffset') ?? '')).toBeLessThan(2 * Math.PI * 8);
     expect(harness.host.querySelector('[data-high-water-compact]')).toBeNull();
 
     const openButtons = harness.host.querySelectorAll<HTMLButtonElement>('button[aria-label="Open context panel"]');
@@ -319,7 +320,7 @@ describe('WorkStatusSessionSection', () => {
     expect(harness.reports.at(-1)).toEqual(['session', true]);
   });
 
-  test('renders a single context fill bar without breakdown rows and avoids re-renders on text streaming', async () => {
+  test('renders compact ring without horizontal meter or breakdown rows and avoids re-renders on text streaming', async () => {
     await render();
     await setSessionMessages(
       [assistantMessage('a1', { input: 59_000, output: 1_000 }, 'stop')],
@@ -329,7 +330,9 @@ describe('WorkStatusSessionSection', () => {
     const text = harness.host.textContent ?? '';
     expect(text).toContain('60.0%');
     expect(text).toContain('60K / 100K');
-    expect(harness.host.querySelector<HTMLElement>('[data-context-fill]')?.style.width).toBe('60%');
+    expect(text).toContain('40K free');
+    expect(harness.host.querySelector('[data-context-ring]')).not.toBeNull();
+    expect(harness.host.querySelector('[data-context-fill]')).toBeNull();
     expect(harness.host.querySelector('[data-breakdown-segment]')).toBeNull();
     expect(harness.host.querySelector('[data-session-breakdown]')).toBeNull();
 

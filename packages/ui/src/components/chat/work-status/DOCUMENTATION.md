@@ -1,6 +1,6 @@
 # Work-status panel
 
-这张卡片渲染在对话记录右侧，与上下文面板共用右侧槽位。它报告当前会话的上下文占用、自动压缩预留与高水位压缩操作、缓存命中、轮次统计（回答速度、整个请求速度、耗时与 Token）、Git 工作、子智能体、运行中的后台命令、固定消息和待办计划。分类明细表、指令文件、技能和 MCP 工具拆解只在右侧上下文面板显示。
+这张卡片渲染在对话记录右侧，与上下文面板共用右侧槽位。它报告当前会话的上下文占用、自动压缩预留与高水位压缩操作、缓存命中、轮次统计（回答速度、整个请求速度、耗时与 Token）、Git 工作、子智能体、运行中的后台命令、固定消息、待办计划、已加载/已注入的 Skills 与 MCP 服务器入口。分类明细表、指令文件与 MCP 工具拆解只在右侧上下文面板显示。
 
 ## Ownership
 
@@ -30,7 +30,7 @@ own data fetching and reconciliation; the layout's right slot owns column width.
 - The Project section reports attention, branch, ahead and behind, a nested
   repository's path, and changed files. Changed files come from Git status, not
   from the session.
-- “会话”区块（`WorkStatusSessionSection`）只展示当前最核心的状态与高频入口：标题栏右侧附带直达右侧“上下文”面板的操作按钮（仅桌面端），主体采用与全卡一致的“左标签、右主值”节奏：第一行左侧固定为“上下文”、右侧显示使用率百分比（80% / 90% 分别按警告与错误语义高亮），下方使用单色主进度条搭配右侧淡灰斜纹与细刻度线表示自动压缩预留区（彩色分段条与图例保留在右侧“上下文”面板中，`WorkStatusSegmentedMeter` 仅供该面板复用），进度条下方以小字显示 `已用 / 上限` 与右侧费用（有子智能体费用时保留拆分说明），再往下是“缓存命中率”行。当上下文未压缩且占用达到 80% 及以上时，进度条下方露出一行高水位提示（展示距自动压缩余量及一键“压缩”按钮，在忙碌、未就绪或压缩进行中禁用，失败时弹出错误 toast）。上下文窗口分类明细表与指令文件、技能、MCP 工具下钻列表不再放在工作状态卡内，统一在右侧“上下文”面板查看。
+- “会话”区块（`WorkStatusSessionSection`）只展示当前最核心的状态与高频入口：标题栏右侧附带直达右侧“上下文”面板的操作按钮（仅桌面端），主体采用紧凑双行布局：第一行复用 `ContextRing` 微环作为前导图标，左侧固定为“上下文”、右侧显示使用率百分比（80% / 90% 分别按警告与错误语义高亮）和 `已用 / 上限`（不再单独渲染占整行的空横条；彩色分段条与图例保留在右侧“上下文”面板中，`WorkStatusSegmentedMeter` 仅供该面板复用），悬停该行可查看距自动压缩余量；桌面端第二行左侧显示简短缓存命中率、右侧显示剩余空间与总费用（存在子智能体费用拆分时额外保留一行说明），手机端保留独立的“缓存命中率”行。当上下文未压缩且占用达到 80% 及以上时，第一行下方露出一行高水位提示（展示距自动压缩余量及一键“压缩”按钮，在忙碌、未就绪或压缩进行中禁用，失败时弹出错误 toast）。上下文窗口分类明细表与指令文件、MCP 工具下钻列表不再放在工作状态卡内，统一在右侧“上下文”面板查看；工作状态卡内的 `skills` 分区只展示已加载技能清单与描述注入来源摘要。`ContextRing` 定义在 `WorkStatusPrimitives.tsx` 并由 `ContextRailUsage.tsx` 继续导出，避免跨目录反向依赖。当会话已加载消息中包含图片（`file` 图片部件、工具 `attachments` 图片或正文中的 `data:image/` 与本地 Markdown 图片）时，区块底部追加默认折叠的“图片 · N”行（`WorkStatusImages`），切换会话自动折叠；展开后以 `@container` 3/4 列网格按视口懒解码缩略图，左键复用 `ToolOutputDialog` 灯箱画廊（含缩放、缩略图条与批注回传），右键菜单带 `data-work-status-popup` 触发 `requestMessageFocus` 跳回原消息并收起浮层。尚无上下文读数但已有图片时，仅渲染图片画廊行，不显示空的上下文占位行。
 - Worktree bootstrap transiently holds setup files that the initial reset
   removes, so changed files stay hidden until the bootstrap settles; the panel
   then forces one status fetch before showing the row.
@@ -253,8 +253,12 @@ and a laptop are set up apart anyway, as the drawer's tabs already are.
 ## Data sources
 
 Everything except MCP status is read from already-warm caches. The panel adds
-no aggregated endpoint; its one direct read, `mcp.status`, feeds a single count
-and is shared with no other block.
+no aggregated endpoint; its direct reads are `mcp.status` (feeding the MCP jump
+rows), `session.contextBreakdown` (fetched once per panel and shared with the
+session and Skills sections), and the already-existing context breakdown hook.
+The `mcp` card shares `useMcpSettings` for live status; it no longer renders
+toggles or folds disabled servers, and each server row opens its detail in the
+global or project MCP settings page.
 
 | Block | Source | Notes |
 |---|---|---|
@@ -263,7 +267,9 @@ and is shared with no other block.
 | Branch, ahead/behind, attention | `useGitStore` directory state through `useNestedGitDirectory` | warmed via `runBackgroundNetworkTask(ensureStatus)` and refreshed from Git mutation hints |
 | Changed files | `useGitStore` status `files` + `diffStats` | working tree, not session-authored edits |
 | Project label | `resolveProjectForSessionDirectory` over the project list | worktree-aware resolution |
-| Session breakdown & compaction | `session.contextBreakdown` via `useSessionContextBreakdown`, `usePiSettingsStore`, `compactSession` | refetches on scope, idle transition, message count, model, MCP/catalog updates, or reconnect; never per stream chunk |
+| Session breakdown & compaction | `session.contextBreakdown` via `useSessionContextBreakdown` in `WorkStatusSectionList` (one request shared by the session and Skills sections), `usePiSettingsStore`, `compactSession` | refetches on scope, idle transition, message count, model, MCP/catalog updates, or reconnect; never per stream chunk |
+| Skills | `useLoadedSkills` for full-body loads (`loadedSkills.ts`) and the shared `session.contextBreakdown` result for injected descriptions and token totals | manual-only skills and out-of-catalog reads can load bodies without belonging to the injected set, so the two counts are shown side by side rather than as a ratio |
+| 会话图片画廊 | `sessionImages.ts` 经 `useSessionMessagesSelector`（`watchParts: true` + `isSameSessionImageList`）倒序扫描已加载消息部件 | 不依赖额外后端接口；`partImageCache` 按部件数组引用缓存；Pi 图片经 `fetchPiImageBlob`、本地 Markdown 图片经 `loadMessageImageBlob`，缩略图经 `useStripVisibility` + `runBackgroundNetworkTask` + `useThumbnailBitmap` 按视口解码 |
 | Subagents | child sessions from `useAllLiveSessions` (`parentID`, `kind !== 'subsession'`) + `useAllSessionStatuses`; per-row cost from `useSubagentCostRollup`'s `perChildCost` (each child's own subtree total, so nested subagent-of-subagent cost rolls up under its immediate parent row); all of it in `useSubagentRows`, shared with the Subagents panel | |
 | Subagent activity and context | the child's own messages and parts in the directory store (`subagentActivity.ts`, `SubagentLive.tsx`), one leaf subscription per row | see *What a subagent is doing* below |
 | Subagent report | the newest `<subagent>` report in the parent: a report message for a background run, the call's own result for a foreground one (`useSubagentReports`) | recomputed when the parent's message list changes (per message, never per streamed part), with each message's and each part array's reports cached; nothing is read while the session has no subagents |
@@ -492,7 +498,7 @@ for it.
 
 “会话”区块与右侧 Context 面板共享 `useSessionContextBreakdown`，通过 `session.contextBreakdown` 获取窗口拆解与预留线比例。流式输出期间，钩子仅在会话切换、从忙碌回到空闲、空闲态消息数或模型变化、目录资源或 MCP 状态变更以及连接重连时重新请求，按增量文本分片刷新目录 store 不会触发 RPC；如果后台正在补充上下文而尚未产生新完成回复，前端用实测 `liveTotalTokens` 与上次拆解总量之差归入“上次统计后新增”段。
 
-卡片的上下文摘要选择器仅在 `message[sessionId]` 引用变化且 `contextUsage`、`lastReplyCacheHit`、`hasAssistant` 或 `hasRunningCompaction` 实质变化时触发重渲染，确保流式正文增量不引起工作状态卡频繁重绘。`loadedSkills.ts` 与 `useLoadedSkills` 保留给右侧 Context 面板统计本会话已加载技能使用。
+卡片的上下文摘要选择器仅在 `message[sessionId]` 引用变化且 `contextUsage`、`lastReplyCacheHit`、`hasAssistant` 或 `hasRunningCompaction` 实质变化时触发重渲染，确保流式正文增量不引起工作状态卡频繁重绘。`useSessionContextBreakdown` 在 `WorkStatusSectionList` 只调用一次，再把结果分别传给会话区块与 Skills 分区（两个子区块仅在未收到外部 `breakdown` prop 时自行调用，例如独立测试或单独使用），避免同一面板重复请求。`loadedSkills.ts` 与 `useLoadedSkills` 同时服务工作状态卡的 Skills 分区与右侧 Context 面板。
 
 ### Why the cache row shows the last reply and not session totals
 
@@ -622,7 +628,7 @@ The Subagents section defaults to collapsed and stays collapsed when subagents
 appear, leaving the user's manual toggle in charge. While collapsed, any child
 rows waiting on a permission or question remain visible below the heading so
 blockers are never hidden. When one or more subagents are running or queued, the
-heading summary renders `ActivityWave` beside `busy/total` with an accessible
+heading summary renders a subagent mark (`robot-2` by default, or `ProgressGlyph` when `animatedActivityIndicators` is enabled) beside `busy/total` with an accessible
 running count label (`chat.workStatus.subagent.runningProgress`) to distinguish
 it from the Tasks section's `done/total` completion count.
 
@@ -659,6 +665,24 @@ The scroll offset is restored in the scroller's callback ref, at the moment it
 attaches, and read through `useUIStore.getState()` rather than a subscription —
 subscribing would fight the user mid-scroll. Writes are coalesced to one per
 animation frame.
+
+## Card layout, folding, and toggle shortcut
+
+桌面端整个工作状态面板合并成唯一一张 `.tr-tile.tr-work-status-card` 卡片直接渲染在聊天背景上，列本身不再带底色或侧边框，内部各区块不再各自描边。分区按三个语义大类归组：`context`（项目、会话与图片）、`execution`（任务、子智能体、后台命令、固定消息）、`info`（轮次统计、Skills、MCP）；样式仅在 DOM 中相邻两个可见区块的 `data-work-status-category` 不同时插入一条左右内缩 `0.625rem` 的 `1px` 细线（不贴外边框），空区块不渲染因而不会产生双细线或悬空线，组内仅靠轻留白区分。当“项目”与“会话”在排序中相邻且均可见时，两者合并进同一个无标题头的区块。面板高度通过外层 `WorkStatusPanelCard` 上的 `useSettledHeightMorphRef(settleKey)` 仅在用户交互后或内容稳定 1500 ms 后才做高度缓动，折叠展开的新行使用 `.tr-status-reveal` 做可合成的透明度过渡。移动端（`WorkStatusTouchContext`）保持既有分组卡片与间距不变。
+
+- **MCP 默认隐藏且点击直达详情。** `workStatusHiddenSections` 默认包含 `'mcp'`（`v41` 迁移仅对 `workStatusHiddenSectionsExplicit !== true` 的旧配置补上 `'mcp'`，不覆盖用户主动保留的设置）。开启后 MCP 分区去掉开关按钮和禁用折叠，展开即可查看每个服务器的状态圆点、名称与来源（全局或项目）；点击某一项通过 `useMcpPendingSelectionStore` 写入待选目标，并分别跳到全局 MCP 设置或当前项目（含 worktree 归属到项目根目录）的 MCP 能力页自动打开该服务器详情。
+- **Skills 无灰底平铺展开。** 新增 `skills` 分区，默认折叠，复用上下文拆解接口的 `breakdown.skills`（已排除 `disableModelInvocation` 手动技能）与 `useLoadedSkills`（覆盖命令展开、读取 `SKILL.md`、工具调用与附加技能）。标题行并列显示 `{loaded} 已用 · {injected} 注入`（不画比例条或 `loaded/injected`，避免把手动技能或目录外读取误算成注入集合的子集）；展开后不使用灰底或额外小标题，直接列出已加载技能名与触发方式，底部一行安静展示常驻描述 token 与可点击的全局/项目计数入口（内置数收进提示气泡）。
+- 桌面端“会话”区块在进度条与 `已用 / 上限` 下方使用简短缓存文案（`Cache {value}`），鼠标悬停或键盘聚焦时展示完整的缓存命中名称与说明；移动端保持独立“缓存命中”行。
+- 子智能体列表将进行中与阻塞行始终置于顶部并保持可见，仅在已完成行超出 2 条且至少会隐藏 2 条时折叠其余已完成项（虚拟列表仅作用于可见集合）。待办列表超过 5 条、固定消息超过 3 条时使用 `WorkStatusRowFold` 折叠。折叠行箭头在收起时向下（`arrow-down-s`），展开后向上（`arrow-up-s`），与行移动方向一致。
+- `HeaderWorkStatusToggle` 通过 `useWorkStatusToggle` 与可配置的 `toggle_work_status` 快捷键（默认 `mod+alt+b`）共享同一切换逻辑，在提示气泡中展示当前绑定；窄视口下即使面板此前关闭，首次触发也会直接启用并打开浮层。
+
+### Why category dividers use CSS adjacent sibling selectors
+
+按 `sectionOrder` 静态计算分割线位置会在某一类目里的区块全部返回 `null` 时留下连续两条细线或悬空线，而靠 JS 汇总 presence 又会多一轮 effect 闪烁。直接在每个桌面端 `<section>` 上写 `data-work-status-category`，用相邻兄弟选择器判断类别切换，既零闪烁又天然兼容用户在「管理分区」中任意拖动排序。
+
+### Why pending MCP selection validates the status snapshot directory
+
+`useMcpSettings` 在切换 `directory` 后异步清空旧的 `status`，如果从工作状态栏跳到另一个项目的 MCP 能力页时立刻拿旧快照比对并清空 pending 目标，会丢失自动打开详情的请求。`useMcpPendingSelection` 先核对 `status.directory` 与当前页目录一致（全局页为 `null`）后再匹配；一旦本页数据到位但不匹配 pending 或加载失败（`status === null` 且 `loading === false`）就清掉 pending，避免残留目标在之后某次打开 MCP 页时误触发详情。若项目级服务器所属目录没有对应已注册项目，`openMcpServerSettings` 不写入 pending，只打开项目 MCP 能力页。
 
 ## Not implemented yet
 

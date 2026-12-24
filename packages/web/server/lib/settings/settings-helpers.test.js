@@ -70,6 +70,19 @@ const createTestHelpersWithRealSanitizers = () => {
 };
 
 describe('settings helpers', () => {
+  it('migrates the legacy attachment setting and persists one explicit mode', () => {
+    const helpers = createTestHelpers();
+    expect(helpers.formatSettingsResponse({ savePastedImagesAsFiles: true }).attachmentSaveMode).toBe('pasted-images');
+    expect(helpers.formatSettingsResponse({ savePastedImagesAsFiles: false }).attachmentSaveMode).toBe('none');
+    expect(helpers.sanitizeSettingsUpdate({ attachmentSaveMode: true })).not.toHaveProperty('attachmentSaveMode');
+    for (const attachmentSaveMode of ['none', 'pasted-images', 'all']) {
+      const changes = helpers.sanitizeSettingsUpdate({ attachmentSaveMode });
+      const persisted = helpers.mergePersistedSettings({ savePastedImagesAsFiles: true }, changes);
+      expect(persisted).not.toHaveProperty('savePastedImagesAsFiles');
+      expect(helpers.formatSettingsResponse(persisted).attachmentSaveMode).toBe(attachmentSaveMode);
+    }
+  });
+
   it('ignores removed settings from older clients and stored documents', () => {
     const helpers = createTestHelpers();
     const removed = {
@@ -486,6 +499,14 @@ describe('settings helpers', () => {
     expect(helpers.sanitizeSettingsUpdate({ desktopKeepAwakeEnabled: false })).toEqual({
       desktopKeepAwakeEnabled: false,
     });
+  });
+
+  it('accepts the five desktopKeepAwakeMode values and drops anything else', () => {
+    const helpers = createTestHelpers();
+    for (const mode of ['off', 'working', 'plugged', 'working-or-plugged', 'always']) {
+      expect(helpers.sanitizeSettingsUpdate({ desktopKeepAwakeMode: mode })).toEqual({ desktopKeepAwakeMode: mode });
+    }
+    expect(helpers.sanitizeSettingsUpdate({ desktopKeepAwakeMode: 'invalid' })).toEqual({});
   });
 
   it('accepts the two update channels and drops anything else', () => {
@@ -906,7 +927,7 @@ describe('settings registry gate', () => {
     lastDirectory: '/home/testuser/project', homeDirectory: '/home/testuser',
     projects: [{ id: 'p', path: '/home/testuser/project' }], activeProjectId: 'p',
     securityScopedBookmarks: ['bookmark'], pinnedDirectories: ['/home/testuser/project'],
-    desktopLanAccessEnabled: true, desktopKeepAwakeEnabled: true, desktopMinimizeToTrayEnabled: true, desktopUpdateChannel: 'canary', serverUpdateChannel: 'canary', desktopLinuxNativeFrame: true, sidebarShowChatsSection: false, sidebarShowWorkSection: false, sidebarShowPinnedSection: true, sidebarDetailedZoneRows: true, sidebarShowSessionTime: false, sidebarWorktreeNameByBranch: true,
+    desktopLanAccessEnabled: true, desktopKeepAwakeEnabled: true, desktopKeepAwakeMode: 'working', desktopMinimizeToTrayEnabled: true, desktopUpdateChannel: 'canary', serverUpdateChannel: 'canary', desktopLinuxNativeFrame: true, sidebarShowChatsSection: false, sidebarShowWorkSection: false, sidebarShowPinnedSection: true, sidebarDetailedZoneRows: true, sidebarShowSessionTime: false, sidebarGroupWorktreeSessions: false, sidebarWorktreeNameByBranch: true,
     desktopUiPassword: 'secret', skillCatalogs: [{ id: 'c', label: 'C', source: 'https://x' }],
     defaultGitIdentityId: 'global', permissionAutoAccept: { sessions: { s: true }, revision: 1 }, permissionDefaultMode: 'safety',
     agentScheduleToolEnabled: true, agentTodosToolEnabled: true, agentVisualizeEnabled: true, visualizeOfflineOnly: false, agentBackgroundCommandsToolEnabled: true, agentWorktreeToolEnabled: true, agentPlanModeEnabled: true, planModeDirectory: 'docs/plans',
@@ -924,12 +945,13 @@ describe('settings registry gate', () => {
     chatRenderMode: 'live', activityRenderMode: 'summary', activityCollapseTiming: 'next-input', mermaidRenderingMode: 'svg', userMessageRenderingMode: 'markdown', collapsibleUserMessages: true,
     stickyUserHeader: true, promptNavigatorEnabled: true, chatWidth: 'wider', wideChatLayoutEnabled: true, showSplitAssistantMessageActions: true, showToolFileIcons: true,
     selectionApprovalText: 'Agreed.',
+    selectionQuickReplies: [{ icon: 'thumb-up', prompt: 'Agreed.' }],
     copyMessagesAsPlainText: true, toolJsonViewMode: 'raw',
     diffLayoutPreference: 'inline', diffWrapLines: true, diffHideWhitespace: true,
     gitChangesViewMode: 'tree', directoryShowHidden: true, filesViewShowGitignored: true,
     fileEditorKeymap: 'vim', fileEditorVimMappings: 'inoremap jk <Esc>', autoSaveEnabled: true, fileEditorWrapLines: false, openLinksInBrowserPanel: true, liveBrowserTabLimit: 8, agentBrowserSharesLogins: true, openTrackerLinksOnBoard: true, autoCreateWorktree: true, sessionTabsEnabled: true,
     allowPromptingSubagentSessions: true, inputSpellcheckEnabled: true, enterToSend: true, enterToSendConfigured: true, mobileReturnKeySends: true,
-    largeTextPasteBehavior: 'attach', savePastedImagesAsFiles: true, followUpBehavior: 'steer', queueModeEnabled: true, inputHistoryScope: 'global', inputHistoryLimit: 40,
+    largeTextPasteBehavior: 'attach', attachmentSaveMode: 'all', followUpBehavior: 'steer', queueModeEnabled: true, inputHistoryScope: 'global', inputHistoryLimit: 40,
     fontSize: 100, uiFontSize: 16, codeFontSize: 14, uiFont: 'inter', monoFont: 'jetbrains-mono', customUiFont: 'Maple Mono NF CN', customMonoFont: 'Maple Mono', uiFontWeight: 'balanced', padding: 100, cornerRadius: 8,
     shortcutOverrides: { 'chat.send': 'mod+enter' },
     defaultModel: 'anthropic/claude', defaultVariant: 'high', defaultAgent: 'build', smallModelUseDefault: false, smallModelOverride: 'anthropic/haiku', smallModelVariant: 'high',
@@ -938,7 +960,7 @@ describe('settings registry gate', () => {
     recentModels: [{ providerID: 'anthropic', modelID: 'claude' }], lastSelectedModel: 'anthropic/claude', recentAgents: ['build'], favoriteAgents: ['build'], recentEfforts: { 'anthropic/claude': ['high'] }, lastUsedEfforts: { 'anthropic/claude': 'high', 'openai/gpt-5': null }, providerOrder: ['anthropic'],
     sessionWorkEnabled: true, sessionReviewOfferEnabled: true, sessionGoalEnabled: true, sessionGoalChecker: 'small-model', sessionGoalMaxAutoTurns: 50, sessionGoalDefaultBudgetEnabled: true, sessionGoalDefaultBudget: 5,
     summarizeLastMessage: true, summaryThreshold: 100, summaryLength: 50, maxLastMessageLength: 200,
-    nativeNotificationsEnabled: true, notificationMode: 'always', notifyOnSubtasks: true, notifyOnCompletion: true, notifyOnPullRequests: true, notifyOnError: true, notifyOnQuestion: true,
+    nativeNotificationsEnabled: true, notificationMode: 'always', notifyOnSubtasks: true, notifyOnCompletion: true, notifyOnPullRequests: true, notifyOnError: true, notifyOnSubagentErrors: true, notifyOnQuestion: true,
     notificationTemplates: { completion: { title: 't', message: 'm' } },
     usageDisplayMode: 'usage', usageDropdownProviders: ['anthropic'], usageSelectedModels: { anthropic: ['claude'] }, usageCollapsedFamilies: { anthropic: ['f'] },
     usageExpandedFamilies: { anthropic: ['f'] }, usageModelGroups: { anthropic: { customGroups: [{ id: 'g', label: 'G', models: ['claude'], order: 0 }] } },
@@ -948,6 +970,41 @@ describe('settings registry gate', () => {
     customProviderIcons: { 'campus-llm': 'cloud' },
     customProviderLogos: { acme: { mime: 'image/png', updatedAt: 1 } },
   };
+
+  it('keeps known selection quick reply icons, caps the list and drops malformed entries', () => {
+    const helpers = createTestHelpers();
+    expect(helpers.sanitizeSettingsUpdate({
+      selectionQuickReplies: [
+        { icon: 'thumb-up', prompt: 'Sounds good' },
+        { icon: 'question-mark', prompt: 'x'.repeat(1200) },
+        { icon: 'unknown', prompt: 'dropped' },
+        { icon: 'bug', prompt: 42 },
+        { icon: 'fire', prompt: 'a' },
+        { icon: 'book-open', prompt: 'b' },
+        { icon: 'search', prompt: 'c' },
+        { icon: 'sparkling', prompt: 'd' },
+      ],
+    })).toEqual({
+      selectionQuickReplies: [
+        { icon: 'thumb-up', prompt: 'Sounds good' },
+        { icon: 'fire', prompt: 'a' },
+        { icon: 'book-open', prompt: 'b' },
+        { icon: 'search', prompt: 'c' },
+        { icon: 'sparkling', prompt: 'd' },
+      ],
+    });
+    expect(helpers.sanitizeSettingsUpdate({ selectionQuickReplies: [] })).toEqual({ selectionQuickReplies: [] });
+    expect(helpers.sanitizeSettingsUpdate({ selectionQuickReplies: [{ icon: 'check', prompt: 'Use this version' }] }))
+      .toEqual({ selectionQuickReplies: [{ icon: 'check', prompt: 'Use this version' }] });
+    expect(helpers.sanitizeSettingsUpdate({ selectionQuickReplies: [{ icon: 'checkbox-circle', prompt: 'Use this version' }] }))
+      .toEqual({});
+    expect(helpers.sanitizeSettingsUpdate({ selectionQuickReplies: 'thumb-up' })).toEqual({});
+    const invalid = helpers.sanitizeSettingsUpdate({ selectionQuickReplies: null });
+    expect(helpers.mergePersistedSettings({ selectionQuickReplies: [{ icon: 'bug', prompt: 'previous' }] }, invalid).selectionQuickReplies)
+      .toEqual([{ icon: 'bug', prompt: 'previous' }]);
+    const legacy = helpers.sanitizeSettingsUpdate({ selectionApprovalText: 'Keep this' });
+    expect(helpers.formatSettingsResponse(JSON.parse(JSON.stringify(helpers.mergePersistedSettings({}, legacy)))).selectionApprovalText).toBe('Keep this');
+  });
 
   it('accepts a valid value for every persistable registry key (no server-side drift)', () => {
     // The shared test helpers stub the injected list sanitizers to `undefined`
@@ -1071,5 +1128,19 @@ describe('settings registry gate', () => {
     );
     expect(renamed.projects).toHaveLength(1);
     expect(renamed.projects[0].id).toBe('new-a');
+  });
+
+  it('sanitizes sidebarGroupWorktreeSessions as a boolean', () => {
+    const helpers = createTestHelpers();
+    expect(helpers.sanitizeSettingsUpdate({ sidebarGroupWorktreeSessions: true })).toEqual({ sidebarGroupWorktreeSessions: true });
+    expect(helpers.sanitizeSettingsUpdate({ sidebarGroupWorktreeSessions: false })).toEqual({ sidebarGroupWorktreeSessions: false });
+    expect(helpers.sanitizeSettingsUpdate({ sidebarGroupWorktreeSessions: 'false' })).toEqual({});
+  });
+
+  it('sanitizes notifyOnSubagentErrors as a boolean', () => {
+    const helpers = createTestHelpers();
+    expect(helpers.sanitizeSettingsUpdate({ notifyOnSubagentErrors: true })).toEqual({ notifyOnSubagentErrors: true });
+    expect(helpers.sanitizeSettingsUpdate({ notifyOnSubagentErrors: false })).toEqual({ notifyOnSubagentErrors: false });
+    expect(helpers.sanitizeSettingsUpdate({ notifyOnSubagentErrors: 'true' })).toEqual({});
   });
 });

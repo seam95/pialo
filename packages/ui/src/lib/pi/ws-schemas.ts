@@ -192,6 +192,7 @@ export const sessionStateSchema = z.object({
 
 export const sessionQueueStateSchema = z.object({
   steering: z.array(z.string()),
+  submittedSteering: z.array(z.string()).optional(),
   followUp: z.array(z.string()),
   hasImages: z.literal(true).optional(),
   queueRevision: z.number(),
@@ -428,6 +429,7 @@ const mcpServerViewSchema = z.object({
   state: z.enum(["connected", "connecting", "idle", "disabled", "failed", "needs-auth"]),
   enabled: z.boolean(),
   globalEnabled: z.boolean().optional(),
+  temporary: z.boolean().optional(),
   fingerprint: z.string(),
   target: z.string(),
   targetLabel: z.string().optional(),

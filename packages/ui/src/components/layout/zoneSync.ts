@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { isContextPanelMode } from '@/lib/surfaces/modes';
-import { zonePlacementSchema, zoneOfMode, type ContextZonePlacement } from '@/lib/workspace/zones';
+import { railDockOf, zonePlacementSchema, zoneOfMode, type ContextZonePlacement } from '@/lib/workspace/zones';
 import { adoptWithoutSaving } from '@/stores/ui/persistence';
 import { useUIStore } from '@/stores/useUIStore';
 import { getSafeStorage } from '@/stores/utils/safeStorage';
@@ -47,6 +47,7 @@ export const followZonePlacementOfOtherWindows = (
     const current = store.getState().contextSurfaceZones;
     if (sameZonePlacement(current, incoming)) return;
     adoptWithoutSaving(() => {
+      store.getState().setContextRailDock(railDockOf(incoming));
       const modes = new Set([...Object.keys(current), ...Object.keys(incoming)].filter(isContextPanelMode));
       for (const mode of modes) {
         const zone = zoneOfMode(incoming, mode);

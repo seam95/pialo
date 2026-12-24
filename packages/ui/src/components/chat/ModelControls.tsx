@@ -8,6 +8,7 @@ import { findCatalogModel } from '@/lib/pi/model';
 import { useSessionComposerModel } from './useSessionComposerModel';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Button } from '@/components/ui/button';
+import { CopyModelIdButton } from './CopyModelIdButton';
 import { MobileOverlayPanel } from '@/components/ui/MobileOverlayPanel';
 import { MobileSheetRow } from '@/components/ui/MobileSheetList';
 import { ProviderLogo } from '@/components/ui/ProviderLogo';
@@ -1146,34 +1147,27 @@ export const ModelControls: React.FC<ModelControlsProps> = ({
                 : {});
         };
 
-        const handleModelMenuOpenChange = (nextOpen: boolean) => {
-            setAgentMenuOpen(nextOpen);
-        };
-
-
-        const renderThinkingSlot = (entry: ModelPickerEntry, { isHighlighted, isSelected }: { isHighlighted: boolean; isSelected: boolean }) => {
+        const handleModelMenuOpenChange = (nextOpen: boolean) => setAgentMenuOpen(nextOpen);
+        const renderModelActions = (entry: ModelPickerEntry, { isHighlighted, isSelected }: { isHighlighted: boolean; isSelected: boolean }) => {
+            if (!isHighlighted && !isSelected) return null;
             const hasThinkingVariants = getModelVariantOptions(entry.providerID, entry.modelID).length > 0;
             const mapKey = buildModelRefKey(entry.providerID, entry.modelID);
             const wasAdjusted = adjustedThinkingModels.has(mapKey);
-            if (!hasThinkingVariants || (!isHighlighted && !isSelected)) return null;
-
-            const hasPendingVariant = pendingThinkingVariants.has(mapKey);
-            const pendingVariant = pendingThinkingVariants.get(mapKey);
-            const effectiveVariant = hasPendingVariant
-                ? pendingVariant
+            const effectiveVariant = pendingThinkingVariants.has(mapKey)
+                ? pendingThinkingVariants.get(mapKey)
                 : resolveModelVariantSelection(entry.providerID, entry.modelID) ?? undefined;
             const displayLabel = effectiveVariant ? formatEffortLabel(effectiveVariant) : t('chat.modelControls.default');
-
-            return (
+            const thinking = hasThinkingVariants ? (
                 <span className={cn(
                     'typography-micro whitespace-nowrap lowercase',
-                    isHighlighted
-                        ? (wasAdjusted ? 'text-interactive-selection-foreground' : 'text-interactive-selection-foreground/70')
+                    isHighlighted ? (wasAdjusted ? 'text-interactive-selection-foreground' : 'text-interactive-selection-foreground/70')
                         : (wasAdjusted ? 'text-foreground' : 'text-muted-foreground'),
                 )}>
                     <span aria-hidden="true" className="opacity-60">/ </span>{displayLabel}
                 </span>
-            );
+            ) : null;
+            if (!isHighlighted) return thinking;
+            return <span className="flex items-center gap-2">{thinking}<CopyModelIdButton entry={entry} variant={hasThinkingVariants ? effectiveVariant : undefined} isSelected={isSelected} /></span>;
         };
 
         return (
@@ -1261,7 +1255,7 @@ export const ModelControls: React.FC<ModelControlsProps> = ({
                                 onVariantKey={handleThinkingVariantKey}
                                 isFavorite={(entry) => isFavoriteModel(entry.providerID, entry.modelID)}
                                 onToggleFavorite={(entry) => toggleFavoriteModel(entry.providerID, entry.modelID)}
-                                renderRowEnd={renderThinkingSlot}
+                                renderRowEnd={renderModelActions}
                                 renderVersion={modelPickerRenderVersion}
                                 onReorderFavorite={(active, over) => reorderFavoriteModel(
                                     active.providerID,

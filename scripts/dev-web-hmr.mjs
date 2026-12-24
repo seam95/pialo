@@ -128,9 +128,8 @@ const api = run(
   ],
   {
     PIALO_PORT: backendPort,
-    // Dev backends share the relay identity with the production instance; never
-    // let them capture the machine's relay host on their own.
     PIALO_RELAY_HOST: process.env.PIALO_RELAY_HOST || 'off',
+    PIALO_SKIP_ONBOARDING: process.env.PIALO_SKIP_ONBOARDING ?? '1',
   },
 );
 let vite = null;

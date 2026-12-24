@@ -17,6 +17,7 @@ const MessageBody = React.memo(({ isUser, ...props }: MessageBodyProps) => {
                 hasTextContent={props.hasTextContent}
                 onCopyMessage={props.onCopyMessage}
                 onEditMessage={props.onEditMessage}
+                onRevertMessage={props.onRevertMessage}
                 copiedMessage={props.copiedMessage}
                 onSelectMessages={props.onSelectMessages}
                 onShowPopup={props.onShowPopup}

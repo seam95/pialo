@@ -19,6 +19,8 @@ import { visualizeI18n } from './visualize.i18n';
 import { documentToolbarI18n } from './document-toolbar.i18n';
 import { updateDialogCanaryI18n } from './update-dialog-canary.i18n';
 import { aboutReleaseNotesI18n } from './about-release-notes.i18n';
+import { tourI18n } from './tour.i18n';
+import { voiceConversationI18n } from './voice-conversation.i18n';
 import { partLoadFailedI18n } from './part-load-failed.i18n';
 import { updateCheckErrorsI18n } from './update-check-errors.i18n';
 import { questionsInChatI18n } from './questions-in-chat.i18n';
@@ -86,6 +88,10 @@ import { backgroundCommandLogI18n } from './background-command-log.i18n';
 import { workStepsI18n } from './work-steps.i18n';
 import { contextInspectorI18n } from './context-inspector.i18n';
 import { unifiedChangesI18n } from './unified-changes.i18n';
+import { workStatusLayoutI18n } from './work-status-layout.i18n';
+import { approvalDenyReasonI18n } from './approval-deny-reason.i18n';
+import { pendingSteerI18n } from './pending-steer.i18n';
+import { desktopServerServiceI18n } from './desktop-server-service.i18n';
 
 export const dict: Record<I18nKey, string> = {
   'quota.family.zen': 'Modele Zen',
@@ -121,6 +127,7 @@ export const dict: Record<I18nKey, string> = {
   'chat.liveActivity.toolCalls': 'Wywołania narzędzi: {count}',
   'chat.liveActivity.changedFile': 'Zmieniono {count} plik',
   'chat.liveActivity.changedFiles': 'Zmienione pliki: {count}',
+  'chat.liveActivity.moreChangedFiles': 'jeszcze {count}',
   'chat.liveActivity.explored': 'Przeanalizowano bazę kodu',
   'chat.liveActivity.ranCommand': 'Wykonano {count} polecenie',
   'chat.liveActivity.ranCommands': 'Wykonane polecenia: {count}',
@@ -216,6 +223,8 @@ export const dict: Record<I18nKey, string> = {
   ...documentToolbarI18n.pl,
   ...updateDialogCanaryI18n.pl,
   ...aboutReleaseNotesI18n.pl,
+  ...tourI18n.pl,
+  ...voiceConversationI18n.pl,
   ...partLoadFailedI18n.pl,
   ...updateCheckErrorsI18n.pl,
   ...questionsInChatI18n.pl,
@@ -282,6 +291,10 @@ export const dict: Record<I18nKey, string> = {
   ...workStepsI18n['pl'],
   ...contextInspectorI18n['pl'],
   ...unifiedChangesI18n['pl'],
+  ...workStatusLayoutI18n['pl'],
+  ...approvalDenyReasonI18n['pl'],
+  ...pendingSteerI18n['pl'],
+  ...desktopServerServiceI18n['pl'],
   'terminalView.actions.attachSelection': 'Dołącz zaznaczone dane wyjściowe',
   'terminalView.actions.copySelection': 'Kopiuj zaznaczone dane wyjściowe',
   'terminalView.toast.selectionCopied': 'Skopiowano dane wyjściowe',
@@ -297,6 +310,7 @@ export const dict: Record<I18nKey, string> = {
   'chat.message.context.codeCommentFile': 'Komentarz do {file}',
   'chat.message.context.chatQuote': 'Cytat z wcześniejszej wiadomości',
   'chat.message.context.showQuoteSource': 'Pokaż w oryginalnej wiadomości',
+  'chat.message.context.jumpToUserMessage': 'Przejdź do wiadomości użytkownika',
   'chat.message.context.fileQuote': 'Zaznaczenie z {file}',
   'chat.chatInput.chatQuoteContextRemove': 'Usuń cytaty z czatu',
   'chat.chatInput.contextPreview.edit': 'Edytuj komentarz',
@@ -565,7 +579,6 @@ export const dict: Record<I18nKey, string> = {
   'sessions.sidebar.empty.noMatches.description': 'Spróbuj innego tytułu lub gałęzi.',
   'sessions.sidebar.activity.chatsTitle': 'Czaty',
   'sessions.sidebar.activity.chatsEmpty': 'Nie ma jeszcze czatów.',
-  'chat.chatInput.chooseProject': 'Wybierz projekt',
   'sessions.sidebar.header.projectDisplay.label': 'Wyświetlanie projektów',
   'sessions.sidebar.header.projectDisplay.all': 'Wszystkie projekty',
   'sessions.sidebar.header.listGrouping.label': 'Sesje',
@@ -1451,9 +1464,12 @@ export const dict: Record<I18nKey, string> = {
   'chat.chatInput.actions.stopGeneratingAria': 'Stop generating',
   'chat.chatInput.branch': 'Gałąź',
   'chat.chatInput.draftPicker.projectTitle': 'Projekt',
+  'chat.chatInput.draftPicker.standaloneChat': 'Niezależny czat',
   'chat.chatInput.draftPicker.searchProjects': 'Szukaj projektów...',
+  'chat.chatInput.draftPicker.searchProjectsOrChats': 'Szukaj projektów lub czatów...',
   'chat.chatInput.draftPicker.searchBranches': 'Szukaj gałęzi...',
   'chat.chatInput.draftPicker.noProjectsFound': 'Nie znaleziono projektów.',
+  'chat.chatInput.draftPicker.noProjectsOrChatsFound': 'Nie znaleziono projektów ani czatów.',
   'chat.chatInput.draftPicker.addProject': 'Dodaj projekt…',
   'chat.chatInput.drop.attachFiles': 'Drop files here to attach',
   'chat.chatInput.drop.insertMention': 'Drop to insert as mention',
@@ -1566,6 +1582,8 @@ export const dict: Record<I18nKey, string> = {
   'chat.modelControls.searchModels': 'Szukaj modeli...',
   'chat.modelControls.modelListAria': 'Modele',
   'chat.modelControls.selectModel': 'Wybierz model',
+  'chat.modelControls.copyId': "Kopiuj identyfikator modelu",
+  'chat.modelControls.idCopied': "Skopiowano identyfikator modelu",
   'chat.modelControls.thinking': 'Myślenie',
   'chat.modelControls.thinkingLevel': 'Poziom myślenia',
   'chat.modelControls.inheritedVariantTooltip': 'Myślenie: {variant}, domyślne dla tego modelu',
@@ -3436,9 +3454,6 @@ export const dict: Record<I18nKey, string> = {
   'chat.workStatus.subagent.done': 'Gotowe',
   'chat.workStatus.subagent.failed': 'Niepowodzenie',
   'chat.workStatus.subagent.untitled': 'Subagent',
-  'chat.workStatus.mcp.toggle': 'Przełącz {name}',
-  'chat.workStatus.mcp.needsAuth': 'Zaloguj się',
-  'chat.workStatus.mcp.failed': 'Niepowodzenie',
   'chat.workStatus.pinned.unavailable': 'Przypięta wiadomość',
   'chat.workStatus.section.session': 'Sesja',
   'chat.workStatus.section.project': 'Projekt',

@@ -69,6 +69,17 @@ test('Otty falls back to open -a when its bundle holds no CLI', () => {
   );
 });
 
+test('OpenIDEA takes the directory as a document, the same way as any other editor', () => {
+  assert.deepEqual(
+    buildMacOpenProjectSpecs({ projectPath: PROJECT, appId: 'openidea', appName: 'OpenIDEA' }),
+    [{ program: 'open', args: ['-a', 'OpenIDEA', PROJECT] }],
+  );
+  assert.deepEqual(
+    buildMacOpenFileSpecs({ filePath: '/Users/dev/project/a.ts', appId: 'openidea', appName: 'OpenIDEA' }),
+    [{ program: 'open', args: ['-a', 'OpenIDEA', '/Users/dev/project/a.ts'] }],
+  );
+});
+
 test('Winc takes the directory as a document, the same way as any other editor', () => {
   assert.deepEqual(
     buildMacOpenProjectSpecs({ projectPath: PROJECT, appId: 'winc', appName: 'winc' }),

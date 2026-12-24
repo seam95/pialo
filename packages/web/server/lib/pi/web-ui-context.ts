@@ -21,7 +21,7 @@ import { plainTextTheme } from './plain-text-theme.js';
 const ANSI_PATTERN = new RegExp(String.raw`\u001B(?:\[[0-?]*[ -/]*[@-~]|\][^\u0007]*(?:\u0007|\u001B\\))`, 'g');
 const TOOL_INPUT_LIMIT = 64 * 1024;
 
-type PendingResolution = (value: string | boolean | null) => void;
+type PendingResolution = (value: string | boolean | null, reason?: string) => void;
 
 type DialogBody =
   | { kind: 'select'; title: string; message?: string; options: string[]; anchor?: ExtUiDialogAnchor; purpose?: 'approval' | 'prompt' }
@@ -65,6 +65,11 @@ export interface WebUiSessionInput {
   projectToolInput: (value: WireJson) => WireJson;
 }
 
+export interface ToolCallSelectionResult {
+  choice: string | undefined;
+  reason?: string;
+}
+
 export interface ToolCallDialog {
   selectForToolCall: (
     anchor: ExtUiDialogAnchor,
@@ -72,6 +77,12 @@ export interface ToolCallDialog {
     options: string[],
     opts?: ExtensionUIDialogOptions,
   ) => Promise<string | undefined>;
+  selectForToolCallWithReason: (
+    anchor: ExtUiDialogAnchor,
+    title: string,
+    options: string[],
+    opts?: ExtensionUIDialogOptions,
+  ) => Promise<ToolCallSelectionResult>;
 }
 
 export interface SelectWithMessage {
@@ -167,7 +178,7 @@ export function createWebUiRuntime(options: WebUiRuntimeOptions): WebUiRuntime {
     if (set.size === 0) sessionPending.delete(sessionId);
   };
 
-  const dismiss = (dialog: PendingDialog, value: string | boolean | null, announce: boolean) => {
+  const dismiss = (dialog: PendingDialog, value: string | boolean | null, announce: boolean, reason?: string) => {
     if (dialog.timer !== null) clearTimeout(dialog.timer);
     dialog.detach();
     pending.delete(dialog.request.id);
@@ -176,23 +187,23 @@ export function createWebUiRuntime(options: WebUiRuntimeOptions): WebUiRuntime {
       options.publish({ id: dialog.request.id, sessionId: dialog.request.sessionId, kind: 'dismiss' });
     }
     options.notifyState(dialog.request.sessionId);
-    dialog.resolve(value);
+    dialog.resolve(value, reason);
   };
 
-  const bridgeDialog = (
+  const bridgeDialog = <Result = string | boolean | undefined>(
     request: DialogDraft,
-    resolveValue: (value: string | boolean | null, dialog: PendingDialog) => string | boolean | undefined,
+    resolveValue: (value: string | boolean | null, dialog: PendingDialog, reason?: string) => Result,
     opts?: ExtensionUIDialogOptions,
-  ): Promise<string | boolean | undefined> => new Promise((resolve) => {
+  ): Promise<Result> => new Promise((resolve) => {
     const id = randomUUID();
     let settled = false;
     const dialog: PendingDialog = {
       // SAFETY: adding the generated id completes the dialog contract without changing its variant.
       request: { ...request, id } as ExtUiDialogRequest,
-      resolve: (value) => {
+      resolve: (value, reason) => {
         if (settled) return;
         settled = true;
-        resolve(resolveValue(value, dialog));
+        resolve(resolveValue(value, dialog, reason));
       },
       timer: null,
       detach: () => {},
@@ -282,34 +293,43 @@ export function createWebUiRuntime(options: WebUiRuntimeOptions): WebUiRuntime {
       // SAFETY: adding the generated id and session completes the one-way request contract.
       options.publish({ ...request, id: randomUUID(), sessionId } as ExtUiRequest);
     };
-    const dialog = (
+    const dialog = <Result = string | boolean | undefined>(
       request: DialogBody,
-      resolveValue: (value: string | boolean | null, dialog: PendingDialog) => string | boolean | undefined,
+      resolveValue: (value: string | boolean | null, dialog: PendingDialog, reason?: string) => Result,
       opts?: ExtensionUIDialogOptions,
     ) => {
       // SAFETY: adding the session id completes the dialog draft contract without changing its variant.
-      return bridgeDialog({ ...request, sessionId } as DialogDraft, resolveValue, opts);
+      return bridgeDialog<Result>({ ...request, sessionId } as DialogDraft, resolveValue, opts);
     };
+
+    const selectForToolCallWithReason = async (
+      anchor: ExtUiDialogAnchor,
+      title: string,
+      choices: string[],
+      opts?: ExtensionUIDialogOptions,
+    ): Promise<ToolCallSelectionResult> => dialog<ToolCallSelectionResult>(
+      {
+        kind: 'select',
+        title,
+        options: choices,
+        anchor: projectAnchor(anchor, projectToolInput),
+        purpose: 'approval',
+      },
+      (value, current, reason) => {
+        const picked = rawOptionOf(current, value) ?? (isString(value) ? value : undefined);
+        const result: ToolCallSelectionResult = { choice: isString(picked) ? picked : undefined };
+        if (reason !== undefined) result.reason = reason;
+        return result;
+      },
+      opts,
+    );
 
     const selectForToolCall = async (
       anchor: ExtUiDialogAnchor,
       title: string,
       choices: string[],
       opts?: ExtensionUIDialogOptions,
-    ): Promise<string | undefined> => {
-      const answer = await dialog(
-        {
-          kind: 'select',
-          title,
-          options: choices,
-          anchor: projectAnchor(anchor, projectToolInput),
-          purpose: 'approval',
-        },
-        (value, current) => rawOptionOf(current, value) ?? (isString(value) ? value : undefined),
-        opts,
-      );
-      return isString(answer) ? answer : undefined;
-    };
+    ): Promise<string | undefined> => (await selectForToolCallWithReason(anchor, title, choices, opts)).choice;
 
     const anchored = (anchor: ExtUiDialogAnchor): ExtUiDialogAnchor =>
       projectAnchor(anchor, projectToolInput);
@@ -400,7 +420,7 @@ export function createWebUiRuntime(options: WebUiRuntimeOptions): WebUiRuntime {
 
     return {
       uiContext,
-      toolCallDialog: { selectForToolCall },
+      toolCallDialog: { selectForToolCall, selectForToolCallWithReason },
       selectWithMessage,
       pending: () => pendingFor(sessionId),
       cancelAll: () => cancelSession(sessionId),
@@ -410,7 +430,8 @@ export function createWebUiRuntime(options: WebUiRuntimeOptions): WebUiRuntime {
   const reply = (response: ExtUiResponse) => {
     const dialog = pending.get(response.id);
     if (!dialog) return { ok: true } as const;
-    dismiss(dialog, response.value, true);
+    const reason = isString(response.reason) && response.reason.trim().length > 0 ? response.reason.trim() : undefined;
+    dismiss(dialog, response.value, true, reason);
     return { ok: true } as const;
   };
 

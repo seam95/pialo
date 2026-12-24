@@ -9,6 +9,7 @@ kept at this root in `types.ts` and `utils.tsx`.
 - `projects/` owns project zones, grouping, ordering, scroller behavior, project
   view state, repository state, and worktree presentation.
 - `sessions/` owns session rows, row actions, expansion, ownership, and activity indicators. Collapsed headers and Show more controls share one indicator for their hidden sessions: a pending permission (shield) outranks a pending question, which outranks a running turn, which outranks unread. Pending requests are read from the cross-directory `global-blocking-requests` index, so a project never opened in this launch still shows them; running and unread come from the global status index and the global session store. A Pi `ask_user_question` call waits in its own `questions` list there, because it produces no host `form.created` event, and it counts as a pending question for every such consumer.
+- `useSwitcherItems` 保留所有未归档子会话（含工作流代理与未准入目录中的后代），仅在 `listedChildren` 与展开控制中隐藏 `unlisted` 或工作流代理节点；`selectBlockingBadgeSessionScopes` 在父行展开时仅跳过 `listedChildren` 中的直属可见子行，保证不可见子会话的待审批权限与问题仍汇聚到父行。
 - `recent/` owns the In work and timeline row projections and session
   locations (the name predates the removal of Recent).
 - `folders/` owns folder DnD, bulk actions, archived folders, and folder UI.
@@ -439,7 +440,9 @@ Session-row permission and form badges read the relevant directory-store buckets
 
 A session row's menu and the header's session menus (a tab's, the title's)
 are one component, `sessions/SessionActionsMenuItems.tsx`; each surface
-supplies rename, its dialogs and where the session sits. A header menu has no
+supplies rename, its dialogs and where the session sits. `Open in` lists `New tab`
+(when session tabs are enabled, the session is not archived, and it does not
+already have a kept tab in the active tab set) before `Side panel`. A header menu has no
 row, so `sessions/sessionMenuPlacement.ts` resolves the row's placement with
 the ownership index and folder rule the row model uses
 (`resolveSessionFolderOwnerKey`), and `Move to` reads the worktree targets
@@ -527,7 +530,10 @@ reads like a session row, its title where session titles start: the
 worktree mark tinted by the branch's PR in the slot, always, and the live
 state of its sessions (running, news, a waiting request) at the end before
 the time; the chevron replaces the mark while the row is hovered or focused,
-when there is something to open (touch layouts keep the chevron). The
+when there is something to open (touch layouts keep the worktree mark visible
+with the toggle hit target overlaid on it). Leading marks across desktop and
+mobile rows use a 12px glyph (`size-3`) centered in a 14px box (`size-3.5`),
+ordered as Lead, worktree, then unsent-input indicator. The
 title carries the state as a session's does (semibold for news or a waiting
 request, full strength while running, a step below otherwise), and the end shows the
 running turn's duration, or the last turn's until it is read. The title is
@@ -560,15 +566,14 @@ works toggled since), which the collection folds into the row model's
 collapsed groups. A root session row is in work when it or any nested non-subagent
 session is, and Done marks all of those done (`collectSessionWorkInWork`).
 
-Only a row that is a work of its own offers Track / Done (`ownsWork` on the
-session row): a top-level session of the project root, a folder or a zone. A
-session nested under one, and every session of a worktree or
-a space work, leaves it to the work above them, on desktop, web and the phone.
-Btw sessions and auto-reviews carry their own work state, and with a
-Track / Done of their own one group mixed tracked and finished sessions that
-looked alike at rest (maintainer decision 2026-10-26). Their state still
-counts toward the work's, and the composer's Mark done still closes the open
-session alone.
+Root sessions in a linked worktree own their own Track / Done state alongside
+the worktree header (`ownsWork: true`). Done on a root leaves sibling tasks
+and the worktree itself alone; inside `activity:work`, `worktreeForSection`
+hides completed roots via `listedSessions` unless a nested non-subagent task
+is still open, while keeping the full `sessions` list authoritative for
+worktree actions and selection. Other sections keep completed history. Nested
+sessions still leave Track / Done to their parent. The composer's Mark done
+closes the open session alone.
 
 Work that is done or removed leaves the working set on every path (Done on a
 session row or a worktree row, Mark done in the composer, removing a
@@ -612,6 +617,16 @@ current session title along (the sidebar's Quick worktree move,
 may replace that agent-owned seed. A session with explicit `workTitle.by: 'user'`
 keeps user ownership in the worktree. No marker is required to seed the title.
 A move onto a branch that already exists keeps that branch's name.
+
+"Group sessions in worktrees" in the display menu (`groupWorktreeSessions`,
+`sidebarGroupWorktreeSessions`, off by default, per surface, on the phone too)
+decides whether non-empty worktrees render as grouped worktree rows in project
+lists. While off, project lists flatten local worktree sessions onto their own
+rows under the project; while on, `projectSections` renders each worktree as a
+collapsible group header row with its sessions nested underneath. Empty
+worktrees stay in `groupWorks` either way, and `buildSidebarWorkIndex` keeps
+`originGroup` on individual session refs so inherited worktree folder membership
+still resolves.
 
 ### Spaces
 
@@ -1248,7 +1263,7 @@ decision, 2026-11-23).
   stacked while their rows move away.
 - Publish bootstrap demand only for the current directory and the selected session's directory. Known project roots and worktrees are topology, not demand: rows and sessions come from the global session list, activity from the global status index and the host status seed. Every directory-scoped read starts a host runtime, so demanding the whole topology started one per project at startup.
 - Directory demand and refresh requests preserve path case after separator and drive-letter normalization. Case-insensitive sidebar membership keys stay inside the collection projection; sending those keys as paths creates duplicate directory stores and can address a different directory on case-sensitive filesystems.
-- A never-bootstrapped directory is ready only after a complete global snapshot. Before that, the group shows global loading or failure, and Retry reloads the global list. An empty Chats zone shows its loading as a spinner on its own caption and adds no row: the list very often turns out empty, and a loading row pushed every zone below down and back up. Failures still take a row, with Retry. Previously loaded groups stay ready during background polling. Directory failures and denied folder access still use forced bootstrap or native access recovery for the affected directory.
+- A never-bootstrapped directory is ready only after a complete global snapshot. Before that, the group shows global loading or failure, and Retry reloads the global list. An empty Chats zone with no folders hides its caption while ready or loading, so startup never flashes an empty section that often stays empty (leaving the Projects caption hidden too when no other zone sits above it); failures still show the zone and a row with Retry. When an empty Chats zone already holds folders, loading shows as a spinner on its caption and adds no row. Previously loaded groups stay ready during background polling. Directory failures and denied folder access still use forced bootstrap or native access recovery for the affected directory.
 - The sync scheduler deduplicates, promotes, retries, and limits work. Sidebar components must not reproduce that lifecycle with mount effects.
 - Hide speculative work when the sidebar/chat surface is hidden: message prefetch, Git/PR enrichment and subscriptions, search listeners, sticky-header observation, and archived-folder derivation stop. Paused work keeps its last result (branches, repository status) instead of clearing it, so reopening neither re-reads every project's Git status nor redraws the list without it. Once shown, the session row tree stays mounted while the desktop sidebar is closed: rebuilding and re-measuring it was the bulk of the reopen frame (`SessionProjectCollection`). The closed sidebar skips its rendering (`content-visibility: hidden` after the close animation, `inert`), so row-owned status, permission and unseen subscriptions still re-render rows on events but cause no style or layout work. The outer sidebar remains mounted, preserving UI state and authoritative directory refresh for an immediate reopen; deferred derived work reruns from current state when visibility returns.
 - A mouse resting within 18 px of the window's start edge below the titlebar while the desktop sidebar is closed shows it over the chat (`useSidebarPeek` in `components/layout`). The edge is measured from document pointer moves; no element sits there, so nothing under it loses clicks. The column stays at zero width, so the chat does not move; the same mounted tree slides out with its rendering resumed and `inert` lifted, and counts as visible for the work above. It slides back once the pointer has been away for 300 ms, on a click outside it, or on Escape. A menu or dialog opened from it (anything with a popup role portalled outside `#root`) or an inline rename holding focus keeps it out until done.

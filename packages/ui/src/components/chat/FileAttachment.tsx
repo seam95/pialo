@@ -115,7 +115,7 @@ export const MessageFilesDisplay = memo(({ files, galleryFiles, onShowPopup, com
               ? (event: React.MouseEvent) => openAttachment(openTarget, issueLinkKind ? event : undefined)
               : undefined;
             return (
-              <Tooltip key={`attachment-${file.url || file.filename || index}`}>
+              <Tooltip key={`attachment-${index}`}>
                 <TooltipTrigger asChild>
                   <button
                     type="button"
@@ -175,7 +175,7 @@ export const MessageFilesDisplay = memo(({ files, galleryFiles, onShowPopup, com
         if (isImage && file.url) {
           return (
             <div
-              key={file.url || `${fileName}-${index}`}
+              key={`attachment-${index}`}
               className="relative aspect-video rounded-lg border border-edge-muted bg-muted/10 overflow-hidden group"
             >
               <StatusImage
@@ -198,7 +198,7 @@ export const MessageFilesDisplay = memo(({ files, galleryFiles, onShowPopup, com
         if (issueLinkKind && file.url) {
           const issueUrl = file.url;
           return (
-            <Tooltip key={file.url || `${fileName}-${index}`}>
+            <Tooltip key={`attachment-${index}`}>
               <TooltipTrigger asChild>
                 <button
                   type="button"
@@ -232,7 +232,7 @@ export const MessageFilesDisplay = memo(({ files, galleryFiles, onShowPopup, com
 
         if (opensInDiagramEditor) {
           return (
-            <Tooltip key={file.url || `${fileName}-${index}`}>
+            <Tooltip key={`attachment-${index}`}>
               <TooltipTrigger asChild>
                 <button
                   type="button"
@@ -263,7 +263,7 @@ export const MessageFilesDisplay = memo(({ files, galleryFiles, onShowPopup, com
         }
 
         return (
-          <Tooltip key={file.url || `${fileName}-${index}`}>
+          <Tooltip key={`attachment-${index}`}>
             <TooltipTrigger asChild>
               <button
                 type="button"
@@ -301,57 +301,3 @@ export const MessageFilesDisplay = memo(({ files, galleryFiles, onShowPopup, com
 });
 
 MessageFilesDisplay.displayName = 'MessageFilesDisplay';
-
-interface ImageGalleryProps {
-  urls: string[];
-  caption?: string;
-  onShowPopup?: (content: ToolPopupContent) => void;
-}
-
-const ImageGallery = memo(({ urls, caption, onShowPopup }: ImageGalleryProps) => {
-  if (urls.length === 0) return null;
-
-  const getGridCols = () => {
-    if (urls.length === 1) return 'grid-cols-1';
-    if (urls.length === 2) return 'grid-cols-2';
-    if (urls.length <= 4) return 'grid-cols-2';
-    return 'grid-cols-3';
-  };
-
-  return (
-    <div className="space-y-2">
-      <div className={cn("grid gap-2", getGridCols())}>
-        {urls.map((url, index) => (
-          <button
-            key={url}
-            type="button"
-            onClick={() => onShowPopup?.({
-              open: true,
-              title: caption || `Image ${index + 1} of ${urls.length}`,
-              content: '',
-              image: {
-                url,
-                gallery: urls.map(u => ({ url: u })),
-                index,
-              },
-            })}
-            className="relative aspect-square rounded-lg border border-edge-muted bg-muted/10 overflow-hidden group"
-          >
-            <img
-              src={url}
-              alt={caption || `Image ${index + 1}`}
-              className="h-full w-full object-cover transition-transform group-hover:scale-105"
-              loading="lazy"
-            />
-            <div className="absolute inset-0 bg-black/0 group-hover:bg-black/10 transition-colors" />
-          </button>
-        ))}
-      </div>
-      {caption && (
-        <p className="text-sm text-muted-foreground italic">{caption}</p>
-      )}
-    </div>
-  );
-});
-
-ImageGallery.displayName = 'ImageGallery';

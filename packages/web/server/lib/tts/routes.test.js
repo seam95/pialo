@@ -64,6 +64,49 @@ describe('tts routes', () => {
     }
   });
 
+  it.runIf(process.platform === 'darwin')('applies matching saved say voice in auto mode and ignores it on manual previews', async () => {
+    const capability = Promise.resolve({
+      available: true,
+      voices: [
+        { name: 'Samantha', locale: 'en_US' },
+        { name: 'Lesya', locale: 'uk_UA' },
+        { name: 'Lesya (Enhanced)', locale: 'uk_UA' },
+      ],
+    });
+    const app = createApp(capability);
+    const preferred = await request(app)
+      .post('/api/tts/say/speak')
+      .send({
+        text: 'Привіт! Це відповідь українською мовою.',
+        voice: 'Samantha',
+        language: 'auto',
+        languageVoices: [{ language: 'uk', voice: 'Lesya' }],
+      });
+    expect(preferred.status).toBe(200);
+    expect(preferred.headers['x-speech-voice']).toBe('Lesya');
+
+    const mismatched = await request(app)
+      .post('/api/tts/say/speak')
+      .send({
+        text: 'Привіт! Це відповідь українською мовою.',
+        voice: 'Samantha',
+        language: 'auto',
+        languageVoices: [{ language: 'uk', voice: 'Samantha' }],
+      });
+    expect(mismatched.status).toBe(200);
+    expect(mismatched.headers['x-speech-voice']).toBe('Lesya%20(Enhanced)');
+
+    const manual = await request(app)
+      .post('/api/tts/say/speak')
+      .send({
+        text: 'Привіт! Це відповідь українською мовою.',
+        voice: 'Samantha',
+        languageVoices: [{ language: 'uk', voice: 'Lesya' }],
+      });
+    expect(manual.status).toBe(200);
+    expect(manual.headers['x-speech-voice']).toBe('Samantha');
+  });
+
   it('keeps localized say voice names HTTP-header-safe', () => {
     const encoded = speechVoiceHeaderValue('Milena (Русский (Россия))');
     // Header values must stay printable ASCII or Node rejects the response outright.

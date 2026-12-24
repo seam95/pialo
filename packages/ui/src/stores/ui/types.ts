@@ -9,8 +9,9 @@ import type { PermissionMode } from '../utils/permissionAutoAccept';
 import type { SubsessionNewTaskPrompt } from '@pialo/contracts';
 import type { ContextPanelMode } from '@/lib/surfaces/modes';
 import type { MobileWorkspaceTab } from '@/lib/mobileWorkspaceTabs';
-import type { ContextZone, ContextZonePlacement, MovedZoneViews } from '@/lib/workspace/zones';
+import type { ContextZone, ContextZonePlacement, MovedZoneViews, RailDock } from '@/lib/workspace/zones';
 import type { WorkStatusPanelSectionId } from '@/components/chat/work-status/sections';
+import type { SelectionQuickReply } from '@/lib/selectionQuickReplies';
 import type { StateCreator } from 'zustand';
 
 export type PendingDiffScope = 'working' | 'staged' | 'turn' | 'branch' | 'commit';
@@ -25,6 +26,8 @@ export type MobileKeepScreenAwake = 'off' | 'working' | 'always';
 export type FileEditorKeymap = 'default' | 'vim';
 
 export type LargeTextPasteBehavior = 'ask' | 'attach' | 'inline' | 'inline-double-paste';
+
+export type AttachmentSaveMode = 'none' | 'pasted-images' | 'all';
 
 export type ChatWidth = 'default' | 'wider' | 'full';
 
@@ -183,6 +186,7 @@ export interface UIStore {
   fontSize: number;
   uiFontSize: number;
   codeFontSize: number;
+  chatLineHeight: number;
   terminalShell: TerminalShell;
   terminalLoginShells: TerminalShell[];
   terminalCloseOnExit: boolean;
@@ -225,6 +229,7 @@ export interface UIStore {
 
   notifyOnCompletion: boolean;
   notifyOnError: boolean;
+  notifyOnSubagentErrors: boolean;
   notifyOnQuestion: boolean;
 
   summarizeLastMessage: boolean;
@@ -247,6 +252,8 @@ export interface UIStore {
   subsessionNewTaskPrompt: SubsessionNewTaskPrompt;
   subsessionWaitsEnabled: boolean;
   subsessionLeadEnabled: boolean;
+  subsessionLeadWakeImmediately: boolean;
+  subsessionLeadModelApproval: boolean;
   permissionDefaultMode: PermissionMode;
   inputSpellcheckEnabled: boolean;
   largeTextPasteBehavior: LargeTextPasteBehavior;
@@ -256,7 +263,8 @@ export interface UIStore {
   chatWidth: ChatWidth;
   copyMessagesAsPlainText: boolean;
   stickyUserHeader: boolean;
-  savePastedImagesAsFiles: boolean;
+  selectionQuickReplies: SelectionQuickReply[];
+  attachmentSaveMode: AttachmentSaveMode;
   isExpandedInput: boolean;
   shortcutOverrides: Record<string, ShortcutCombo>;
   fileEditorKeymap: FileEditorKeymap;
@@ -295,6 +303,7 @@ export interface UIStore {
   setContextZoneSize: (zone: ContextZone, size: number) => void;
   setContextZoneExpandedChatSize: (zone: ContextZone, size: number) => void;
   moveContextSurfaceToZone: (mode: ContextPanelMode, zone: ContextZone) => void;
+  setContextRailDock: (dock: RailDock) => void;
   setWorkStatusSectionExpanded: (sectionId: string, expanded: boolean) => void;
   setMessageQueueExpanded: (expanded: boolean) => void;
   setWorkStatusScrollTop: (scrollTop: number) => void;
@@ -360,6 +369,7 @@ export interface UIStore {
   setFontSize: (size: number) => void;
   setUiFontSize: (size: number) => void;
   setCodeFontSize: (size: number) => void;
+  setChatLineHeight: (percent: number) => void;
   setTerminalShell: (shell: TerminalShell) => void;
   setTerminalLoginShells: (shells: TerminalShell[]) => void;
   setTerminalCloseOnExit: (value: boolean) => void;
@@ -416,6 +426,7 @@ export interface UIStore {
   setQuestionsInChat: (value: boolean) => void;
   setNotifyOnCompletion: (value: boolean) => void;
   setNotifyOnError: (value: boolean) => void;
+  setNotifyOnSubagentErrors: (value: boolean) => void;
   setNotifyOnQuestion: (value: boolean) => void;
   setSummarizeLastMessage: (value: boolean) => void;
   setSummaryThreshold: (value: number) => void;
@@ -433,6 +444,8 @@ export interface UIStore {
   setSubsessionNewTaskPrompt: (value: SubsessionNewTaskPrompt) => void;
   setSubsessionWaitsEnabled: (value: boolean) => void;
   setSubsessionLeadEnabled: (value: boolean) => void;
+  setSubsessionLeadWakeImmediately: (value: boolean) => void;
+  setSubsessionLeadModelApproval: (value: boolean) => void;
   setPermissionDefaultMode: (value: PermissionMode) => void;
   setInputSpellcheckEnabled: (value: boolean) => void;
   setLargeTextPasteBehavior: (value: LargeTextPasteBehavior) => void;
@@ -442,7 +455,8 @@ export interface UIStore {
   setChatWidth: (value: ChatWidth) => void;
   setCopyMessagesAsPlainText: (value: boolean) => void;
   setStickyUserHeader: (value: boolean) => void;
-  setSavePastedImagesAsFiles: (value: boolean) => void;
+  setSelectionQuickReplies: (value: SelectionQuickReply[]) => void;
+  setAttachmentSaveMode: (value: AttachmentSaveMode) => void;
   viewPagerPage: 'left' | 'center' | 'right';
   setViewPagerPage: (page: 'left' | 'center' | 'right') => void;
   toggleExpandedInput: () => void;

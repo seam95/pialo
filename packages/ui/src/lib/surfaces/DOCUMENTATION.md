@@ -92,9 +92,27 @@ Surfaces open in one of three zones around the chat (`lib/workspace/zones.ts`):
 sidebar and the chat) or `bottom` (under the chat column only; the side zones
 keep the full height). The chat is always the centre and cannot move.
 
+- The rail docks to the right edge or the bottom edge (Settings > General >
+  Panel rail position, `setContextRailDock`), and its edge is the zone a
+  surface opens in until the user moves that surface: right for a rail on the
+  right, bottom for a rail along the bottom. A bottom rail sits below the
+  workspace column with its tooltips above it and horizontal scroll fade bands.
+  Moving the rail carries each open surface along in every directory and
+  collapses an expanded zone.
 - Placement is per surface and per device: `useUIStore.contextSurfaceZones`
-  maps a mode to `left` or `bottom`; a mode not in it is on the right. A user
-  who never moves anything sees the single right panel as before.
+  maps a mode to the zone the user moved it to; a mode not in it sits in the
+  rail's zone, and its `*` entry is `bottom` while the rail is docked there. A
+  surface placed by hand keeps its zone when the rail moves there and back.
+  Moving a surface to the rail's current zone drops its entry so it follows the
+  rail again.
+
+### Why the rail's edge lives inside `contextSurfaceZones`
+
+Every reader of a surface's zone already takes the placement (`zoneOfMode` and
+helpers built on it), persistence, and cross-window storage sync. Storing the
+dock edge as the `*` entry lets placement hydration, `zoneSync`, and every zone
+lookup honor the bottom rail without threading a second field through each call
+site.
 - Each zone works like the right panel always has: the rail switches what it
   shows, multi-instance surfaces list their instances in its strip, and it
   closes, expands (one zone at a time) and resizes on its own. Per directory,

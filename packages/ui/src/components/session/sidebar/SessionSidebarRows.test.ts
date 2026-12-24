@@ -75,6 +75,48 @@ describe('SessionSidebarRows section spacing', () => {
     }
   });
 
+  test('hides an empty Chats section when ready or loading, and keeps it for folders or failures', () => {
+    const emptyChats = {
+      id: 'managed-chats', label: '', branch: null, description: null, isMain: true,
+      worktree: null, directory: '/chats', folderScopeKey: '/chats',
+      folderScopes: [{ scopeKey: '/chats', directory: '/chats' }], sessions: [],
+    };
+    const build = (overrides: Partial<SessionSidebarRowModelArgs>) => buildSessionSidebarRowModel({
+      ...input(false),
+      chatGroup: emptyChats,
+      ...overrides,
+    }).rows;
+
+    const readyRows = build({});
+    expect(readyRows.some((row) => row.key === 'activity:chats:header')).toBe(false);
+
+    const loadingRows = build({
+      groupStatusByKey: new Map([['activity:chats', { state: 'loading', directory: '/chats', canGrantAccess: false }]]),
+    });
+    expect(loadingRows.some((row) => row.key === 'activity:chats:header')).toBe(false);
+
+    const folderRows = build({
+      foldersMap: { '/chats': [{ id: 'f1', name: 'Notes', sessionIds: [], parentId: null, createdAt: 1 }] },
+    });
+    expect(folderRows.some((row) => row.key === 'activity:chats:header')).toBe(true);
+
+    const loadingFolderRows = build({
+      foldersMap: { '/chats': [{ id: 'f1', name: 'Notes', sessionIds: [], parentId: null, createdAt: 1 }] },
+      groupStatusByKey: new Map([['activity:chats', { state: 'loading', directory: '/chats', canGrantAccess: false }]]),
+    });
+    const loadingHeader = loadingFolderRows.find((row) => row.key === 'activity:chats:header');
+    expect(loadingHeader?.kind === 'activity-header' && loadingHeader.loading).toBe(true);
+
+    const nonEmptyRows = buildSessionSidebarRowModel(input(true)).rows;
+    expect(nonEmptyRows.some((row) => row.key === 'activity:chats:header')).toBe(true);
+
+    const failedRows = build({
+      groupStatusByKey: new Map([['activity:chats', { state: 'load-failed', directory: '/chats', canGrantAccess: false }]]),
+    });
+    expect(failedRows.some((row) => row.key === 'activity:chats:header')).toBe(true);
+    expect(failedRows.some((row) => row.key === 'activity:chats:status')).toBe(true);
+  });
+
   test('the desktop captions the projects when zones list above them, with no gap between caption and project', () => {
     const captioned = buildSessionSidebarRowModel({ ...input(true), projectsCaption: true }).rows;
     const caption = captioned.findIndex((row) => row.kind === 'caption');

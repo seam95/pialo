@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import type { Session } from '@/lib/pi/model';
 import type { SessionGroup, SessionNode } from '../types';
 import type { ProjectSection } from '../projects/sessionProjectRender';
-import { buildSidebarWorkIndex } from './sidebarWorks';
+import { buildSidebarWorkIndex, findWorkFolderId } from './sidebarWorks';
 import { pickWorkSessionToOpen } from './workActions';
 
 // SAFETY: works read only ids, forks and metadata.
@@ -29,6 +29,19 @@ describe('sidebar works', () => {
     expect(index.bySessionId.get('review')?.key).toBe('session:root');
     expect(index.bySessionId.get('w2')?.key).toBe('p:wt');
     expect(index.groupWorks.map((ref) => ref.key)).toEqual(['p:wt', 'p:empty-wt']);
+  });
+
+  test('with session rows enabled, non-empty worktree sessions are standalone refs that inherit folder membership', () => {
+    const index = buildSidebarWorkIndex([section], true);
+    const w1Ref = index.bySessionId.get('w1');
+    expect(w1Ref?.kind).toBe('session');
+    expect(w1Ref?.key).toBe('session:w1');
+    expect(index.bySessionId.get('w2')?.key).toBe('session:w2');
+    expect(index.groupWorks.map((ref) => ref.key)).toEqual(['p:wt', 'p:empty-wt']);
+
+    const folders = new Map([['worktree:/wt', { folderId: 'folder-1', projectId: 'p' }]]);
+    if (!w1Ref) throw new Error('Expected w1 ref');
+    expect(findWorkFolderId(w1Ref, folders)).toBe('folder-1');
   });
 
   test('a click opens the latest session that is not a fork, else the latest, else nothing', () => {

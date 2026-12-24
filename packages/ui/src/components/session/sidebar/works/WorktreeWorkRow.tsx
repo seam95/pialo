@@ -207,14 +207,18 @@ export function WorktreeWorkRow(props: Props): React.ReactNode {
       aria-label={t('sessions.sidebar.work.worktreeMark')}
     />
   );
-  const slotMark = workMark('h-3.5 w-3.5');
+  const slotMark = (
+    <span className="inline-flex size-3.5 flex-shrink-0 items-center justify-center">
+      {workMark('size-3')}
+    </span>
+  );
   const chevron = expandable ? (
     <span
       role="button"
       tabIndex={0}
       className={cn(
-        'inline-flex h-3.5 w-3.5 items-center justify-center rounded-md text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-        !alwaysShowActions && 'absolute inset-0 opacity-0 group-hover/work:opacity-100 group-has-[:focus-visible]/work:opacity-100',
+        'absolute inset-0 inline-flex items-center justify-center rounded-md text-muted-foreground opacity-0 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+        !alwaysShowActions && 'group-hover/work:opacity-100 group-has-[:focus-visible]/work:opacity-100',
       )}
       aria-label={expanded ? t('sessions.sidebar.group.collapseAria', { label }) : t('sessions.sidebar.group.expandAria', { label })}
       aria-expanded={expanded}
@@ -234,7 +238,7 @@ export function WorktreeWorkRow(props: Props): React.ReactNode {
   ) : null;
   const leadIcon = mixed && project
     ? <TimelineProjectIcon project={project} label={namesProject ? null : projectLabel} />
-    : workMark('h-3 w-3');
+    : workMark('size-3');
   const lead = expandable ? (
     <span className="relative inline-flex size-3 flex-shrink-0 items-center justify-center">
       <span className={cn('inline-flex', alwaysShowActions ? 'opacity-0' : 'group-hover/work:opacity-0 group-has-[:focus-visible]/work:opacity-0')}>{leadIcon}</span>
@@ -264,10 +268,8 @@ export function WorktreeWorkRow(props: Props): React.ReactNode {
   ) : leadIcon;
   const slot = (
     <span className="relative inline-flex size-3.5 flex-shrink-0 items-center justify-center">
-      {alwaysShowActions ? chevron ?? slotMark : <>
-        <span className={cn('inline-flex items-center justify-center', expandable && 'group-hover/work:opacity-0 group-has-[:focus-visible]/work:opacity-0')}>{slotMark}</span>
-        {chevron}
-      </>}
+      <span className={cn('inline-flex items-center justify-center', expandable && !alwaysShowActions && 'group-hover/work:opacity-0 group-has-[:focus-visible]/work:opacity-0')}>{slotMark}</span>
+      {chevron}
     </span>
   );
   const showMenuButton = alwaysShowActions;
@@ -481,7 +483,7 @@ export function WorktreeWorkRow(props: Props): React.ReactNode {
           <div className="flex h-4 w-full min-w-0 items-center gap-1">
             {lead}
             {namesProject ? <TimelineProjectName project={project} fallback={projectLabel} separated={false} /> : null}
-            {mixed && project && lineName && lineName === branch ? workMark('h-3 w-3') : null}
+            {mixed && project && lineName && lineName === branch ? workMark('size-3') : null}
             {lineName ? (
               <span dir="auto" className="min-w-0 truncate typography-micro text-muted-foreground">{lineName}</span>
             ) : null}

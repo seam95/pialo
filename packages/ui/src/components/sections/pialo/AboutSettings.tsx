@@ -1,4 +1,11 @@
 import React from 'react';
+import { useMobileAppActions } from '@/apps/mobileAppContext';
+import { canReplayTour, REPLAY_TOUR } from '@/components/onboarding/tour';
+import { useI18n } from '@/lib/i18n';
+import { isCapacitorApp } from '@/lib/platform';
+import { getRuntimeKey } from '@/lib/runtime-switch';
+import { useEnterprisePolicyStore } from '@/stores/useEnterprisePolicyStore';
+import { useUIStore } from '@/stores/useUIStore';
 import { useUpdateStore } from '@/stores/useUpdateStore';
 import { UpdateDialog } from '@/components/ui/UpdateDialog';
 import { useDeviceInfo } from '@/lib/device';
@@ -21,7 +28,21 @@ const describeVersion = (version: string, beside?: string | null): string => {
 };
 
 export const AboutSettings: React.FC<{ initialUpdateDialogOpen?: boolean }> = ({ initialUpdateDialogOpen = false }) => {
+  const { t } = useI18n();
   const { isMobile } = useDeviceInfo();
+  const mobileApp = useMobileAppActions();
+  const runtimeKey = getRuntimeKey();
+  const tourAvailable = canReplayTour({
+    isMobile,
+    isCapacitor: isCapacitorApp(),
+    isHostedMobile: Boolean(mobileApp),
+  });
+  React.useEffect(() => {
+    const status = useEnterprisePolicyStore.getState().status;
+    if (status === 'idle' || status === 'error') {
+      void useEnterprisePolicyStore.getState().loadPolicy();
+    }
+  }, [runtimeKey]);
   const checking = useUpdateStore((state) => state.checking);
   const available = useUpdateStore((state) => state.available);
   const downloading = useUpdateStore((state) => state.downloading);
@@ -89,6 +110,20 @@ export const AboutSettings: React.FC<{ initialUpdateDialogOpen?: boolean }> = ({
             <Button type="button" size="sm" onClick={() => setDialogOpen(true)}>
               <Icon name="download" className="size-4" />
               Update available
+            </Button>
+          ) : null}
+          {tourAvailable ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              data-settings-item="about.tour"
+              onClick={() => {
+                useUIStore.getState().setSettingsDialogOpen(false);
+                window.dispatchEvent(new Event(REPLAY_TOUR));
+              }}
+            >
+              {t('tour.replay')}
             </Button>
           ) : null}
         </div>

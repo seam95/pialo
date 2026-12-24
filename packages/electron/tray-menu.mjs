@@ -1,4 +1,6 @@
 
+import { menuLabel, normalizeMenuLocale } from './menu-locales.mjs';
+
 const isLinux = process.platform === 'linux';
 
 const MAX_SESSIONS = 8;
@@ -29,7 +31,8 @@ const approvalLabel = (approval) => {
   return `${icon} ${who} — ${what}`;
 };
 
-export const buildTrayMenuTemplate = (snapshot, { onAction, statusIcons }) => {
+export const buildTrayMenuTemplate = (snapshot, { onAction, statusIcons, locale }) => {
+  const resolvedLocale = normalizeMenuLocale(locale ?? snapshot.locale);
   const sessions = Array.isArray(snapshot.sessions) ? snapshot.sessions : [];
   const approvals = Array.isArray(snapshot.approvals) ? snapshot.approvals : [];
   const header = typeof snapshot.instanceName === 'string' && snapshot.instanceName.trim()
@@ -124,19 +127,30 @@ export const buildTrayMenuTemplate = (snapshot, { onAction, statusIcons }) => {
     { label: 'New Session', click: () => onAction({ type: 'new-session' }) },
   );
 
+  const keepServerRunning = snapshot.keepServerRunning === true;
   if (isLinux || process.platform === 'win32') {
     template.push(
       { type: 'separator' },
       { label: 'Show Window', click: () => onAction({ type: 'show-main-window' }) },
       { label: 'Hide Window', click: () => onAction({ type: 'hide-main-window' }) },
       { type: 'separator' },
-      { label: 'Close', click: () => onAction({ type: 'quit' }) },
+      keepServerRunning
+        ? { label: menuLabel(resolvedLocale, 'quitKeepServer'), click: () => onAction({ type: 'quit' }) }
+        : { label: 'Close', click: () => onAction({ type: 'quit' }) },
+      ...(keepServerRunning
+        ? [{ label: menuLabel(resolvedLocale, 'quitAndStopServer'), click: () => onAction({ type: 'quit-and-stop' }) }]
+        : []),
     );
   } else {
     template.push(
       { label: 'Show Pialo', click: () => onAction({ type: 'show-main-window' }) },
       { type: 'separator' },
-      { label: 'Quit Pialo', click: () => onAction({ type: 'quit' }) },
+      keepServerRunning
+        ? { label: menuLabel(resolvedLocale, 'quitKeepServer'), click: () => onAction({ type: 'quit' }) }
+        : { label: 'Quit Pialo', click: () => onAction({ type: 'quit' }) },
+      ...(keepServerRunning
+        ? [{ label: menuLabel(resolvedLocale, 'quitAndStopServer'), click: () => onAction({ type: 'quit-and-stop' }) }]
+        : []),
     );
   }
 
@@ -150,6 +164,8 @@ export const trayMenuKey = (snapshot) => {
   const groups = Array.isArray(usage.groups) ? usage.groups : [];
   return JSON.stringify({
     h: typeof snapshot.instanceName === 'string' ? snapshot.instanceName : '',
+    k: snapshot.keepServerRunning === true ? 1 : 0,
+    l: normalizeMenuLocale(snapshot.locale),
     s: sessions.map((s) => `${s.id}|${s.title}|${s.status}|${s.unseen}|${s.hasError}|${s.subtitle}|${s.directory}`),
     a: approvals.map((a) => `${a.id}|${a.kind}|${a.sessionId}|${a.sessionTitle}|${a.label}|${a.directory}|${a.canSave ? 1 : 0}`),
     u: usage.mode || '',

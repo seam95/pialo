@@ -16,9 +16,24 @@ const measure = (element: HTMLElement, axis: MorphAxis): number => (
   axis === 'width' ? element.getBoundingClientRect().width : element.offsetHeight
 );
 
-const watchSize = (element: HTMLElement, axis: MorphAxis): (() => void) => {
+const INTERACTION_WINDOW_MS = 600;
+const SETTLE_MS = 1500;
+const INTERACTION_EVENTS = ['click', 'keydown'] as const;
+
+type Settle = { key: string | null; since: number };
+
+const watchSize = (element: HTMLElement, axis: MorphAxis, settle: Settle | null): (() => void) => {
   if (typeof MutationObserver === 'undefined' || !('animate' in element)) return () => undefined;
   const morphingAttribute = `data-${axis}-morphing`;
+  let interactedAt = Number.NEGATIVE_INFINITY;
+  const markInteraction = () => { interactedAt = performance.now(); };
+  const mayMorph = () => {
+    if (settle === null) return true;
+    const now = performance.now();
+    if (settle.key === null) return false;
+    const interactedSinceSettle = interactedAt >= settle.since && now - interactedAt < INTERACTION_WINDOW_MS;
+    return interactedSinceSettle || now - settle.since >= SETTLE_MS;
+  };
   let settledSize = measure(element, axis);
   let laidOut = false;
   let running: { animation: Animation; from: number; to: number } | null = null;
@@ -31,11 +46,11 @@ const watchSize = (element: HTMLElement, axis: MorphAxis): (() => void) => {
     animation.currentTime = currentTime;
     running = { animation, from, to };
     element.setAttribute(morphingAttribute, '');
-    const settle = () => {
+    const settleAnimation = () => {
       if (running === null || running.animation === animation) element.removeAttribute(morphingAttribute);
     };
-    animation.addEventListener('finish', settle);
-    animation.addEventListener('cancel', settle);
+    animation.addEventListener('finish', settleAnimation);
+    animation.addEventListener('cancel', settleAnimation);
   };
 
   const onContentChange = () => {
@@ -55,7 +70,7 @@ const watchSize = (element: HTMLElement, axis: MorphAxis): (() => void) => {
       start(moving.from, to, duration, elapsed);
       return;
     }
-    if (from <= 0 || Math.abs(from - to) < 1 || prefersReducedMotion() || duration <= 0) return;
+    if (from <= 0 || Math.abs(from - to) < 1 || prefersReducedMotion() || duration <= 0 || !mayMorph()) return;
     start(from, to, duration, 0);
   };
 
@@ -67,7 +82,9 @@ const watchSize = (element: HTMLElement, axis: MorphAxis): (() => void) => {
   });
   sizes?.observe(element);
   if (!sizes) laidOut = true;
+  if (settle) for (const type of INTERACTION_EVENTS) element.addEventListener(type, markInteraction, true);
   return () => {
+    if (settle) for (const type of INTERACTION_EVENTS) element.removeEventListener(type, markInteraction, true);
     observer.disconnect();
     sizes?.disconnect();
     running?.animation.cancel();
@@ -75,13 +92,13 @@ const watchSize = (element: HTMLElement, axis: MorphAxis): (() => void) => {
   };
 };
 
-const useSizeMorphAttach = (axis: MorphAxis): ((element: HTMLElement | null) => void) => {
+const useSizeMorphAttach = (axis: MorphAxis, settle: Settle | null = null): ((element: HTMLElement | null) => void) => {
   const attachedRef = React.useRef<{ element: HTMLElement; detach: () => void } | null>(null);
   const attach = React.useCallback((element: HTMLElement | null) => {
     if (attachedRef.current?.element === element) return;
     attachedRef.current?.detach();
-    attachedRef.current = element ? { element, detach: watchSize(element, axis) } : null;
-  }, [axis]);
+    attachedRef.current = element ? { element, detach: watchSize(element, axis, settle) } : null;
+  }, [axis, settle]);
   React.useEffect(() => () => attach(null), [attach]);
   return attach;
 };
@@ -98,3 +115,13 @@ export const useWidthMorph = (ref: React.RefObject<HTMLElement | null>): void =>
 export const useHeightMorph = (ref: React.RefObject<HTMLElement | null>): void => useSizeMorph(ref, 'height');
 
 export const useHeightMorphRef = (): ((element: HTMLElement | null) => void) => useSizeMorphAttach('height');
+
+export const useSettledHeightMorphRef = (settleKey: string | null): ((element: HTMLElement | null) => void) => {
+  const [settle] = React.useState<Settle>(() => ({ key: settleKey, since: performance.now() }));
+  React.useLayoutEffect(() => {
+    if (settle.key === settleKey) return;
+    settle.key = settleKey;
+    settle.since = performance.now();
+  }, [settle, settleKey]);
+  return useSizeMorphAttach('height', settle);
+};

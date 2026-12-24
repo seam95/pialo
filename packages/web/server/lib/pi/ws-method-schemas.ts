@@ -39,6 +39,7 @@ export const schemas = {
     index: z.number().int().min(0),
     queueRevision: z.number().int().min(0).optional(),
     expectedText: z.string().optional(),
+    submitted: z.boolean().optional(),
   }),
   sessionAbort: z.object({ sessionId: z.string().min(1), restoreQueue: z.boolean().optional() }),
   sessionRename: z.object({

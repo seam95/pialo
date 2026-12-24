@@ -18,6 +18,8 @@ import { visualizeI18n } from './visualize.i18n';
 import { documentToolbarI18n } from './document-toolbar.i18n';
 import { updateDialogCanaryI18n } from './update-dialog-canary.i18n';
 import { aboutReleaseNotesI18n } from './about-release-notes.i18n';
+import { tourI18n } from './tour.i18n';
+import { voiceConversationI18n } from './voice-conversation.i18n';
 import { partLoadFailedI18n } from './part-load-failed.i18n';
 import { updateCheckErrorsI18n } from './update-check-errors.i18n';
 import { questionsInChatI18n } from './questions-in-chat.i18n';
@@ -85,6 +87,10 @@ import { backgroundCommandLogI18n } from './background-command-log.i18n';
 import { workStepsI18n } from './work-steps.i18n';
 import { contextInspectorI18n } from './context-inspector.i18n';
 import { unifiedChangesI18n } from './unified-changes.i18n';
+import { workStatusLayoutI18n } from './work-status-layout.i18n';
+import { approvalDenyReasonI18n } from './approval-deny-reason.i18n';
+import { pendingSteerI18n } from './pending-steer.i18n';
+import { desktopServerServiceI18n } from './desktop-server-service.i18n';
 
 export const dict = {
   'quota.family.zen': 'Zen-Modelle',
@@ -120,6 +126,7 @@ export const dict = {
   'chat.liveActivity.toolCalls': 'Werkzeugaufrufe: {count}',
   'chat.liveActivity.changedFile': '{count} Datei geändert',
   'chat.liveActivity.changedFiles': '{count} Dateien geändert',
+  'chat.liveActivity.moreChangedFiles': '{count} weitere',
   'chat.liveActivity.explored': 'Codebasis untersucht',
   'chat.liveActivity.ranCommand': '{count} Befehl ausgeführt',
   'chat.liveActivity.ranCommands': '{count} Befehle ausgeführt',
@@ -215,6 +222,8 @@ export const dict = {
   ...documentToolbarI18n.de,
   ...updateDialogCanaryI18n.de,
   ...aboutReleaseNotesI18n.de,
+  ...tourI18n.de,
+  ...voiceConversationI18n.de,
   ...partLoadFailedI18n.de,
   ...updateCheckErrorsI18n.de,
   ...questionsInChatI18n.de,
@@ -281,6 +290,10 @@ export const dict = {
   ...workStepsI18n['de'],
   ...contextInspectorI18n['de'],
   ...unifiedChangesI18n['de'],
+  ...workStatusLayoutI18n['de'],
+  ...approvalDenyReasonI18n['de'],
+  ...pendingSteerI18n['de'],
+  ...desktopServerServiceI18n['de'],
   'common.language.german': 'Deutsch',
   'common.loading': 'Wird geladen...',
   'common.image.loading': 'Bild wird geladen',
@@ -674,7 +687,6 @@ export const dict = {
   'sessions.sidebar.empty.noMatches.description': 'Versuchen Sie einen anderen Titel oder Branch.',
   'sessions.sidebar.activity.chatsTitle': 'Chats',
   'sessions.sidebar.activity.chatsEmpty': 'Noch keine Chats.',
-  'chat.chatInput.chooseProject': 'Projekt auswählen',
   'sessions.switcher.openAria': 'Sitzungswechsler öffnen',
   'header.sessionTabs.stripAria': 'Offene Sitzungen',
   'header.sourceControl.connectedWithLogin': '{provider}: {login}',
@@ -2380,9 +2392,12 @@ export const dict = {
   'chat.chatInput.projectRoot': 'Projektstamm',
   'chat.chatInput.branch': 'Zweig',
   'chat.chatInput.draftPicker.projectTitle': 'Projekt',
+  'chat.chatInput.draftPicker.standaloneChat': 'Eigenständiger Chat',
   'chat.chatInput.draftPicker.searchProjects': 'Projekte durchsuchen...',
+  'chat.chatInput.draftPicker.searchProjectsOrChats': 'Projekte oder Chats durchsuchen...',
   'chat.chatInput.draftPicker.searchBranches': 'Branches durchsuchen...',
   'chat.chatInput.draftPicker.noProjectsFound': 'Keine Projekte gefunden.',
+  'chat.chatInput.draftPicker.noProjectsOrChatsFound': 'Keine Projekte oder Chats gefunden.',
   'chat.chatInput.draftPicker.addProject': 'Projekt hinzufügen…',
   'chat.chatInput.worktrees': 'Worktrees',
   'chat.chatInput.worktreeQuick': 'Schneller Worktree',
@@ -2496,6 +2511,8 @@ export const dict = {
   'chat.modelControls.release': 'Veröffentlichung',
   'chat.modelControls.model': 'Modell',
   'chat.modelControls.selectModel': 'Modell auswählen',
+  'chat.modelControls.copyId': "Modell-ID kopieren",
+  'chat.modelControls.idCopied': "Modell-ID kopiert",
   'chat.modelControls.thinking': 'Denken',
   'chat.modelControls.thinkingLevel': 'Denkstufe',
   'chat.modelControls.inheritedVariantTooltip': 'Denken: {variant}, Standard für dieses Modell',
@@ -3138,6 +3155,7 @@ export const dict = {
   'chat.message.context.codeCommentFile': 'Kommentar zu {file}',
   'chat.message.context.chatQuote': 'Zitat aus einer früheren Nachricht',
   'chat.message.context.showQuoteSource': 'In der ursprünglichen Nachricht zeigen',
+  'chat.message.context.jumpToUserMessage': 'Zur Benutzernachricht springen',
   'chat.message.context.fileQuote': 'Auswahl aus {file}',
   'chat.chatInput.chatQuoteContextRemove': 'Chat-Zitate entfernen',
   'chat.chatInput.contextPreview.edit': 'Kommentar bearbeiten',
@@ -3429,9 +3447,6 @@ export const dict = {
   'chat.workStatus.subagent.done': 'Fertig',
   'chat.workStatus.subagent.failed': 'Fehlgeschlagen',
   'chat.workStatus.subagent.untitled': 'Subagent',
-  'chat.workStatus.mcp.toggle': '{name} umschalten',
-  'chat.workStatus.mcp.needsAuth': 'Anmelden',
-  'chat.workStatus.mcp.failed': 'Fehlgeschlagen',
   'chat.workStatus.pinned.unavailable': 'Angeheftete Nachricht',
   'chat.workStatus.section.session': 'Sitzung',
   'chat.workStatus.section.project': 'Projekt',

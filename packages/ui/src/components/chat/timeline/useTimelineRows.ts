@@ -8,6 +8,7 @@ import { buildHistoryEntries, findFirstVisibleMessageId } from '../lib/turns/tim
 import { buildTimelineRows } from '../lib/turns/timelineRows';
 import { streamPerfCount, streamPerfMeasure } from '@/stores/utils/streamDebug';
 import { EMPTY_STATIC_ENTRY_MESSAGES, EMPTY_UNGROUPED_MESSAGE_IDS } from './emptyCollections';
+import { useSentQuoteMarks } from './useSentQuoteMarks';
 import type { RenderEntry, RenderRow } from './types';
 import type { ActivityRenderMode } from '@/stores/useUIStore';
 
@@ -115,6 +116,7 @@ export const useTimelineRows = (
         && liveTailOverride.baseKey === trailingStreamingEntry.key
         ? liveTailOverride.entry
         : trailingStreamingEntry;
+    useSentQuoteMarks(sessionKey, historyEntries, effectiveTrailingEntry);
     const allEntries = React.useMemo(() => {
         return effectiveTrailingEntry ? [...historyEntries, effectiveTrailingEntry] : historyEntries;
     }, [effectiveTrailingEntry, historyEntries]);

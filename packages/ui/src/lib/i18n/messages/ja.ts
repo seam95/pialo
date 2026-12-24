@@ -19,6 +19,8 @@ import { visualizeI18n } from './visualize.i18n';
 import { documentToolbarI18n } from './document-toolbar.i18n';
 import { updateDialogCanaryI18n } from './update-dialog-canary.i18n';
 import { aboutReleaseNotesI18n } from './about-release-notes.i18n';
+import { tourI18n } from './tour.i18n';
+import { voiceConversationI18n } from './voice-conversation.i18n';
 import { partLoadFailedI18n } from './part-load-failed.i18n';
 import { updateCheckErrorsI18n } from './update-check-errors.i18n';
 import { questionsInChatI18n } from './questions-in-chat.i18n';
@@ -86,6 +88,10 @@ import { backgroundCommandLogI18n } from './background-command-log.i18n';
 import { workStepsI18n } from './work-steps.i18n';
 import { contextInspectorI18n } from './context-inspector.i18n';
 import { unifiedChangesI18n } from './unified-changes.i18n';
+import { workStatusLayoutI18n } from './work-status-layout.i18n';
+import { approvalDenyReasonI18n } from './approval-deny-reason.i18n';
+import { pendingSteerI18n } from './pending-steer.i18n';
+import { desktopServerServiceI18n } from './desktop-server-service.i18n';
 
 export const dict: Record<I18nKey, string> = {
   'quota.family.zen': 'Zen モデル',
@@ -121,6 +127,7 @@ export const dict: Record<I18nKey, string> = {
   'chat.liveActivity.toolCalls': 'ツール呼び出し {count} 回',
   'chat.liveActivity.changedFile': '{count} ファイルを変更',
   'chat.liveActivity.changedFiles': '{count} ファイルを変更',
+  'chat.liveActivity.moreChangedFiles': '他 {count} 件',
   'chat.liveActivity.explored': 'コードベースを調査',
   'chat.liveActivity.ranCommand': '{count} コマンドを実行',
   'chat.liveActivity.ranCommands': '{count} コマンドを実行',
@@ -216,6 +223,8 @@ export const dict: Record<I18nKey, string> = {
   ...documentToolbarI18n.ja,
   ...updateDialogCanaryI18n.ja,
   ...aboutReleaseNotesI18n.ja,
+  ...tourI18n.ja,
+  ...voiceConversationI18n.ja,
   ...partLoadFailedI18n.ja,
   ...updateCheckErrorsI18n.ja,
   ...questionsInChatI18n.ja,
@@ -282,6 +291,10 @@ export const dict: Record<I18nKey, string> = {
   ...workStepsI18n['ja'],
   ...contextInspectorI18n['ja'],
   ...unifiedChangesI18n['ja'],
+  ...workStatusLayoutI18n['ja'],
+  ...approvalDenyReasonI18n['ja'],
+  ...pendingSteerI18n['ja'],
+  ...desktopServerServiceI18n['ja'],
   'terminalView.actions.attachSelection': '選択した出力を添付',
   'terminalView.actions.copySelection': '選択した出力をコピー',
   'terminalView.toast.selectionCopied': '出力をコピーしました',
@@ -297,6 +310,7 @@ export const dict: Record<I18nKey, string> = {
   'chat.message.context.codeCommentFile': '{file} へのコメント',
   'chat.message.context.chatQuote': '以前のメッセージからの引用',
   'chat.message.context.showQuoteSource': '元のメッセージで表示',
+  'chat.message.context.jumpToUserMessage': 'ユーザーメッセージへ移動',
   'chat.message.context.fileQuote': '{file} からの選択',
   'chat.chatInput.chatQuoteContextRemove': 'チャット引用を削除',
   'chat.chatInput.contextPreview.edit': 'コメントを編集',
@@ -724,7 +738,6 @@ export const dict: Record<I18nKey, string> = {
   'sessions.sidebar.empty.noMatches.description': '別のタイトルまたはブランチをお試しください。',
   'sessions.sidebar.activity.chatsTitle': 'チャット',
   'sessions.sidebar.activity.chatsEmpty': 'まだチャットはありません。',
-  'chat.chatInput.chooseProject': 'プロジェクトを選択',
   'sessions.sidebar.header.projectDisplay.label': 'プロジェクト表示',
   'sessions.sidebar.header.projectDisplay.all': 'すべてのプロジェクト',
   'sessions.sidebar.header.listGrouping.label': 'セッション',
@@ -2663,9 +2676,12 @@ export const dict: Record<I18nKey, string> = {
   'chat.chatInput.projectRoot': 'プロジェクトルート',
   'chat.chatInput.branch': 'ブランチ',
   'chat.chatInput.draftPicker.projectTitle': 'プロジェクト',
+  'chat.chatInput.draftPicker.standaloneChat': '独立したチャット',
   'chat.chatInput.draftPicker.searchProjects': 'プロジェクトを検索...',
+  'chat.chatInput.draftPicker.searchProjectsOrChats': 'プロジェクトまたはチャットを検索...',
   'chat.chatInput.draftPicker.searchBranches': 'ブランチを検索...',
   'chat.chatInput.draftPicker.noProjectsFound': 'プロジェクトが見つかりません。',
+  'chat.chatInput.draftPicker.noProjectsOrChatsFound': 'プロジェクトまたはチャットが見つかりません。',
   'chat.chatInput.draftPicker.addProject': 'プロジェクトを追加…',
   'chat.chatInput.worktrees': 'ワークツリー',
   'chat.chatInput.worktreeQuick': 'クイックワークツリー',
@@ -2779,6 +2795,8 @@ export const dict: Record<I18nKey, string> = {
   'chat.modelControls.release': 'リリース',
   'chat.modelControls.model': 'モデル',
   'chat.modelControls.selectModel': 'モデルを選択',
+  'chat.modelControls.copyId': "モデルIDをコピー",
+  'chat.modelControls.idCopied': "モデルIDをコピーしました",
   'chat.modelControls.thinking': '思考',
   'chat.modelControls.thinkingLevel': '思考レベル',
   'chat.modelControls.inheritedVariantTooltip': '思考: {variant}（このモデルのデフォルト）',
@@ -3431,9 +3449,6 @@ export const dict: Record<I18nKey, string> = {
   'chat.workStatus.subagent.done': '完了',
   'chat.workStatus.subagent.failed': '失敗',
   'chat.workStatus.subagent.untitled': 'サブエージェント',
-  'chat.workStatus.mcp.toggle': '{name} を切り替え',
-  'chat.workStatus.mcp.needsAuth': 'サインイン',
-  'chat.workStatus.mcp.failed': '失敗',
   'chat.workStatus.pinned.unavailable': 'ピン留めしたメッセージ',
   'chat.workStatus.section.session': 'セッション',
   'chat.workStatus.section.project': 'プロジェクト',

@@ -96,6 +96,34 @@ describe('web UI context', () => {
     await expect(answer).resolves.toBe('Allow once');
   });
 
+  test('selectForToolCallWithReason forwards a trimmed reason and omits whitespace-only notes', async () => {
+    const runtime = createWebUiRuntime({ publish: () => {}, notifyState: () => {} });
+    const session = runtime.attachSession({
+      sessionId: 'session-1',
+      session: fakeSession(['call-10']),
+      projectToolInput: (value) => value,
+    });
+    const denied = session.toolCallDialog.selectForToolCallWithReason(
+      { toolCallId: 'call-10' },
+      'Allow?',
+      ['Allow once', 'Deny'],
+    );
+    const firstRequest = runtime.pendingFor('session-1');
+    runtime.reply({ id: firstRequest?.id ?? '', value: 'Deny', reason: '  use staging instead  ' });
+    await expect(denied).resolves.toEqual({ choice: 'Deny', reason: 'use staging instead' });
+
+    const blankReason = session.toolCallDialog.selectForToolCallWithReason(
+      { toolCallId: 'call-11' },
+      'Allow?',
+      ['Allow once', 'Deny'],
+    );
+    const secondRequest = runtime.pendingFor('session-1');
+    runtime.reply({ id: secondRequest?.id ?? '', value: 'Deny', reason: '   ' });
+    const resolved = await blankReason;
+    expect(resolved).toEqual({ choice: 'Deny' });
+    expect('reason' in resolved).toBe(false);
+  });
+
   test('stripAnsi removes OSC and CSI sequences', () => {
     expect(stripAnsi('\u001b]0;title\u0007hello \u001b[1mworld\u001b[0m')).toBe('hello world');
   });

@@ -41,6 +41,12 @@ Pi host access.
   retains a parent ID. Only its presentation can make a review read-only.
 - Chat text-size variables stay scoped to the column so interface text outside
   the chat retains its configured size.
+- `chatLineHeight` (75% to 150%, default 100%) follows the same scoping: the
+  chat column sets `data-chat-line-height` and `--chat-line-height-scale` only
+  when the clamped value differs from 100%, leaving the default line-height
+  rules untouched. Replies and Markdown scale from `1.625em`; user text parts
+  marked with `data-user-text-part` scale from `--markdown-body-line-height`.
+  Engines without CSS `round()` fall back to the unrounded `calc(...)` value.
 - Message search mounts under a session key so an old hit cannot focus a
   message under a new session ID. Search reads the server index, including
   unloaded history, and navigation uses message links to load the target.
@@ -318,7 +324,7 @@ step, because picking an option there may be followed by typing that answer.
 
 ## 会话内查找与子代理聚焦
 
-活动聊天列接管 `find_in_file`：焦点在文件编辑器、Diff 或其他查找表面时让渡。`useChatSearch` 按会话和目录隔离查询与游标，防抖 150 ms 调用单会话正文路由，上一条和下一条通过现有历史加载与消息滚动定位。`ChatSearchBar` 在合成输入期间不处理 Enter。
+活动聊天列接管 `find_in_file`：焦点在文件编辑器、Diff 或其他查找表面时让渡。`useChatSearch` 按会话和目录隔离查询与游标，防抖 150 ms 调用单会话正文路由，上一条和下一条通过现有历史加载与消息滚动定位。消息滚到视野后，`scrollSearchMatch.ts` 会先滚内层可滚动容器：纵向始终居中，横向（宽表或未换行的代码块）仅在匹配片段被截断时移动并忽略 `overflow-x: hidden` 容器，避免把已经可见的列挤出视线。`ChatSearchBar` 在合成输入期间不处理 Enter。
 
 统一面板和归档页的子代理命中会发布实例隔离的聚焦请求。`SubagentsPanel` 消费请求，通过 `piClient` 读取目标窗口；重启后在线列表为空时仍可渲染历史窗口。目标被移除时显示过期提示。
 
@@ -336,3 +342,11 @@ session composer and its writes.
 `btwBoundaryMessageID` trims a pinned `/btw` transcript to the messages after
 the fork's inherited-history boundary. The same column still owns its own
 composer and sends to the fork.
+
+## 审批对话框拒绝说明
+
+`ExtUiPromptDialog` 仅在 `purpose === 'approval'` 的 `select` 或 `confirm` 对话框中提供按需展开的拒绝说明输入框，默认折叠。用户点击同意或非拒绝项时不发送 `reason`，仅在拒绝或关闭（`null`）时裁剪并透传非空说明；输入框内按 Enter（非输入法合成期间）阻止提交和冒泡，按 Escape 清空并失焦而不关闭对话框；切换 `dialog.id` 时重置输入状态，请求失败时保留草稿便于重试。
+
+## 待投递插话操作
+
+`QueuedMessagesStrip` 对明确标记 `lane === 'steering'` 或 `submitted === true` 的条目展示 `插话` 标记与发送图标，将 `发送` 操作替换为 `回复后发送`，同时保留编辑与删除。编辑走 `withdrawSteeringMessage`，延后走 `deferSteeringToFollowUp`；若消息已在当前轮次投递，提示已投递而不清空输入框，若重排到 follow-up 失败则将消息恢复到输入框草稿。

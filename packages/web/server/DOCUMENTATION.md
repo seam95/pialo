@@ -37,6 +37,11 @@ it imports.
   after missing a patch.
 - A Pi session state record is pushed once and also drives notifications.
   Notification de-duplication is by `(sessionId, completionId)`.
+- `lib/desktop-host/work.ts` aggregates active Pi sessions and running
+  scheduled tasks for the desktop shell. `runtime.ts` exposes it in-process as
+  `subscribeLocalWork` and registers `/api/desktop/work` only for desktop
+  runtime or `PIALO_ELECTRON_DEV=1`, enforcing loopback, non-relay provenance,
+  and request authorization.
 - A notification visibility report clears the server's pushed badge state when
   the device clears its own badge.
 - File and plan opens are one-way broadcasts, so their delivery count is the

@@ -167,9 +167,9 @@ The popup's height follows a `MutationObserver` on its content, not a `ResizeObs
 
 Spinners step on the shared clock at 4 frames per second, avoiding a continuously active 60-frame compositor animation for each visible spinner. Busy dots keep their width and always show at least 1 dot so labels stay still and activity does not appear stopped; spinner bars use paths because the button WebKit styles unfill rectangles and circles.
 
-### Why the sidebar's running mark is a three-bar wave
+### Why activity glyphs run on the compositor behind an opt-in switch
 
-The activity mark sits at 12px, where the spinner's eight bars land under a pixel each and read as noise. `ActivityWave` (`components/ui/activity-wave.tsx`) uses three bars on the same shared clock and the same path geometry, so the mark stays legible at that size and still costs 4 renders a second; unread and reduced-motion states keep their static icons, and so does a session waiting on a child, whose `team` or `robot-2` mark dims every other second (`useWaitingBlink`) so the mark still says which kind is running and which child it waits on.
+Running sessions, subagents, project actions, and pending requests default to static Lucide icons because any continuous motion keeps the compositor busy. Users who turn on `animatedActivityIndicators` in Appearance switch those marks to `ProgressGlyph` (`components/ui/progress-glyph.tsx`): pure `<path>` versions of the Lucide icons with `stroke="currentColor"` on the root `<svg>` (protecting stroked paths from the button SVG fill rules in `index.css`) and CSS `transform`/`opacity` keyframes that pause under `ClockPausedContext`. Live chat status labels keep their turn timer and opt into an APNG sweep mask (`assets/sweep.png`, `assets/sweep-rtl.png`) managed by `shimmer.ts` via `data-tr-shimmer` without per-frame scripts.
 
 ### Why startup overlays mount with the real shell
 

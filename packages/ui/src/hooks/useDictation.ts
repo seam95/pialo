@@ -17,6 +17,7 @@ export interface UseDictationOptions {
 }
 
 export interface UseDictationResult {
+    takeRecording?: (reuseStream: boolean) => { chunks: readonly string[]; stream?: MediaStream };
     status: DictationStatus;
     isRecording: boolean;
     isProcessing: boolean;
@@ -26,7 +27,7 @@ export interface UseDictationResult {
     error: string | null;
     errorReason: string | null;
     startDictation: () => Promise<boolean | void>;
-    confirmDictation: () => Promise<string | null>;
+    confirmDictation: (onAccepted?: () => void) => Promise<string | null>;
     cancelDictation: () => Promise<void>;
     retryFailedDictation: () => Promise<string | null>;
     acceptPartialTranscript: () => string | null;
@@ -308,7 +309,7 @@ export function useDictation(options: UseDictationOptions = {}): UseDictationRes
         }
     }, [audio, clearError, clearStreamingState, stopDurationTracking, stopReconnecting]);
 
-    const confirmDictation = useCallback(async (): Promise<string | null> => {
+    const confirmDictation = useCallback(async (onAccepted?: () => void): Promise<string | null> => {
         const gate = actionGateRef.current;
         if (gate.confirming) {
             return null;
@@ -323,6 +324,7 @@ export function useDictation(options: UseDictationOptions = {}): UseDictationRes
         stopDurationTracking();
 
         try {
+            onAccepted?.();
             await audio.stop();
             setStatus('uploading');
             statusRef.current = 'uploading';
@@ -444,7 +446,16 @@ export function useDictation(options: UseDictationOptions = {}): UseDictationRes
         };
     }, [stopDurationTracking, stopReconnecting]);
 
+    const takeRecording = useCallback((reuseStream: boolean) => {
+        const stream = reuseStream ? audio.detachStream() : undefined;
+        void audio.stop().catch(() => {});
+        const chunks = senderRef.current?.recordedSegments() ?? [];
+        void cancelDictation();
+        return { chunks, stream };
+    }, [audio, cancelDictation]);
+
     return {
+        takeRecording,
         status,
         isRecording: status === 'recording',
         isProcessing: status === 'uploading',

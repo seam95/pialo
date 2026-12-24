@@ -19,6 +19,8 @@ import { visualizeI18n } from './visualize.i18n';
 import { documentToolbarI18n } from './document-toolbar.i18n';
 import { updateDialogCanaryI18n } from './update-dialog-canary.i18n';
 import { aboutReleaseNotesI18n } from './about-release-notes.i18n';
+import { tourI18n } from './tour.i18n';
+import { voiceConversationI18n } from './voice-conversation.i18n';
 import { partLoadFailedI18n } from './part-load-failed.i18n';
 import { updateCheckErrorsI18n } from './update-check-errors.i18n';
 import { questionsInChatI18n } from './questions-in-chat.i18n';
@@ -86,6 +88,10 @@ import { backgroundCommandLogI18n } from './background-command-log.i18n';
 import { workStepsI18n } from './work-steps.i18n';
 import { contextInspectorI18n } from './context-inspector.i18n';
 import { unifiedChangesI18n } from './unified-changes.i18n';
+import { workStatusLayoutI18n } from './work-status-layout.i18n';
+import { approvalDenyReasonI18n } from './approval-deny-reason.i18n';
+import { pendingSteerI18n } from './pending-steer.i18n';
+import { desktopServerServiceI18n } from './desktop-server-service.i18n';
 
 export const dict: Record<I18nKey, string> = {
   'quota.family.zen': 'Zen 모델',
@@ -121,6 +127,7 @@ export const dict: Record<I18nKey, string> = {
   'chat.liveActivity.toolCalls': '도구 호출 {count}회',
   'chat.liveActivity.changedFile': '파일 {count}개 변경',
   'chat.liveActivity.changedFiles': '파일 {count}개 변경',
+  'chat.liveActivity.moreChangedFiles': '{count}개 더',
   'chat.liveActivity.explored': '코드베이스 탐색',
   'chat.liveActivity.ranCommand': '명령 {count}개 실행',
   'chat.liveActivity.ranCommands': '명령 {count}개 실행',
@@ -216,6 +223,8 @@ export const dict: Record<I18nKey, string> = {
   ...documentToolbarI18n.ko,
   ...updateDialogCanaryI18n.ko,
   ...aboutReleaseNotesI18n.ko,
+  ...tourI18n.ko,
+  ...voiceConversationI18n.ko,
   ...partLoadFailedI18n.ko,
   ...updateCheckErrorsI18n.ko,
   ...questionsInChatI18n.ko,
@@ -282,6 +291,10 @@ export const dict: Record<I18nKey, string> = {
   ...workStepsI18n['ko'],
   ...contextInspectorI18n['ko'],
   ...unifiedChangesI18n['ko'],
+  ...workStatusLayoutI18n['ko'],
+  ...approvalDenyReasonI18n['ko'],
+  ...pendingSteerI18n['ko'],
+  ...desktopServerServiceI18n['ko'],
   'terminalView.actions.attachSelection': '선택한 출력 첨부',
   'terminalView.actions.copySelection': '선택한 출력 복사',
   'terminalView.toast.selectionCopied': '출력을 복사했습니다',
@@ -297,6 +310,7 @@ export const dict: Record<I18nKey, string> = {
   'chat.message.context.codeCommentFile': '{file}에 대한 댓글',
   'chat.message.context.chatQuote': '이전 메시지에서 인용',
   'chat.message.context.showQuoteSource': '원본 메시지에서 보기',
+  'chat.message.context.jumpToUserMessage': '사용자 메시지로 이동',
   'chat.message.context.fileQuote': '{file}에서 선택한 부분',
   'chat.chatInput.chatQuoteContextRemove': '채팅 인용 제거',
   'chat.chatInput.contextPreview.edit': '댓글 편집',
@@ -724,7 +738,6 @@ export const dict: Record<I18nKey, string> = {
   'sessions.sidebar.empty.noMatches.description': '다른 제목이나 브랜치로 검색해 보세요.',
   'sessions.sidebar.activity.chatsTitle': '채팅',
   'sessions.sidebar.activity.chatsEmpty': '아직 채팅이 없습니다.',
-  'chat.chatInput.chooseProject': '프로젝트 선택',
   'sessions.sidebar.header.projectDisplay.label': '프로젝트 표시',
   'sessions.sidebar.header.projectDisplay.all': '모든 프로젝트',
   'sessions.sidebar.header.listGrouping.label': '세션',
@@ -2664,9 +2677,12 @@ export const dict: Record<I18nKey, string> = {
   'chat.chatInput.projectRoot': '프로젝트 루트',
   'chat.chatInput.branch': '브랜치',
   'chat.chatInput.draftPicker.projectTitle': '프로젝트',
+  'chat.chatInput.draftPicker.standaloneChat': '독립 채팅',
   'chat.chatInput.draftPicker.searchProjects': '프로젝트 검색...',
+  'chat.chatInput.draftPicker.searchProjectsOrChats': '프로젝트 또는 채팅 검색...',
   'chat.chatInput.draftPicker.searchBranches': '브랜치 검색...',
   'chat.chatInput.draftPicker.noProjectsFound': '프로젝트를 찾을 수 없습니다.',
+  'chat.chatInput.draftPicker.noProjectsOrChatsFound': '프로젝트 또는 채팅을 찾을 수 없습니다.',
   'chat.chatInput.draftPicker.addProject': '프로젝트 추가…',
   'chat.chatInput.worktrees': '워크트리',
   'chat.chatInput.worktreeQuick': '빠른 worktree',
@@ -2780,6 +2796,8 @@ export const dict: Record<I18nKey, string> = {
   'chat.modelControls.release': '릴리스',
   'chat.modelControls.model': '모델',
   'chat.modelControls.selectModel': '모델 선택',
+  'chat.modelControls.copyId': "모델 ID 복사",
+  'chat.modelControls.idCopied': "모델 ID를 복사했습니다",
   'chat.modelControls.thinking': '추론',
   'chat.modelControls.thinkingLevel': '추론 수준',
   'chat.modelControls.inheritedVariantTooltip': '추론: {variant}, 이 모델의 기본값',
@@ -3431,9 +3449,6 @@ export const dict: Record<I18nKey, string> = {
   'chat.workStatus.subagent.done': '완료',
   'chat.workStatus.subagent.failed': '실패',
   'chat.workStatus.subagent.untitled': '서브에이전트',
-  'chat.workStatus.mcp.toggle': '{name} 전환',
-  'chat.workStatus.mcp.needsAuth': '로그인',
-  'chat.workStatus.mcp.failed': '실패',
   'chat.workStatus.pinned.unavailable': '고정된 메시지',
   'chat.workStatus.section.session': '세션',
   'chat.workStatus.section.project': '프로젝트',

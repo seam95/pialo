@@ -37,6 +37,7 @@ const sayBodySchema = z.object({
   rate: optionalNumber,
   language: z.unknown().optional(),
   languageSample: optionalText,
+  languageVoices: z.array(z.object({ language: z.string(), voice: z.string() })).max(100).optional().catch(undefined),
 }).catch({});
 
 const sttHeadersSchema = z.object({
@@ -235,7 +236,7 @@ export function registerTtsRoutes(app: Application, { sayTTSCapability, resolveA
       return res.status(415).json({ error: 'Send the speech request as JSON' });
     }
     try {
-      const { text, rate = 200, language, languageSample, voice: requestedVoice } = sayBodySchema.parse(bodyOf(req.body));
+      const { text, rate = 200, language, languageSample, languageVoices, voice: requestedVoice } = sayBodySchema.parse(bodyOf(req.body));
       let voice = requestedVoice?.trim() ? requestedVoice.trim() : 'Samantha';
 
       if (!text || !text.trim()) {
@@ -252,6 +253,10 @@ export function registerTtsRoutes(app: Application, { sayTTSCapability, resolveA
         const voices = Array.isArray(capability?.voices) ? capability.voices : [];
         const sample = languageSample?.trim() ? languageSample.slice(0, 4000) : text;
         resolvedLanguage = detectTextLanguage(sample).language;
+        const preference = languageVoices?.find((item) => item.language === resolvedLanguage);
+        if (preference && voices.some((entry) => entry.name === preference.voice && languageOfLocale(entry.locale) === resolvedLanguage)) {
+          voice = preference.voice;
+        }
         const chosen = voices.find((entry) => entry.name === voice);
         if (languageOfLocale(chosen?.locale) !== resolvedLanguage) {
           const match = pickVoiceForLanguage(resolvedLanguage, voices);
