@@ -354,6 +354,7 @@ export const WorkStatusTelemetrySection: React.FC<Props> = ({ sessionId, directo
       id="telemetry"
       title={t('chat.workStatus.section.telemetry')}
       icon="bar-chart-2"
+      defaultExpanded={false}
       summary={summary}
     >
       {rows.length > 0 ? rows : null}

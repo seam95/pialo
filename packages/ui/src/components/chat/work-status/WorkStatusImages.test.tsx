@@ -191,11 +191,17 @@ describe('WorkStatusImages', () => {
     expect(toggle?.getAttribute('aria-expanded')).toBe('false');
     expect(host.textContent).toContain('Images · 2');
     expect(host.querySelector('button[aria-label="second.png"]')).toBeNull();
+    const row = toggle?.parentElement;
+    const svgs = row?.querySelectorAll('svg') ?? [];
+    expect(svgs[0]?.querySelector('use')?.getAttribute('href') ?? '').toContain('image');
+    expect(svgs[1]?.querySelector('use')?.getAttribute('href') ?? '').toContain('arrow-right-s');
+    expect(svgs[1]?.getAttribute('class') ?? '').toContain('group-hover/row:opacity-100');
 
     await act(async () => {
       toggle?.click();
     });
     expect(toggle?.getAttribute('aria-expanded')).toBe('true');
+    expect(row?.querySelectorAll('svg')[1]?.querySelector('use')?.getAttribute('href') ?? '').toContain('arrow-down-s');
     const firstTile = host.querySelector<HTMLButtonElement>('button[aria-label="second.png"]');
     expect(firstTile ?? null).not.toBeNull();
     expect(firstTile?.className).toContain('tr-tile');

@@ -70,6 +70,8 @@ test('saved expansion overrides a section default, keeps chevrons visible, and a
     const sessionGroup = headings[0]?.firstElementChild;
     expect(sessionGroup?.className).toContain('gap-2');
     expect(sessionGroup?.className).toContain('pe-0.5');
+    const sessionIcon = sessionGroup?.querySelector('svg');
+    expect(sessionIcon?.querySelector('use')?.getAttribute('href') ?? '').toContain('chat-4');
 
     const sessionSection = container.querySelector<HTMLElement>('[data-work-status-section="session"]');
     expect(sessionSection?.dataset.workStatusCategory).toBe('context');
@@ -83,18 +85,37 @@ test('saved expansion overrides a section default, keeps chevrons visible, and a
     const toggle = tasksSection?.querySelector<HTMLButtonElement>('button[aria-expanded]');
     if (!toggle) throw new Error('Section toggle did not render');
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(toggle.className).toContain('gap-2');
     expect(toggle.className).toContain('pe-0.5');
-    const chevron = toggle.querySelector('svg');
-    expect(chevron?.getAttribute('class') ?? '').not.toContain('opacity-0');
-    expect(chevron?.getAttribute('class') ?? '').not.toContain('rtl:-scale-x-100');
-    expect(chevron?.querySelector('use')?.getAttribute('href') ?? '').toContain('arrow-right-s');
+    const [tasksIconLayer, tasksChevron] = toggle.querySelectorAll<HTMLElement>(':scope > span > span, :scope > span > svg');
+    expect(tasksIconLayer?.className).toContain('group-hover/section:opacity-0');
+    expect(tasksIconLayer?.querySelector('use')?.getAttribute('href') ?? '').toContain('list-check-2');
+    expect(tasksChevron?.getAttribute('class') ?? '').toContain('opacity-0');
+    expect(tasksChevron?.getAttribute('class') ?? '').toContain('group-hover/section:opacity-100');
+    expect(tasksChevron?.getAttribute('class') ?? '').not.toContain('rtl:-scale-x-100');
+    expect(tasksChevron?.querySelector('use')?.getAttribute('href') ?? '').toContain('arrow-right-s');
+
+    const telemetryToggle = telemetrySection?.querySelector<HTMLButtonElement>('button[aria-expanded]');
+    if (!telemetryToggle) throw new Error('Telemetry toggle did not render');
+    const telemetryChevron = telemetryToggle.querySelector('svg');
+    expect(telemetryChevron?.getAttribute('class') ?? '').not.toContain('opacity-0');
+    expect(telemetryChevron?.querySelector('use')?.getAttribute('href') ?? '').toContain('arrow-right-s');
 
     expect(container.textContent).toContain('Guest action');
     expect(container.textContent).not.toContain('Frame body');
 
     await act(async () => toggle.click());
     expect(tasksSection?.textContent).toContain('Frame body');
-    expect(toggle.querySelector('use')?.getAttribute('href') ?? '').toContain('arrow-down-s');
+    const [expandedIconLayer, expandedChevron] = toggle.querySelectorAll<HTMLElement>(':scope > span > span, :scope > span > svg');
+    expect(expandedIconLayer?.className).toContain('group-hover/section:opacity-0');
+    expect(expandedChevron?.getAttribute('class') ?? '').toContain('opacity-0');
+    expect(expandedChevron?.getAttribute('class') ?? '').toContain('group-hover/section:opacity-100');
+    expect(expandedChevron?.querySelector('use')?.getAttribute('href') ?? '').toContain('arrow-down-s');
+
+    await act(async () => telemetryToggle.click());
+    const expandedTelemetryChevron = telemetryToggle.querySelector('svg');
+    expect(expandedTelemetryChevron?.getAttribute('class') ?? '').not.toContain('opacity-0');
+    expect(expandedTelemetryChevron?.querySelector('use')?.getAttribute('href') ?? '').toContain('arrow-down-s');
   } finally {
     await act(async () => useUIStore.setState({ workStatusExpandedSections: previous }));
     await act(async () => root.unmount());

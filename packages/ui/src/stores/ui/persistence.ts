@@ -37,12 +37,21 @@ const skippingAdoptions = <S>(storage: DeferredPersistStorage<S> | undefined): D
 
 const uiStorePersistOptions = {
   name: 'pialo.ui-store',
-  version: 41,
+  version: 42,
   migrate: (persistedState, version) => {
     if (!persistedState || typeof persistedState !== 'object') {
       return persistedState;
     }
     const state = persistedState as Record<string, unknown>;
+
+    if (version < 42) {
+      const parsedExpanded = z.record(z.string(), z.boolean()).safeParse(state.workStatusExpandedSections);
+      if (parsedExpanded.success) {
+        const { telemetry: _legacyTelemetry, ...rest } = parsedExpanded.data;
+        void _legacyTelemetry;
+        state.workStatusExpandedSections = rest;
+      }
+    }
 
     if (version < 41 && state.workStatusHiddenSectionsExplicit !== true) {
       const hidden = Array.isArray(state.workStatusHiddenSections) ? [...state.workStatusHiddenSections] : [];

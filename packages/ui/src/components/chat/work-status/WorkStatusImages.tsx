@@ -14,7 +14,7 @@ import { requestMessageFocus } from '@/lib/router/messageFocus';
 import { useLeaveWorkStatus } from './leaveWorkStatus';
 import type { SessionImageItem } from './sessionImages';
 import { WorkStatusTouchContext } from './touchContext';
-import { WorkStatusRow } from './WorkStatusPrimitives';
+import { WorkStatusHoverToggleIcon, WorkStatusRow } from './WorkStatusPrimitives';
 
 const THUMBNAIL_SIDE = 128;
 
@@ -113,7 +113,15 @@ export const WorkStatusImages: React.FC<{
   return (
     <>
       <WorkStatusRow
-        icon={expanded ? 'arrow-down-s' : 'arrow-right-s'}
+        icon={touch ? 'image' : undefined}
+        leading={touch ? undefined : <WorkStatusHoverToggleIcon icon="image" expanded={expanded} trigger="row" />}
+        value={touch ? (
+          <Icon
+            name={expanded ? 'arrow-down-s' : 'arrow-right-s'}
+            aria-hidden
+            className="size-3.5 shrink-0 text-muted-foreground"
+          />
+        ) : undefined}
         expanded={expanded}
         onClick={() => setOpenedSessionId(expanded ? null : sessionId)}
         label={`${t('chat.workStatus.images.section')} · ${items.length}`}

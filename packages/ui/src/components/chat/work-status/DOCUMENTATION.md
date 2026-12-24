@@ -28,7 +28,7 @@ own data fetching and reconciliation; the layout's right slot owns column width.
 - The Project section reports attention, branch, ahead and behind, a nested
   repository's path, and changed files. Changed files come from Git status, not
   from the session.
-- “会话”区块（`WorkStatusSessionSection`）只展示当前最核心的状态与高频入口：标题栏右侧附带直达右侧“上下文”面板的操作按钮（仅桌面端），主体采用紧凑双行布局：第一行复用 `ContextRing` 微环作为前导图标，左侧固定为“上下文”、右侧显示使用率百分比（80% / 90% 分别按警告与错误语义高亮）和 `已用 / 上限`（不再单独渲染占整行的空横条；彩色分段条与图例保留在右侧“上下文”面板中，`WorkStatusSegmentedMeter` 仅供该面板复用），悬停该行可查看距自动压缩余量；桌面端第二行只显示剩余空间与总费用（存在子智能体费用拆分时额外保留一行说明），手机端不显示这行。当上下文未压缩且占用达到 80% 及以上时，第一行下方露出一行高水位提示（展示距自动压缩余量及一键“压缩”按钮，在忙碌、未就绪或压缩进行中禁用，失败时弹出错误 toast）。上下文窗口分类明细表与指令文件、MCP 工具下钻列表不再放在工作状态卡内，统一在右侧“上下文”面板查看；工作状态卡内的 `skills` 分区只展示已加载技能清单与描述注入来源摘要。`ContextRing` 定义在 `WorkStatusPrimitives.tsx` 并由 `ContextRailUsage.tsx` 继续导出，避免跨目录反向依赖。当会话已加载消息中包含图片（`file` 图片部件、工具 `attachments` 图片或正文中的 `data:image/` 与本地 Markdown 图片）时，区块底部追加默认折叠的“图片 · N”行（`WorkStatusImages`），切换会话自动折叠；展开后以 `@container` 3/4 列网格按视口懒解码缩略图，左键复用 `ToolOutputDialog` 灯箱画廊（含缩放、缩略图条与批注回传），右键菜单带 `data-work-status-popup` 触发 `requestMessageFocus` 跳回原消息并收起浮层。尚无上下文读数但已有图片时，仅渲染图片画廊行，不显示空的上下文占位行。
+- “会话”区块（`WorkStatusSessionSection`）只展示当前最核心的状态与高频入口：标题栏右侧附带直达右侧“上下文”面板的操作按钮（仅桌面端），主体采用紧凑双行布局：第一行复用 `ContextRing` 微环作为前导图标，左侧固定为“上下文”、右侧显示使用率百分比（80% / 90% 分别按警告与错误语义高亮）和 `已用 / 上限`（不再单独渲染占整行的空横条；彩色分段条与图例保留在右侧“上下文”面板中，`WorkStatusSegmentedMeter` 仅供该面板复用），悬停该行可查看距自动压缩余量；桌面端第二行只显示剩余空间与总费用（存在子智能体费用拆分时额外保留一行说明），手机端不显示这行。当上下文未压缩且占用达到 80% 及以上时，第一行下方露出一行高水位提示（展示距自动压缩余量及一键“压缩”按钮，在忙碌、未就绪或压缩进行中禁用，失败时弹出错误 toast）。上下文窗口分类明细表与指令文件、MCP 工具下钻列表不再放在工作状态卡内，统一在右侧“上下文”面板查看；工作状态卡内的 `skills` 分区只展示已加载技能清单与描述注入来源摘要。`ContextRing` 定义在 `WorkStatusPrimitives.tsx` 并由 `ContextRailUsage.tsx` 继续导出，避免跨目录反向依赖。当会话已加载消息中包含图片（`file` 图片部件、工具 `attachments` 图片或正文中的 `data:image/` 与本地 Markdown 图片）时，区块底部追加默认折叠的“图片 · N”行（`WorkStatusImages`），桌面端复用 `WorkStatusHoverToggleIcon` 在左侧静止显示 `image` 图标并在悬停/聚焦时切换为展开折叠箭头，移动端在行首显示 `image` 图标、行尾显示箭头；切换会话自动折叠；展开后以 `@container` 3/4 列网格按视口懒解码缩略图，左键复用 `ToolOutputDialog` 灯箱画廊（含缩放、缩略图条与批注回传），右键菜单带 `data-work-status-popup` 触发 `requestMessageFocus` 跳回原消息并收起浮层。尚无上下文读数但已有图片时，仅渲染图片画廊行，不显示空的上下文占位行。
 - Worktree bootstrap transiently holds setup files that the initial reset
   removes, so changed files stay hidden until the bootstrap settles; the panel
   then forces one status fetch before showing the row.
@@ -627,18 +627,9 @@ Its expanded list is capped at eight two-line rows and scrolls independently,
 so a session with many subagents does not crowd every section below it out of
 the panel.
 
-### Why collapsible headings always show their chevron on desktop
+### Why desktop headings show category icons and swap to chevrons on hover
 
-Earlier desktop headings rendered the section icon while collapsed and swapped
-to a chevron on hover. A collapsed Subagents row with a trailing external-link
-button then looked like a navigation row instead of a toggle. Showing the
-chevron in both states makes every collapsible heading recognizable without
-hovering; `icon`, `iconNode`, and `iconColor` remain for touch headings. The
-chevrons omit `rtl:-scale-x-100` because `Icon` already mirrors directional
-glyphs through `data-directional`, and adding it flipped `arrow-right-s` back in
-RTL. Both heading primitives also align inline action buttons to the trailing
-value column while keeping the icon-to-title gap at 8px and tightening the gap
-before the action button to 6px (`pe-0.5` plus `gap-1`).
+桌面端卡片的标题行（含可折叠区块与 `WorkStatusImages` 图片行）统一在左侧 `13px` 图标位渲染类别图标，与分支、文件、上下文行和系统侧边栏分组/项目行保持一致。可折叠项无论展开还是收起，静止时都显示类别图标，悬停或键盘聚焦时原位切换为 `arrow-down-s` / `arrow-right-s`（无图标时直接显示箭头）；此前在标题右侧常驻箭头的方案会让类别缺少语义图标且与侧边栏的悬停切换模式不一致，已替换。箭头不加 `rtl:-scale-x-100`，因为 `Icon` 已通过 `data-directional` 自动镜像方向图标。两个标题原语仍将行内操作按钮对齐到右侧数值列，图标与标题间距保持 `8px`（`gap-2`），操作按钮前留 `6px`（`pe-0.5` 加 `gap-1`）。
 
 ## Persisted panel state
 

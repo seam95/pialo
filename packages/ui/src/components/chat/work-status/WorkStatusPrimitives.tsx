@@ -58,6 +58,56 @@ export const WorkStatusCard: React.FC<{
   );
 };
 
+const HOVER_TOGGLE_CLASSES = {
+  section: {
+    iconHide: 'group-hover/section:opacity-0 group-focus-visible/section:opacity-0',
+    chevronShow: 'group-hover/section:text-foreground group-hover/section:opacity-100 group-focus-visible/section:text-foreground group-focus-visible/section:opacity-100',
+    chevronHoverText: 'group-hover/section:text-foreground group-focus-visible/section:text-foreground',
+  },
+  row: {
+    iconHide: 'group-hover/row:opacity-0 group-has-[:focus-visible]/row:opacity-0',
+    chevronShow: 'group-hover/row:text-foreground group-hover/row:opacity-100 group-has-[:focus-visible]/row:text-foreground group-has-[:focus-visible]/row:opacity-100',
+    chevronHoverText: 'group-hover/row:text-foreground group-has-[:focus-visible]/row:text-foreground',
+  },
+} as const;
+
+export const WorkStatusHoverToggleIcon: React.FC<{
+  icon?: IconName;
+  iconNode?: React.ReactNode;
+  iconColor?: string;
+  expanded: boolean;
+  trigger: 'section' | 'row';
+}> = ({ icon, iconNode, iconColor, expanded, trigger }) => {
+  const classes = HOVER_TOGGLE_CLASSES[trigger];
+  const chevronName = expanded ? 'arrow-down-s' : 'arrow-right-s';
+  if (!iconNode && !icon) {
+    return (
+      <Icon
+        name={chevronName}
+        aria-hidden
+        className={cn('size-[13px] shrink-0 text-muted-foreground transition-colors', classes.chevronHoverText)}
+      />
+    );
+  }
+  return (
+    <span className="relative inline-flex size-[13px] shrink-0 items-center justify-center" aria-hidden="true">
+      <span className={cn('inline-flex items-center justify-center transition-opacity', classes.iconHide)}>
+        {iconNode ?? (icon ? (
+          <Icon
+            name={icon}
+            className={cn('size-[13px] shrink-0', !iconColor && 'text-muted-foreground')}
+            style={iconColor ? { color: iconColor } : undefined}
+          />
+        ) : null)}
+      </span>
+      <Icon
+        name={chevronName}
+        className={cn('absolute inset-0 size-[13px] text-muted-foreground opacity-0 transition-opacity', classes.chevronShow)}
+      />
+    </span>
+  );
+};
+
 export const WorkStatusSection: React.FC<{
   title: string;
   sectionId?: WorkStatusSectionId;
@@ -67,7 +117,7 @@ export const WorkStatusSection: React.FC<{
   action?: React.ReactNode;
   headless?: boolean;
   children: React.ReactNode;
-}> = ({ title, sectionId, subject, summary, action, headless = false, children }) => {
+}> = ({ title, sectionId, icon, subject, summary, action, headless = false, children }) => {
   const touch = React.useContext(WorkStatusTouchContext);
   const trailing = summary ?? subject;
   const hasTrailing = trailing !== undefined && trailing !== null;
@@ -80,6 +130,7 @@ export const WorkStatusSection: React.FC<{
             className={cn('flex h-7 items-center gap-1', action ? 'ps-1.5' : 'px-1.5')}
           >
             <div className={cn('flex min-w-0 flex-1 items-center gap-2', action && 'pe-0.5')}>
+              {icon ? <Icon name={icon} className="size-[13px] shrink-0 text-muted-foreground" /> : null}
               <h3 className={cn(HEADING_CLASS, 'min-w-0 flex-1 truncate')}>{title}</h3>
               {hasTrailing ? (
                 <span dir="auto" className={cn(SUMMARY_CLASS, SUMMARY_DESKTOP_CLASS)}>{trailing}</span>
@@ -140,16 +191,18 @@ export const WorkStatusCollapsibleSection: React.FC<{
             aria-expanded={expanded}
             onClick={() => setExpandedInStore(id, !expanded)}
             className={cn(
-              'group/section flex min-w-0 flex-1 items-center gap-1 rounded-md text-start transition-colors hover:text-foreground',
+              'group/section flex h-7 min-w-0 flex-1 items-center gap-2 rounded-md text-start transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--interactive-focus-ring)]',
               hasInlineAction ? 'ps-1.5 pe-0.5' : 'px-1.5',
             )}
           >
-            <span className={cn(HEADING_CLASS, 'min-w-0 truncate transition-colors group-hover/section:text-foreground')}>{title}</span>
-            <Icon
-              name={expanded ? 'arrow-down-s' : 'arrow-right-s'}
-              aria-hidden
-              className="size-[13px] shrink-0 text-muted-foreground transition-colors group-hover/section:text-foreground"
+            <WorkStatusHoverToggleIcon
+              icon={icon}
+              iconNode={iconNode}
+              iconColor={iconColor}
+              expanded={expanded}
+              trigger="section"
             />
+            <span className={cn(HEADING_CLASS, 'min-w-0 truncate transition-colors group-hover/section:text-foreground')}>{title}</span>
             <span className="flex-1" />
             {summary !== undefined && summary !== null ? (
               <span dir="auto" className={cn(SUMMARY_CLASS, SUMMARY_DESKTOP_CLASS)}>{summary}</span>
@@ -279,7 +332,7 @@ export const WorkStatusRow: React.FC<RowProps> = ({
   );
 
   const row = onClick ? (
-    <div aria-current={ariaCurrent} className={cn(shared, 'relative transition-colors hover:text-foreground')}>
+    <div aria-current={ariaCurrent} className={cn(shared, 'group/row relative transition-colors hover:text-foreground')}>
       <button
         type="button"
         onClick={onClick}
