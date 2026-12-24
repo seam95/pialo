@@ -8,6 +8,7 @@ import { useI18n } from '@/lib/i18n';
 import { getRuntimeKey } from '@/lib/runtime-switch';
 import { usePlanModeStore } from '@/stores/usePlanModeStore';
 import { useUIStore } from '@/stores/useUIStore';
+import { useSessionUIStore } from '@/sync/session-ui-store';
 
 const resolveAbsolutePlanPath = (directory: string | undefined, planPath: string): string => {
   if (!directory) return planPath;
@@ -18,15 +19,43 @@ const resolveAbsolutePlanPath = (directory: string | undefined, planPath: string
 export const PlanModeStatusStrip: React.FC<{
   sessionId: string | null;
   directory?: string;
+  newSessionDraftOpen?: boolean;
   isBtw?: boolean;
-}> = ({ sessionId, directory, isBtw = false }) => {
+}> = ({ sessionId, directory, newSessionDraftOpen = false, isBtw = false }) => {
   const { t } = useI18n();
   const [busy, setBusy] = React.useState<'exit' | 'stop' | null>(null);
   const pluginEnabled = useUIStore((state) => state.agentPlanModeEnabled);
+  const draftId = useSessionUIStore((state) => state.newSessionDraft.draftId);
+  const draftPlanEnabled = usePlanModeStore((state) => state.draftPlanEnabledByDraftId[draftId] === true);
   const runtimeKey = getRuntimeKey();
   const sessionPlan = usePlanModeStore((state) => (
     sessionId ? state.byRuntime[runtimeKey]?.bySessionId[sessionId] ?? null : null
   ));
+
+  if (!isBtw && !sessionId && newSessionDraftOpen && pluginEnabled && draftPlanEnabled) {
+    return (
+      <div
+        data-testid="plan-mode-status-strip"
+        className="flex flex-wrap items-center justify-between gap-2 border-b border-edge-muted px-3 py-1.5 typography-meta text-muted-foreground"
+      >
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <span className="inline-flex items-center gap-1 font-medium text-[var(--status-info-text)]">
+            <Icon name="file-text" className="size-3.5 shrink-0" />
+            {t('chat.planMode.activeBadge')}
+          </span>
+        </div>
+        <div className="flex shrink-0 items-center gap-1.5">
+          <Button
+            size="xs"
+            variant="ghost"
+            onClick={() => usePlanModeStore.getState().setDraftPlanMode(draftId, false)}
+          >
+            {t('chat.planMode.exit')}
+          </Button>
+        </div>
+      </div>
+    );
+  }
 
   if (isBtw || !sessionId || !sessionPlan) return null;
   const isPlanning = sessionPlan.status === 'planning';
@@ -83,7 +112,7 @@ export const PlanModeStatusStrip: React.FC<{
     >
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         {isPlanning ? (
-          <span className="inline-flex items-center gap-1 font-medium text-foreground">
+          <span className="inline-flex items-center gap-1 font-medium text-[var(--status-info-text)]">
             <Icon name="file-text" className="size-3.5 shrink-0" />
             {t('chat.planMode.activeBadge')}
           </span>

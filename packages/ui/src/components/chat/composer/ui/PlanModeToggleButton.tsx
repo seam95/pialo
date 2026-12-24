@@ -90,7 +90,7 @@ export const PlanModeToggleButton = React.memo(function PlanModeToggleButton({
       className={cn(
         triggerClassName,
         active
-          ? 'bg-interactive-selection text-interactive-selection-foreground'
+          ? 'bg-[var(--status-info-background)] text-[var(--status-info-text)] hover:bg-[var(--status-info-background)] hover:text-[var(--status-info-text)]'
           : 'tr-title-rest hover:text-foreground',
       )}
     >

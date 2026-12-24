@@ -323,4 +323,127 @@ describe('plan mode custom entry persistence check', () => {
     busyRuntime.onSessionDeleted(sessionId);
     expect(stopped).toEqual(['rev-child']);
   });
+
+  it('auto-attaches cold sessions on setMode, startReview, and approve while keeping getState cold', async () => {
+    const dataDir = makeTempDir();
+    const root = makeTempDir();
+    mkdirSync(path.join(root, 'docs', 'plans'), { recursive: true });
+    writeFileSync(path.join(root, 'docs', 'plans', 'cold.md'), '# Cold Plan\n');
+    const manager = SessionManager.create(root, dataDir);
+    const sessionId = manager.getSessionId();
+    let attached = false;
+    let settleReview: ((outcome: { status: 'stopped'; childSessionId: string; executionId: string; rawReport: string }) => void) | undefined;
+    const attachCalls: Array<{ sessionId: string; directory: string }> = [];
+
+    // SAFETY: fake implements the PiSessionEntry and AgentSession fields inspected by plan-mode runtime.
+    const liveEntry = Object.assign({} as PiSessionEntry, {
+      directory: root,
+      disposed: false,
+      awaitingSettlement: false,
+      manualCompactionInProgress: false,
+      piCompactionInProgress: false,
+      treeNavigationInProgress: false,
+      delegationTransition: undefined,
+      heldInputs: undefined,
+      toolResponses: { hasPending: () => false },
+      webUi: { pending: () => null },
+      session: Object.assign({} as PiSessionEntry['session'], {
+        sessionId,
+        isStreaming: false,
+        pendingMessageCount: 0,
+        thinkingLevel: 'medium',
+        model: { provider: 'openai', id: 'gpt-5' },
+        sessionManager: manager,
+      }),
+    });
+
+    const runtime = createPlanModeRuntime({
+      dataDir,
+      isPluginEnabled: async () => true,
+      getPlanDirectory: async () => 'docs/plans',
+      isToolAllowedToRestore: async () => true,
+      getSessionEntry: (sid) => (sid === sessionId && attached ? liveEntry : undefined),
+      ensureAttached: async (sid, dir) => {
+        attachCalls.push({ sessionId: sid, directory: dir });
+        if (sid === sessionId && dir === root) attached = true;
+      },
+      isDeleted: () => false,
+      isFrozen: () => false,
+      readColdBranch: async (sid, dir) => (sid === sessionId && dir === root ? manager.getBranch() : null),
+      resolveDirectory: async (sid) => (sid === sessionId ? root : null),
+      normalizeDirectory: async (dir) => dir,
+      hasBackgroundWork: () => false,
+      publish: () => {},
+      startHostReviewSubagent: async ({ onSettled }) => {
+        settleReview = (outcome) => onSettled(outcome);
+        return { kind: 'subagent', childSessionId: 'rev-cold', executionId: 'exec-cold', status: 'queued' };
+      },
+      stopHostReviewSubagent: (_sid, childSessionId, executionId) => {
+        settleReview?.({ status: 'stopped', childSessionId, executionId: executionId ?? '', rawReport: '' });
+        return true;
+      },
+      startExecutionTurn: async (_sid, _text, _leaf, hooks) => {
+        hooks.authorize();
+        hooks.onStarted?.();
+        return { started: true };
+      },
+      createCleanSession: async ({ directory }) => ({ sessionId: 'clean-1', directory }),
+      discardSession: async () => {},
+      inspectPlanWorktree: async () => ({ ok: false, reason: 'Not git.' }),
+      createPlanWorktree: async () => { throw new Error('unused'); },
+      cleanupPlanWorktree: async () => {},
+      isCheckoutBusy: () => false,
+    });
+
+    const initial = await runtime.getState({ sessionId });
+    expect(initial.status).toBe('off');
+    expect(attachCalls).toHaveLength(0);
+
+    const enabled = await runtime.setMode({ sessionId, enabled: true });
+    expect(enabled.status).toBe('planning');
+    expect(attachCalls).toEqual([{ sessionId, directory: root }]);
+
+    manager.appendCustomEntry(PLAN_MODE_ENTRY_TYPE, {
+      status: 'planning',
+      branchEntryId: enabled.branchEntryId,
+      planPath: 'docs/plans/cold.md',
+      planRevision: 1,
+      updatedAt: 2000,
+    });
+
+    attached = false;
+    const beforeReview = await runtime.getState({ sessionId });
+    const reviewing = await runtime.startReview({
+      sessionId,
+      expected: {
+        branchEntryId: beforeReview.branchEntryId ?? '',
+        planPath: 'docs/plans/cold.md',
+        planHash: beforeReview.planHash ?? '',
+      },
+      expectedLeafId: beforeReview.leafId ?? '',
+    });
+    expect(reviewing.review?.status).toBe('running');
+    expect(attachCalls).toHaveLength(2);
+
+    const stoppedReview = await runtime.stopReview({
+      sessionId,
+      reviewId: reviewing.review?.reviewId ?? '',
+    });
+    expect(stoppedReview.review?.status).toBe('stopped');
+
+    attached = false;
+    const beforeApprove = await runtime.getState({ sessionId });
+    const approved = await runtime.approve({
+      sessionId,
+      expected: {
+        branchEntryId: beforeApprove.branchEntryId ?? '',
+        planPath: 'docs/plans/cold.md',
+        planHash: beforeApprove.planHash ?? '',
+      },
+      expectedLeafId: beforeApprove.leafId ?? '',
+      mode: 'current',
+    });
+    expect(approved.ok).toBe(true);
+    expect(attachCalls).toHaveLength(3);
+  });
 });

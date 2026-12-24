@@ -61,6 +61,7 @@ export interface PlanApprovalDependencies {
   appendApprovedEntry: (sessionId: string, record: PlanApprovalRecordInput) => boolean;
   appendExecutionMarker: (sessionId: string, approvalId: string) => boolean;
   isLive: (sessionId: string) => boolean;
+  ensureLive?: (sessionId: string, directory: string) => Promise<void>;
   isDeleted: (sessionId: string) => boolean;
   isDisallowedSession: (sessionId: string) => boolean | Promise<boolean>;
   getBusyReason: (sessionId: string) => string | null;
@@ -219,6 +220,12 @@ export const executePlanApproval = (
 ): Promise<PlanApproveResult> => (
   deps.withSessionLock(input.sessionId, async () => {
     const approvalId = computeApprovalId(input.sessionId, input.expected.branchEntryId, input.expectedLeafId);
+    if (deps.isDeleted(input.sessionId)) {
+      throw new PiHostError('SESSION_NOT_FOUND', `Unknown or inactive session: ${input.sessionId}`);
+    }
+    if (!deps.isLive(input.sessionId)) {
+      await deps.ensureLive?.(input.sessionId, input.directory);
+    }
     const existingBranch = deps.getBranch(input.sessionId);
     if (existingBranch === null || deps.isDeleted(input.sessionId) || !deps.isLive(input.sessionId)) {
       throw new PiHostError('SESSION_NOT_FOUND', `Unknown or inactive session: ${input.sessionId}`);

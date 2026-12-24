@@ -34,6 +34,7 @@ export interface PlanModeRuntimeDependencies {
   getPlanDirectory: (directory: string) => Promise<string>;
   isToolAllowedToRestore: (toolName: string) => Promise<boolean>;
   getSessionEntry: (sessionId: string) => PiSessionEntry | undefined;
+  ensureAttached?: (sessionId: string, directory: string) => Promise<void>;
   isDeleted: (sessionId: string) => boolean;
   isFrozen: (sessionId: string) => boolean;
   readColdBranch: (sessionId: string, directory: string) => Promise<readonly SessionEntry[] | null>;
@@ -110,6 +111,18 @@ export const createPlanModeRuntime = (deps: PlanModeRuntimeDependencies): PlanMo
     return entry && !entry.disposed ? entry.session.sessionManager.getBranch() : null;
   };
 
+  const ensureLiveSession = async (sessionId: string, directory: string): Promise<PiSessionEntry> => {
+    let entry = deps.getSessionEntry(sessionId);
+    if ((!entry || entry.disposed) && deps.ensureAttached) {
+      await deps.ensureAttached(sessionId, directory);
+      entry = deps.getSessionEntry(sessionId);
+    }
+    if (!entry || entry.disposed) {
+      throw new PiHostError('SESSION_NOT_FOUND', `Session is not active: ${sessionId}`);
+    }
+    return entry;
+  };
+
   const getModelInfo = (sessionId: string): SessionModelInfo => {
     const entry = deps.getSessionEntry(sessionId);
     if (!entry || entry.disposed) return {};
@@ -170,6 +183,9 @@ export const createPlanModeRuntime = (deps: PlanModeRuntimeDependencies): PlanMo
         const entry = deps.getSessionEntry(sessionId);
         return entry !== undefined && !entry.disposed;
       },
+      ensureLive: async (sessionId, directory) => {
+        await ensureLiveSession(sessionId, directory);
+      },
       isDeleted: deps.isDeleted,
       isDisallowedSession,
       getBusyReason,
@@ -229,10 +245,6 @@ export const createPlanModeRuntime = (deps: PlanModeRuntimeDependencies): PlanMo
   const setMode: PlanModeRuntime['setMode'] = ({ sessionId, directory, enabled }) => (
     withSessionLock(sessionId, async () => {
       const resolvedDir = await resolveScope(sessionId, directory);
-      const entry = deps.getSessionEntry(sessionId);
-      if (!entry || entry.disposed) {
-        throw new PiHostError('SESSION_NOT_FOUND', `Session is not active: ${sessionId}`);
-      }
       if (enabled) {
         if (!(await deps.isPluginEnabled())) {
           throw new PiHostError('INVALID_PARAMS', 'Plan mode plugin is disabled.');
@@ -247,6 +259,7 @@ export const createPlanModeRuntime = (deps: PlanModeRuntimeDependencies): PlanMo
       if (approvalsInFlight.has(sessionId)) {
         throw new PiHostError('SESSION_BUSY', 'Plan approval is already in progress.');
       }
+      const entry = await ensureLiveSession(sessionId, resolvedDir);
       const busy = getBusyReason(sessionId);
       if (busy !== null) {
         throw new PiHostError('SESSION_BUSY', busy);
@@ -363,6 +376,9 @@ export const createPlanModeRuntime = (deps: PlanModeRuntimeDependencies): PlanMo
     isLive: (sessionId) => {
       const entry = deps.getSessionEntry(sessionId);
       return entry !== undefined && !entry.disposed;
+    },
+    ensureLive: async (sessionId, directory) => {
+      await ensureLiveSession(sessionId, directory);
     },
     isDeleted: deps.isDeleted,
     isDisallowedSession,

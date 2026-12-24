@@ -397,6 +397,7 @@ export function renderComposerForm({
                         <PlanModeStatusStrip
                             sessionId={currentSessionId}
                             directory={currentSessionDirectoryForSync ?? currentDirectory}
+                            newSessionDraftOpen={newSessionDraftOpen}
                             isBtw={isBtwActive}
                         />
 

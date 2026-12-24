@@ -35,6 +35,7 @@ export interface PlanReviewSessionAccess {
   getBranch: (sessionId: string) => readonly SessionEntry[] | null;
   appendReviewEntry: (sessionId: string, snapshot: PlanReviewSnapshot) => boolean;
   isLive: (sessionId: string) => boolean;
+  ensureLive?: (sessionId: string, directory: string) => Promise<void>;
   isDeleted: (sessionId: string) => boolean;
   isDisallowedSession: (sessionId: string) => boolean | Promise<boolean>;
   getBusyReason: (sessionId: string) => string | null;
@@ -242,11 +243,17 @@ export const createPlanReviewCoordinator = (
       if (!(await deps.session.isPluginEnabled())) {
         throw new PiHostError('INVALID_PARAMS', 'Plan mode plugin is disabled.');
       }
-      if (deps.session.isDeleted(input.sessionId) || !deps.session.isLive(input.sessionId)) {
+      if (deps.session.isDeleted(input.sessionId)) {
         throw new PiHostError('SESSION_NOT_FOUND', `Unknown or inactive session: ${input.sessionId}`);
       }
       if (await deps.session.isDisallowedSession(input.sessionId)) {
         throw new PiHostError('INVALID_PARAMS', 'Plan review is not available for /btw or hidden subagent sessions.');
+      }
+      if (!deps.session.isLive(input.sessionId)) {
+        await deps.session.ensureLive?.(input.sessionId, input.directory);
+      }
+      if (deps.session.isDeleted(input.sessionId) || !deps.session.isLive(input.sessionId)) {
+        throw new PiHostError('SESSION_NOT_FOUND', `Unknown or inactive session: ${input.sessionId}`);
       }
       if (activeBySession.has(input.sessionId)) {
         throw new PiHostError('SESSION_BUSY', 'A plan review is already running for this session.');

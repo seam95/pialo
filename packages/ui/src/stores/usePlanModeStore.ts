@@ -211,7 +211,7 @@ export const usePlanModeStore = create<PlanModeStoreState>()((set, get) => {
     const generationBefore = pushGeneration.get(key) ?? 0;
 
     const params: WsParams<typeof WS_METHODS.sessionPlanGet> = { sessionId };
-    if (directory !== undefined) params.directory = directory;
+    if (directory !== undefined && directory.trim().length > 0) params.directory = directory;
 
     try {
       const state = await api.planGet(params);
@@ -331,7 +331,7 @@ export const usePlanModeStore = create<PlanModeStoreState>()((set, get) => {
     setSessionPlanMode: async (sessionId, enabled, directory, runtimeKey = api.getRuntimeKey()) => (
       runMutation(sessionId, directory, runtimeKey, async () => {
         const params: WsParams<typeof WS_METHODS.sessionPlanSetMode> = { sessionId, enabled };
-        if (directory !== undefined) params.directory = directory;
+        if (directory !== undefined && directory.trim().length > 0) params.directory = directory;
         const state = await api.planSetMode(params);
         return commitState(runtimeKey, state, { emitIfBoundChanged: false });
       })

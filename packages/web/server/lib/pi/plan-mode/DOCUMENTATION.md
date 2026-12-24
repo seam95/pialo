@@ -20,6 +20,7 @@
 - `pialo-plan-mode` 在 `DefaultResourceLoader` 中通过 `extensionsOverride` 排在工具开关扩展之后、`builtin:codemode` 之前，而 `builtin:codemode` 排在 `pialo-lead` / `pialo-delegation` / `pialo-subsessions` 之前，确保 `codemode` 只读取收紧后的工具集，且 `pialo-plan-mode` section 不会被 `forceSystemPrompt` 覆盖。
 - 批准正文与不可变快照引用仅用于交接与恢复，绝不通过 `SessionPlanState` 或 `session.planChanged` 推送给普通界面读取。
 - `setMode(true)` 与 `writeInitialPlanEntry` 写入 `branchEntryId: null`，由派生层回退为 Pi 持久化的真实条目 ID，保证评审与分支边界匹配。
+- `setMode`、`startReview`、`approve` 三个写入口在会话处于冷态或被空闲回收时通过 `ensureAttached` 自动附着，避免返回 `SESSION_NOT_FOUND`；`getState` 保持冷读不附着。
 - 派生会话（`session-fork-snapshot.ts`）剥离全部 `pialo:plan-*` 私有条目；用户 `/fork` 写入 `pialo:plan-mode-fork-reset` 阻断父分支规划状态继承。
 
 ## Decisions
