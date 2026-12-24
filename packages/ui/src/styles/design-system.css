@@ -651,24 +651,6 @@ button:enabled:hover > .tr-action-disc:not([data-idle]) {
   margin-top: 0.25rem;
 }
 
-.tr-work-status-card > [data-work-status-category='context'] + [data-work-status-category]:not([data-work-status-category='context']),
-.tr-work-status-card > [data-work-status-category='execution'] + [data-work-status-category]:not([data-work-status-category='execution']),
-.tr-work-status-card > [data-work-status-category='info'] + [data-work-status-category]:not([data-work-status-category='info']) {
-  position: relative;
-  margin-top: 1.0625rem;
-}
-
-.tr-work-status-card > [data-work-status-category='context'] + [data-work-status-category]:not([data-work-status-category='context'])::before,
-.tr-work-status-card > [data-work-status-category='execution'] + [data-work-status-category]:not([data-work-status-category='execution'])::before,
-.tr-work-status-card > [data-work-status-category='info'] + [data-work-status-category]:not([data-work-status-category='info'])::before {
-  content: '';
-  position: absolute;
-  inset-inline: 0.625rem;
-  top: -0.5625rem;
-  height: 1px;
-  background-color: color-mix(in srgb, var(--foreground) 9%, transparent);
-}
-
 /* A row in the composer's top slot (goal, background commands, queue, hints).
    mobile.css makes it taller on touch layouts, where its buttons grow to the
    36px touch floor. */

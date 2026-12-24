@@ -650,7 +650,7 @@ animation frame.
 
 ## Card layout, folding, and toggle shortcut
 
-桌面端整个工作状态面板合并成唯一一张 `.tr-tile.tr-work-status-card` 卡片直接渲染在聊天背景上，列本身不再带底色或侧边框，内部各区块不再各自描边。分区按三个语义大类归组：`context`（项目、会话与图片）、`execution`（任务、子智能体、后台命令、固定消息）、`info`（轮次统计、Skills、MCP）；样式仅在 DOM 中相邻两个可见区块的 `data-work-status-category` 不同时插入一条左右内缩 `0.625rem` 的 `1px` 细线（不贴外边框），空区块不渲染因而不会产生双细线或悬空线，组内仅靠轻留白区分。当“项目”与“会话”在排序中相邻且均可见时，两者合并进同一个无标题头的区块。面板高度通过外层 `WorkStatusPanelCard` 上的 `useSettledHeightMorphRef(settleKey)` 仅在用户交互后或内容稳定 1500 ms 后才做高度缓动，折叠展开的新行使用 `.tr-status-reveal` 做可合成的透明度过渡。移动端（`WorkStatusTouchContext`）保持既有分组卡片与间距不变。
+桌面端整个工作状态面板合并成唯一一张 `.tr-tile.tr-work-status-card` 卡片直接渲染在聊天背景上，列本身不再带底色或侧边框，内部各区块不再各自描边。分区按三个语义大类归组：`context`（项目、会话与图片）、`execution`（任务、子智能体、后台命令、固定消息）、`info`（轮次统计、Skills、MCP）；相邻可见区块之间只用 `0.25rem` 顶部留白区分，不画分割线，空区块不渲染因而不会产生多余留白。当“项目”与“会话”在排序中相邻且均可见时，两者合并进同一个无标题头的区块。面板高度通过外层 `WorkStatusPanelCard` 上的 `useSettledHeightMorphRef(settleKey)` 仅在用户交互后或内容稳定 1500 ms 后才做高度缓动，折叠展开的新行使用 `.tr-status-reveal` 做可合成的透明度过渡。移动端（`WorkStatusTouchContext`）保持既有分组卡片与间距不变。
 
 - **MCP 默认隐藏且点击直达详情。** `workStatusHiddenSections` 默认包含 `'mcp'`（`v41` 迁移仅对 `workStatusHiddenSectionsExplicit !== true` 的旧配置补上 `'mcp'`，不覆盖用户主动保留的设置）。开启后 MCP 分区去掉开关按钮和禁用折叠，展开即可查看每个服务器的状态圆点、名称与来源（全局或项目）；点击某一项通过 `useMcpPendingSelectionStore` 写入待选目标，并分别跳到全局 MCP 设置或当前项目（含 worktree 归属到项目根目录）的 MCP 能力页自动打开该服务器详情。
 - **Skills 无灰底平铺展开。** 新增 `skills` 分区，默认折叠，复用上下文拆解接口的 `breakdown.skills`（已排除 `disableModelInvocation` 手动技能）与 `useLoadedSkills`（覆盖命令展开、读取 `SKILL.md`、工具调用与附加技能）。标题行并列显示 `{loaded} 已用 · {injected} 注入`（不画比例条或 `loaded/injected`，避免把手动技能或目录外读取误算成注入集合的子集）；展开后不使用灰底或额外小标题，直接列出已加载技能名与触发方式，底部一行安静展示常驻描述 token 与可点击的全局/项目计数入口（内置数收进提示气泡）。
@@ -658,9 +658,9 @@ animation frame.
 - 子智能体列表将进行中与阻塞行始终置于顶部并保持可见，仅在已完成行超出 2 条且至少会隐藏 2 条时折叠其余已完成项（虚拟列表仅作用于可见集合）。待办列表超过 5 条、固定消息超过 3 条时使用 `WorkStatusRowFold` 折叠。折叠行箭头在收起时向下（`arrow-down-s`），展开后向上（`arrow-up-s`），与行移动方向一致。
 - `HeaderWorkStatusToggle` 通过 `useWorkStatusToggle` 与可配置的 `toggle_work_status` 快捷键（默认 `mod+alt+b`）共享同一切换逻辑，在提示气泡中展示当前绑定；窄视口下即使面板此前关闭，首次触发也会直接启用并打开浮层。
 
-### Why category dividers use CSS adjacent sibling selectors
+### Why sections rely on spacing and not dividers
 
-按 `sectionOrder` 静态计算分割线位置会在某一类目里的区块全部返回 `null` 时留下连续两条细线或悬空线，而靠 JS 汇总 presence 又会多一轮 effect 闪烁。直接在每个桌面端 `<section>` 上写 `data-work-status-category`，用相邻兄弟选择器判断类别切换，既零闪烁又天然兼容用户在「管理分区」中任意拖动排序。
+按 `sectionOrder` 静态计算分割线位置会在某一类目里的区块全部返回 `null` 时留下连续两条细线或悬空线，而靠 JS 汇总 presence 又会多一轮 effect 闪烁。现在桌面端分类之间只留 `0.25rem` 留白，不画分割线；每个桌面端 `<section>` 仍带 `data-work-status-category`，由相邻兄弟选择器只给可见区块加间距，空区块不渲染，天然兼容用户在「管理分区」中任意拖动排序。
 
 ### Why pending MCP selection validates the status snapshot directory
 
