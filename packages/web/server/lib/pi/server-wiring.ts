@@ -472,7 +472,6 @@ export function createPiHost(options: PiHostOptions): PiHost {
   const todos = createTodosHost({ lifecycle, sessionDisk: disk, publish: (channel: WsChannel, data: WsPushData) => ws?.pushChannel(channel, data), isToolEnabled: options.isTodosToolEnabled, isInPlanMode: (sessionId) => planModeBundle.runtime.isSessionInPlanMode(sessionId) });
   let worktreeHost: WorktreeHost | null = null;
   const planModeBundle = createPlanModeHostBundle({ dataDir: options.dataDir, settingsPort: options.planMode, getSessionEntry: (id) => sessionManager?.sessionEntry(id), isDeleted: isSessionRemoved, isFrozen: lifecycle.isFrozen, readColdBranch: (id, dir) => disk.readSessionBranch(id, dir).catch(() => null), resolveDirectory: (id, dir) => sessionManager.directoryOf(id, dir), normalizeDirectory: (dir) => disk.normalizeDirectory(dir), hasBackgroundWork: (id) => hasBackgroundWork(id), isBtwSession: async (id) => isBtwMetadataRecord(await readSessionMetadata?.(id)), publish: (channel, data) => ws?.pushChannel(channel, data), startHostReviewSubagent: (input) => subagents.startHostReviewSubagent(input), stopHostReviewSubagent: (s, c, e) => subagents.stopHostReviewSubagent(s, c, e), startExecutionTurn: (id, text, leaf, hooks) => sessionManager.inputQueue.startPlanExecutionTurn(id, text, leaf, hooks), createCleanSession: async (input) => { const req: Parameters<typeof sessionManager.create>[0] = { directory: input.directory }; if (input.model) req.model = input.model; if (input.thinkingLevel) req.thinkingLevel = input.thinkingLevel; const s = await sessionManager.create(req); return { sessionId: s.sessionId, directory: s.directory }; }, discardSession: (id, dir) => sessionManager.delete({ sessionId: id, directory: dir }).then(() => undefined), inspectPlanWorktree: (dir, p) => worktreeHost ? worktreeHost.inspectPlanWorktree(dir, p) : Promise.resolve({ ok: false, reason: 'Worktree host unavailable.' }), createPlanWorktree: (input) => worktreeHost ? worktreeHost.createPlanWorktree(input) : Promise.reject(new PiHostError('INTERNAL_ERROR', 'Worktree host unavailable.')), cleanupPlanWorktree: (c) => worktreeHost ? worktreeHost.cleanupPlanWorktree(c) : Promise.resolve(), isCheckoutBusy: (dir, ex) => options.worktree?.isCheckoutBusy ? options.worktree.isCheckoutBusy(dir, ex) : checkoutHasBusySession(lifecycle.sessions.values(), dir, ex, hasBackgroundWork) });
-
   const throwWorktreeHostNotReady = (): never => { throw new PiHostError('INTERNAL_ERROR', 'The worktree host is not ready'); };
   const extensions = createExtensionsHost({
     toolResponses,
@@ -528,7 +527,6 @@ export function createPiHost(options: PiHostOptions): PiHost {
   const hasBackgroundWork = (sessionId: string) => subagents.list(sessionId).some((subagent) => subagent.status === 'running' || subagent.status === 'queued')
     || background.snapshot(sessionId).some((command) => command.status === 'running');
 
-
   const sessionManager: PiSessionManager = createPiSessionManager({
     lifecycle,
     disk,
@@ -546,8 +544,7 @@ export function createPiHost(options: PiHostOptions): PiHost {
     isPiResourceTrusted: (directory) => trust.isPiResourceTrusted(directory),
     isPackageEnabled,
     hasBackgroundWork,
-    isSessionProtected: (sessionId) => worktreeHost?.hasPending(sessionId) === true,
-    prepareCreatedSession: async (manager, input) => { if (manager === null) await planModeBundle.runtime.assertCanInitializePlanSession({ lineage: input.lineage }); else planModeBundle.runtime.writeInitialPlanEntry(manager); },
+    isSessionProtected: (sessionId) => worktreeHost?.hasPending(sessionId) === true, prepareCreatedSession: planModeBundle.prepareCreatedSession,
     onSessionDisposed: async (sessionId, entry) => {
       await subsessions.onSessionDisposed(sessionId, entry).catch((error: Error) => console.warn(`[pi] subsession disposal note failed for ${sessionId}`, error));
       const [backgroundOutcome] = await Promise.all([background.dispose(sessionId), subagents.stopAll(sessionId), todos.forgetSession(sessionId)]);

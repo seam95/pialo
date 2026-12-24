@@ -81,6 +81,10 @@ export const createPlanModeSettingsPort = (
 export interface PlanModeHostBundle {
   runtime: PlanModeRuntime;
   routes: PlanModeRoutes;
+  prepareCreatedSession: (
+    manager: import('@earendil-works/pi-coding-agent').SessionManager | null,
+    input: { lineage?: import('@pialo/contracts').SessionLineage | undefined },
+  ) => Promise<void>;
 }
 
 export interface CreatePlanModeHostBundleInput extends Omit<PlanModeRuntimeDependencies, 'isPluginEnabled' | 'getPlanDirectory' | 'isToolAllowedToRestore' | 'carryChangesBack'> {
@@ -109,7 +113,14 @@ export const createPlanModeHostBundle = (input: CreatePlanModeHostBundleInput): 
       await carryWorkingTreeChanges(carry);
     },
   });
-  return { runtime, routes: createPlanModeRoutes(runtime) };
+  return {
+    runtime,
+    routes: createPlanModeRoutes(runtime),
+    prepareCreatedSession: async (manager, input) => {
+      if (manager === null) await runtime.assertCanInitializePlanSession({ lineage: input.lineage });
+      else runtime.writeInitialPlanEntry(manager);
+    },
+  };
 };
 
 export const isBtwMetadataRecord = z.unknown().transform((metadata): boolean => (

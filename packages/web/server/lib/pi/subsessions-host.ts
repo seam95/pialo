@@ -983,19 +983,16 @@ export function createSubsessionsRuntime(dependencies: SubsessionsDependencies):
       parentSentTurns.clear();
       wakeTurnStarts.clear();
     },
-    extension: (sessionId, directory, initialLineage) => {
-      const extDeps: Parameters<typeof createSubsessionsExtension>[0] = {
-        isEnabled: () => trust.isSubsessionsEnabled(),
-        registerTools: (pi, turnContext) => registerTools(pi, sessionId, directory, turnContext),
-        systemPrompt: () => {
-          const entry = dependencies.getSessionEntry(sessionId);
-          const current = entry ? lineageOfManager(entry.session.sessionManager) : initialLineage;
-          return current !== null ? subsessionSystemPrompt(current.sharedCheckout === true, current.ownership) : startingSessionsPrompt(trust.isSubagentsEnabled());
-        },
-        onContext: (messages) => contextInjection(sessionId, messages),
-      };
-      if (dependencies.isSessionInPlanMode) extDeps.isInPlanMode = () => dependencies.isSessionInPlanMode?.(sessionId) === true;
-      return createSubsessionsExtension(extDeps);
-    },
+    extension: (sessionId, directory, initialLineage) => createSubsessionsExtension({
+      isEnabled: () => trust.isSubsessionsEnabled(),
+      registerTools: (pi, turnContext) => registerTools(pi, sessionId, directory, turnContext),
+      systemPrompt: () => {
+        const entry = dependencies.getSessionEntry(sessionId);
+        const current = entry ? lineageOfManager(entry.session.sessionManager) : initialLineage;
+        return current !== null ? subsessionSystemPrompt(current.sharedCheckout === true, current.ownership) : startingSessionsPrompt(trust.isSubagentsEnabled());
+      },
+      onContext: (messages) => contextInjection(sessionId, messages),
+      isInPlanMode: () => dependencies.isSessionInPlanMode?.(sessionId) === true,
+    }),
   };
 }
