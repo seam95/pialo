@@ -3499,7 +3499,6 @@ export const dict = {
   'chat.workStatus.telemetry.tokens.inOut': '{input} ↑ · {output} ↓',
   'chat.workStatus.telemetry.tokensDescription': '↑ Totale invoer: {input}, inclusief cachelezen en -schrijven. ↓ Uitvoer: {output}, waarvan {reasoning} redeneertokens. Subagenten tellen apart.',
   'chat.workStatus.telemetry.tokensDescriptionNoReasoning': '↑ Totale invoer: {input}, inclusief cachelezen en -schrijven. ↓ Uitvoer: {output}. Subagenten tellen apart.',
-  'chat.workStatus.telemetry.cacheHit': 'Cache',
   'chat.workStatus.telemetry.cacheHitDescription': 'Gelezen uit promptcache: {read} van {input} invoertokens ({percent}%). Context hergebruiken kan kosten en wachttijd verlagen, maar is geen snelheidsscore.',
   'chat.workStatus.telemetry.cost': 'Kosten',
   'chat.workStatus.telemetry.costDescription': 'Kosten die de provider voor alle modelstappen van deze prompt meldt, in Amerikaanse dollars. Losse subagentsessies tellen niet mee. Nul kan een gratis model betekenen of een provider die geen kosten doorgeeft.',

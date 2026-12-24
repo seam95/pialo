@@ -172,6 +172,8 @@ describe('i18n dictionaries', () => {
       ['tokensDescription', ['input', 'output', 'reasoning']],
       ['tokensDescriptionNoReasoning', ['input', 'output']],
       ['cacheHitDescription', ['read', 'input', 'percent']],
+      ['cacheHitLast', ['value']],
+      ['cacheHitTurn', ['value']],
     ] as const;
     for (const dictionary of Object.values(localeDictionaries)) {
       for (const [key, parameters] of expected) {
@@ -184,7 +186,7 @@ describe('i18n dictionaries', () => {
   });
 
   test('all telemetry rows have translated explanations and compact labels', () => {
-    const metrics = ['responseSpeed', 'speed', 'llmDuration', 'toolDuration', 'ttft', 'steps', 'tokens', 'cacheHit', 'cost'] as const;
+    const metrics = ['responseSpeed', 'speed', 'llmDuration', 'toolDuration', 'ttft', 'steps', 'tokens', 'cost'] as const;
     for (const [locale, dictionary] of Object.entries(localeDictionaries)) {
       for (const metric of metrics) {
         const label = dictionary[`chat.workStatus.telemetry.${metric}`];
@@ -193,6 +195,9 @@ describe('i18n dictionaries', () => {
         expect(description.length > 30).toBe(true);
         if (locale !== 'en') expect(description === enDict[`chat.workStatus.telemetry.${metric}Description`]).toBe(false);
       }
+      const cacheHitDescription = dictionary['chat.workStatus.telemetry.cacheHitDescription'];
+      expect(cacheHitDescription.length > 30).toBe(true);
+      if (locale !== 'en') expect(cacheHitDescription === enDict['chat.workStatus.telemetry.cacheHitDescription']).toBe(false);
     }
   });
 });

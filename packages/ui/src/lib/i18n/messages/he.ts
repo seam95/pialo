@@ -3389,7 +3389,6 @@ export const dict = {
   'chat.workStatus.telemetry.tokens.inOut': '{input} ↑ · {output} ↓',
   'chat.workStatus.telemetry.tokensDescription': '↑ סך הקלט: {input}, כולל קריאה וכתיבה במטמון. ↓ הפלט: {output}, מתוכם {reasoning} טוקני חשיבה. סוכני משנה נספרים בנפרד.',
   'chat.workStatus.telemetry.tokensDescriptionNoReasoning': '↑ סך הקלט: {input}, כולל קריאה וכתיבה במטמון. ↓ הפלט: {output}. סוכני משנה נספרים בנפרד.',
-  'chat.workStatus.telemetry.cacheHit': 'מטמון',
   'chat.workStatus.telemetry.cacheHitDescription': 'קריאות מהמטמון: {read} מתוך {input} טוקני קלט ({percent}%). שימוש חוזר בהקשר עשוי להפחית עלות והמתנה, אבל אינו ציון מהירות.',
   'chat.workStatus.telemetry.cost': 'עלות',
   'chat.workStatus.telemetry.costDescription': 'העלות שדיווח הספק עבור כל שלבי המודל של ההנחיה הזו, בדולרים אמריקאיים. לא כולל הפעלות נפרדות של סוכני משנה. אפס יכול לציין מודל חינמי או ספק שלא מדווח על חיוב.',

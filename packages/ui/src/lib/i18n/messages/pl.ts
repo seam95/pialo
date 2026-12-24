@@ -3504,7 +3504,6 @@ export const dict: Record<I18nKey, string> = {
   'chat.workStatus.telemetry.speedDescription': 'Tokeny wyjścia: {output}. Łączny czas żądań do modelu: {seconds} s, z oczekiwaniem na pierwszą odpowiedź. Czas narzędzi jest wyłączony.',
   'chat.workStatus.telemetry.tokensDescription': '↑ Łączne wejście: {input}, w tym odczyt i zapis pamięci podręcznej. ↓ Wyjście: {output}, w tym {reasoning} tokenów rozumowania. Subagenci liczą się osobno.',
   'chat.workStatus.telemetry.tokensDescriptionNoReasoning': '↑ Łączne wejście: {input}, w tym odczyt i zapis pamięci podręcznej. ↓ Wyjście: {output}. Subagenci liczą się osobno.',
-  'chat.workStatus.telemetry.cacheHit': 'Pamięć podr.',
   'chat.workStatus.telemetry.cacheHitDescription': 'Odczyt z pamięci podręcznej: {read} z {input} tokenów wejścia ({percent}%). Ponowne użycie kontekstu obniża koszt i oczekiwanie, ale to nie ocena szybkości.',
   'chat.workStatus.telemetry.cost': 'Koszt',
   'chat.workStatus.telemetry.costDescription': 'Koszt wszystkich kroków tego promptu zgłoszony przez dostawcę, w dolarach amerykańskich. Bez oddzielnych sesji subagentów. Zero może oznaczać darmowy model lub brak informacji o opłacie.',

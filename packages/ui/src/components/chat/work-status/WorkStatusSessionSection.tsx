@@ -21,7 +21,7 @@ import {
   buildContextBreakdownView,
   formatPercentNumber,
 } from './contextBreakdownView';
-import { computeContextUsage, computeLastReplyCacheHit, formatContextTokens } from './contextUsage';
+import { computeContextUsage, formatContextTokens } from './contextUsage';
 import { useLeaveWorkStatus } from './leaveWorkStatus';
 import { useReportWorkStatusPresence } from './presenceContext';
 import { formatCost } from './subagentCost';
@@ -47,7 +47,6 @@ type Props = {
 
 type SessionContextSummary = {
   contextUsage: ReturnType<typeof computeContextUsage>;
-  lastReplyCacheHit: number | null;
   hasAssistant: boolean;
   hasRunningCompaction: boolean;
 };
@@ -59,7 +58,6 @@ const resolveUsageTone = (percent: number): 'safe' | 'warn' | 'critical' => (
 );
 
 const isSameContextSummary = (left: SessionContextSummary, right: SessionContextSummary): boolean => {
-  if (left.lastReplyCacheHit !== right.lastReplyCacheHit) return false;
   if (left.hasAssistant !== right.hasAssistant) return false;
   if (left.hasRunningCompaction !== right.hasRunningCompaction) return false;
   if (left.contextUsage === right.contextUsage) return true;
@@ -88,7 +86,6 @@ export const WorkStatusSessionSection: React.FC<Props> = ({ sessionId, directory
     React.useCallback(
       (messages: Message[]): SessionContextSummary => ({
         contextUsage: computeContextUsage(messages, contextLimit),
-        lastReplyCacheHit: computeLastReplyCacheHit(messages),
         hasAssistant: messages.some((message) => message.role === 'assistant'),
         hasRunningCompaction: messages.some(
           (message) => message.role === 'compaction' && message.status === 'running',
@@ -109,7 +106,7 @@ export const WorkStatusSessionSection: React.FC<Props> = ({ sessionId, directory
     directory ?? undefined,
   );
 
-  const { contextUsage, lastReplyCacheHit, hasAssistant, hasRunningCompaction } = contextSummary;
+  const { contextUsage, hasAssistant, hasRunningCompaction } = contextSummary;
   const liveTotalTokens = contextUsage?.state === 'measured' ? contextUsage.totalTokens : null;
 
   const { totalCost, ownCost, subagentCost, subagentCount } = useSubagentCostRollup(sessionId);
@@ -267,7 +264,6 @@ export const WorkStatusSessionSection: React.FC<Props> = ({ sessionId, directory
     </Tooltip>
   ) : undefined;
 
-  const cacheHitText = lastReplyCacheHit !== null ? `${lastReplyCacheHit.toFixed(1)}%` : null;
   const costBreakdown = showCostBreakdown
     ? t('chat.workStatus.cost.breakdown', {
       session: formatCost(ownCost),
@@ -347,33 +343,13 @@ export const WorkStatusSessionSection: React.FC<Props> = ({ sessionId, directory
           {isCompacted ? (
             <WorkStatusNote tooltip={t('contextUsage.compacted.description')}>{t('contextUsage.compacted.short')}</WorkStatusNote>
           ) : null}
-          {!touch && (cacheHitText !== null || trailingMeta.length > 0) ? (
-            <div className="mx-1.5 mb-1 flex min-w-0 items-baseline justify-between gap-3 text-[0.6875rem] leading-4 tabular-nums text-muted-foreground">
-              {cacheHitText !== null ? (
-                <Tooltip delayDuration={300}>
-                  <TooltipTrigger asChild>
-                    <span tabIndex={0} className="shrink-0">{t('chat.workStatus.replyCacheShort', { value: cacheHitText })}</span>
-                  </TooltipTrigger>
-                  <TooltipContent side="top" sideOffset={4}>
-                    <span className="flex flex-col gap-0.5">
-                      <span>{t('chat.workStatus.replyCacheHit')}</span>
-                      <span className="text-muted-foreground">{t('chat.workStatus.replyCacheHitDescription')}</span>
-                    </span>
-                  </TooltipContent>
-                </Tooltip>
-              ) : <span />}
-              {trailingMeta.length > 0 ? <span dir="auto" className="min-w-0 truncate text-end">{trailingMeta}</span> : null}
+          {!touch && trailingMeta.length > 0 ? (
+            <div className="mx-1.5 mb-1 flex min-w-0 items-baseline justify-end gap-3 text-[0.6875rem] leading-4 tabular-nums text-muted-foreground">
+              <span dir="auto" className="min-w-0 truncate text-end">{trailingMeta}</span>
             </div>
           ) : null}
           {costBreakdown ? (
             <WorkStatusNote truncate>{costBreakdown}</WorkStatusNote>
-          ) : null}
-          {touch && cacheHitText !== null ? (
-            <WorkStatusRow
-              icon="database-2"
-              label={t('chat.workStatus.replyCacheHit')}
-              value={<WorkStatusValue>{cacheHitText}</WorkStatusValue>}
-            />
           ) : null}
         </>
       ) : null}

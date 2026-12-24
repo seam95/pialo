@@ -3490,7 +3490,6 @@ export const dict: Record<I18nKey, string> = {
   'chat.workStatus.telemetry.speedDescription': 'Tokens de saída: {output}. Tempo total das solicitações ao modelo: {seconds} s, incluindo a espera pela primeira saída. Execução de ferramentas fica de fora.',
   'chat.workStatus.telemetry.tokensDescription': '↑ Entrada total: {input}, incluindo leitura e escrita em cache. ↓ Saída: {output}, incluindo {reasoning} tokens de raciocínio. Subagentes contam à parte.',
   'chat.workStatus.telemetry.tokensDescriptionNoReasoning': '↑ Entrada total: {input}, incluindo leitura e escrita em cache. ↓ Saída: {output}. Subagentes contam à parte.',
-  'chat.workStatus.telemetry.cacheHit': 'Cache',
   'chat.workStatus.telemetry.cacheHitDescription': 'Leituras do cache: {read} de {input} tokens de entrada ({percent}%). Reutilizar contexto pode reduzir custo e espera, mas não é nota de velocidade.',
   'chat.workStatus.telemetry.cost': 'Custo',
   'chat.workStatus.telemetry.costDescription': 'Custo informado pelo provedor para todas as etapas deste prompt, em dólares americanos. Não inclui sessões separadas de subagentes. Zero pode indicar um modelo gratuito ou um provedor que não informa a cobrança.',

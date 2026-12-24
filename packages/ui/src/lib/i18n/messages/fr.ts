@@ -3498,7 +3498,6 @@ export const dict = {
   'chat.workStatus.telemetry.speedDescription': 'Jetons de sortie : {output}. Temps total des requêtes au modèle : {seconds} s, attente du premier jeton comprise. L’exécution des outils est exclue.',
   'chat.workStatus.telemetry.tokensDescription': '↑ Entrée totale : {input}, lectures et écritures de cache comprises. ↓ Sortie : {output}, dont {reasoning} jetons de raisonnement. Les sous-agents sont comptés à part.',
   'chat.workStatus.telemetry.tokensDescriptionNoReasoning': '↑ Entrée totale : {input}, lectures et écritures de cache comprises. ↓ Sortie : {output}. Les sous-agents sont comptés à part.',
-  'chat.workStatus.telemetry.cacheHit': 'Cache',
   'chat.workStatus.telemetry.cacheHitDescription': 'Lectures du cache : {read} sur {input} jetons d’entrée ({percent} %). Réutiliser le contexte réduit coûts et attente, sans être une note de vitesse.',
   'chat.workStatus.telemetry.cost': 'Coût',
   'chat.workStatus.telemetry.costDescription': 'Coût indiqué par le fournisseur pour toutes les étapes de ce prompt, en dollars américains. Les sessions séparées des sous-agents sont exclues. Zéro peut signifier un modèle gratuit ou un fournisseur sans indication de coût.',

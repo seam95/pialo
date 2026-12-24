@@ -3499,7 +3499,6 @@ export const dict: Record<I18nKey, string> = {
   'chat.workStatus.telemetry.speedDescription': '出力トークン: {output}。モデルリクエストの合計時間: {seconds} 秒（初回出力の待ちを含む）。ツール実行は除きます。',
   'chat.workStatus.telemetry.tokensDescription': '↑ 合計入力: {input}（キャッシュ読み書きを含む）。↓ 出力: {output}（うち推論 {reasoning} トークン）。サブエージェントは別集計です。',
   'chat.workStatus.telemetry.tokensDescriptionNoReasoning': '↑ 合計入力: {input}（キャッシュ読み書きを含む）。↓ 出力: {output}。サブエージェントは別集計です。',
-  'chat.workStatus.telemetry.cacheHit': 'キャッシュ',
   'chat.workStatus.telemetry.cacheHitDescription': 'キャッシュ読み取り: 入力 {input} トークン中 {read} トークン（{percent}%）。文脈の再利用は費用と待ちを減らしますが、速度の指標ではありません。',
   'chat.workStatus.telemetry.cost': '費用',
   'chat.workStatus.telemetry.costDescription': 'このプロンプトの全モデルステップについてプロバイダーが報告した米ドル建ての費用です。別のサブエージェントセッションは含みません。ゼロは無料モデル、または費用の報告がない場合があります。',

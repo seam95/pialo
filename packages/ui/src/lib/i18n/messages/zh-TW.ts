@@ -3499,7 +3499,6 @@ export const dict: Record<I18nKey, string> = {
   'chat.workStatus.telemetry.speedDescription': '輸出 {output} 個 token，模型請求累計耗時 {seconds} 秒，包含每次首次輸出等待。排除工具執行時間。',
   'chat.workStatus.telemetry.tokensDescription': '↑ 累計輸入 {input}，含快取讀取和寫入。↓ 輸出 {output}，已含 {reasoning} 個推理 token。子代理用量單獨統計。',
   'chat.workStatus.telemetry.tokensDescriptionNoReasoning': '↑ 累計輸入 {input}，含快取讀取和寫入。↓ 輸出 {output}。子代理用量單獨統計。',
-  'chat.workStatus.telemetry.cacheHit': '快取命中率',
   'chat.workStatus.telemetry.cacheHitDescription': '本輪所有模型請求共從快取讀取 {read} 個 token，占累計輸入 {input} 的 {percent}%。重複使用上下文可降低費用和等待，但不代表回答速度。',
   'chat.workStatus.telemetry.cost': '費用',
   'chat.workStatus.telemetry.costDescription': '供應商回報的這則提示所有模型步驟的費用，單位為美元。不含獨立子代理工作階段。零可能表示免費模型，也可能是供應商未回報費用。',

@@ -1,6 +1,6 @@
 # Work-status panel
 
-这张卡片渲染在对话记录右侧，与上下文面板共用右侧槽位。它报告当前会话的上下文占用、自动压缩预留与高水位压缩操作、缓存命中、轮次统计（回答速度、整个请求速度、耗时与 Token）、Git 工作、子智能体、运行中的后台命令、固定消息、待办计划、已加载/已注入的 Skills 与 MCP 服务器入口。分类明细表、指令文件与 MCP 工具拆解只在右侧上下文面板显示。
+这张卡片渲染在对话记录右侧，与上下文面板共用右侧槽位。它报告当前会话的上下文占用、自动压缩预留与高水位压缩操作、轮次统计（回答速度、整个请求速度、耗时、Token 与缓存命中）、Git 工作、子智能体、运行中的后台命令、固定消息、待办计划、已加载/已注入的 Skills 与 MCP 服务器入口。分类明细表、指令文件与 MCP 工具拆解只在右侧上下文面板显示。
 
 ## Ownership
 
@@ -10,9 +10,7 @@ own data fetching and reconciliation; the layout's right slot owns column width.
 
 ## Invariants
 
-- The Session section shows context fill, the used and maximum tokens, cost and
-  the last reply's cache hit. Cost rides beside the context reading only when it
-  is positive.
+- 会话区块只展示上下文占用、使用量与上限、费用，不再显示缓存读数。缓存命中放在轮次统计的缓存命中行，同一行带范围前缀显示最近一次回复和本轮累计，任一缺失时只显示存在的一项。费用只在正值时跟在上下文读数旁边。
 - Context fill uses the latest reported round trip for a known session and
   directory. Breakdown counters accumulate across round trips in a multi-step
   turn, so summing them would overstate the current window.
@@ -30,7 +28,7 @@ own data fetching and reconciliation; the layout's right slot owns column width.
 - The Project section reports attention, branch, ahead and behind, a nested
   repository's path, and changed files. Changed files come from Git status, not
   from the session.
-- “会话”区块（`WorkStatusSessionSection`）只展示当前最核心的状态与高频入口：标题栏右侧附带直达右侧“上下文”面板的操作按钮（仅桌面端），主体采用紧凑双行布局：第一行复用 `ContextRing` 微环作为前导图标，左侧固定为“上下文”、右侧显示使用率百分比（80% / 90% 分别按警告与错误语义高亮）和 `已用 / 上限`（不再单独渲染占整行的空横条；彩色分段条与图例保留在右侧“上下文”面板中，`WorkStatusSegmentedMeter` 仅供该面板复用），悬停该行可查看距自动压缩余量；桌面端第二行左侧显示简短缓存命中率、右侧显示剩余空间与总费用（存在子智能体费用拆分时额外保留一行说明），手机端保留独立的“缓存命中率”行。当上下文未压缩且占用达到 80% 及以上时，第一行下方露出一行高水位提示（展示距自动压缩余量及一键“压缩”按钮，在忙碌、未就绪或压缩进行中禁用，失败时弹出错误 toast）。上下文窗口分类明细表与指令文件、MCP 工具下钻列表不再放在工作状态卡内，统一在右侧“上下文”面板查看；工作状态卡内的 `skills` 分区只展示已加载技能清单与描述注入来源摘要。`ContextRing` 定义在 `WorkStatusPrimitives.tsx` 并由 `ContextRailUsage.tsx` 继续导出，避免跨目录反向依赖。当会话已加载消息中包含图片（`file` 图片部件、工具 `attachments` 图片或正文中的 `data:image/` 与本地 Markdown 图片）时，区块底部追加默认折叠的“图片 · N”行（`WorkStatusImages`），切换会话自动折叠；展开后以 `@container` 3/4 列网格按视口懒解码缩略图，左键复用 `ToolOutputDialog` 灯箱画廊（含缩放、缩略图条与批注回传），右键菜单带 `data-work-status-popup` 触发 `requestMessageFocus` 跳回原消息并收起浮层。尚无上下文读数但已有图片时，仅渲染图片画廊行，不显示空的上下文占位行。
+- “会话”区块（`WorkStatusSessionSection`）只展示当前最核心的状态与高频入口：标题栏右侧附带直达右侧“上下文”面板的操作按钮（仅桌面端），主体采用紧凑双行布局：第一行复用 `ContextRing` 微环作为前导图标，左侧固定为“上下文”、右侧显示使用率百分比（80% / 90% 分别按警告与错误语义高亮）和 `已用 / 上限`（不再单独渲染占整行的空横条；彩色分段条与图例保留在右侧“上下文”面板中，`WorkStatusSegmentedMeter` 仅供该面板复用），悬停该行可查看距自动压缩余量；桌面端第二行只显示剩余空间与总费用（存在子智能体费用拆分时额外保留一行说明），手机端不显示这行。当上下文未压缩且占用达到 80% 及以上时，第一行下方露出一行高水位提示（展示距自动压缩余量及一键“压缩”按钮，在忙碌、未就绪或压缩进行中禁用，失败时弹出错误 toast）。上下文窗口分类明细表与指令文件、MCP 工具下钻列表不再放在工作状态卡内，统一在右侧“上下文”面板查看；工作状态卡内的 `skills` 分区只展示已加载技能清单与描述注入来源摘要。`ContextRing` 定义在 `WorkStatusPrimitives.tsx` 并由 `ContextRailUsage.tsx` 继续导出，避免跨目录反向依赖。当会话已加载消息中包含图片（`file` 图片部件、工具 `attachments` 图片或正文中的 `data:image/` 与本地 Markdown 图片）时，区块底部追加默认折叠的“图片 · N”行（`WorkStatusImages`），切换会话自动折叠；展开后以 `@container` 3/4 列网格按视口懒解码缩略图，左键复用 `ToolOutputDialog` 灯箱画廊（含缩放、缩略图条与批注回传），右键菜单带 `data-work-status-popup` 触发 `requestMessageFocus` 跳回原消息并收起浮层。尚无上下文读数但已有图片时，仅渲染图片画廊行，不显示空的上下文占位行。
 - Worktree bootstrap transiently holds setup files that the initial reset
   removes, so changed files stay hidden until the bootstrap settles; the panel
   then forces one status fetch before showing the row.
@@ -40,7 +38,7 @@ own data fetching and reconciliation; the layout's right slot owns column width.
 - 两个速度都只累计一次 Pi 的 `usage.output`（已包含推理），`reasoning` 只用于解释和判断隐藏推理。回答速度逐步累计有效生成时间：有有效首次输出时扣除等待；疑似隐藏推理（推理文本 UTF-16 长度小于上报 token 数）、缺少首次输出、生成窗口非正或单步超过 3,000 tok/s 时，仅该步改用完整模型耗时。整个请求用同一输出总量除以累计模型请求耗时。任一速度超过 5,000 tok/s 时隐藏对应速度。
 - 每个工具优先使用投影保存的实测 `reportedDurationMs`。仅靠实测时长的同批并行工具取下界为最大单次耗时、上界为总和；累计后只有上下界按展示精度格式化结果相同才显示，并在提示中说明估算范围。工具缺测、仍在运行，或同一步骤混用可信区间与仅实测时长时隐藏工具耗时；存在独立的模型响应结束戳时工具缺测不影响两项速度。只有没有独立结束戳的旧记录才用可信工具区间从模型耗时中扣除。
 - 计时和用量保留真实零值，无法可靠取得的项隐藏对应行，不使用破折号、零或空占位。费用因投影固定写零而隐藏；历史缺少独立的正文首字时间，因此不展示平均首字延迟。小于 50 ms 的有效等待格式化后仍与零区分。
-- 展开后为无图标两列，固定顺序为回答速度、整个请求、已用时间、模型耗时、工具耗时、平均首次输出、步骤、Token、缓存命中率。悬停或键盘聚焦时显示计时范围和精确数值。运行中耗时由叶子组件读取共享秒钟，结算后切换为用户消息至最后回复完成的时间差。
+- 展开后为无图标两列，固定顺序为回答速度、整个请求、已用时间、模型耗时、工具耗时、平均首次输出、步骤、Token、缓存命中。缓存命中同一行显示最近一次回复和本轮累计两个带范围前缀的值，任一缺失时只显示存在的一项。悬停或键盘聚焦时显示计时范围和精确数值。运行中耗时由叶子组件读取共享秒钟，结算后切换为用户消息至最后回复完成的时间差。
 - Subagent permission and question requests remain visible in the work-status
   section because the parent transcript has no representation of those child
   blockers.
@@ -263,7 +261,7 @@ global or project MCP settings page.
 | Block | Source | Notes |
 |---|---|---|
 | Context + cost | `contextUsage.ts` over `useSessionMessages`; cost via `useSubagentCostRollup` (own cost + every descendant subagent, recursively, subsessions excluded) | see below — the store getters cannot serve this |
-| Cache hit | `computeLastReplyCacheHit` over `useSessionMessages` | the reply the context reading comes from |
+| 缓存命中 | 轮次累计来自轮次统计的逐步汇总；最近回复运行中由 `computeLastReplyCacheHit` over `useSessionMessagesSelector` 读取，空闲时从 `useSessionMessageRecords` 的可见记录计算 | 最近指生成当前上下文的那次回复，本轮指这一轮所有步骤累计；空闲时两者使用同一份按回退点裁剪后的记录 |
 | Branch, ahead/behind, attention | `useGitStore` directory state through `useNestedGitDirectory` | warmed via `runBackgroundNetworkTask(ensureStatus)` and refreshed from Git mutation hints |
 | Changed files | `useGitStore` status `files` + `diffStats` | working tree, not session-authored edits |
 | Project label | `resolveProjectForSessionDirectory` over the project list | worktree-aware resolution |
@@ -275,7 +273,7 @@ global or project MCP settings page.
 | Subagent report | the newest `<subagent>` report in the parent: a report message for a background run, the call's own result for a foreground one (`useSubagentReports`) | recomputed when the parent's message list changes (per message, never per streamed part), with each message's and each part array's reports cached; nothing is read while the session has no subagents |
 | Subagent blockers | directory `permission` / `form` maps | one subscription covers every child |
 | Background commands and images | `useBackgroundShellsStore` and `useBackgroundImagesStore` through `sessionsInTree` | stops go through `stopBackgroundCommands` for `background_command` shells and `stopBackgroundShells` for legacy ones |
-| 轮次统计 | 运行中由 `useSessionMessagesSelector` 读取 `telemetry.ts`，空闲后改用 `useSessionMessageRecords` | 运行中只订阅消息列表，不监听流式部件增量；已结束步骤的部件按 id 从真实状态读取并在步骤边界或结算时刷新 |
+| 轮次统计 | 运行中由 `useSessionMessagesSelector` 读取 `telemetry.ts` 和最近回复缓存，空闲后统计与最近回复缓存都改用 `useSessionMessageRecords` | 运行中只订阅消息列表，不监听流式部件增量；空闲时按回退点裁剪后的可见记录计算缓存值；已结束步骤的部件按 id 从真实状态读取并在步骤边界或结算时刷新 |
 | Pinned messages | `getContextObligatoryMessages` + `state.part`, else one `getSessionMessage` read | see below |
 | Session todos | `useSessionTodosStore` through `session.todosGet` and the `session.todosChanged` push | see *The Tasks section* |
 
@@ -436,7 +434,7 @@ changes. So the activity leads and the identity truncates first.
 
 ### 轮次统计（Turn stats）
 
-该区块默认折叠，标题摘要始终按 `回答速度 · 已用时间` 拼接可用项；上一轮前面加“上一轮”，运行中尚无已完成步骤时以“生成中”占据速度位置。展开后使用无图标两列，按固定顺序展示可用数据：回答速度、整个请求、已用时间、模型耗时、工具耗时、平均首次输出、步骤、Token、缓存命中率。无可靠数据的行直接隐藏，任一项保留真实零值。悬停或聚焦提供计时范围、样本数、精确数值和估算来源说明。费用因投影固定为零而隐藏；历史记录缺少独立正文首字时间，因此不展示平均首字延迟。
+该区块默认折叠，标题摘要始终按 `回答速度 · 已用时间` 拼接可用项；上一轮前面加“上一轮”，运行中尚无已完成步骤时以“生成中”占据速度位置。展开后使用无图标两列，按固定顺序展示可用数据：回答速度、整个请求、已用时间、模型耗时、工具耗时、平均首次输出、步骤、Token、缓存命中。缓存命中同一行显示最近一次回复和本轮累计两个带范围前缀的值，任一缺失时只显示存在的一项。无可靠数据的行直接隐藏，任一项保留真实零值。悬停或聚焦提供计时范围、样本数、精确数值和估算来源说明。费用因投影固定为零而隐藏；历史记录缺少独立正文首字时间，因此不展示平均首字延迟。
 
 会话处于 `busy` 或 `retry` 时计算本轮已完成步骤的统计；进行中的步骤不估算 token，也不读取其部件。已用时间取自共享活动起点的叶子秒钟组件，没有可靠起点时省略。会话权威空闲且存在前置用户消息及完整助手步骤时按最后回复结算整轮统计，已用时间改用用户消息到最后回复完成的时间差；末尾只有未回复用户消息时保留上一完整轮次并标注“上一轮”。
 
@@ -498,18 +496,11 @@ for it.
 
 “会话”区块与右侧 Context 面板共享 `useSessionContextBreakdown`，通过 `session.contextBreakdown` 获取窗口拆解与预留线比例。流式输出期间，钩子仅在会话切换、从忙碌回到空闲、空闲态消息数或模型变化、目录资源或 MCP 状态变更以及连接重连时重新请求，按增量文本分片刷新目录 store 不会触发 RPC；如果后台正在补充上下文而尚未产生新完成回复，前端用实测 `liveTotalTokens` 与上次拆解总量之差归入“上次统计后新增”段。
 
-卡片的上下文摘要选择器仅在 `message[sessionId]` 引用变化且 `contextUsage`、`lastReplyCacheHit`、`hasAssistant` 或 `hasRunningCompaction` 实质变化时触发重渲染，确保流式正文增量不引起工作状态卡频繁重绘。`useSessionContextBreakdown` 在 `WorkStatusSectionList` 只调用一次，再把结果分别传给会话区块与 Skills 分区（两个子区块仅在未收到外部 `breakdown` prop 时自行调用，例如独立测试或单独使用），避免同一面板重复请求。`loadedSkills.ts` 与 `useLoadedSkills` 同时服务工作状态卡的 Skills 分区与右侧 Context 面板。
+卡片的上下文摘要选择器仅在 `message[sessionId]` 引用变化且 `contextUsage`、`hasAssistant` 或 `hasRunningCompaction` 实质变化时触发重渲染，确保流式正文增量不引起工作状态卡频繁重绘。轮次统计区块在运行中用只订阅消息列表引用的 `useSessionMessagesSelector` 读取最近一次回复的缓存命中率，空闲时改为和本轮统计一样从 `useSessionMessageRecords` 的可见记录计算。两值同源，用户点了编辑回退但尚未重新发送时，最近值不会取到已被隐藏的回复。`useSessionContextBreakdown` 在 `WorkStatusSectionList` 只调用一次，再把结果分别传给会话区块与 Skills 分区（两个子区块仅在未收到外部 `breakdown` prop 时自行调用，例如独立测试或单独使用），避免同一面板重复请求。`loadedSkills.ts` 与 `useLoadedSkills` 同时服务工作状态卡的 Skills 分区与右侧 Context 面板。
 
-### Why the cache row shows the last reply and not session totals
+### Why the cache row shows both the last reply and the turn total
 
-The row under the context meter answers "what is the provider caching now": the
-cache hit of the reply the context reading comes from. Whole-session totals were
-tried here and dropped too: they span every compaction, so a session's 97%
-average says nothing about the prompt that goes out next. They stay in the
-context panel's overview (`computeSessionTokenTotals`), read off the session
-record, which the host adds every step's usage to; summing loaded messages would
-shrink as a long session keeps only its tail. Their "Input" counts the whole
-prompt, cache included, since the record's `input` is only the uncached part.
+上一版在“上下文”读数下面放了一行 `缓存 94.3%` 小字，展示生成当前上下文的那次回复的命中率；轮次统计底部又有一个无范围前缀的“缓存命中率 32.4%”，是整轮累计。同一个词、两个范围、数值差异很大，两处并排看着互相矛盾，小字也容易被当成上下文的脚注。现在会话区块只讲窗口占用和剩余空间，缓存统一放在轮次统计里一行，用“最近”和“本轮”分别标明范围。最近值回答下一步会怎样复用当前缓存，本轮累计回答这一轮总体省了多少输入，两者回答不同问题，所以都保留。空闲时最近值与本轮值都从 `useSessionMessageRecords` 的可见记录计算；消息列表选择器在回退待发送期间不会按回退点裁剪，若最近值仍用它，用户点了编辑但未重发时两个值会来自不同的消息集合。整会话平均仍只在右侧上下文面板的概览里展示（`computeSessionTokenTotals`），它跨过多轮压缩，说明不了下一次请求；那里的 “Input” 包含整份提示，记录里的 `input` 只是未缓存部分。
 
 ### Pinned messages load only what they need
 
@@ -553,7 +544,7 @@ the row reflects the reset tree rather than a mid-creation snapshot.
 
 ## 区块排序（Section order）
 
-`WorkStatusSectionList` 按保存的顺序组合七个内置区块：**项目**（`repository`，关注提示、分支、领先/落后提交、子仓库与变更文件）、**会话**（`session`，上下文占用条、自动压缩预留与高水位压缩、缓存命中与费用）、**任务**（`tasks`）、**轮次统计**（`telemetry`，回答速度、整个请求、耗时与 Token）、**子智能体**（`subagents`）、**后台命令**（`backgroundCommands`，会话树里运行中的后台命令与图片任务）、**固定消息**（`pinned`）。默认把项目环境信息置顶、会话状态紧随其后，再依次放置任务、统计与实时进展；旧版持久化中的 `contextSources` 会在排序和隐藏清单清理时自动剔除。
+`WorkStatusSectionList` 按保存的顺序组合七个内置区块：**项目**（`repository`，关注提示、分支、领先/落后提交、子仓库与变更文件）、**会话**（`session`，上下文占用条、自动压缩预留与高水位压缩、费用）、**任务**（`tasks`）、**轮次统计**（`telemetry`，回答速度、整个请求、耗时、Token 与缓存命中）、**子智能体**（`subagents`）、**后台命令**（`backgroundCommands`，会话树里运行中的后台命令与图片任务）、**固定消息**（`pinned`）。默认把项目环境信息置顶、会话状态紧随其后，再依次放置任务、统计与实时进展；旧版持久化中的 `contextSources` 会在排序和隐藏清单清理时自动剔除。
 
 当用户的 `workStatusSectionOrderExplicit` 为 `false`（未曾手动拖拽排序）时，`sanitizeWorkStatusSectionOrder(order, false)` 直接采用最新默认顺序，UI store 升级到 v36 时也会据此自动迁移旧缓存；只有用户在对话框中显式调整过顺序，才会保留自定义顺序并把缺失区块按默认顺序追加到末尾。
 
@@ -672,7 +663,7 @@ animation frame.
 
 - **MCP 默认隐藏且点击直达详情。** `workStatusHiddenSections` 默认包含 `'mcp'`（`v41` 迁移仅对 `workStatusHiddenSectionsExplicit !== true` 的旧配置补上 `'mcp'`，不覆盖用户主动保留的设置）。开启后 MCP 分区去掉开关按钮和禁用折叠，展开即可查看每个服务器的状态圆点、名称与来源（全局或项目）；点击某一项通过 `useMcpPendingSelectionStore` 写入待选目标，并分别跳到全局 MCP 设置或当前项目（含 worktree 归属到项目根目录）的 MCP 能力页自动打开该服务器详情。
 - **Skills 无灰底平铺展开。** 新增 `skills` 分区，默认折叠，复用上下文拆解接口的 `breakdown.skills`（已排除 `disableModelInvocation` 手动技能）与 `useLoadedSkills`（覆盖命令展开、读取 `SKILL.md`、工具调用与附加技能）。标题行并列显示 `{loaded} 已用 · {injected} 注入`（不画比例条或 `loaded/injected`，避免把手动技能或目录外读取误算成注入集合的子集）；展开后不使用灰底或额外小标题，直接列出已加载技能名与触发方式，底部一行安静展示常驻描述 token 与可点击的全局/项目计数入口（内置数收进提示气泡）。
-- 桌面端“会话”区块在进度条与 `已用 / 上限` 下方使用简短缓存文案（`Cache {value}`），鼠标悬停或键盘聚焦时展示完整的缓存命中名称与说明；移动端保持独立“缓存命中”行。
+- 桌面端“会话”区块在上下文主行下方只显示剩余空间与费用小字，不再带缓存读数；缓存命中统一放在“轮次统计”的 `缓存命中` 行，同一行显示最近一次回复和本轮累计两个带范围的值，悬停展示两段说明。
 - 子智能体列表将进行中与阻塞行始终置于顶部并保持可见，仅在已完成行超出 2 条且至少会隐藏 2 条时折叠其余已完成项（虚拟列表仅作用于可见集合）。待办列表超过 5 条、固定消息超过 3 条时使用 `WorkStatusRowFold` 折叠。折叠行箭头在收起时向下（`arrow-down-s`），展开后向上（`arrow-up-s`），与行移动方向一致。
 - `HeaderWorkStatusToggle` 通过 `useWorkStatusToggle` 与可配置的 `toggle_work_status` 快捷键（默认 `mod+alt+b`）共享同一切换逻辑，在提示气泡中展示当前绑定；窄视口下即使面板此前关闭，首次触发也会直接启用并打开浮层。
 

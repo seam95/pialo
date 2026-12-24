@@ -5,6 +5,7 @@ import type { Message } from '@/lib/pi/model';
 import { useSessionActivityStartedAt } from '@/sync/session-activity-timing';
 import { useDirectorySync, useSessionMessageRecords, useSessionMessagesSelector } from '@/sync/sync-context';
 import type { State } from '@/sync/types';
+import { computeLastReplyCacheHit } from './contextUsage';
 import {
   WorkStatusCollapsibleSection,
   WorkStatusRow,
@@ -33,7 +34,7 @@ const formatExactTokens = (value: number): string => Math.round(value).toLocaleS
 
 const formatSeconds = (ms: number): string => (ms / 1000).toFixed(2);
 
-const TelemetryRow: React.FC<{ label: string; description: string; value: React.ReactNode }> = ({
+const TelemetryRow: React.FC<{ label: string; description: React.ReactNode; value: React.ReactNode }> = ({
   label,
   description,
   value,
@@ -86,6 +87,7 @@ const telemetryRows = (
   shown: CompletedStepsSummary | null,
   t: ReturnType<typeof useI18n>['t'],
   elapsedRow: React.ReactNode,
+  lastReplyCacheHit: number | null,
 ): React.ReactNode[] => {
   const rows: React.ReactNode[] = [];
   if (!shown) return elapsedRow ? [elapsedRow] : [];
@@ -215,18 +217,45 @@ const telemetryRows = (
     );
   }
 
-  if (shown.cacheHitPercent !== null && shown.requestInputTokens !== null && shown.requestInputTokens > 0) {
-    const read = Math.round((shown.requestInputTokens * shown.cacheHitPercent) / 100);
+  const turnCacheHit = shown.cacheHitPercent !== null
+    && shown.requestInputTokens !== null
+    && shown.requestInputTokens > 0
+    ? {
+        percent: shown.cacheHitPercent,
+        read: Math.round((shown.requestInputTokens * shown.cacheHitPercent) / 100),
+        input: shown.requestInputTokens,
+      }
+    : null;
+  const recentCacheHit = lastReplyCacheHit !== null ? `${lastReplyCacheHit.toFixed(1)}%` : null;
+  if (recentCacheHit !== null || turnCacheHit !== null) {
+    const pieces: React.ReactNode[] = [];
+    if (recentCacheHit !== null) {
+      pieces.push(t('chat.workStatus.telemetry.cacheHitLast', { value: recentCacheHit }));
+    }
+    if (turnCacheHit !== null) {
+      pieces.push(t('chat.workStatus.telemetry.cacheHitTurn', { value: `${turnCacheHit.percent.toFixed(1)}%` }));
+    }
     rows.push(
       <TelemetryRow
         key="cacheHit"
-        label={t('chat.workStatus.telemetry.cacheHit')}
-        description={t('chat.workStatus.telemetry.cacheHitDescription', {
-          read: formatExactTokens(read),
-          input: formatExactTokens(shown.requestInputTokens),
-          percent: shown.cacheHitPercent.toFixed(2),
-        })}
-        value={<span dir="ltr">{`${shown.cacheHitPercent.toFixed(1)}%`}</span>}
+        label={t('chat.workStatus.replyCacheHit')}
+        description={(
+          <>
+            {recentCacheHit !== null ? (
+              <span className="block">{t('chat.workStatus.replyCacheHitDescription')}</span>
+            ) : null}
+            {turnCacheHit !== null ? (
+              <span className={recentCacheHit !== null ? 'mt-1 block' : 'block'}>
+                {t('chat.workStatus.telemetry.cacheHitDescription', {
+                  read: formatExactTokens(turnCacheHit.read),
+                  input: formatExactTokens(turnCacheHit.input),
+                  percent: turnCacheHit.percent.toFixed(2),
+                })}
+              </span>
+            ) : null}
+          </>
+        )}
+        value={<span dir="auto">{summaryWithSeparators(pieces)}</span>}
       />,
     );
   }
@@ -251,6 +280,11 @@ export const WorkStatusTelemetrySection: React.FC<Props> = ({ sessionId, directo
     selectRunningTurnTelemetry,
     isSameRunningTurnTelemetry,
   );
+  const liveLastReplyCacheHit = useSessionMessagesSelector(
+    running ? sessionId ?? '' : '',
+    directory ?? undefined,
+    computeLastReplyCacheHit,
+  );
 
   const records = useSessionMessageRecords(
     sessionId ?? '',
@@ -262,6 +296,11 @@ export const WorkStatusTelemetrySection: React.FC<Props> = ({ sessionId, directo
     if (!settled) return null;
     return getLatestCompletedTurnStats(records);
   }, [settled, records]);
+
+  const lastReplyCacheHit = React.useMemo(() => {
+    if (!settled) return liveLastReplyCacheHit;
+    return computeLastReplyCacheHit(records.map((record) => record.info));
+  }, [liveLastReplyCacheHit, records, settled]);
 
   const activityStartedAt = useSessionActivityStartedAt(sessionId ?? '');
   const liveStart = running ? activityStartedAt : undefined;
@@ -304,7 +343,7 @@ export const WorkStatusTelemetrySection: React.FC<Props> = ({ sessionId, directo
           />
         )
       : null;
-  const rows = running || stats ? telemetryRows(shown, t, elapsedRow) : [];
+  const rows = running || stats ? telemetryRows(shown, t, elapsedRow, lastReplyCacheHit) : [];
 
   useReportWorkStatusPresence('telemetry', Boolean(sessionId));
 

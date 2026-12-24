@@ -3490,7 +3490,6 @@ export const dict: Record<I18nKey, string> = {
   'chat.workStatus.telemetry.speedDescription': 'Вихідні токени: {output}. Загальний час запитів до моделі: {seconds} с, включно з очікуванням першого виводу. Час виконання інструментів не враховано.',
   'chat.workStatus.telemetry.tokensDescription': '↑ Загальний вхід: {input}, включно з читанням і записом кешу. ↓ Вихід: {output}, з них {reasoning} токенів міркувань. Субагенти рахуються окремо.',
   'chat.workStatus.telemetry.tokensDescriptionNoReasoning': '↑ Загальний вхід: {input}, включно з читанням і записом кешу. ↓ Вихід: {output}. Субагенти рахуються окремо.',
-  'chat.workStatus.telemetry.cacheHit': 'Кеш',
   'chat.workStatus.telemetry.cacheHitDescription': 'Читання з кешу: {read} із {input} вхідних токенів ({percent}%). Повторне використання контексту знижує витрати й очікування, але це не оцінка швидкості.',
   'chat.workStatus.telemetry.cost': 'Вартість',
   'chat.workStatus.telemetry.costDescription': 'Вартість усіх кроків моделі для цього промпту за даними провайдера, у доларах США. Окремі сесії субагентів не включено. Нуль може означати безкоштовну модель або провайдера, який не повідомляє про оплату.',

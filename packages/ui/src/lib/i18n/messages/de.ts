@@ -3497,7 +3497,6 @@ export const dict = {
   'chat.workStatus.telemetry.speedDescription': 'Ausgabetokens: {output}. Gesamte Modellanfragezeit: {seconds} s, einschließlich Wartezeit auf die erste Ausgabe. Werkzeugausführung ist ausgeschlossen.',
   'chat.workStatus.telemetry.tokensDescription': '↑ Gesamte Eingabe: {input}, einschließlich Cache-Lesen und -Schreiben. ↓ Ausgabe: {output}, davon {reasoning} Denktokens. Subagenten zählen separat.',
   'chat.workStatus.telemetry.tokensDescriptionNoReasoning': '↑ Gesamte Eingabe: {input}, einschließlich Cache-Lesen und -Schreiben. ↓ Ausgabe: {output}. Subagenten zählen separat.',
-  'chat.workStatus.telemetry.cacheHit': 'Cache',
   'chat.workStatus.telemetry.cacheHitDescription': 'Prompt-Cache-Lesen: {read} von {input} Eingabetokens ({percent}%). Kontextwiederverwendung spart Kosten und Wartezeit, ist aber kein Tempo-Score.',
   'chat.workStatus.telemetry.cost': 'Kosten',
   'chat.workStatus.telemetry.costDescription': 'Vom Anbieter gemeldete Kosten aller Modellschritte dieses Prompts in US-Dollar. Separate Subagent-Sitzungen sind nicht enthalten. Null kann ein kostenloses Modell oder fehlende Kostenangaben bedeuten.',

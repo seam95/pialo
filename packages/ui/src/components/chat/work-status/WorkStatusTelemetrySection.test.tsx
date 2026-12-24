@@ -194,7 +194,7 @@ describe('WorkStatusTelemetrySection', () => {
       userMessage(),
       assistantMessage('a1', {
         time: { created: 2000, firstToken: 3000, responseCompleted: 8000 },
-        tokens: { input: 100, output: 400, reasoning: 100, cache: { read: 700, write: 0 } },
+        tokens: { input: 800, output: 400, reasoning: 100, cache: { read: 0, write: 0 } },
       }),
       assistantMessage('a2', {
         time: { created: 11000, firstToken: 12000, completed: 16000 },
@@ -234,7 +234,7 @@ describe('WorkStatusTelemetrySection', () => {
       'Average first output1.0s',
       'Steps2',
       'Tokens1.6K ↑ · 500 ↓',
-      'Cache87.5%',
+      'Cache hitLast 87.5% · Turn 43.8%',
     ]);
 
     const text = harness.host.textContent ?? '';
@@ -302,7 +302,7 @@ describe('WorkStatusTelemetrySection', () => {
       'Average first output1.0s',
       'Steps1',
       'Tokens100 ↑ · 400 ↓',
-      'Cache0.0%',
+      'Cache hitLast 0.0% · Turn 0.0%',
     ]);
 
     await seedStore(messages, { a1: [] }, 'retry');
@@ -321,7 +321,7 @@ describe('WorkStatusTelemetrySection', () => {
       'Average first output1.0s',
       'Steps1',
       'Tokens100 ↑ · 400 ↓',
-      'Cache0.0%',
+      'Cache hitLast 0.0% · Turn 0.0%',
     ]);
   });
 
@@ -453,8 +453,91 @@ describe('WorkStatusTelemetrySection', () => {
       'Average first output1.0s',
       'Steps1',
       'Tokens1.5K ↑ · 300 ↓',
-      'Cache0.0%',
+      'Cache hitLast 0.0% · Turn 0.0%',
     ]);
+  });
+
+  test('shows only the recent cache hit when the latest step reports no tokens', async () => {
+    await act(async () => {
+      useUIStore.setState({ workStatusExpandedSections: { telemetry: true } });
+    });
+    await render();
+    await seedStore([
+      userMessage(),
+      assistantMessage('a1', {
+        time: { created: 2000, firstToken: 3000, completed: 4000 },
+        tokens: { input: 100, output: 100, reasoning: 0, cache: { read: 700, write: 0 } },
+      }),
+      assistantMessage('a2', {
+        time: { created: 5000, completed: 6000 },
+        tokens: undefined,
+      }),
+    ], { a1: [], a2: [] });
+
+    expect(rowTexts().find((row) => row.startsWith('Cache hit'))).toBe('Cache hitLast 87.5%');
+  });
+
+  test('shows only the turn cache hit after a completed compaction', async () => {
+    await act(async () => {
+      useUIStore.setState({ workStatusExpandedSections: { telemetry: true } });
+    });
+    await render();
+    await seedStore([
+      userMessage(),
+      assistantMessage('a1', {
+        time: { created: 2000, firstToken: 3000, completed: 4000 },
+        tokens: { input: 100, output: 100, reasoning: 0, cache: { read: 700, write: 0 } },
+      }),
+      {
+        id: 'cmp_1',
+        sessionID: SESSION_ID,
+        role: 'compaction',
+        time: { created: 5000 },
+        status: 'completed',
+        reason: 'manual',
+        summary: 'Compacted',
+      },
+    ], { a1: [] });
+
+    expect(rowTexts().find((row) => row.startsWith('Cache hit'))).toBe('Cache hitTurn 87.5%');
+  });
+
+  test('reads the recent cache hit from the reverted transcript', async () => {
+    await act(async () => {
+      useUIStore.setState({ workStatusExpandedSections: { telemetry: true } });
+    });
+    await render();
+    const messages: Message[] = [
+      userMessage(),
+      assistantMessage('a1', {
+        time: { created: 2000, firstToken: 3000, completed: 4000 },
+        tokens: { input: 800, output: 100, reasoning: 0, cache: { read: 0, write: 0 } },
+      }),
+      userMessage({ id: 'u2', time: { created: 5000 } }),
+      assistantMessage('a2', {
+        time: { created: 6000, firstToken: 6500, completed: 7000 },
+        tokens: { input: 100, output: 100, reasoning: 0, cache: { read: 700, write: 0 } },
+      }),
+    ];
+    const store = getSyncChildStores().ensureChild(DIRECTORY, { bootstrap: false });
+    await act(async () => {
+      store.setState((state) => ({
+        ...state,
+        session: [{
+          id: SESSION_ID,
+          projectID: 'project',
+          directory: DIRECTORY,
+          title: 'Session',
+          cost: 0,
+          tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+          time: { created: 1, updated: 1 },
+          revert: { messageID: 'u2' },
+        }],
+      }));
+    });
+    await seedStore(messages, { a1: [], a2: [] });
+
+    expect(rowTexts().find((row) => row.startsWith('Cache hit'))).toBe('Cache hitLast 0.0% · Turn 0.0%');
   });
 
   test('does not render an empty touch card before any turn completes', async () => {

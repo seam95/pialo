@@ -3499,7 +3499,6 @@ export const dict: Record<I18nKey, string> = {
   'chat.workStatus.telemetry.speedDescription': '출력 토큰: {output}. 모델 요청 총시간: {seconds}초(첫 출력 대기 포함). 도구 실행 시간은 제외합니다.',
   'chat.workStatus.telemetry.tokensDescription': '↑ 총 입력: {input}(캐시 읽기·쓰기 포함). ↓ 출력: {output}(추론 {reasoning} 토큰 포함). 하위 에이전트는 별도입니다.',
   'chat.workStatus.telemetry.tokensDescriptionNoReasoning': '↑ 총 입력: {input}(캐시 읽기·쓰기 포함). ↓ 출력: {output}. 하위 에이전트는 별도입니다.',
-  'chat.workStatus.telemetry.cacheHit': '캐시 적중률',
   'chat.workStatus.telemetry.cacheHitDescription': '캐시 읽기: 입력 {input} 토큰 중 {read}개({percent}%). 컨텍스트 재사용은 비용과 대기를 줄이지만 속도 점수는 아닙니다.',
   'chat.workStatus.telemetry.cost': '비용',
   'chat.workStatus.telemetry.costDescription': '제공자가 보고한 이 프롬프트의 모든 모델 단계 비용이며 미국 달러 기준입니다. 별도 하위 에이전트 세션은 제외합니다. 무료 모델이거나 제공자가 비용을 보고하지 않으면 0일 수 있습니다.',

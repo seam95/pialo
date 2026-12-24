@@ -282,7 +282,7 @@ describe('WorkStatusSessionSection', () => {
     });
   };
 
-  test('renders compact context ring row, remaining space, cache hit, open-context action, and omits duplicated breakdown tables', async () => {
+  test('renders compact context ring row, remaining space, open-context action, and omits duplicated breakdown tables', async () => {
     const openedOverviews: string[] = [];
     useUIStore.setState({ openContextOverview: (dir) => { openedOverviews.push(dir); } });
 
@@ -296,8 +296,8 @@ describe('WorkStatusSessionSection', () => {
     expect(text).toContain('Context');
     expect(text).toContain('57.0%');
     expect(text).toContain('57K / 100K');
-    expect(text).toContain('Cache 80.4%');
     expect(text).toContain('43K free');
+    expect(text).not.toContain('Cache');
 
     expect(harness.host.querySelector('[data-session-breakdown]')).toBeNull();
     expect(harness.host.querySelector('[data-session-group]')).toBeNull();
@@ -485,6 +485,7 @@ describe('WorkStatusSessionSection', () => {
     expect(harness.host.querySelector('button[aria-label="Open context panel"]')).toBeNull();
     expect(openedOverviews).toEqual([]);
     expect(leaveCalls).toBe(0);
+    expect(harness.host.textContent).not.toContain('Cache');
 
     const compactButton = harness.host.querySelector<HTMLButtonElement>('[data-high-water-compact] button[aria-label="Compact"]');
     expect(compactButton).not.toBeNull();

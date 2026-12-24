@@ -3390,7 +3390,6 @@ export const dict: Record<I18nKey, string> = {
   'chat.workStatus.telemetry.tokens.inOut': '{input} ↑ · {output} ↓',
   'chat.workStatus.telemetry.tokensDescription': '↑ إجمالي الدخل: {input}، شاملاً قراءة وكتابة الذاكرة المؤقتة. ↓ المخرجات: {output}، منها {reasoning} رمز استدلال. يُحسب الوكلاء الفرعيون على حدة.',
   'chat.workStatus.telemetry.tokensDescriptionNoReasoning': '↑ إجمالي الدخل: {input}، شاملاً قراءة وكتابة الذاكرة المؤقتة. ↓ المخرجات: {output}. يُحسب الوكلاء الفرعيون على حدة.',
-  'chat.workStatus.telemetry.cacheHit': 'الذاكرة المؤقتة',
   'chat.workStatus.telemetry.cacheHitDescription': 'قراءات الذاكرة المؤقتة: {read} من {input} رمز دخل ({percent}%). قد يقلل إعادة استخدام السياق التكلفة والانتظار، لكنه ليس مقياس سرعة.',
   'chat.workStatus.telemetry.cost': 'التكلفة',
   'chat.workStatus.telemetry.costDescription': 'التكلفة التي أبلغ عنها الموفر لكل خطوات النموذج في هذا الطلب، بالدولار الأمريكي. لا تشمل جلسات الوكلاء الفرعيين المنفصلة. قد يعني الصفر نموذجًا مجانيًا أو موفرًا لا يُبلغ عن أي رسوم.',

@@ -3499,7 +3499,6 @@ export const dict = {
   'chat.workStatus.telemetry.tokens.inOut': '{input} ↑ · {output} ↓',
   'chat.workStatus.telemetry.tokensDescription': '↑ Total input: {input}, including cache reads and writes. ↓ Output: {output}, including {reasoning} reasoning tokens. Subagent usage is separate.',
   'chat.workStatus.telemetry.tokensDescriptionNoReasoning': '↑ Total input: {input}, including cache reads and writes. ↓ Output: {output}. Subagent usage is separate.',
-  'chat.workStatus.telemetry.cacheHit': 'Cache',
   'chat.workStatus.telemetry.cacheHitDescription': 'Prompt cache reads: {read} of {input} input tokens ({percent}%). Reusing context can reduce cost and waiting, but this is not a speed score.',
   'chat.workStatus.telemetry.cost': 'Cost',
   'chat.workStatus.telemetry.costDescription': 'Cost reported by the provider for all model steps of this prompt, in US dollars. Excludes separate subagent sessions. Zero can mean a free model or a provider that reports no charge.',

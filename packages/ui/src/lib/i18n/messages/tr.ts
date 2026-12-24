@@ -3305,7 +3305,6 @@ export const dict = {
   'chat.workStatus.telemetry.speedDescription': 'Çıktı tokenları: {output}. Toplam model isteği süresi: {seconds} s, ilk çıktı beklemesi dahil. Araç çalıştırma süresi hariç.',
   'chat.workStatus.telemetry.tokensDescription': '↑ Toplam girdi: {input}, önbellek okuma ve yazma dahil. ↓ Çıktı: {output}, bunun {reasoning} tokenı akıl yürütme. Alt ajanlar ayrı sayılır.',
   'chat.workStatus.telemetry.tokensDescriptionNoReasoning': '↑ Toplam girdi: {input}, önbellek okuma ve yazma dahil. ↓ Çıktı: {output}. Alt ajanlar ayrı sayılır.',
-  'chat.workStatus.telemetry.cacheHit': 'Önbellek',
   'chat.workStatus.telemetry.cacheHitDescription': 'Önbellek okuması: {input} girdi tokenının {read} tanesi (%{percent}). Bağlamı yeniden kullanmak maliyet ve beklemeyi azaltır, hız puanı değildir.',
   'chat.workStatus.telemetry.cost': 'Maliyet',
   'chat.workStatus.telemetry.costDescription': 'Sağlayıcının bu promptun tüm model adımları için bildirdiği ABD doları tutarı. Ayrı alt agent oturumları dahil değildir. Sıfır, ücretsiz model veya ücret bildirmeyen sağlayıcı anlamına gelebilir.',

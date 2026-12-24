@@ -3500,7 +3500,6 @@ export const dict: Record<I18nKey, string> = {
   'chat.workStatus.telemetry.speedDescription': '输出 {output} 个 token，模型请求累计耗时 {seconds} 秒，包含每次首次输出等待。排除工具执行时间。',
   'chat.workStatus.telemetry.tokensDescription': '↑ 累计输入 {input}，含缓存读取和写入。↓ 输出 {output}，已含 {reasoning} 个推理 token。子智能体用量单独统计。',
   'chat.workStatus.telemetry.tokensDescriptionNoReasoning': '↑ 累计输入 {input}，含缓存读取和写入。↓ 输出 {output}。子智能体用量单独统计。',
-  'chat.workStatus.telemetry.cacheHit': '缓存命中率',
   'chat.workStatus.telemetry.cacheHitDescription': '本轮所有模型请求共从缓存读取 {read} 个 token，占累计输入 {input} 的 {percent}%。复用上下文可降低费用和等待，但不代表回答速度。',
   'chat.workStatus.telemetry.cost': '费用',
   'chat.workStatus.telemetry.costDescription': '提供商报告的这条提示所有模型步骤的费用，单位为美元。不含独立子智能体会话。零可能表示免费模型，也可能是提供商未报告费用。',
