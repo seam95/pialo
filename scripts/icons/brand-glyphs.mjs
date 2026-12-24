@@ -1,5 +1,5 @@
 // Monochrome brand and OS marks kept outside Lucide (which omits trademarks)
-// plus Pialo-specific glyphs drawn on Lucide's 24x24, 1.75px stroke grid.
+// plus Pialo-specific glyphs drawn on Lucide's 24x24, 2px stroke grid.
 
 export const brandAndCustomGlyphs = [
   // Official monochrome OS / platform marks (24x24 viewBox, currentColor).
@@ -40,24 +40,24 @@ export const brandAndCustomGlyphs = [
   // and smaller than filled `stop-large`).
   [
     'stop',
-    '<g fill="currentColor" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="5" y="5" rx="2"/></g>',
+    '<g fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="5" y="5" rx="2"/></g>',
   ],
   // Worktree: Lucide-styled folder with the bottom-right corner cut out for a
-  // three-node branch emblem on the same 1.75px rounded stroke grid.
+  // three-node branch emblem on the same 2px rounded stroke grid.
   [
     'worktree',
-    '<g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M11 20H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H20a2 2 0 0 1 2 2v2"/><circle cx="15" cy="14" r="1.5"/><circle cx="20" cy="14" r="1.5"/><circle cx="15" cy="20" r="1.5"/><path d="M15 15.5v3"/><path d="M20 15.5c0 1.4-1.1 2-2.5 2H15"/></g>',
+    '<g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 20H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H20a2 2 0 0 1 2 2v2"/><circle cx="15" cy="14" r="1.5"/><circle cx="20" cy="14" r="1.5"/><circle cx="15" cy="20" r="1.5"/><path d="M15 15.5v3"/><path d="M20 15.5c0 1.4-1.1 2-2.5 2H15"/></g>',
   ],
   // Session card toggle: paired optically with Lucide `panel-left` (18x18 rx=2
   // frame with the upper-right card corner partitioned off).
   [
     'panel-card',
-    '<g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M13 3v9h8"/></g>',
+    '<g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M13 3v9h8"/></g>',
   ],
   // Fork-from-here: a branch leaving the current turn, drawn on Lucide's grid
   // (Lucide has no standalone `fork`, only `git-fork`, whose shape differs).
   [
     'fork',
-    '<g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21v-8"/><path d="M12 13c0-3 2-5 5-5h3"/><path d="M12 13c0-3-2-5-5-5H4"/><path d="m17 5 3 3-3 3"/><path d="m7 5-3 3 3 3"/></g>',
+    '<g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21v-8"/><path d="M12 13c0-3 2-5 5-5h3"/><path d="M12 13c0-3-2-5-5-5H4"/><path d="m17 5 3 3-3 3"/><path d="m7 5-3 3 3 3"/></g>',
   ],
 ]

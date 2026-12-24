@@ -21,7 +21,7 @@ Icons use kebab-case names. Native Lucide names (such as `chevron-down`, `settin
 2. Run `bun run icons:generate` to regenerate the sprite.
 3. The script scans JSX names, typed icon constants and records, and direct `#tr-*` sprite references under `packages/ui/src`.
 
-Custom product glyphs and monochrome OS/platform marks live in `scripts/icons/brand-glyphs.mjs` and `scripts/generate-icon-sprite.mjs`. They share the `24x24` viewBox and `currentColor` (using a `1.75px` rounded stroke for line glyphs to match Lucide). The marks of the apps "Open In" opens a project in (`app-*`) live in `scripts/icons/open-in-apps.mjs`, each taken from the app's real logo geometry with its source noted beside it; a new app gets its mark the same way, never a redrawn one.
+Custom product glyphs and monochrome OS/platform marks live in `scripts/icons/brand-glyphs.mjs` and `scripts/generate-icon-sprite.mjs`. They share the `24x24` viewBox and `currentColor` (using a `2px` rounded stroke for line glyphs to match Lucide). The marks of the apps "Open In" opens a project in (`app-*`) live in `scripts/icons/open-in-apps.mjs`, each taken from the app's real logo geometry with its source noted beside it; a new app gets its mark the same way, never a redrawn one.
 
 ## Sizing
 

@@ -23,13 +23,13 @@ const repoRoot = resolve(__dirname, "..")
 const lucideIconsDir = resolve(repoRoot, "node_modules/lucide-static/icons")
 const outPath = resolve(repoRoot, "packages/ui/src/components/icon/sprite.ts")
 
-const LUCIDE_STROKE_WIDTH = "1.75"
+const LUCIDE_STROKE_WIDTH = "2"
 
 const customIconData = new Map([
   ...openInAppGlyphs,
   ...brandAndCustomGlyphs,
   // The Pialo glyph from scripts/brand, scaled from its 32 grid to 24.
-  // Stroke is tuned to match Lucide's 1.75px line weight at row sizes.
+  // Stroke is tuned to sit with Lucide's line weight at row sizes.
   ["pialo", `<g transform="scale(0.75)">${glyphInner({ stroke: 1.9 })}</g>`],
   // Command Code — corner squares + center square (official logo geometry).
   [
