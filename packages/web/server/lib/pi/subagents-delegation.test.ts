@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -23,7 +24,9 @@ import { createFixtureProvider } from './delegation-provider.test-support.js';
 import { createDelegationExtension, ROLE_CATALOG_MESSAGE_TYPE } from './extensions/delegation.js';
 import { PiHostError } from './errors.js';
 import { isRecord } from '../shared/object-guards.js';
+import { createHostEnvironmentRuntime } from './host-env.js';
 import { createImageStore } from './image-store.js';
+import { createPiHost } from './server-wiring.js';
 import { createProjectTrustRuntime, type ProjectTrustRuntime } from './project-trust.js';
 import { lineageOfManager } from './session-lineage.js';
 import { displayTranscriptOf } from './session-disk.js';
@@ -1840,6 +1843,68 @@ describe('foreground release', () => {
       models: modelRuntime.getAvailableSnapshot(),
     });
   };
+
+  const queueScenarios = ['follow-up', 'withdrawn steer', 'delivered steer'] as const;
+  test.each(queueScenarios)('the parent can wait for a report with a queued %s', async (scenario: typeof queueScenarios[number]) => {
+    fs.copyFileSync(modelsJson, path.join(agentDir, 'models.json'));
+    const server = http.createServer();
+    const host = createPiHost({
+      server,
+      dataDir: root,
+      appVersion: 'test',
+      hostEnvironment: createHostEnvironmentRuntime({ dataDir: root }),
+      validateDirectoryPath: async (candidate) => ({ ok: true, directory: fs.realpathSync(candidate) }),
+      isRequestOriginAllowed: async () => true,
+      rejectWebSocketUpgrade: () => {},
+      readArchivedSessions: async () => ({ ok: true, archivedAtById: new Map() }),
+    });
+    const manager = host.sessionManager;
+    const interrupt = scenario === 'delivered steer';
+    provider.hold = true;
+    provider.holdModels = new Set(['parent', 'child']);
+    provider.modelReplies.set('parent', [
+      { toolCalls: [{ name: 'Agent', args: { name: 'review', role: 'Explore', task: 'review', model: 'fixture/child', run_in_background: false } }] },
+      ...(interrupt ? [{ toolCalls: [{ name: 'subagent_result', args: { target: 'review', wait: true } }] }] : []),
+      { text: 'reviewed' },
+      { text: 'followed up' },
+    ]);
+    provider.modelReplies.set('child', [{ text: 'CHILD REPORT' }]);
+    try {
+      const { sessionId } = await manager.create({ directory: projectDir, model: { provider: 'fixture', id: 'parent' } });
+      const session = manager.sessionEntry(sessionId)?.session;
+      if (!session) throw new Error('Missing parent session');
+      const tools: string[] = [];
+      session.subscribe((event) => {
+        if (event.type === 'tool_execution_start') tools.push(event.toolName);
+      });
+      await manager.prompt(sessionId, 'start');
+      await waitFor(() => provider.waiting === 1);
+      await manager.followUp(sessionId, 'after the report');
+      if (scenario === 'withdrawn steer') {
+        await manager.steer(sessionId, 'withdraw me', undefined, undefined, true);
+        await manager.removeQueued(sessionId, 'steering', 0, { submitted: true });
+      }
+      provider.holdModels = new Set(['child']);
+      provider.releaseModel('parent');
+      await waitFor(() => provider.waiting === 1);
+      if (interrupt) {
+        await manager.steer(sessionId, 'check the report');
+        await waitFor(() => tools.includes('subagent_result'));
+      }
+      await drain();
+      await waitFor(() => session.isIdle);
+      const turns = captured.filter((request) => request.model === 'parent');
+      expect(tools).toEqual(interrupt ? ['Agent', 'subagent_result'] : ['Agent']);
+      if (interrupt) expect(turns[1]?.history).toContain('check the report');
+      expect(turns.at(-2)?.lastToolResults.join('\n')).toContain('CHILD REPORT');
+      expect(turns.at(-1)?.history).toContain('after the report');
+      expect(turns.at(-1)?.history).not.toContain('withdraw me');
+    } finally {
+      await drain();
+      await host.shutdown();
+      server.close();
+    }
+  });
 
   test('a foreground run returns its report and sends no notification', async () => {
     writeRole('reporter', 'name: reporter\ndescription: Writes the fixture report\nmodel: fixture/child\n', 'REPORTER PROMPT');

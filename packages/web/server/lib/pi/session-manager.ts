@@ -60,7 +60,7 @@ import { cloneForkVisualizations, writeSubsessionForkSnapshot, type SessionForkS
 import type { VisualizationLifecyclePort } from '../visualize/store.js';
 import { isDanglingInteractiveToolCall } from './session-repair.js';
 import { applyActivityEvent } from './session-activity.js';
-import { applyQueueUpdate, createSessionQueue, queueStateOf, type SessionQueue } from './session-queue.js';
+import { applyQueueUpdate, createSessionQueue, hasPendingUserSteering, queueStateOf, type SessionQueue, type SessionQueueDependencies } from './session-queue.js';
 import type { SessionTitleController } from './session-title.js';
 import type { PiRuntimeGeneration, PiRuntimeGenerationRuntime } from './runtime-generation.js';
 import { deriveSessionState, type SessionStateStore } from './session-state.js';
@@ -79,7 +79,7 @@ const canonicalDirectoryOf = (directory: string): string => {
   }
 };
 
-export interface PiSessionManagerDependencies {
+export interface PiSessionManagerDependencies extends Pick<SessionQueueDependencies, 'onUserInputQueued' | 'onUserSteeringDrained'> {
   lifecycle: SessionLifecycle;
   disk: SessionDisk;
   images: ImageStore;
@@ -112,8 +112,7 @@ export interface PiSessionManagerDependencies {
   shouldEndTurn?: (sessionId: string) => boolean;
   onSessionSettled?: (sessionId: string) => void;
   onTurnToolResults?: (sessionId: string, session: AgentSession, results: readonly ToolResultMessage[]) => void;
-  onUserMessageStarted?: (sessionId: string) => void;
-  onUserInputQueued?: ((sessionId: string) => void) | undefined;
+  onUserMessageStarted?: (sessionId: string, hasPendingSteering: boolean) => void;
   hasBackgroundWork?: (sessionId: string) => boolean;
   isSessionProtected?: (sessionId: string) => boolean;
   prepareCreatedSession?: (manager: SessionManager | null, input: CreateSessionInput) => Promise<void>;
@@ -316,7 +315,7 @@ export function createPiSessionManager(
     }
   };
 
-  const queue = createSessionQueue({ lifecycle, publishState: publishEntryState, publishEvent: dependencies.publishEvent, claimFirstInputTitle: dependencies.titles.claimFirstInput, startFirstTurnTitle: dependencies.titles.startFirstTurn, onUserInputQueued: dependencies.onUserInputQueued, ensureEntry: ensureAttachedById, hasKnownSession: attacher.hasKnownSession, hasSessionOnDisk: attacher.hasSessionOnDisk });
+  const queue = createSessionQueue({ lifecycle, publishState: publishEntryState, publishEvent: dependencies.publishEvent, claimFirstInputTitle: dependencies.titles.claimFirstInput, startFirstTurnTitle: dependencies.titles.startFirstTurn, onUserInputQueued: dependencies.onUserInputQueued, onUserSteeringDrained: dependencies.onUserSteeringDrained, ensureEntry: ensureAttachedById, hasKnownSession: attacher.hasKnownSession, hasSessionOnDisk: attacher.hasSessionOnDisk });
 
   const reloadDeferred = (entry: PiSessionEntry): void => scheduleDeferredReload(entry, () => {
     activateLoadedCodemode(entry.session); publishEntryState(entry); dependencies.notifyResourcesChanged?.(entry.directory);
@@ -392,7 +391,7 @@ export function createPiSessionManager(
       if (event.type === 'message_start' && event.message.role === 'user') {
         entry.runId = randomUUID();
         entry.activeTurnOrigin = turnOriginOf(event.message) ?? 'user';
-        dependencies.onUserMessageStarted?.(sessionId);
+        dependencies.onUserMessageStarted?.(sessionId, hasPendingUserSteering(entry));
         stampDeferredDelivery(event.message);
       }
       if ((event.type === 'message_start' || event.type === 'message_end') && event.message.role === 'user') applyPromptDisplay(event.message);

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 
-import type { PromptDisplay } from '@pialo/contracts';
+import type { PromptDisplay, QueueLane } from '@pialo/contracts';
 
 import type { PiSessionEntry, SessionLifecycle } from './session-lifecycle.js';
 import { applyQueueUpdate, createSessionQueue, queueStateOf } from './session-queue.js';
@@ -16,13 +16,14 @@ const asLifecycle = <Value extends object>(value: Value): SessionLifecycle => va
 const createQueue = (
   isStreaming: boolean,
   claimFirstInputTitle: (text: string, display?: PromptDisplay) => Promise<void> = async () => {},
-  options: { onUserInputQueued?: () => void; steerDisposition?: 'queued' | 'handled'; followUpDisposition?: 'queued' | 'handled'; promptDisposition?: 'started' | 'handled' } = {},
+  options: { onUserInputQueued?: (sessionId: string, lane: QueueLane) => void; onUserSteeringDrained?: () => void; steerDisposition?: 'queued' | 'handled'; followUpDisposition?: 'queued' | 'handled'; promptDisposition?: 'started' | 'handled' } = {},
 ) => {
   const calls: SessionCall[] = [];
   let branch: Array<{ id: string; type: string }> = [];
   const lanes = { steering: new Array<string>(), followUp: new Array<string>() };
   const entry = asEntry({
     session: {
+      sessionId: 'ses_1',
       isStreaming,
       sessionManager: { getBranch: () => branch, getEntries: () => branch, appendMessage() {}, appendCustomEntry() {} },
       extensionRunner: { emitInput: async () => ({ action: 'continue' }) },
@@ -65,7 +66,8 @@ const createQueue = (
     publishState: () => {},
     claimFirstInputTitle: async (_session, text, display) => claimFirstInputTitle(text, display),
     startFirstTurnTitle: async (_session, text) => { startedTurns.push(text); },
-    onUserInputQueued: () => options.onUserInputQueued?.(),
+    onUserInputQueued: options.onUserInputQueued,
+    onUserSteeringDrained: options.onUserSteeringDrained,
   });
   return { queue, calls, entry, startedTurns, setBranch: (value: typeof branch) => { branch = value; } };
 };
@@ -166,16 +168,61 @@ describe('steer', () => {
 describe('user input admission', () => {
   test('reports queued input but does not report input that starts a turn', async () => {
     const accepted: string[] = [];
-    const streaming = createQueue(true, async () => {}, { onUserInputQueued: () => accepted.push('input') });
+    const streaming = createQueue(true, async () => {}, { onUserInputQueued: (_, lane) => accepted.push(lane) });
     await streaming.queue.prompt('ses_1', 'a new message');
     await streaming.queue.steer('ses_1', 'correct it');
     await streaming.queue.followUp('ses_1', 'then check');
-    expect(accepted).toHaveLength(2);
+    expect(accepted).toEqual(['steering', 'followUp']);
 
     const idle = createQueue(false, async () => {}, { onUserInputQueued: () => accepted.push('idle') });
     await idle.queue.steer('ses_1', 'start a turn');
     await idle.queue.followUp('ses_1', 'next turn');
     expect(accepted).toHaveLength(2);
+  });
+
+  test('withdrawal only drains the last user steer, even with follow-ups and agent input', async () => {
+    const signals: string[] = [];
+    const { queue } = createQueue(true, async () => {}, {
+      onUserInputQueued: (_, lane) => signals.push(lane),
+      onUserSteeringDrained: () => signals.push('drained'),
+    });
+    await queue.steer('ses_1', 'one');
+    await queue.steer('ses_1', 'two');
+    await queue.followUp('ses_1', 'later');
+    await queue.steer('ses_1', 'agent input', undefined, undefined, undefined, 'agent');
+    await queue.remove('ses_1', 'steering', 0);
+    expect(signals).toEqual(['steering', 'steering', 'followUp']);
+    const result = await queue.remove('ses_1', 'steering', 0);
+    expect(result.queue).toMatchObject({ steering: ['agent input'], followUp: ['later'] });
+    expect(signals).toEqual(['steering', 'steering', 'followUp', 'drained']);
+  });
+
+  test('a failed replay while removing a follow-up cannot leave a phantom steer', async () => {
+    let drained = false;
+    const { queue, entry } = createQueue(true, async () => {}, {
+      onUserSteeringDrained: () => { drained = true; },
+    });
+    await queue.steer('ses_1', 'retry');
+    await queue.followUp('ses_1', 'remove');
+    entry.session.steer = async () => { throw new Error('replay failed'); };
+    await expect(queue.remove('ses_1', 'followUp', 0)).rejects.toThrow('replay failed');
+    expect(queueStateOf(entry).steering).toEqual([]);
+    expect(drained).toBe(true);
+  });
+
+  test('clearing the live queue and withdrawing held steering both release the interruption', async () => {
+    const drained: string[] = [];
+    const { queue, entry } = createQueue(true, async () => {}, {
+      onUserSteeringDrained: () => drained.push('drained'),
+    });
+    await queue.steer('ses_1', 'clear');
+    queue.clear('ses_1');
+    expect(drained).toHaveLength(1);
+    entry.heldInputs = { steering: [], followUp: [] };
+    await queue.steer('ses_1', 'submitted', undefined, undefined, true);
+    await queue.followUp('ses_1', 'later');
+    await queue.remove('ses_1', 'steering', 0, { submitted: true });
+    expect(drained).toHaveLength(2);
   });
 
   test('does not report rejected, dropped or replayed input', async () => {

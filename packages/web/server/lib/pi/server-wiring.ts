@@ -559,16 +559,17 @@ export function createPiHost(options: PiHostOptions): PiHost {
     onTurnToolResults: (sessionId, session, results) => subagents.confirmResultReads(sessionId, session, results),
     onAfterSessionSettled: (sessionId, info) => { void worktreeHost?.onAfterSessionSettled(sessionId, info); },
     shouldEndTurn: (sessionId) => worktreeHost?.hasPendingEnter(sessionId) ?? false,
-    onUserMessageStarted: (sessionId) => {
+    onUserMessageStarted: (sessionId, hasPendingSteering) => {
       const origin = lifecycle.get(sessionId)?.activeTurnOrigin ?? 'user';
       lead.onTurnStarted(sessionId); subsessions.clearPendingTask(sessionId);
       background.onUserMessageStarted(sessionId, origin);
       subsessions.onUserMessageStarted(sessionId, origin);
-      const entry = lifecycle.get(sessionId);
-      const pending = (entry?.session.pendingMessageCount ?? 0) + (entry?.heldInputs?.steering.length ?? 0) + (entry?.heldInputs?.followUp.length ?? 0);
-      subagents.userMessageStarted(sessionId, pending > 0);
+      subagents.userMessageStarted(sessionId, hasPendingSteering);
     },
-    onUserInputQueued: (sessionId) => subagents.backgroundForeground(sessionId),
+    onUserInputQueued: (sessionId, lane) => {
+      if (lane === 'steering') subagents.backgroundForeground(sessionId);
+    },
+    onUserSteeringDrained: subagents.clearPendingSteering,
     onSessionDeleted: async (sessionId, directory) => {
       subsessions.clearPendingTask(sessionId); planModeBundle.runtime.onSessionDeleted(sessionId);
       await Promise.all([subsessions.onSessionDeleted(sessionId), sessionWaits.onSessionDeleted(sessionId)]);

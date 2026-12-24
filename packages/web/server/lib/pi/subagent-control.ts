@@ -40,9 +40,9 @@ export function applyLiveSubagentResult(result: SubagentExecutionResult, summary
   }
 }
 
-export type ForegroundOutcome = 'settled' | 'backgrounded';
+type ForegroundOutcome = 'settled' | 'backgrounded';
 
-export type ExecutionWaitOutcome = ForegroundOutcome | 'aborted';
+type ExecutionWaitOutcome = ForegroundOutcome | 'aborted';
 
 interface ExecutionWaiter {
   sessionId: string;
@@ -133,22 +133,25 @@ export function roleChangeBlock(previous: Readonly<Record<string, string>>, curr
 export function createSubagentControl(dependencies: SubagentControlDependencies) {
   const foregroundWaiters = new Map<string, Set<ExecutionWaiter>>();
   const foregroundTickets = new Map<string, Set<ForegroundTicket>>();
-  const queuedDuringTurn = new Set<string>();
+  const pendingSteering = new Set<string>();
+  const clearPendingSteering = (sessionId: string): void => {
+    pendingSteering.delete(sessionId);
+  };
   const initialMessagePending = new Set<string>();
   const forgetForegroundTurn = (sessionId: string): void => {
-    queuedDuringTurn.delete(sessionId);
+    clearPendingSteering(sessionId);
     initialMessagePending.delete(sessionId);
   };
   const beginForegroundTurn = (sessionId: string, initialUserMessage = true): void => {
     forgetForegroundTurn(sessionId);
     if (initialUserMessage) initialMessagePending.add(sessionId);
   };
-  const userMessageStarted = (sessionId: string, hasPendingInput = false): void => {
-    if (!initialMessagePending.delete(sessionId) && !hasPendingInput) queuedDuringTurn.delete(sessionId);
+  const userMessageStarted = (sessionId: string, hasPendingSteering = false): void => {
+    if (!initialMessagePending.delete(sessionId) && !hasPendingSteering) clearPendingSteering(sessionId);
   };
 
   const expectForeground = (sessionId: string): ForegroundTicket => {
-    const ticket: ForegroundTicket = { released: queuedDuringTurn.has(sessionId), sessionId };
+    const ticket: ForegroundTicket = { released: pendingSteering.has(sessionId), sessionId };
     const tickets = foregroundTickets.get(sessionId) ?? new Set<ForegroundTicket>();
     tickets.add(ticket);
     foregroundTickets.set(sessionId, tickets);
@@ -240,7 +243,7 @@ export function createSubagentControl(dependencies: SubagentControlDependencies)
   };
 
   const backgroundForeground = (sessionId: string): void => {
-    queuedDuringTurn.add(sessionId);
+    pendingSteering.add(sessionId);
     for (const ticket of foregroundTickets.get(sessionId) ?? []) ticket.released = true;
     let affected = false;
     for (const record of dependencies.recordsOf(sessionId).values()) {
@@ -408,6 +411,7 @@ export function createSubagentControl(dependencies: SubagentControlDependencies)
   return {
     beginForegroundTurn,
     forgetForegroundTurn,
+    clearPendingSteering,
     userMessageStarted,
     expectForeground,
     holdForeground,

@@ -126,6 +126,11 @@ function hasQueuedImages(entry: PiSessionEntry): boolean {
   return lanes.some((lane) => trackedLane(entry, lane).some((message) => (message.images?.length ?? 0) > 0));
 }
 
+export function hasPendingUserSteering(entry: PiSessionEntry): boolean {
+  return entry.queuedMessages.steering.some((message) => message.turnOrigin !== 'agent')
+    || entry.heldInputs?.steering.some((message) => message.turnOrigin !== 'agent') === true;
+}
+
 function queuedContent({ text, images, inputDisplay }: TrackedQueuedMessage): QueuedMessageContent {
   const content: QueuedMessageContent = { text };
   if (images?.length) content.images = [...images];
@@ -199,7 +204,8 @@ export interface SessionQueueDependencies {
   publishEvent?: (payload: SessionEventPayload) => void;
   claimFirstInputTitle: (session: AgentSession, text: string, display?: PromptDisplay) => Promise<void>;
   startFirstTurnTitle: (session: AgentSession, text: string, isLive: () => boolean) => Promise<void>;
-  onUserInputQueued?: ((sessionId: string) => void) | undefined;
+  onUserInputQueued?: ((sessionId: string, lane: QueueLane) => void) | undefined;
+  onUserSteeringDrained?: ((sessionId: string) => void) | undefined;
   ensureEntry?: ((sessionId: string) => Promise<PiSessionEntry>) | undefined;
   hasKnownSession?: ((sessionId: string) => boolean) | undefined;
   hasSessionOnDisk?: ((sessionId: string) => Promise<boolean>) | undefined;
@@ -271,9 +277,14 @@ export function createSessionQueue(dependencies: SessionQueueDependencies): Sess
     publishState(entry);
   };
 
-  const notifyUserInputQueued = (entry: PiSessionEntry, turnOrigin?: TurnOrigin): void => {
-    if (turnOrigin === 'agent') return;
-    dependencies.onUserInputQueued?.(entry.session.sessionId);
+  const notifyUserInputQueued = (entry: PiSessionEntry, lane: QueueLane, turnOrigin?: TurnOrigin): void => {
+    if (turnOrigin === 'agent' || (lane === 'steering' && !hasPendingUserSteering(entry))) return;
+    dependencies.onUserInputQueued?.(entry.session.sessionId, lane);
+  };
+
+  const notifyIfSteeringDrained = (entry: PiSessionEntry): void => {
+    const sessionId = entry.session.sessionId;
+    if (lifecycle.get(sessionId) === entry && !hasPendingUserSteering(entry)) dependencies.onUserSteeringDrained?.(sessionId);
   };
 
   const holdInputs = (entry: PiSessionEntry): void => {
@@ -383,12 +394,12 @@ export function createSessionQueue(dependencies: SessionQueueDependencies): Sess
       entry.webUi.cancelAll();
     }
     if (options?.expectedLeafId === undefined && parkInput(entry, 'followUp', text, images, inputDisplay, undefined, turnOrigin) !== null) {
-      notifyUserInputQueued(entry, turnOrigin);
+      notifyUserInputQueued(entry, 'followUp', turnOrigin);
       return { accepted: true };
     }
     await claimFirstInputTitle(entry.session, text, inputDisplay);
     if (options?.expectedLeafId === undefined && parkInput(entry, 'followUp', text, images, inputDisplay, undefined, turnOrigin) !== null) {
-      notifyUserInputQueued(entry, turnOrigin);
+      notifyUserInputQueued(entry, 'followUp', turnOrigin);
       return { accepted: true };
     }
     assertExpectedBranch();
@@ -399,7 +410,7 @@ export function createSessionQueue(dependencies: SessionQueueDependencies): Sess
     void startFirstTurnTitle(entry.session, text, () => lifecycle.get(sessionId) === entry);
     const disposition = await acceptedPrompt(entry, text, images, inputDisplay,
       options?.expandPromptTemplates === undefined ? undefined : { expandPromptTemplates: options.expandPromptTemplates }, turnOrigin);
-    if (options?.expectedLeafId === undefined && disposition === 'queued') notifyUserInputQueued(entry, turnOrigin);
+    if (options?.expectedLeafId === undefined && disposition === 'queued') notifyUserInputQueued(entry, 'followUp', turnOrigin);
     publishState(entry);
     return { accepted: true as const };
     });
@@ -450,13 +461,13 @@ export function createSessionQueue(dependencies: SessionQueueDependencies): Sess
     entry.webUi.cancelAll();
     if (parkInput(entry, 'steering', text, images, inputDisplay, submitted, turnOrigin) !== null) {
       entry.toolResponses.supersede();
-      notifyUserInputQueued(entry, turnOrigin);
+      notifyUserInputQueued(entry, 'steering', turnOrigin);
       return { accepted: true, disposition: 'queued' };
     }
     if (!entry.session.isStreaming) {
       assertQueueBudget(entry, text, images, inputDisplay);
       const accepted = await acceptedPrompt(entry, text, images, inputDisplay, undefined, turnOrigin);
-      if (accepted === 'queued') notifyUserInputQueued(entry, turnOrigin);
+      if (accepted === 'queued') notifyUserInputQueued(entry, 'steering', turnOrigin);
       publishState(entry);
       return { accepted: true, disposition: 'queued' };
     }
@@ -465,7 +476,7 @@ export function createSessionQueue(dependencies: SessionQueueDependencies): Sess
         acceptedPrompt(entry, text, images, inputDisplay, { streamingBehavior: 'steer' }, turnOrigin)
       ), { submitted, turnOrigin });
       if (index >= 0) entry.toolResponses.supersede();
-      if (value !== 'handled') notifyUserInputQueued(entry, turnOrigin);
+      if (value !== 'handled') notifyUserInputQueued(entry, 'steering', turnOrigin);
       publishState(entry);
       return { accepted: true, disposition: 'queued' };
     }
@@ -473,7 +484,7 @@ export function createSessionQueue(dependencies: SessionQueueDependencies): Sess
       () => entry.session.steer(text, images), { turnOrigin });
     if (disposition === 'queued') {
       entry.toolResponses.supersede();
-      notifyUserInputQueued(entry, turnOrigin);
+      notifyUserInputQueued(entry, 'steering', turnOrigin);
     }
     publishState(entry);
     return { accepted: true, disposition: disposition === 'queued' ? 'queued' : 'dropped' };
@@ -499,7 +510,7 @@ export function createSessionQueue(dependencies: SessionQueueDependencies): Sess
     const parked = parkInput(entry, 'followUp', text, images, inputDisplay, undefined, turnOrigin);
     if (parked !== null) {
       entry.webUi.cancelAll();
-      notifyUserInputQueued(entry, turnOrigin);
+      notifyUserInputQueued(entry, 'followUp', turnOrigin);
       return { accepted: true, disposition: 'queued', queueRevision: entry.queueRevision, queuedIndex: parked, text };
     }
     if (entry.session.isStreaming) {
@@ -508,7 +519,7 @@ export function createSessionQueue(dependencies: SessionQueueDependencies): Sess
       );
       if (queued.value === 'queued') {
         entry.webUi.cancelAll();
-        notifyUserInputQueued(entry, turnOrigin);
+        notifyUserInputQueued(entry, 'followUp', turnOrigin);
       }
       publishState(entry);
       return {
@@ -521,14 +532,12 @@ export function createSessionQueue(dependencies: SessionQueueDependencies): Sess
     }
     entry.webUi.cancelAll();
     const accepted = await acceptedPrompt(entry, text, images, inputDisplay, undefined, turnOrigin);
-    if (accepted === 'queued') notifyUserInputQueued(entry, turnOrigin);
+    if (accepted === 'queued') notifyUserInputQueued(entry, 'followUp', turnOrigin);
     publishState(entry);
     return { accepted: true, disposition: 'handled', text };
   };
 
-  const clear = (sessionId: string, requireTextOnly = false): SessionQueueContent => {
-    if (!lifecycle.get(sessionId) && dependencies.hasKnownSession?.(sessionId) === true) return { steering: [], followUp: [] };
-    const entry = lifecycle.mustGet(sessionId);
+  const resetQueue = (entry: PiSessionEntry, requireTextOnly = false): SessionQueueContent => {
     const content = queueContentOf(entry);
     if (requireTextOnly) {
       if (trackedLane(entry, 'steering').some((message) => message.submitted)) {
@@ -545,6 +554,14 @@ export function createSessionQueue(dependencies: SessionQueueDependencies): Sess
       entry.heldInputs.followUp.length = 0;
       publishQueue(entry);
     } else publishState(entry);
+    return content;
+  };
+
+  const clear = (sessionId: string, requireTextOnly = false): SessionQueueContent => {
+    if (!lifecycle.get(sessionId) && dependencies.hasKnownSession?.(sessionId) === true) return { steering: [], followUp: [] };
+    const entry = lifecycle.mustGet(sessionId);
+    const content = resetQueue(entry, requireTextOnly);
+    if (content.steering.length > 0) notifyIfSteeringDrained(entry);
     return content;
   };
 
@@ -583,14 +600,26 @@ export function createSessionQueue(dependencies: SessionQueueDependencies): Sess
       if (heldIndex < 0) throw new PiHostError('SESSION_BUSY', 'The session is restoring queued input');
       held.splice(heldIndex, 1);
       entry.queueRevision += 1;
+      if (kind === 'steering') notifyIfSteeringDrained(entry);
       publishQueue(entry);
       return { removed, queue: queueStateOf(entry) };
     }
+    const hadUserSteering = hasPendingUserSteering(entry);
+    try {
+      await replayWithout(entry, selected);
+    } finally {
+      if (hadUserSteering) notifyIfSteeringDrained(entry);
+    }
+    publishState(entry);
+    return { removed, queue: queueStateOf(entry) };
+  };
+
+  const replayWithout = async (entry: PiSessionEntry, selected: TrackedQueuedMessage): Promise<void> => {
     const replay = lanes.flatMap((lane) => entry.queuedMessages[lane]
       .filter((message) => message !== selected)
       .map((message) => ({ lane, message })));
     replay.sort((left, right) => left.message.id - right.message.id);
-    clear(sessionId);
+    resetQueue(entry);
     for (const { lane, message } of replay) {
       const images = message.images ? [...message.images] : undefined;
       if (message.submitted) {
@@ -606,14 +635,12 @@ export function createSessionQueue(dependencies: SessionQueueDependencies): Sess
       }
     }
     if (!entry.session.isStreaming && entry.session.pendingMessageCount > 0) {
-      const parked = clear(sessionId);
+      const parked = resetQueue(entry);
       for (const message of [...parked.steering, ...parked.followUp]) {
         const images = message.images ? [...message.images] : undefined;
         await acceptedPrompt(entry, message.text, images, message.inputDisplay);
       }
     }
-    publishState(entry);
-    return { removed, queue: queueStateOf(entry) };
   };
 
   const abort = async (

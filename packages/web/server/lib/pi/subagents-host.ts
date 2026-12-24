@@ -32,8 +32,6 @@ import {
   createSubagentControl,
   roleCatalogOf,
   roleSignature,
-  type ExecutionWaitOutcome,
-  type ForegroundOutcome,
   type SubagentRecord,
 } from './subagent-control.js';
 import { applySubagentSessionEvent, createSubagentActivity, markSubagentRunning, pushActivityStep } from './subagent-activity.js';
@@ -82,7 +80,7 @@ import {
 } from './subagents-persisted.js';
 import {
   registerSubagentTools,
-  type ForegroundTicket,
+  type SubagentToolsDependencies,
   type ResumeSubagentInput,
   type SendSubagentInput,
   type StartSubagentInput,
@@ -137,7 +135,8 @@ export interface SubagentReadTargetInput {
   entryId: string;
 }
 
-export interface SubagentsRuntime {
+export interface SubagentsRuntime extends Pick<SubagentToolsDependencies,
+  'expectForeground' | 'holdForeground' | 'waitForExecution' | 'releaseForeground'> {
   factories: (sessionId: string, directory: string) => InlineExtension[];
   registerTools: (pi: ExtensionAPI, sessionId: string, directory: string) => void;
   beginTurn: (sessionId: string, directory: string, initialUserMessage?: boolean) => Promise<RoleAnnouncement>;
@@ -157,23 +156,9 @@ export interface SubagentsRuntime {
   resolve: (sessionId: string, target: string) => Promise<WireSubagentSummary | null>;
   send: (input: SendSubagentInput) => Promise<SubagentRun>;
   historyReadable: (sessionId: string) => Promise<boolean>;
-  expectForeground: (sessionId: string) => ForegroundTicket;
-  holdForeground: (
-    sessionId: string,
-    childSessionId: string,
-    executionId: string,
-    ticket: ForegroundTicket,
-  ) => Promise<ForegroundOutcome>;
-  waitForExecution: (
-    sessionId: string,
-    childSessionId: string,
-    executionId: string,
-    ticket: ForegroundTicket,
-    signal?: AbortSignal,
-  ) => Promise<ExecutionWaitOutcome>;
-  releaseForeground: (executionId: string, ticket: ForegroundTicket) => void;
   backgroundForeground: (sessionId: string) => void;
-  userMessageStarted: (sessionId: string, hasPendingInput: boolean) => void;
+  clearPendingSteering: (sessionId: string) => void;
+  userMessageStarted: (sessionId: string, hasPendingSteering: boolean) => void;
   stopActive: () => Promise<void>;
   list: (sessionId: string) => WireSubagentSummary[];
   listAll: (sessionId: string) => Promise<WireSubagentSummary[]>;
@@ -954,6 +939,7 @@ export function createSubagentsRuntime(dependencies: SubagentsDependencies): Sub
     waitForExecution: control.waitForExecution,
     releaseForeground: control.releaseForeground,
     backgroundForeground: control.backgroundForeground,
+    clearPendingSteering: control.clearPendingSteering,
     userMessageStarted: control.userMessageStarted,
     stopActive,
     list: (sessionId) => [...recordsOf(sessionId).values()].map((record) => record.summary),

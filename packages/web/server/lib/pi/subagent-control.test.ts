@@ -179,6 +179,23 @@ describe('blocking subagent waits', () => {
     expect(record.background).toBe(true);
   });
 
+  test('withdrawing the last steer allows another wait in the same turn without undoing the interruption', async () => {
+    const record = recordOf(async () => 'queued', async () => 'queued');
+    const control = controlWith(record);
+    control.beginForegroundTurn('parent-1');
+    const first = control.expectForeground('parent-1');
+    const waiting = control.waitForExecution('parent-1', 'child-1', 'run-1', first);
+    control.backgroundForeground('parent-1');
+    control.clearPendingSteering('parent-1');
+    await expect(waiting).resolves.toBe('backgrounded');
+    control.releaseForeground('run-1', first);
+    const next = control.expectForeground('parent-1');
+    const resumed = control.waitForExecution('parent-1', 'child-1', 'run-1', next);
+    control.settleForeground('run-1');
+    await expect(resumed).resolves.toBe('settled');
+    control.releaseForeground('run-1', next);
+  });
+
   test('an aborted wait resolves aborted and detaches its waiter', async () => {
     const record = recordOf(async () => 'queued', async () => 'queued');
     record.background = true;
