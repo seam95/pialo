@@ -2,19 +2,28 @@ import { z } from 'zod';
 import { getRuntimeKey } from '@/lib/runtime-switch';
 import { isContextPanelMode } from '@/lib/surfaces/modes';
 import type { ContextPanelMode } from '@/lib/surfaces/modes';
-import { CONTEXT_ZONE_DEFAULT_WIDTH } from '@/lib/workspace/zones';
+import {
+  BOTTOM_TERMINAL_DEFAULT_HEIGHT,
+  BOTTOM_TERMINAL_MIN_HEIGHT,
+  RIGHT_TOOLS_DEFAULT_WIDTH,
+  RIGHT_TOOLS_MIN_WIDTH,
+} from '@/lib/workspace/zones';
 import type { ContextZone } from '@/lib/workspace/zones';
 import type { PendingDiffScope, ContextPanelTab, ContextPanelTabDescriptor } from './types';
 
-const CONTEXT_PANEL_MIN_WIDTH = 320;
+const CONTEXT_PANEL_MIN_WIDTH = RIGHT_TOOLS_MIN_WIDTH;
 
-const CONTEXT_PANEL_DEFAULT_HEIGHT = 320;
+const CONTEXT_PANEL_DEFAULT_HEIGHT = BOTTOM_TERMINAL_DEFAULT_HEIGHT;
 
-const CONTEXT_PANEL_MIN_HEIGHT = 160;
+const CONTEXT_PANEL_MIN_HEIGHT = BOTTOM_TERMINAL_MIN_HEIGHT;
 
 const CONTEXT_PANEL_MAX_PERSISTED_WIDTH = 10000;
 
 export const CONTEXT_PANEL_MAX_TABS = 12;
+export const CLOSED_RIGHT_TABS_MAX = 20;
+export const RECENT_FILES_MAX = 5;
+export const CONTEXT_HOME_TAB_KEY = 'home';
+export const CONTEXT_TASKS_TAB_KEY = 'tasks';
 
 const ownerSessionIdSchema = z.string().trim().min(1);
 
@@ -113,6 +122,17 @@ export const contextTabOwnerSessionId = (tab: {
 export const isContextPanelSummaryTab = (tab: { mode: ContextPanelMode; dedupeKey: string }): boolean =>
   tab.mode === 'subagents' && tab.dedupeKey === CONTEXT_SUBAGENTS_SUMMARY_KEY;
 
+export const isToolsHomeTab = (tab: { mode: ContextPanelMode }): boolean => tab.mode === 'home';
+
+export const isRestorableRightTab = (tab: {
+  mode: ContextPanelMode;
+  dedupeKey: string;
+}): boolean =>
+  tab.mode !== 'home'
+  && tab.mode !== 'terminal'
+  && !isContextPanelSummaryTab(tab)
+  && parseBtwTabDedupeKey(tab.dedupeKey) === null;
+
 export const isContextTabVisibleToSession = (
   tab: { dedupeKey: string; ownerSessionId: string | null; ownerKey?: string | null },
   ownerSessionId: string | null,
@@ -150,7 +170,7 @@ export const normalizeDirectoryPath = (value: string): string => {
 
 const clampContextPanelWidth = (width: number): number => {
   if (!Number.isFinite(width)) {
-    return CONTEXT_ZONE_DEFAULT_WIDTH;
+    return RIGHT_TOOLS_DEFAULT_WIDTH;
   }
 
   return Math.min(CONTEXT_PANEL_MAX_PERSISTED_WIDTH, Math.max(CONTEXT_PANEL_MIN_WIDTH, Math.round(width)));
@@ -284,6 +304,7 @@ export const clampContextPanelTabs = (
   tabs: ContextPanelTab[],
   maxTabsPerMode: number,
   activeTabId: string | null,
+  isDirtyFile?: (path: string) => boolean,
 ): ContextPanelTab[] => {
   const counts = new Map<ContextPanelMode, number>();
   for (const tab of tabs) counts.set(tab.mode, (counts.get(tab.mode) ?? 0) + 1);
@@ -295,7 +316,11 @@ export const clampContextPanelTabs = (
     const modeTabs = tabs.filter((tab) => tab.mode === mode);
     const removable = [...modeTabs]
       .sort((a, b) => a.touchedAt - b.touchedAt)
-      .filter((tab) => tab.id !== activeTabId && !isProtectedContextPanelTab(tab));
+      .filter((tab) => (
+        tab.id !== activeTabId
+        && !isProtectedContextPanelTab(tab)
+        && !(tab.mode === 'file' && tab.targetPath && isDirtyFile?.(tab.targetPath))
+      ));
     for (const tab of removable.slice(0, count - maxTabsPerMode)) removeSet.add(tab.id);
   }
 

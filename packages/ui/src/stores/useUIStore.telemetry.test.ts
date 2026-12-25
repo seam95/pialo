@@ -9,30 +9,30 @@ afterEach(() => {
 });
 
 describe('telemetry settings migration', () => {
-  test('shows telemetry and hides mcp by default', () => {
-    expect(useUIStore.getInitialState().workStatusHiddenSections).toEqual(['mcp']);
+  test('shows stats and all 11 flat items by default', () => {
+    expect(useUIStore.getInitialState().workStatusHiddenSections).toEqual([]);
   });
 
-  test('migrates implicit v40 state to hide mcp without overriding explicit user choices', async () => {
+  test('drops legacy mcp on v43 migration while keeping explicit user item choices', async () => {
     useUIStore.persist.setOptions({ storage: {
       getItem: () => ({ version: 40, state: { ...useUIStore.getInitialState(), workStatusHiddenSections: [], workStatusHiddenSectionsExplicit: false } }),
       setItem: () => undefined,
       removeItem: () => undefined,
     } });
     await useUIStore.persist.rehydrate();
-    expect(useUIStore.getState().workStatusHiddenSections).toEqual(['mcp']);
+    expect(useUIStore.getState().workStatusHiddenSections).toEqual([]);
 
     useUIStore.persist.setOptions({ storage: {
-      getItem: () => ({ version: 40, state: { ...useUIStore.getInitialState(), workStatusHiddenSections: [], workStatusHiddenSectionsExplicit: true } }),
+      getItem: () => ({ version: 40, state: { ...useUIStore.getInitialState(), workStatusHiddenSections: ['telemetry'], workStatusHiddenSectionsExplicit: true } }),
       setItem: () => undefined,
       removeItem: () => undefined,
     } });
     await useUIStore.persist.rehydrate();
-    expect(useUIStore.getState().workStatusHiddenSections).toEqual([]);
+    expect(useUIStore.getState().workStatusHiddenSections).toEqual(['stats']);
   });
 
   for (const version of [18, 19, 20]) {
-    test(`migrates real v${version} hydration without losing existing hidden sections`, async () => {
+    test(`migrates real v${version} hydration without losing existing hidden items`, async () => {
       let savedVersion: number | undefined;
       useUIStore.persist.setOptions({ storage: {
         getItem: () => ({ version, state: { ...useUIStore.getInitialState(), workStatusHiddenSections: ['mcp', 'telemetry'] } }),
@@ -40,20 +40,20 @@ describe('telemetry settings migration', () => {
         removeItem: () => undefined,
       } });
       await useUIStore.persist.rehydrate();
-      expect(useUIStore.getState().workStatusHiddenSections).toEqual(['mcp']);
+      expect(useUIStore.getState().workStatusHiddenSections).toEqual([]);
       expect(useUIStore.getState().workStatusHiddenSectionsExplicit).toBe(false);
       expect(savedVersion).toBe(originalOptions.version);
     });
   }
 
-  test('preserves an explicitly hidden section from v20', async () => {
+  test('preserves an explicitly hidden section from v20 mapped to stats', async () => {
     useUIStore.persist.setOptions({ storage: {
       getItem: () => ({ version: 20, state: { ...useUIStore.getInitialState(), workStatusHiddenSections: ['mcp', 'telemetry'], workStatusHiddenSectionsExplicit: true } }),
       setItem: () => undefined,
       removeItem: () => undefined,
     } });
     await useUIStore.persist.rehydrate();
-    expect(useUIStore.getState().workStatusHiddenSections).toEqual(['mcp', 'telemetry']);
+    expect(useUIStore.getState().workStatusHiddenSections).toEqual(['stats']);
     expect(useUIStore.getState().workStatusHiddenSectionsExplicit).toBe(true);
   });
 
@@ -64,19 +64,19 @@ describe('telemetry settings migration', () => {
       setItem: (_name, value) => { saved = value; },
       removeItem: () => undefined,
     } });
-    useUIStore.setState({ workStatusHiddenSections: ['mcp'], workStatusHiddenSectionsExplicit: false });
-    useUIStore.getState().setWorkStatusSectionVisible('telemetry', false);
+    useUIStore.setState({ workStatusHiddenSections: [], workStatusHiddenSectionsExplicit: false });
+    useUIStore.getState().setWorkStatusSectionVisible('stats', false);
     useUIStore.persist.setOptions({ storage: { getItem: () => saved, setItem: () => undefined, removeItem: () => undefined } });
     useUIStore.setState({ workStatusHiddenSections: [], workStatusHiddenSectionsExplicit: false });
     await useUIStore.persist.rehydrate();
-    expect(useUIStore.getState().workStatusHiddenSections).toEqual(['mcp', 'telemetry']);
+    expect(useUIStore.getState().workStatusHiddenSections).toEqual(['stats']);
     expect(useUIStore.getState().workStatusHiddenSectionsExplicit).toBe(true);
   });
 
-  test('can show telemetry again after hiding it', () => {
-    useUIStore.setState({ workStatusHiddenSections: ['mcp', 'telemetry'], workStatusHiddenSectionsExplicit: true });
-    useUIStore.getState().setWorkStatusSectionVisible('telemetry', true);
-    expect(useUIStore.getState().workStatusHiddenSections).toEqual(['mcp']);
+  test('can show stats again after hiding it', () => {
+    useUIStore.setState({ workStatusHiddenSections: ['stats'], workStatusHiddenSectionsExplicit: true });
+    useUIStore.getState().setWorkStatusSectionVisible('stats', true);
+    expect(useUIStore.getState().workStatusHiddenSections).toEqual([]);
     expect(useUIStore.getState().workStatusHiddenSectionsExplicit).toBe(true);
   });
 });

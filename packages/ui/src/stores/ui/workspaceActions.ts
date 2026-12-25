@@ -39,6 +39,8 @@ export const createWorkspaceActions: UIStoreSlice<
   | 'setContextRailHiddenSurfaces'
   | 'setMobileWorkspaceTabOrder'
   | 'setMobileWorkspaceTabVisible'
+  | 'setToolsHomeSectionEnabled'
+  | 'toggleToolsHomeGroupCollapsed'
 > = (set, get) => ({
   toggleSidebar: () => {
     set((state) => ({ isSidebarOpen: !state.isSidebarOpen }));
@@ -281,5 +283,22 @@ export const createWorkspaceActions: UIStoreSlice<
       if (shown.length <= 1) return state;
       return { mobileWorkspaceHiddenTabs: [...hidden, tab] };
     });
+  },
+
+  setToolsHomeSectionEnabled: (section, enabled) => {
+    set((state) => (
+      state.toolsHomeSections[section] === enabled
+        ? state
+        : { toolsHomeSections: { ...state.toolsHomeSections, [section]: enabled } }
+    ));
+  },
+
+  toggleToolsHomeGroupCollapsed: (group) => {
+    set((state) => ({
+      toolsHomeCollapsedGroups: {
+        ...state.toolsHomeCollapsedGroups,
+        [group]: !state.toolsHomeCollapsedGroups[group],
+      },
+    }));
   },
 });

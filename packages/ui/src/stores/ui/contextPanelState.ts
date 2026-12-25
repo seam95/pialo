@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { readFileDraft } from '@/lib/fileDrafts';
 import { rebaseMovedPath } from '@/lib/filePathMoves';
 import {
   getZoneView,
@@ -12,12 +13,14 @@ import {
   CONTEXT_ZONES,
 } from '@/lib/workspace/zones';
 import type { ContextZone, ContextZonePlacement, ContextZoneView } from '@/lib/workspace/zones';
-import type { ContextPanelTab, ContextPanelTabDescriptor, ContextPanelDirectoryState, LegacyZoneSizes } from './types';
+import type { BottomTerminalViewState, ContextPanelTab, ContextPanelTabDescriptor, ContextPanelDirectoryState, LegacyZoneSizes } from './types';
 import {
+  CONTEXT_HOME_TAB_KEY,
   CONTEXT_PANEL_MAX_TABS,
   CONTEXT_SUBAGENTS_SUMMARY_KEY,
   isContextPanelSummaryTab,
   isProtectedContextPanelTab,
+  isToolsHomeTab,
   filterContextPanelTabsForOwner,
   normalizeDirectoryPath,
   clampContextZoneSize,
@@ -27,6 +30,18 @@ import {
   sanitizeContextPanelTabs,
   resolveActiveContextPanelTabID,
 } from './contextTabs';
+
+const DEFAULT_BOTTOM_TERMINAL: BottomTerminalViewState = {
+  isOpen: false,
+  expanded: false,
+  targetDirectory: null,
+};
+
+const bottomTerminalSchema = z.object({
+  isOpen: z.boolean().catch(false),
+  expanded: z.boolean().catch(false),
+  targetDirectory: z.string().nullable().catch(null),
+}).catch(DEFAULT_BOTTOM_TERMINAL);
 
 const MAX_CONTEXT_PANEL_OWNER_VIEWS = 8;
 
@@ -38,6 +53,7 @@ const ownerModeViewSchema = z.object({
 const ownerViewSchema = z.object({
   chat: ownerModeViewSchema,
   subagents: ownerModeViewSchema,
+  right: ownerModeViewSchema.optional(),
   touchedAt: z.number().finite().catch(() => Date.now()),
 }).catch({
   chat: { activeTabId: null, isOpen: false },
@@ -89,10 +105,13 @@ export const touchContextPanelState = (
   placement: ContextZonePlacement,
 ): ContextPanelDirectoryState => {
   if (prev) {
-    const tabs = sanitizeContextPanelTabs(prev.tabs);
+    const tabs = sanitizeContextPanelTabs(prev.tabs).filter((tab) => tab.mode !== 'terminal');
+    const bottomTerminal = bottomTerminalSchema.parse(prev.bottomTerminal);
     return settleZones({
       ...prev,
       tabs,
+      bottomTerminal,
+      lastActiveRightTabId: prev.lastActiveRightTabId ?? null,
       zones: keepZoneViewsOnTabs(zoneViewsSchema.parse(prev.zones), new Set(tabs.map((tab) => tab.id))),
       touchedAt: Date.now(),
     }, placement);
@@ -103,6 +122,8 @@ export const touchContextPanelState = (
     expanded: false,
     tabs: [],
     activeTabId: null,
+    lastActiveRightTabId: null,
+    bottomTerminal: DEFAULT_BOTTOM_TERMINAL,
     zones: { left: CLOSED_ZONE_VIEW, bottom: CLOSED_ZONE_VIEW },
     touchedAt: Date.now(),
     ownerViews: {},
@@ -116,10 +137,27 @@ export const upsertContextPanelTab = (
   options?: { reveal?: boolean },
 ): ContextPanelDirectoryState => {
   const reveal = options?.reveal !== false;
+  if (descriptor.mode === 'terminal') {
+    const prevTerminal = current.bottomTerminal ?? DEFAULT_BOTTOM_TERMINAL;
+    const nextTerminal: BottomTerminalViewState = {
+      isOpen: reveal ? true : prevTerminal.isOpen,
+      expanded: prevTerminal.expanded,
+      targetDirectory: descriptor.targetDirectory !== undefined ? (descriptor.targetDirectory ?? null) : prevTerminal.targetDirectory,
+    };
+    return {
+      ...current,
+      bottomTerminal: nextTerminal,
+      touchedAt: Date.now(),
+    };
+  }
   const nextTab = createContextPanelTab(descriptor);
-  let baseTabs = nextTab.mode === 'file' && nextTab.targetPath
-    ? current.tabs.filter((tab) => !(tab.mode === 'file' && !tab.targetPath))
-    : current.tabs;
+  let baseTabs = current.tabs.filter((tab) => tab.mode !== 'terminal');
+  if (nextTab.mode === 'file' && nextTab.targetPath) {
+    baseTabs = baseTabs.filter((tab) => !(tab.mode === 'file' && !tab.targetPath));
+  }
+  if (!isToolsHomeTab(nextTab)) {
+    baseTabs = baseTabs.filter((tab) => !isToolsHomeTab(tab));
+  }
   if (nextTab.mode === 'subagents') {
     baseTabs = ensureSubagentsSummaryTab(baseTabs, nextTab.ownerSessionId, nextTab.ownerKey);
   }
@@ -154,12 +192,21 @@ export const upsertContextPanelTab = (
   const view = getZoneView(current, zone);
   const activeTabId = reveal
     ? nextTab.id
-    : resolveZoneActiveTabId(current.tabs, placement, zone, view.activeTabId) ?? nextTab.id;
-  const clampedTabs = clampContextPanelTabs(tabs, CONTEXT_PANEL_MAX_TABS, activeTabId);
+    : resolveZoneActiveTabId(tabs, placement, zone, view.activeTabId) ?? nextTab.id;
+  const clampedTabs = clampContextPanelTabs(
+    tabs,
+    CONTEXT_PANEL_MAX_TABS,
+    activeTabId,
+    (filePath) => Boolean(readFileDraft(filePath)),
+  );
+  const previousActive = current.activeTabId && current.activeTabId !== CONTEXT_HOME_TAB_KEY
+    ? current.activeTabId
+    : current.lastActiveRightTabId ?? null;
 
   return settleZones(withZoneView({
     ...current,
     tabs: clampedTabs,
+    lastActiveRightTabId: isToolsHomeTab(nextTab) ? previousActive : null,
     touchedAt: Date.now(),
   }, zone, {
     isOpen: reveal ? true : view.isOpen,
@@ -218,10 +265,27 @@ export const closeContextPanelTabs = (
       continue;
     }
 
-    if (activeMode === 'file' && !nextSameModeTab && closedTabs.some((tab) => tab.mode === 'file' && tab.targetPath)) {
-      const placeholder = createContextPanelTab({ mode: 'file' });
-      nextTabs = [...nextTabs, placeholder];
-      views[zone] = { activeTabId: placeholder.id };
+    if (activeMode === 'home') {
+      const rememberedId = current.lastActiveRightTabId;
+      const remembered = rememberedId && rememberedId !== CONTEXT_HOME_TAB_KEY
+        ? visibleAfter.find((tab) => tab.id === rememberedId) ?? null
+        : null;
+      const fallback = remembered ?? (visibleAfter.length > 0
+        ? visibleAfter.reduce((best, tab) => (tab.touchedAt >= best.touchedAt ? tab : best))
+        : null);
+      views[zone] = fallback
+        ? { activeTabId: fallback.id }
+        : { activeTabId: null, isOpen: false, expanded: false };
+      continue;
+    }
+
+    if (activeMode === 'file' && !nextSameModeTab) {
+      const fallback = visibleAfter.length > 0
+        ? visibleAfter.reduce((best, tab) => (tab.touchedAt >= best.touchedAt ? tab : best))
+        : null;
+      views[zone] = fallback
+        ? { activeTabId: fallback.id }
+        : { activeTabId: null, isOpen: false, expanded: false };
       continue;
     }
 
@@ -230,7 +294,13 @@ export const closeContextPanelTabs = (
       : { activeTabId: null, isOpen: false, expanded: false };
   }
 
-  let next: ContextPanelDirectoryState = { ...current, tabs: nextTabs, touchedAt: Date.now() };
+  const clearingHome = closedTabs.some((tab) => isToolsHomeTab(tab));
+  let next: ContextPanelDirectoryState = {
+    ...current,
+    tabs: nextTabs,
+    lastActiveRightTabId: clearingHome ? null : current.lastActiveRightTabId ?? null,
+    touchedAt: Date.now(),
+  };
   for (const zone of CONTEXT_ZONES) {
     const view = getZoneView(next, zone);
     const patch = views[zone];
@@ -407,16 +477,18 @@ export const sanitizeContextPanelByDirectory = (
       dedupeKey?: unknown;
       label?: unknown;
       ownerViews?: unknown;
+      lastActiveRightTabId?: unknown;
+      bottomTerminal?: unknown;
     };
 
-    let tabs = sanitizeContextPanelTabs(candidate.tabs);
+    let tabs = sanitizeContextPanelTabs(candidate.tabs).filter((tab) => tab.mode !== 'terminal');
     let activeTabId = typeof candidate.activeTabId === 'string' ? candidate.activeTabId : null;
     if (tabs.some((tab) => tab.mode === 'subagents' && !isContextPanelSummaryTab(tab))) {
       const detail = tabs.find((tab) => tab.mode === 'subagents' && !isContextPanelSummaryTab(tab));
       tabs = ensureSubagentsSummaryTab(tabs, detail?.ownerSessionId ?? null, detail?.ownerKey);
     }
 
-    if (tabs.length === 0 && (candidate.mode === 'diff' || candidate.mode === 'file' || candidate.mode === 'context' || candidate.mode === 'chat' || candidate.mode === 'terminal')) {
+    if (tabs.length === 0 && (candidate.mode === 'home' || candidate.mode === 'diff' || candidate.mode === 'file' || candidate.mode === 'context' || candidate.mode === 'chat' || candidate.mode === 'tasks')) {
       tabs = [createContextPanelTab({
         mode: candidate.mode,
         targetPath: typeof candidate.targetPath === 'string' ? candidate.targetPath : null,
@@ -435,12 +507,18 @@ export const sanitizeContextPanelByDirectory = (
     const touchedAt = typeof candidate.touchedAt === 'number' && Number.isFinite(candidate.touchedAt)
       ? candidate.touchedAt
       : Date.now();
+    const lastActiveRightTabId = typeof candidate.lastActiveRightTabId === 'string'
+      && clampedTabs.some((tab) => tab.id === candidate.lastActiveRightTabId && tab.mode !== 'home')
+      ? candidate.lastActiveRightTabId
+      : null;
 
     next[directory] = {
-      isOpen: candidate.isOpen === true,
-      expanded: candidate.expanded === true,
+      isOpen: candidate.isOpen === true && resolvedTabId !== null,
+      expanded: candidate.expanded === true && candidate.isOpen === true && resolvedTabId !== null,
       tabs: clampedTabs,
       activeTabId: resolvedTabId,
+      lastActiveRightTabId,
+      bottomTerminal: bottomTerminalSchema.parse(candidate.bottomTerminal),
       zones,
       touchedAt,
       ownerViews: sanitizeOwnerViews(candidate.ownerViews),

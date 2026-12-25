@@ -1,14 +1,24 @@
 import { z } from 'zod';
 import { isContextPanelMode, type ContextPanelMode } from '@/lib/surfaces/modes';
 
-export type ContextZone = 'left' | 'right' | 'bottom';
+export type WorkspaceZone = 'right' | 'bottom';
+export type ContextZone = WorkspaceZone | 'left';
 export type RailDock = 'right' | 'bottom';
 
 const RAIL_DOCK_KEY = '*';
 
 export const CONTEXT_ZONES: readonly ContextZone[] = ['left', 'right', 'bottom'];
 
-export const CONTEXT_ZONE_DEFAULT_WIDTH = 640;
+export const RIGHT_TOOLS_DEFAULT_WIDTH = 684;
+export const RIGHT_TOOLS_MIN_WIDTH = 330;
+export const MAIN_AREA_MIN_WIDTH = 332;
+export const WORKSPACE_DUAL_PANE_MIN_WIDTH = 662;
+export const BOTTOM_TERMINAL_DEFAULT_HEIGHT = 308;
+export const BOTTOM_TERMINAL_MIN_HEIGHT = 165;
+export const UPPER_ROW_MIN_HEIGHT = 216;
+export const NARROW_SINGLE_VIEW_MAX_WIDTH = 780;
+
+export const CONTEXT_ZONE_DEFAULT_WIDTH = RIGHT_TOOLS_DEFAULT_WIDTH;
 
 export type ContextZonePlacement = Partial<Record<ContextPanelMode, ContextZone>> & { [RAIL_DOCK_KEY]?: 'bottom' };
 
@@ -31,8 +41,15 @@ export type ZonedPanel<T extends ZonedTab = ZonedTab> = ContextZoneView & {
 
 export const railDockOf = (placement: ContextZonePlacement): RailDock => placement[RAIL_DOCK_KEY] ?? 'right';
 
-export const zoneOfMode = (placement: ContextZonePlacement, mode: ContextPanelMode): ContextZone =>
-  placement[mode] ?? railDockOf(placement);
+export function zoneOfMode(mode: ContextPanelMode): WorkspaceZone;
+export function zoneOfMode(placement: ContextZonePlacement, mode: ContextPanelMode): WorkspaceZone;
+export function zoneOfMode(
+  placementOrMode: ContextZonePlacement | ContextPanelMode,
+  maybeMode?: ContextPanelMode,
+): WorkspaceZone {
+  const mode = typeof placementOrMode === 'string' ? placementOrMode : maybeMode;
+  return mode === 'terminal' ? 'bottom' : 'right';
+}
 
 export const withRailDock = (placement: ContextZonePlacement, dock: RailDock): ContextZonePlacement => {
   const next: ContextZonePlacement = { ...placement };

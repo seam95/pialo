@@ -9,7 +9,7 @@ import {
   DEFAULT_CONTEXT_EDITOR_TREE_WIDTH,
 } from './preferences';
 import { collectLegacyZoneSizes, withoutForeignComparisons, sanitizeContextPanelByDirectory } from './contextPanelState';
-import { migrateContextPanelByDirectoryV35, migrateUnifiedChangesStateV37 } from './contextPanelMigration';
+import { migrateContextPanelByDirectoryV35, migrateUnifiedChangesStateV37, migrateWorkspaceV43 } from './contextPanelMigration';
 import { parseAttachmentSaveMode } from '@/lib/settings/attachmentSaveMode';
 import { selectionQuickRepliesFromApprovalText } from '@/lib/selectionQuickReplies';
 import type { UIStore } from './types';
@@ -37,7 +37,7 @@ const skippingAdoptions = <S>(storage: DeferredPersistStorage<S> | undefined): D
 
 const uiStorePersistOptions = {
   name: 'pialo.ui-store',
-  version: 42,
+  version: 43,
   migrate: (persistedState, version) => {
     if (!persistedState || typeof persistedState !== 'object') {
       return persistedState;
@@ -204,6 +204,10 @@ const uiStorePersistOptions = {
       migrateUnifiedChangesStateV37(state);
     }
 
+    if (version < 43) {
+      migrateWorkspaceV43(state);
+    }
+
     state.contextPanelByDirectory = sanitizeContextPanelByDirectory(state.contextPanelByDirectory);
 
     if (version < 5) {
@@ -292,17 +296,19 @@ const uiStorePersistOptions = {
     sidebarFoldedForExpandedZone: false,
     sidebarWidth: state.sidebarWidth,
     contextPanelByDirectory: withoutForeignComparisons(state.contextPanelByDirectory),
+    closedRightTabsByDirectory: state.closedRightTabsByDirectory,
+    recentFilesByDirectory: state.recentFilesByDirectory,
+    toolsHomeSections: state.toolsHomeSections,
+    toolsHomeCollapsedGroups: state.toolsHomeCollapsedGroups,
     contextRailOrder: state.contextRailOrder,
     contextRailHiddenSurfaces: state.contextRailHiddenSurfaces,
     mobileWorkspaceTabOrder: state.mobileWorkspaceTabOrder,
     mobileWorkspaceHiddenTabs: state.mobileWorkspaceHiddenTabs,
     mobileWorkStatusHiddenSections: state.mobileWorkStatusHiddenSections,
-    contextSurfaceZones: state.contextSurfaceZones,
     contextEditorTreeVisible: state.contextEditorTreeVisible,
     contextEditorVisible: state.contextEditorVisible,
     contextEditorTreeWidth: state.contextEditorTreeWidth,
     contextZoneSizes: state.contextZoneSizes,
-    contextZoneExpandedChatSizes: state.contextZoneExpandedChatSizes,
     workStatusExpandedSections: state.workStatusExpandedSections,
     messageQueueExpanded: state.messageQueueExpanded,
     workStatusScrollTop: state.workStatusScrollTop,

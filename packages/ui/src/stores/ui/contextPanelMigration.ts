@@ -1,14 +1,25 @@
 import { z } from 'zod';
 import type { ContextZonePlacement } from '@/lib/workspace/zones';
-import { CONTEXT_ZONES, getZoneView, settleZones, withZoneView, zoneOfMode } from '@/lib/workspace/zones';
-import { ensureSubagentsSummaryTab } from './contextPanelState';
+import {
+  BOTTOM_TERMINAL_DEFAULT_HEIGHT,
+  CLOSED_ZONE_VIEW,
+  CONTEXT_ZONES,
+  RIGHT_TOOLS_DEFAULT_WIDTH,
+  getZoneView,
+  settleZones,
+  withZoneView,
+  zoneOfMode,
+} from '@/lib/workspace/zones';
+import { migrateWorkStatusItemsV43 } from '@/components/chat/work-status/sections';
+import { ensureSubagentsSummaryTab, sanitizeContextPanelByDirectory } from './contextPanelState';
 import {
   buildSubagentSessionTabDedupeKey,
   createContextPanelTab,
   parsePiSubagentTabDedupeKey,
   parseSessionTabDedupeKey,
+  sanitizeContextPanelTabs,
 } from './contextTabs';
-import type { ContextPanelDirectoryState, ContextPanelTab } from './types';
+import type { BottomTerminalViewState, ContextPanelDirectoryState, ContextPanelTab } from './types';
 
 export type ContextPanelChildParentResolver = (childSessionId: string) => string | null;
 
@@ -332,4 +343,118 @@ export const migrateUnifiedChangesStateV37 = (state: PersistedUIStateV37Input): 
   }
 
   state.diffFileListMode = 'tree';
+};
+
+export const migrateWorkspaceV43 = (state: Record<string, unknown>): void => {
+  const sizesRecord = z.record(z.string(), z.unknown()).safeParse(state.contextZoneSizes);
+  const nextSizes: { right?: number; bottom?: number } = {};
+  if (sizesRecord.success) {
+    const rawRight = sizesRecord.data.right;
+    if (typeof rawRight === 'number' && Number.isFinite(rawRight)) {
+      nextSizes.right = rawRight === 640 ? RIGHT_TOOLS_DEFAULT_WIDTH : rawRight;
+    }
+    const rawBottom = sizesRecord.data.bottom;
+    if (typeof rawBottom === 'number' && Number.isFinite(rawBottom)) {
+      nextSizes.bottom = rawBottom === 320 ? BOTTOM_TERMINAL_DEFAULT_HEIGHT : rawBottom;
+    }
+  }
+  state.contextZoneSizes = nextSizes;
+  state.contextSurfaceZones = {};
+  delete state.contextZoneExpandedChatSizes;
+
+  const rawPanels = rawRecordV37Schema.safeParse(state.contextPanelByDirectory);
+  if (rawPanels.success) {
+    const migratedPanels: Record<string, ContextPanelDirectoryState> = {};
+    for (const [directory, rawEntry] of Object.entries(rawPanels.data)) {
+      const parsedPanel = rawPanelV37Schema.safeParse(rawEntry);
+      if (!parsedPanel.success) continue;
+      const rawPanel = parsedPanel.data;
+      const rawTabs = sanitizeContextPanelTabs(rawPanel.tabs);
+      const rightTabs: ContextPanelTab[] = [];
+      const seenRightIds = new Set<string>();
+      let terminalTab: ContextPanelTab | null = null;
+      for (const tab of rawTabs) {
+        if (tab.mode === 'terminal') {
+          if (!terminalTab) terminalTab = tab;
+          continue;
+        }
+        if (seenRightIds.has(tab.id)) continue;
+        seenRightIds.add(tab.id);
+        rightTabs.push(tab);
+      }
+
+      const tabById = new Map(rawTabs.map((tab) => [tab.id, tab]));
+      const oldZones = [
+        { isOpen: rawPanel.isOpen === true, expanded: rawPanel.expanded === true, activeTabId: rawPanel.activeTabId ?? null },
+        { isOpen: rawPanel.zones?.left?.isOpen === true, expanded: rawPanel.zones?.left?.expanded === true, activeTabId: rawPanel.zones?.left?.activeTabId ?? null },
+        { isOpen: rawPanel.zones?.bottom?.isOpen === true, expanded: rawPanel.zones?.bottom?.expanded === true, activeTabId: rawPanel.zones?.bottom?.activeTabId ?? null },
+      ];
+
+      let terminalOpen = false;
+      let terminalExpanded = false;
+      let nextRightActiveId: string | null = null;
+      let nextRightOpen = false;
+      let nextRightExpanded = false;
+
+      for (const zone of oldZones) {
+        if (!zone.activeTabId) continue;
+        const tab = tabById.get(zone.activeTabId);
+        if (!tab) continue;
+        if (tab.mode === 'terminal') {
+          if (zone.isOpen) {
+            terminalOpen = true;
+            terminalExpanded = terminalExpanded || zone.expanded;
+          }
+          continue;
+        }
+        if (zone.isOpen && !nextRightOpen) {
+          nextRightOpen = true;
+          nextRightActiveId = tab.id;
+          nextRightExpanded = zone.expanded;
+        } else if (!nextRightActiveId) {
+          nextRightActiveId = tab.id;
+        }
+      }
+
+      if (!nextRightActiveId || !seenRightIds.has(nextRightActiveId)) {
+        nextRightActiveId = rightTabs.at(-1)?.id ?? null;
+      }
+      if (!nextRightActiveId) {
+        nextRightOpen = false;
+        nextRightExpanded = false;
+      }
+
+      const sanitized = sanitizeContextPanelByDirectory({
+        [directory]: {
+          ...rawPanel,
+          tabs: rightTabs,
+          activeTabId: nextRightActiveId,
+          isOpen: nextRightOpen,
+          expanded: nextRightExpanded,
+          zones: { left: CLOSED_ZONE_VIEW, bottom: CLOSED_ZONE_VIEW },
+          bottomTerminal: {
+            isOpen: terminalOpen,
+            expanded: terminalOpen && terminalExpanded,
+            targetDirectory: terminalTab?.targetDirectory ?? null,
+          } satisfies BottomTerminalViewState,
+        },
+      });
+      if (sanitized[directory]) migratedPanels[directory] = sanitized[directory];
+    }
+    state.contextPanelByDirectory = migratedPanels;
+  }
+
+  migrateWorkStatusItemsV43(state);
+  if (!state.toolsHomeSections || typeof state.toolsHomeSections !== 'object') {
+    state.toolsHomeSections = { tasks: true, recent: true };
+  }
+  if (!state.toolsHomeCollapsedGroups || typeof state.toolsHomeCollapsedGroups !== 'object') {
+    state.toolsHomeCollapsedGroups = { tasks: false, recent: false };
+  }
+  if (!state.closedRightTabsByDirectory || typeof state.closedRightTabsByDirectory !== 'object') {
+    state.closedRightTabsByDirectory = {};
+  }
+  if (!state.recentFilesByDirectory || typeof state.recentFilesByDirectory !== 'object') {
+    state.recentFilesByDirectory = {};
+  }
 };

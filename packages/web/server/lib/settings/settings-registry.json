@@ -626,11 +626,23 @@
       "scope": "device",
       "local": true
     },
-    "contextZoneSizes": {
+    "closedRightTabsByDirectory": {
       "scope": "device",
       "local": true
     },
-    "contextZoneExpandedChatSizes": {
+    "recentFilesByDirectory": {
+      "scope": "device",
+      "local": true
+    },
+    "toolsHomeSections": {
+      "scope": "device",
+      "local": true
+    },
+    "toolsHomeCollapsedGroups": {
+      "scope": "device",
+      "local": true
+    },
+    "contextZoneSizes": {
       "scope": "device",
       "local": true
     },
@@ -651,10 +663,6 @@
       "local": true
     },
     "mobileWorkStatusHiddenSections": {
-      "scope": "device",
-      "local": true
-    },
-    "contextSurfaceZones": {
       "scope": "device",
       "local": true
     },

@@ -16,7 +16,7 @@ import {
 } from './contextTabs';
 import type { ContextPanelDirectoryState, ContextPanelOwnerView, ContextPanelTab } from './types';
 
-export type ContextPanelSessionMode = 'chat' | 'subagents';
+export type ContextPanelSessionMode = 'chat' | 'subagents' | 'tasks';
 
 export type ContextPanelSessionScope = {
   ownerSessionId: string | null;
@@ -85,9 +85,9 @@ export const pickContextPanelDefaultSessionTab = (
 };
 
 const isSessionTab = (tab: ContextPanelTab | null): boolean => tab !== null
-  && (tab.mode === 'chat' || tab.mode === 'subagents');
+  && (tab.mode === 'chat' || tab.mode === 'subagents' || tab.mode === 'tasks');
 
-const readModeView = (current: ContextPanelDirectoryState, placement: ContextZonePlacement, mode: ContextPanelSessionMode) => {
+const readModeView = (current: ContextPanelDirectoryState, placement: ContextZonePlacement, mode: 'chat' | 'subagents') => {
   const view = getZoneView(current, zoneOfMode(placement, mode));
   const activeTab = view.activeTabId
     ? current.tabs.find((tab) => tab.id === view.activeTabId) ?? null
@@ -103,9 +103,16 @@ export const rememberContextPanelOwnerView = (
   ownerKey: string,
   placement: ContextZonePlacement,
 ): ContextPanelDirectoryState => {
+  const rightTab = current.activeTabId
+    ? current.tabs.find((tab) => tab.id === current.activeTabId) ?? null
+    : null;
   const view: ContextPanelOwnerView = {
     chat: readModeView(current, placement, 'chat'),
     subagents: readModeView(current, placement, 'subagents'),
+    right: {
+      activeTabId: rightTab && rightTab.mode !== 'terminal' ? rightTab.id : null,
+      isOpen: current.isOpen && rightTab !== null && rightTab.mode !== 'terminal',
+    },
     touchedAt: Date.now(),
   };
   const entries = Object.entries({ ...current.ownerViews, [ownerKey]: view })
@@ -119,7 +126,7 @@ export const restoreContextPanelOwnerView = (
   ownerKey: string,
   visibleTabs: readonly ContextPanelTab[],
   placement: ContextZonePlacement,
-  modes: readonly ContextPanelSessionMode[] = ['chat', 'subagents'],
+  modes: readonly ContextPanelSessionMode[] = ['chat', 'subagents', 'tasks'],
 ): ContextPanelDirectoryState => {
   const remembered = current.ownerViews[ownerKey];
   const zones = [...new Set(modes.map((mode) => zoneOfMode(placement, mode)))];
@@ -129,12 +136,30 @@ export const restoreContextPanelOwnerView = (
     const currentTab = currentView.activeTabId
       ? next.tabs.find((tab) => tab.id === currentView.activeTabId) ?? null
       : null;
-    const showsOtherSurface = currentView.isOpen && currentTab !== null && !isSessionTab(currentTab);
-    if (showsOtherSurface) continue;
-
     const zoneTabs = visibleTabs.filter((tab) => zoneOfMode(placement, tab.mode) === zone);
     const sessionTabs = zoneTabs.filter(isSessionTab);
-    const rememberedViews = modes
+
+    if (zone === 'right' && remembered?.right) {
+      const rememberedTab = remembered.right.activeTabId
+        ? zoneTabs.find((tab) => tab.id === remembered.right!.activeTabId) ?? null
+        : null;
+      const fallback = pickContextPanelDefaultSessionTab(sessionTabs, 'chat')
+        ?? pickContextPanelDefaultSessionTab(sessionTabs, 'subagents');
+      const target = rememberedTab ?? (remembered.right.isOpen ? fallback : null);
+      const wantsOpen = remembered.right.isOpen && target !== null;
+      next = withZoneView(next, zone, {
+        isOpen: wantsOpen,
+        expanded: currentView.expanded && wantsOpen,
+        activeTabId: target?.id ?? (fallback?.id ?? null),
+      });
+      continue;
+    }
+
+    if (currentView.isOpen && currentTab !== null && !isSessionTab(currentTab)) {
+      continue;
+    }
+
+    const rememberedViews = (['chat', 'subagents'] as const)
       .filter((mode) => zoneOfMode(placement, mode) === zone)
       .map((mode) => remembered?.[mode])
       .filter((view): view is NonNullable<typeof view> => Boolean(view));

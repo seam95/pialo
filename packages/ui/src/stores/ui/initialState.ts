@@ -16,6 +16,10 @@ export const createInitialUIState = (): Pick<UIStore,
   | 'sidebarWidth'
   | 'contextPanelByDirectory'
   | 'contextPanelOwnerKey'
+  | 'closedRightTabsByDirectory'
+  | 'recentFilesByDirectory'
+  | 'toolsHomeSections'
+  | 'toolsHomeCollapsedGroups'
   | 'contextRailOrder'
   | 'contextRailHiddenSurfaces'
   | 'mobileWorkspaceTabOrder'
@@ -170,11 +174,15 @@ export const createInitialUIState = (): Pick<UIStore,
   sidebarWidth: LEFT_SIDEBAR_DEFAULT_WIDTH,
   contextPanelByDirectory: {},
   contextPanelOwnerKey: null,
+  closedRightTabsByDirectory: {},
+  recentFilesByDirectory: {},
+  toolsHomeSections: { tasks: true, recent: true },
+  toolsHomeCollapsedGroups: { tasks: false, recent: false },
   contextRailOrder: [],
   contextRailHiddenSurfaces: [],
   mobileWorkspaceTabOrder: [],
   mobileWorkspaceHiddenTabs: [],
-  mobileWorkStatusHiddenSections: ['subagents', 'mcp'],
+  mobileWorkStatusHiddenSections: ['agents'],
   contextSurfaceZones: {},
   contextEditorTreeVisible: true,
   contextEditorVisible: true,
@@ -189,7 +197,7 @@ export const createInitialUIState = (): Pick<UIStore,
   workStatusPanelVisible: false,
   workStatusPanelFits: false,
   workStatusOverlayOpen: false,
-  workStatusHiddenSections: ['mcp'],
+  workStatusHiddenSections: [],
   workStatusSectionOrder: sanitizeWorkStatusSectionOrder([]),
   workStatusSectionOrderExplicit: false,
   workStatusHiddenSectionsExplicit: false,

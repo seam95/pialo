@@ -13,8 +13,13 @@ import { ensureSubagentsSummaryTab } from './contextPanelState';
 import {
   buildBtwTabDedupeKey,
   buildContextPanelOwnerKey,
+  CLOSED_RIGHT_TABS_MAX,
+  CONTEXT_HOME_TAB_KEY,
   contextTabKeyOwnerSessionId,
   filterContextPanelTabsForOwner,
+  isRestorableRightTab,
+  isToolsHomeTab,
+  RECENT_FILES_MAX,
 } from './contextTabs';
 import { contextPanelOwnerSessionScope } from './contextPanelSession';
 import {
@@ -37,6 +42,32 @@ import {
   moveContextPanelFileTabs,
   clampContextPanelRoots,
 } from './contextPanelState';
+import type { ClosedRightTabEntry } from './types';
+
+const recordRecentFile = (
+  current: Record<string, string[]>,
+  directory: string,
+  filePath: string,
+): Record<string, string[]> => {
+  const prev = current[directory] ?? [];
+  const next = [filePath, ...prev.filter((item) => item !== filePath)].slice(0, RECENT_FILES_MAX);
+  return { ...current, [directory]: next };
+};
+
+const toClosedTabDescriptor = (tab: ContextPanelTab) => ({
+  mode: tab.mode,
+  targetPath: tab.targetPath,
+  targetDirectory: tab.targetDirectory,
+  dedupeKey: tab.dedupeKey,
+  label: tab.label,
+  sessionTitleFallback: tab.sessionTitleFallback,
+  readOnly: tab.readOnly,
+  stagedDiff: tab.stagedDiff,
+  diffScope: tab.diffScope,
+  preview: false,
+  ownerSessionId: tab.ownerSessionId,
+  ownerKey: tab.ownerKey,
+});
 
 const openFileTab = (state: UIStore, directory: string, filePath: string, preview: boolean) => {
   const tabs = state.contextPanelByDirectory[directory]?.tabs ?? [];
@@ -54,6 +85,11 @@ const openFileTab = (state: UIStore, directory: string, filePath: string, previe
 
 export const createContextTabActions: UIStoreSlice<
   | 'openContextSurface'
+  | 'openToolsHome'
+  | 'dismissToolsHome'
+  | 'toggleRightToolsPanel'
+  | 'toggleBottomTerminal'
+  | 'restoreClosedRightTab'
   | 'switchContextPanelOwner'
   | 'openContextPanelTab'
   | 'openContextDiff'
@@ -69,6 +105,145 @@ export const createContextTabActions: UIStoreSlice<
   | 'closeContextFile'
   | 'closeContextPanelTabs'
 > = (set, get) => ({
+  openToolsHome: (directory) => {
+    const normalizedDirectory = normalizeDirectoryPath((directory || '').trim());
+    if (!normalizedDirectory) return;
+    get().openContextPanelTab(normalizedDirectory, { mode: 'home', dedupeKey: CONTEXT_HOME_TAB_KEY });
+  },
+
+  dismissToolsHome: (directory) => {
+    const normalizedDirectory = normalizeDirectoryPath((directory || '').trim());
+    if (!normalizedDirectory) return;
+    const panel = get().contextPanelByDirectory[normalizedDirectory];
+    const homeTab = panel?.tabs.find((tab) => isToolsHomeTab(tab));
+    if (!homeTab) return;
+    get().closeContextPanelTabs(normalizedDirectory, [homeTab.id]);
+  },
+
+  toggleRightToolsPanel: (directory) => {
+    const normalizedDirectory = normalizeDirectoryPath((directory || '').trim());
+    if (!normalizedDirectory) return;
+    const state = get();
+    const panel = state.contextPanelByDirectory[normalizedDirectory];
+    if (panel?.isOpen) {
+      state.closeContextZone(normalizedDirectory, 'right');
+      return;
+    }
+    const ownerScope = contextPanelOwnerSessionScope();
+    const visibleTabs = filterContextPanelTabsForOwner(panel?.tabs ?? [], ownerScope.ownerSessionId, ownerScope.ownerKey)
+      .filter((tab) => tab.mode !== 'terminal');
+    if (visibleTabs.length === 0) {
+      state.openToolsHome(normalizedDirectory);
+      return;
+    }
+    const targetId = panel?.activeTabId && visibleTabs.some((tab) => tab.id === panel.activeTabId)
+      ? panel.activeTabId
+      : visibleTabs.at(-1)!.id;
+    state.setActiveContextPanelTab(normalizedDirectory, targetId);
+  },
+
+  toggleBottomTerminal: (directory, options) => {
+    const normalizedDirectory = normalizeDirectoryPath((directory || '').trim());
+    if (!normalizedDirectory) return;
+    set((state) => {
+      const current = touchContextPanelState(state.contextPanelByDirectory[normalizedDirectory], state.contextSurfaceZones);
+      const prevTerminal = current.bottomTerminal ?? { isOpen: false, expanded: false, targetDirectory: null };
+      const nextOpen = options?.open !== undefined ? options.open : !prevTerminal.isOpen;
+      let nextTarget = prevTerminal.targetDirectory;
+      if (options && 'targetDirectory' in options) {
+        const normalizedTarget = normalizeContextTargetDirectory(options.targetDirectory);
+        nextTarget = normalizedTarget === normalizedDirectory ? null : normalizedTarget;
+      } else if (!nextOpen && prevTerminal.targetDirectory) {
+        const targetState = useTerminalStore.getState().getDirectoryState(prevTerminal.targetDirectory);
+        if (!directoryMayHaveActiveProjectAction(targetState)) {
+          nextTarget = null;
+        }
+      }
+      const nextPanel = {
+        ...current,
+        bottomTerminal: {
+          isOpen: nextOpen,
+          expanded: nextOpen ? prevTerminal.expanded : false,
+          targetDirectory: nextTarget,
+        },
+        touchedAt: Date.now(),
+      };
+      return {
+        contextPanelByDirectory: clampContextPanelRoots({
+          ...state.contextPanelByDirectory,
+          [normalizedDirectory]: nextPanel,
+        }, 20),
+        expandedContextZone: !nextOpen && state.expandedContextZone === 'bottom' ? null : state.expandedContextZone,
+      };
+    });
+  },
+
+  restoreClosedRightTab: (directory) => {
+    const normalizedDirectory = normalizeDirectoryPath((directory || '').trim());
+    if (!normalizedDirectory) return null;
+    const state = get();
+    const stack = state.closedRightTabsByDirectory[normalizedDirectory] ?? [];
+    if (stack.length === 0) return null;
+    const current = touchContextPanelState(state.contextPanelByDirectory[normalizedDirectory], state.contextSurfaceZones);
+    const existingIds = new Set(current.tabs.map((tab) => tab.id));
+
+    let chosenIndex = -1;
+    let chosen: ClosedRightTabEntry | null = null;
+    for (let i = stack.length - 1; i >= 0; i -= 1) {
+      const entry = stack[i];
+      if (!entry || !isRestorableRightTab({ mode: entry.descriptor.mode, dedupeKey: entry.descriptor.dedupeKey ?? entry.descriptor.mode })) {
+        continue;
+      }
+      const tempPanel = upsertContextPanelTab({ ...current, tabs: [] }, entry.descriptor, state.contextSurfaceZones);
+      const tabId = tempPanel.activeTabId;
+      if (tabId && existingIds.has(tabId)) continue;
+      chosenIndex = i;
+      chosen = entry;
+      break;
+    }
+
+    const nextStack = chosenIndex === -1 ? [] : stack.slice(0, chosenIndex);
+    if (!chosen) {
+      set((prev) => ({
+        closedRightTabsByDirectory: { ...prev.closedRightTabsByDirectory, [normalizedDirectory]: nextStack },
+      }));
+      return null;
+    }
+
+    let restoredTab: ContextPanelTab | null = null;
+    set((prev) => {
+      const panel = touchContextPanelState(prev.contextPanelByDirectory[normalizedDirectory], prev.contextSurfaceZones);
+      const withoutHome = panel.tabs.filter((tab) => !isToolsHomeTab(tab));
+      const rebuilt = upsertContextPanelTab({ ...panel, tabs: [] }, chosen.descriptor, prev.contextSurfaceZones);
+      const candidate = rebuilt.tabs[0];
+      if (!candidate) {
+        return {
+          closedRightTabsByDirectory: { ...prev.closedRightTabsByDirectory, [normalizedDirectory]: nextStack },
+        };
+      }
+      restoredTab = candidate;
+      const insertAt = Math.max(0, Math.min(chosen.index, withoutHome.length));
+      const nextTabs = [...withoutHome];
+      nextTabs.splice(insertAt, 0, candidate);
+      return {
+        contextPanelByDirectory: clampContextPanelRoots({
+          ...prev.contextPanelByDirectory,
+          [normalizedDirectory]: {
+            ...panel,
+            tabs: nextTabs,
+            isOpen: true,
+            activeTabId: candidate.id,
+            lastActiveRightTabId: null,
+            touchedAt: Date.now(),
+          },
+        }, 20),
+        closedRightTabsByDirectory: { ...prev.closedRightTabsByDirectory, [normalizedDirectory]: nextStack },
+        contextEditorVisible: candidate.mode === 'file' && candidate.targetPath ? true : prev.contextEditorVisible,
+      };
+    });
+    return restoredTab;
+  },
+
   openContextSurface: (directory, mode) => {
     const normalizedDirectory = normalizeDirectoryPath((directory || '').trim());
     if (!normalizedDirectory) {
@@ -76,6 +251,15 @@ export const createContextTabActions: UIStoreSlice<
     }
 
     const state = get();
+    if (mode === 'terminal') {
+      state.toggleBottomTerminal(normalizedDirectory);
+      return;
+    }
+    if (mode === 'home') {
+      state.openToolsHome(normalizedDirectory);
+      return;
+    }
+
     const placement = state.contextSurfaceZones;
     const panelState = state.contextPanelByDirectory[normalizedDirectory];
     const allTabs = panelState?.tabs ?? [];
@@ -86,19 +270,6 @@ export const createContextTabActions: UIStoreSlice<
     const zoneView = panelState ? getZoneView(panelState, zone) : null;
     const activeTabId = resolveZoneActiveTabId(tabs, placement, zone, zoneView?.activeTabId ?? null);
     const activeTab = tabs.find((tab) => tab.id === activeTabId) ?? null;
-    const clearTerminalTarget = () => {
-      if (mode === 'terminal') {
-        const terminalTab = tabs.find((tab) => tab.mode === 'terminal') ?? null;
-        const targetDirectory = terminalTab?.targetDirectory ?? null;
-        if (targetDirectory) {
-          const targetState = useTerminalStore.getState().getDirectoryState(targetDirectory);
-          if (directoryMayHaveActiveProjectAction(targetState)) {
-            return;
-          }
-        }
-        state.openContextPanelTab(normalizedDirectory, { mode: 'terminal', targetDirectory: null }, { reveal: false });
-      }
-    };
     if (mode === 'chat' || mode === 'subagents') {
       const defaultTab = mode === 'chat' ? pickContextPanelChatTab(tabs) : pickContextPanelSubagentsTab(tabs);
       if (zoneView?.isOpen && activeTab && defaultTab && activeTab.id === defaultTab.id) {
@@ -132,7 +303,6 @@ export const createContextTabActions: UIStoreSlice<
     }
 
     if (zoneView?.isOpen && activeTab?.mode === mode) {
-      clearTerminalTarget();
       state.closeContextZone(normalizedDirectory, zone);
       return;
     }
@@ -144,7 +314,6 @@ export const createContextTabActions: UIStoreSlice<
 
     const tabsOfMode = tabs.filter((tab) => tab.mode === mode);
     if (tabsOfMode.length > 0) {
-      clearTerminalTarget();
       const mostRecent = tabsOfMode.reduce((best, tab) => (tab.touchedAt >= best.touchedAt ? tab : best));
       if (mode === 'diff' && mostRecent.targetDirectory) {
         state.openContextPanelTab(normalizedDirectory, {
@@ -259,6 +428,9 @@ export const createContextTabActions: UIStoreSlice<
     }
 
     openFileTab(get(), normalizedDirectory, normalizedFilePath, options?.preview === true);
+    set((state) => ({
+      recentFilesByDirectory: recordRecentFile(state.recentFilesByDirectory, normalizedDirectory, normalizedFilePath),
+    }));
     get().setPendingFileFocusPath(normalizedFilePath);
     get().setPendingFileNavigation(null);
     if (options?.markdownPreview === true) {
@@ -283,6 +455,9 @@ export const createContextTabActions: UIStoreSlice<
     }
 
     openFileTab(get(), normalizedDirectory, normalizedFilePath, options?.preview === true);
+    set((state) => ({
+      recentFilesByDirectory: recordRecentFile(state.recentFilesByDirectory, normalizedDirectory, normalizedFilePath),
+    }));
     get().setPendingFileFocusPath(null);
     get().setPendingFileNavigation({
       path: normalizedFilePath,
@@ -452,9 +627,20 @@ export const createContextTabActions: UIStoreSlice<
       return;
     }
 
-    const closedTabs = normalizedTabIds
-      .map((id) => get().contextPanelByDirectory[normalizedDirectory]?.tabs.find((tab) => tab.id === id))
-      .filter((tab): tab is ContextPanelTab => Boolean(tab));
+    const prevTabs = get().contextPanelByDirectory[normalizedDirectory]?.tabs ?? [];
+    const closedEntries: ClosedRightTabEntry[] = [];
+    const closedTabs: ContextPanelTab[] = [];
+    const now = Date.now();
+    for (const id of normalizedTabIds) {
+      const index = prevTabs.findIndex((tab) => tab.id === id);
+      if (index === -1) continue;
+      const tab = prevTabs[index];
+      if (!tab) continue;
+      closedTabs.push(tab);
+      if (isRestorableRightTab(tab)) {
+        closedEntries.push({ descriptor: toClosedTabDescriptor(tab), index, closedAt: now });
+      }
+    }
 
     set((state) => {
       const placement = state.contextSurfaceZones;
@@ -469,13 +655,16 @@ export const createContextTabActions: UIStoreSlice<
         ...state.contextPanelByDirectory,
         [normalizedDirectory]: next,
       };
+      const existingStack = state.closedRightTabsByDirectory[normalizedDirectory] ?? [];
+      const nextStack = closedEntries.length > 0
+        ? [...existingStack, ...closedEntries].slice(-CLOSED_RIGHT_TABS_MAX)
+        : existingStack;
 
-      const fellBackToEmptyFile = !state.contextEditorTreeVisible
-        && !next.tabs.some((tab) => tab.mode === 'file' && tab.targetPath)
-        && next.tabs.some((tab) => tab.mode === 'file' && !tab.targetPath);
       return {
         contextPanelByDirectory: clampContextPanelRoots(byDirectory, 20),
-        contextEditorTreeVisible: fellBackToEmptyFile ? true : state.contextEditorTreeVisible,
+        closedRightTabsByDirectory: closedEntries.length > 0
+          ? { ...state.closedRightTabsByDirectory, [normalizedDirectory]: nextStack }
+          : state.closedRightTabsByDirectory,
       };
     });
 

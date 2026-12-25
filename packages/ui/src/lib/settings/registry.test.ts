@@ -371,10 +371,10 @@ describe('settings registry', () => {
 
   test('applies the hidden-sections list together with its explicit marker', () => {
     applySettingsToStores({ workStatusHiddenSections: ['removed_section', 'telemetry'] });
-    expect(useUIStore.getState().workStatusHiddenSections).toEqual([]);
+    expect(useUIStore.getState().workStatusHiddenSections).toEqual(['stats']);
     expect(useUIStore.getState().workStatusHiddenSectionsExplicit).toBe(false);
     applySettingsToStores({ workStatusHiddenSections: ['removed_section', 'telemetry'], workStatusHiddenSectionsExplicit: true });
-    expect(useUIStore.getState().workStatusHiddenSections).toEqual(['telemetry']);
+    expect(useUIStore.getState().workStatusHiddenSections).toEqual(['stats']);
     expect(useUIStore.getState().workStatusHiddenSectionsExplicit).toBe(true);
   });
 

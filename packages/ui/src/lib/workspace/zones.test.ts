@@ -1,110 +1,38 @@
 import { describe, expect, test } from 'bun:test';
 import {
-  carryShownSurfaces,
-  carrySurfaceToZone,
+  BOTTOM_TERMINAL_DEFAULT_HEIGHT,
+  BOTTOM_TERMINAL_MIN_HEIGHT,
   CLOSED_ZONE_VIEW,
-  isZoneShown,
-  railDockOf,
-  resolveZoneActiveTab,
+  MAIN_AREA_MIN_WIDTH,
+  NARROW_SINGLE_VIEW_MAX_WIDTH,
+  RIGHT_TOOLS_DEFAULT_WIDTH,
+  RIGHT_TOOLS_MIN_WIDTH,
+  UPPER_ROW_MIN_HEIGHT,
+  WORKSPACE_DUAL_PANE_MIN_WIDTH,
   keepZoneViewsOnTabs,
-  withRailDock,
-  zonePlacementSchema,
+  zoneOfMode,
   zoneViewsSchema,
-  settleZones,
-  shownContextModes,
-  type ContextZonePlacement,
-  type ZonedPanel,
 } from './zones';
 
-const tab = (id: string, mode: 'file' | 'context' | 'terminal' | 'diff', touchedAt = 1) => ({ id, mode, touchedAt });
-
-const panel = (patch: Partial<ZonedPanel> = {}): ZonedPanel => ({
-  isOpen: false,
-  expanded: false,
-  activeTabId: null,
-  tabs: [tab('diff', 'diff'), tab('file:a', 'file'), tab('terminal', 'terminal')],
-  zones: { left: CLOSED_ZONE_VIEW, bottom: CLOSED_ZONE_VIEW },
-  ...patch,
-});
-
 describe('workspace zones', () => {
-  test('a zone never shows a tab whose surface is placed elsewhere', () => {
-    const placement: ContextZonePlacement = { file: 'left' };
-    const state = panel({ isOpen: true, activeTabId: 'file:a' });
-
-    // The right zone named the file tab before Files moved left.
-    expect(resolveZoneActiveTab(state, placement, 'right')?.id).toBe('terminal');
-    expect(resolveZoneActiveTab(state, placement, 'left')?.id).toBe('file:a');
+  test('fixes terminal to bottom zone and every other mode to right zone', () => {
+    expect(zoneOfMode('terminal')).toBe('bottom');
+    for (const mode of ['home', 'diff', 'file', 'context', 'chat', 'subagents', 'tasks'] as const) {
+      expect(zoneOfMode(mode)).toBe('right');
+      expect(zoneOfMode({ terminal: 'right', file: 'bottom', '*': 'bottom' }, mode)).toBe('right');
+    }
+    expect(zoneOfMode({ terminal: 'right' }, 'terminal')).toBe('bottom');
   });
 
-  test('shown modes list one surface per open zone', () => {
-    const placement: ContextZonePlacement = { terminal: 'bottom' };
-    const state = panel({
-      isOpen: true,
-      activeTabId: 'diff',
-      zones: { left: CLOSED_ZONE_VIEW, bottom: { isOpen: true, expanded: false, activeTabId: 'terminal' } },
-    });
-
-    expect([...shownContextModes(state, placement)].sort()).toEqual(['diff', 'terminal']);
-    expect(isZoneShown(state, placement, 'left')).toBe(false);
-  });
-
-  test('settling closes a zone left without tabs and drops its expansion', () => {
-    const state = panel({ zones: { left: { isOpen: true, expanded: true, activeTabId: 'gone' }, bottom: CLOSED_ZONE_VIEW } });
-
-    expect(settleZones(state, {}).zones.left).toEqual(CLOSED_ZONE_VIEW);
-  });
-
-  test('a surface on screen takes its zone along, and the zone it left closes', () => {
-    const state = panel({ isOpen: true, expanded: true, activeTabId: 'file:a' });
-    const moved = carrySurfaceToZone(state, 'file', 'right', 'left', { file: 'left' });
-
-    expect(moved.zones.left).toEqual({ isOpen: true, expanded: false, activeTabId: 'file:a' });
-    expect(moved.isOpen).toBe(false);
-    expect(moved.expanded).toBe(false);
-  });
-
-  test('a surface off screen moves without opening anything', () => {
-    const state = panel({ isOpen: true, activeTabId: 'diff' });
-    const moved = carrySurfaceToZone(state, 'terminal', 'right', 'bottom', { terminal: 'bottom' });
-
-    expect(moved.zones.bottom.isOpen).toBe(false);
-    expect(moved.isOpen).toBe(true);
-    expect(moved.activeTabId).toBe('diff');
-  });
-
-  test('placement keeps known surfaces in a known zone only', () => {
-    expect(zonePlacementSchema.parse({
-      file: 'left',
-      terminal: 'bottom',
-      git: 'right',
-      diff: 'top',
-      'plugin:notes-x': 'left',
-      'not a mode': 'left',
-    })).toEqual({ file: 'left', terminal: 'bottom' });
-    expect(zonePlacementSchema.parse({ diff: 'right' })).toEqual({ diff: 'right' });
-    expect(zonePlacementSchema.parse('left')).toEqual({});
-    expect(zonePlacementSchema.parse(undefined)).toEqual({});
-  });
-
-  test('placement saved with the rail at the bottom keeps the rail and the surfaces placed elsewhere', () => {
-    expect(zonePlacementSchema.parse({ '*': 'bottom', diff: 'right', terminal: 'bottom', file: 'left' }))
-      .toEqual({ '*': 'bottom', diff: 'right', terminal: 'bottom', file: 'left' });
-    expect(zonePlacementSchema.parse({ '*': 'left', diff: 'left' })).toEqual({ diff: 'left' });
-    expect(railDockOf({})).toBe('right');
-    expect(railDockOf(withRailDock({}, 'bottom'))).toBe('bottom');
-    expect(withRailDock(withRailDock({ terminal: 'left' }, 'bottom'), 'right')).toEqual({ terminal: 'left' });
-  });
-
-  test('carryShownSurfaces moves active tabs to their new zones and clears expansion', () => {
-    const carried = carryShownSurfaces(
-      { '/repo': panel({ isOpen: true, expanded: true, activeTabId: 'diff', tabs: [tab('diff', 'diff')] }) },
-      {},
-      { '*': 'bottom' },
-    );
-    expect(carried['/repo']?.isOpen).toBe(false);
-    expect(carried['/repo']?.expanded).toBe(false);
-    expect(carried['/repo']?.zones.bottom).toEqual({ isOpen: true, expanded: false, activeTabId: 'diff' });
+  test('exports V8 layout dimension constants', () => {
+    expect(RIGHT_TOOLS_DEFAULT_WIDTH).toBe(684);
+    expect(RIGHT_TOOLS_MIN_WIDTH).toBe(330);
+    expect(MAIN_AREA_MIN_WIDTH).toBe(332);
+    expect(WORKSPACE_DUAL_PANE_MIN_WIDTH).toBe(662);
+    expect(BOTTOM_TERMINAL_DEFAULT_HEIGHT).toBe(308);
+    expect(BOTTOM_TERMINAL_MIN_HEIGHT).toBe(165);
+    expect(UPPER_ROW_MIN_HEIGHT).toBe(216);
+    expect(NARROW_SINGLE_VIEW_MAX_WIDTH).toBe(780);
   });
 
   test('stored zone views load closed when missing, malformed or pointing at a closed tab', () => {

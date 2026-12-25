@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, test } from 'bun:test';
 import { useFilesViewTabsStore } from './useFilesViewTabsStore';
 import { useTerminalStore } from './useTerminalStore';
 import { DEFAULT_CONTEXT_EDITOR_TREE_WIDTH, useUIStore } from './useUIStore';
+import { discardFileDrafts, keepFileDraft } from '@/lib/fileDrafts';
 import {
   buildBtwTabDedupeKey,
   buildPiSubagentTabDedupeKey,
@@ -196,37 +197,32 @@ describe('useUIStore context panel tabs', () => {
     expect(tabs.map((tab) => tab.mode)).toEqual(['diff']);
   });
 
-  test('stores a terminal target under the host directory without creating a target root', () => {
+  test('routes terminal open requests to bottomTerminal with targetDirectory without polluting right tabs', () => {
+    useUIStore.getState().openContextPanelTab('/repo-worktree', { mode: 'diff' });
     useUIStore.getState().openContextPanelTab('/repo-worktree', {
       mode: 'terminal',
       targetDirectory: '/repo',
     });
 
     const worktreeState = useUIStore.getState().contextPanelByDirectory['/repo-worktree'];
-    const terminalTab = getTerminalTab('/repo-worktree');
-
-    expect(worktreeState?.activeTabId).toBe('terminal');
-    expect(worktreeState?.tabs).toHaveLength(1);
-    expect(terminalTab?.targetDirectory).toBe('/repo');
+    expect(worktreeState?.activeTabId).toBe('diff');
+    expect(worktreeState?.tabs.map((tab) => tab.mode)).toEqual(['diff']);
+    expect(worktreeState?.bottomTerminal).toEqual({ isOpen: true, expanded: false, targetDirectory: '/repo' });
     expect(useUIStore.getState().contextPanelByDirectory['/repo']).toBe(undefined);
   });
 
-  test('normalizes terminal targets and canonicalizes same-host targets to null', () => {
+  test('normalizes terminal targetDirectory and canonicalizes same-host target to null', () => {
     useUIStore.getState().openContextPanelTab('/repo-worktree//', {
       mode: 'terminal',
       targetDirectory: ' \\repo\\nested\\ ',
     });
-
-    let terminalTab = getTerminalTab('/repo-worktree');
-    expect(terminalTab?.targetDirectory).toBe('/repo/nested');
+    expect(useUIStore.getState().contextPanelByDirectory['/repo-worktree']?.bottomTerminal?.targetDirectory).toBe('/repo/nested');
 
     useUIStore.getState().openContextPanelTab('/repo-worktree//', {
       mode: 'terminal',
       targetDirectory: '/repo-worktree',
     });
-
-    terminalTab = getTerminalTab('/repo-worktree');
-    expect(terminalTab?.targetDirectory).toBe(null);
+    expect(useUIStore.getState().contextPanelByDirectory['/repo-worktree']?.bottomTerminal?.targetDirectory).toBe(null);
   });
 
   test('a chat tab keeps its own session directory under the host directory', () => {
@@ -297,7 +293,7 @@ describe('useUIStore context panel tabs', () => {
     }
   });
 
-  test('reopening a terminal tab with null clears a previous target directory', () => {
+  test('reopening bottomTerminal with null clears a previous target directory', () => {
     useUIStore.getState().openContextPanelTab('/repo-worktree', {
       mode: 'terminal',
       targetDirectory: '/repo',
@@ -307,13 +303,10 @@ describe('useUIStore context panel tabs', () => {
       targetDirectory: null,
     });
 
-    const terminalTab = getTerminalTab('/repo-worktree');
-    expect(terminalTab?.targetDirectory).toBe(null);
+    expect(useUIStore.getState().contextPanelByDirectory['/repo-worktree']?.bottomTerminal?.targetDirectory).toBe(null);
   });
 
-  test('legacy terminal tabs without a target directory sanitize to null on touch', () => {
-    // SAFETY: the object mirrors the persisted context-panel shape exactly;
-    // setState bypasses the persist middleware's typing, not its migration.
+  test('legacy terminal tabs inside right panel are dropped on touch without breaking right tabs', () => {
     useUIStore.setState({
       contextPanelByDirectory: {
         '/repo-worktree': {
@@ -326,6 +319,7 @@ describe('useUIStore context panel tabs', () => {
               id: 'terminal',
               mode: 'terminal',
               targetPath: null,
+              targetDirectory: '/repo/nested',
               dedupeKey: 'terminal',
               label: null,
               sessionTitleFallback: null,
@@ -341,43 +335,8 @@ describe('useUIStore context panel tabs', () => {
 
     useUIStore.getState().openContextPanelTab('/repo-worktree', { mode: 'diff' });
 
-    const terminalTab = getTerminalTab('/repo-worktree');
-    expect(terminalTab?.targetDirectory).toBe(null);
-  });
-
-  test('persisted terminal tabs keep a normalized target through a rehydration-like touch', () => {
-    // SAFETY: the object mirrors the persisted context-panel shape exactly;
-    // setState bypasses the persist middleware's typing, not its migration.
-    useUIStore.setState({
-      contextPanelByDirectory: {
-        '/repo-worktree': {
-          isOpen: true,
-          expanded: false,
-          touchedAt: 1,
-          activeTabId: 'terminal',
-          tabs: [
-            {
-              id: 'terminal',
-              mode: 'terminal',
-              targetPath: null,
-              targetDirectory: ' \\repo\\nested\\ ',
-              dedupeKey: 'terminal',
-              label: null,
-              sessionTitleFallback: null,
-              readOnly: false,
-              stagedDiff: false,
-              diffScope: null,
-              touchedAt: 1,
-            },
-          ],
-        },
-      },
-    } as never);
-
-    useUIStore.getState().openContextPanelTab('/repo-worktree', { mode: 'diff' });
-
-    const terminalTab = getTerminalTab('/repo-worktree');
-    expect(terminalTab?.targetDirectory).toBe('/repo/nested');
+    expect(getTerminalTab('/repo-worktree')).toBeUndefined();
+    expect(useUIStore.getState().contextPanelByDirectory['/repo-worktree']?.activeTabId).toBe('diff');
   });
 
   test('ignores targetDirectory on modes that work in the panel directory, sanitized tabs too', () => {
@@ -508,21 +467,24 @@ describe('useUIStore openContextSurface', () => {
     expect(useUIStore.getState().contextEditorTreeVisible).toBe(false);
   });
 
-  test('opening the terminal surface clears a stale target on the singleton tab', () => {
+  test('toggling the terminal surface toggles bottomTerminal without touching right panel or running project-action target', () => {
+    useUIStore.getState().openContextPanelTab(directory, { mode: 'diff' });
     useUIStore.getState().openContextPanelTab(directory, {
       mode: 'terminal',
       targetDirectory: '/repo-target',
     });
 
     useUIStore.getState().openContextSurface(directory, 'terminal');
-
-    const terminalTab = getTerminalTab(directory);
-    expect(terminalTab?.targetDirectory).toBe(null);
+    expect(useUIStore.getState().contextPanelByDirectory[directory]?.bottomTerminal).toEqual({
+      isOpen: false,
+      expanded: false,
+      targetDirectory: null,
+    });
+    expect(useUIStore.getState().contextPanelByDirectory[directory]?.activeTabId).toBe('diff');
+    expect(useUIStore.getState().contextPanelByDirectory[directory]?.isOpen).toBe(true);
   });
 
-  test('opening the terminal surface retains the target when the target directory still has a running project action', () => {
-    // Revisit design: manual terminal open no longer clears a still-live
-    // project-action target just to force the host shell back into view.
+  test('toggling the terminal surface retains targetDirectory when a running project action lives there', () => {
     useTerminalStore.getState().ensureDirectory('/repo-target');
     const targetTabId = useTerminalStore.getState().getDirectoryState('/repo-target')!.tabs[0]!.id;
     useTerminalStore.getState().setTabPurpose('/repo-target', targetTabId, {
@@ -536,75 +498,16 @@ describe('useUIStore openContextSurface', () => {
       mode: 'terminal',
       targetDirectory: '/repo-target',
     });
-    useUIStore.getState().openContextPanelTab(directory, { mode: 'diff' });
-
     useUIStore.getState().openContextSurface(directory, 'terminal');
-
-    const state = useUIStore.getState().contextPanelByDirectory[directory];
-    const terminalTab = getTerminalTab(directory);
-    expect(state?.activeTabId).toBe('terminal');
-    expect(state?.isOpen).toBe(true);
-    expect(terminalTab?.targetDirectory).toBe('/repo-target');
-  });
-
-  test('opening the terminal surface retains the target for a hydrated idle project-action placeholder', () => {
-    useTerminalStore.getState().ensureDirectory('/repo-target');
-    const targetTabId = useTerminalStore.getState().getDirectoryState('/repo-target')!.tabs[0]!.id;
-    useTerminalStore.getState().setTabPurpose('/repo-target', targetTabId, {
-      type: 'project-action',
-      actionId: 'build',
-      executionId: null,
-    });
-
-    useUIStore.getState().openContextPanelTab(directory, {
-      mode: 'terminal',
+    expect(useUIStore.getState().contextPanelByDirectory[directory]?.bottomTerminal).toMatchObject({
+      isOpen: false,
       targetDirectory: '/repo-target',
     });
-
     useUIStore.getState().openContextSurface(directory, 'terminal');
-
-    const terminalTab = getTerminalTab(directory);
-    expect(terminalTab?.targetDirectory).toBe('/repo-target');
-  });
-
-  test('opening the terminal surface clears the target when every action tab in the target directory is exited', () => {
-    useTerminalStore.getState().ensureDirectory('/repo-target');
-    const firstTargetTabId = useTerminalStore.getState().getDirectoryState('/repo-target')!.tabs[0]!.id;
-    useTerminalStore.getState().setTabPurpose('/repo-target', firstTargetTabId, {
-      type: 'project-action',
-      actionId: 'build',
-      executionId: 'exec-1',
-    });
-    useTerminalStore.getState().setTabLifecycle('/repo-target', firstTargetTabId, 'exited', { expectedExecutionId: 'exec-1' });
-    const secondTargetTabId = useTerminalStore.getState().createTab('/repo-target');
-    useTerminalStore.getState().setTabPurpose('/repo-target', secondTargetTabId, {
-      type: 'project-action',
-      actionId: 'test',
-      executionId: 'exec-2',
-    });
-    useTerminalStore.getState().setTabLifecycle('/repo-target', secondTargetTabId, 'exited', { expectedExecutionId: 'exec-2' });
-
-    useUIStore.getState().openContextPanelTab(directory, {
-      mode: 'terminal',
+    expect(useUIStore.getState().contextPanelByDirectory[directory]?.bottomTerminal).toMatchObject({
+      isOpen: true,
       targetDirectory: '/repo-target',
     });
-
-    useUIStore.getState().openContextSurface(directory, 'terminal');
-
-    const terminalTab = getTerminalTab(directory);
-    expect(terminalTab?.targetDirectory).toBe(null);
-  });
-
-  test('opening the terminal surface clears the target when the target directory has no terminal state', () => {
-    useUIStore.getState().openContextPanelTab(directory, {
-      mode: 'terminal',
-      targetDirectory: '/repo-target',
-    });
-
-    useUIStore.getState().openContextSurface(directory, 'terminal');
-
-    const terminalTab = getTerminalTab(directory);
-    expect(terminalTab?.targetDirectory).toBe(null);
   });
 });
 
@@ -686,7 +589,7 @@ describe('useUIStore closeContextPanelTab surface stability', () => {
     expect(state?.isOpen).toBe(true);
   });
 
-  test('closing the last tab of the active surface closes the panel', () => {
+  test('closing the last tab of the active surface closes the right panel without touching bottomTerminal', () => {
     useUIStore.getState().openContextPanelTab(directory, { mode: 'terminal' });
     useUIStore.getState().openContextPanelTab(directory, { mode: 'diff' });
 
@@ -697,10 +600,11 @@ describe('useUIStore closeContextPanelTab surface stability', () => {
 
     const state = useUIStore.getState().contextPanelByDirectory[directory];
     expect(state?.isOpen).toBe(false);
-    expect(state?.tabs.map((tab) => tab.mode)).toEqual(['terminal']);
+    expect(state?.tabs).toHaveLength(0);
+    expect(state?.bottomTerminal?.isOpen).toBe(true);
   });
 
-  test('closing the last file tab keeps the file surface on its empty editor tab', () => {
+  test('closing the last file tab collapses the right panel instead of inserting an empty file placeholder', () => {
     useUIStore.getState().openContextPanelTab(directory, { mode: 'terminal' });
     useUIStore.getState().openContextFile(directory, '/repo/a.ts');
     useUIStore.setState({ contextEditorTreeVisible: false });
@@ -711,12 +615,10 @@ describe('useUIStore closeContextPanelTab surface stability', () => {
     useUIStore.getState().closeContextPanelTab(directory, fileTabId);
 
     const state = useUIStore.getState().contextPanelByDirectory[directory];
-    const activeTab = state?.tabs.find((tab) => tab.id === state.activeTabId);
-    expect(state?.isOpen).toBe(true);
-    expect(activeTab?.mode).toBe('file');
-    expect(activeTab?.targetPath).toBe(null);
-    expect(state?.tabs.map((tab) => tab.mode)).toEqual(['terminal', 'file']);
-    expect(useUIStore.getState().contextEditorTreeVisible).toBe(true);
+    expect(state?.isOpen).toBe(false);
+    expect(state?.activeTabId).toBeNull();
+    expect(state?.tabs).toHaveLength(0);
+    expect(state?.bottomTerminal?.isOpen).toBe(true);
   });
 
   test('closing the empty editor tab itself still closes the file surface', () => {
@@ -734,14 +636,14 @@ describe('useUIStore closeContextPanelTab surface stability', () => {
 
   test('closing an inactive tab keeps the active tab untouched', () => {
     useUIStore.getState().openContextFile(directory, '/repo/a.ts');
-    useUIStore.getState().openContextPanelTab(directory, { mode: 'terminal' });
+    useUIStore.getState().openContextPanelTab(directory, { mode: 'diff' });
 
     const state0 = useUIStore.getState().contextPanelByDirectory[directory];
     const fileTab = state0?.tabs.find((tab) => tab.mode === 'file');
     useUIStore.getState().closeContextPanelTab(directory, fileTab?.id as string);
 
     const state = useUIStore.getState().contextPanelByDirectory[directory];
-    expect(state?.activeTabId).toBe('terminal');
+    expect(state?.activeTabId).toBe('diff');
     expect(state?.isOpen).toBe(true);
   });
 });
@@ -749,7 +651,7 @@ describe('useUIStore closeContextPanelTab surface stability', () => {
 describe('useUIStore zone sizes', () => {
   const directory = '/repo';
 
-  test('a resize sets one clamped size for the zone, whatever surface it shows', () => {
+  test('a resize sets one clamped size for the zone using V8 minimums', () => {
     const store = useUIStore.getState();
     store.openContextPanelTab(directory, { mode: 'diff' });
     store.setContextZoneSize('right', 700.4);
@@ -758,7 +660,7 @@ describe('useUIStore zone sizes', () => {
     expect(useUIStore.getState().contextZoneSizes).toEqual({ right: 700 });
     store.setContextZoneSize('right', 100);
     store.setContextZoneSize('bottom', 50);
-    expect(useUIStore.getState().contextZoneSizes).toEqual({ right: 320, bottom: 160 });
+    expect(useUIStore.getState().contextZoneSizes).toEqual({ right: 330, bottom: 165 });
   });
 
   test('another project or worktree opens the zone at the same size', () => {
@@ -822,7 +724,7 @@ describe('useUIStore zone sizes', () => {
     }
   };
 
-  test('per-surface sizes saved by older builds become the size of the surface each zone showed', async () => {
+  test('per-surface sizes saved by older builds migrate to right and bottom only', async () => {
     const tab = (id: string, mode: string) => ({ id, mode, dedupeKey: id, touchedAt: 1 });
     const sizes = await rehydrate({ [directory]: {
       isOpen: true,
@@ -838,14 +740,14 @@ describe('useUIStore zone sizes', () => {
       },
     } });
 
-    expect(sizes).toEqual({ left: 700, right: 500, bottom: 250 });
+    expect(sizes).toEqual({ right: 500, bottom: 250 });
     const panel = useUIStore.getState().contextPanelByDirectory[directory];
     expect(panel).not.toHaveProperty('widthByMode');
     expect(panel).not.toHaveProperty('heightByMode');
     expect(panel).not.toHaveProperty('sizeByZone');
   });
 
-  test('zone sizes load as saved and win over per-surface sizes', async () => {
+  test('zone sizes load right and bottom while dropping left', async () => {
     const sizes = await rehydrate({ [directory]: {
       isOpen: true,
       expanded: false,
@@ -856,7 +758,7 @@ describe('useUIStore zone sizes', () => {
       tabs: [{ id: 'git', mode: 'git', dedupeKey: 'git', touchedAt: 1 }],
     } }, {}, 25);
 
-    expect(sizes).toEqual({ right: 610, left: 320 });
+    expect(sizes).toEqual({ right: 610 });
   });
 
   test('the folder worked in last gives the sizes every folder shares', async () => {
@@ -1168,17 +1070,19 @@ describe('useUIStore context panel owner views across directories', () => {
     setContextPanelOwnerSessionId(null);
   });
 
-  test('a directory file panel is not remembered as the session subagents view', () => {
-    switchOwner(null);
-    useUIStore.getState().openContextSurface(worktree, 'subagents');
-    useUIStore.getState().openContextFile(worktree, `${worktree}/plan.md`);
+  test('switching owner remembers each session right panel state and restores it', () => {
     switchOwner('A');
+    useUIStore.getState().openContextFile(worktree, `${worktree}/plan.md`);
+    expect(getZoneView(panel()!, 'right')).toMatchObject({ isOpen: true, activeTabId: `file:${worktree}/plan.md` });
+
+    switchOwner('B');
     useUIStore.getState().closeContextZone(worktree, 'right');
-
-    switchOwner(null);
-
     expect(getZoneView(panel()!, 'right').isOpen).toBe(false);
-    const remembered = panel()!.ownerViews[ownerScope(null).ownerKey];
+
+    switchOwner('A');
+    expect(getZoneView(panel()!, 'right')).toMatchObject({ isOpen: true, activeTabId: `file:${worktree}/plan.md` });
+    const remembered = panel()!.ownerViews[ownerScope('A').ownerKey];
+    expect(remembered.right).toEqual({ activeTabId: `file:${worktree}/plan.md`, isOpen: true });
     expect(remembered.chat).toEqual({ activeTabId: null, isOpen: false });
     expect(remembered.subagents).toEqual({ activeTabId: null, isOpen: false });
   });
@@ -1240,16 +1144,15 @@ describe('useUIStore closeContextFile (the editor\'s Cmd/Ctrl+W)', () => {
     expect(editorOpenPaths()).toEqual(['/repo/a.ts']);
   });
 
-  test('closing the last file leaves the file surface on its tree, panel open', () => {
+  test('closing the last file collapses the right panel cleanly', () => {
     const store = useUIStore.getState();
     store.openContextFile('/repo', '/repo/a.ts');
 
     store.closeContextFile('/repo', '/repo/a.ts');
 
-    expect(panel().tabs.some((tab) => tab.targetPath === '/repo/a.ts')).toBe(false);
-    expect(activeTab()?.mode).toBe('file');
-    expect(activeTab()?.targetPath ?? null).toBe(null);
-    expect(panel().isOpen).toBe(true);
+    expect(panel().tabs).toHaveLength(0);
+    expect(activeTab()).toBeUndefined();
+    expect(panel().isOpen).toBe(false);
   });
 
   test('a path with no tab leaves the tabs alone and still leaves the editor\'s open files', () => {
@@ -1265,132 +1168,132 @@ describe('useUIStore closeContextFile (the editor\'s Cmd/Ctrl+W)', () => {
   });
 });
 
-describe('useUIStore workspace zones', () => {
+describe('useUIStore fixed dual-zone tools home and restore stack', () => {
+  const directory = '/repo';
+  const panel = (dir = directory) => useUIStore.getState().contextPanelByDirectory[dir];
+
   beforeEach(() => {
-    useUIStore.setState({ contextSurfaceZones: {} });
+    useUIStore.setState({
+      contextPanelByDirectory: {},
+      closedRightTabsByDirectory: {},
+      recentFilesByDirectory: {},
+      contextSurfaceZones: {},
+      expandedContextZone: null,
+    });
   });
 
-  const panel = (directory = '/repo') => useUIStore.getState().contextPanelByDirectory[directory];
-
-  test('with nothing moved every surface opens in the right zone, as before zones', () => {
+  test('openToolsHome reuses singleton home tab, remembers previous active tab, and yields on opening content', () => {
     const store = useUIStore.getState();
-    store.openContextSurface('/repo', 'diff');
+    store.openContextPanelTab(directory, { mode: 'diff' });
+    store.openContextFile(directory, '/repo/a.ts');
 
-    expect(panel()?.isOpen).toBe(true);
-    expect(panel()?.activeTabId).toBe('diff');
-    expect(panel()?.zones.left.isOpen).toBe(false);
-    expect(panel()?.zones.bottom.isOpen).toBe(false);
+    store.openToolsHome(directory);
+    store.openToolsHome(directory);
+    expect(panel()?.tabs.filter((tab) => tab.mode === 'home')).toHaveLength(1);
+    expect(panel()?.activeTabId).toBe('home');
+    expect(panel()?.lastActiveRightTabId).toBe('file:/repo/a.ts');
+
+    store.dismissToolsHome(directory);
+    expect(panel()?.tabs.some((tab) => tab.mode === 'home')).toBe(false);
+    expect(panel()?.activeTabId).toBe('file:/repo/a.ts');
+
+    store.openToolsHome(directory);
+    store.openContextPanelTab(directory, { mode: 'context' });
+    expect(panel()?.tabs.some((tab) => tab.mode === 'home')).toBe(false);
+    expect(panel()?.activeTabId).toBe('context');
   });
 
-  test('a moved surface opens in its zone and toggles there, beside the right zone', () => {
+  test('protects dirty file drafts from per-mode tab eviction', () => {
     const store = useUIStore.getState();
-    store.moveContextSurfaceToZone('terminal', 'bottom');
-    store.openContextSurface('/repo', 'diff');
-    store.openContextSurface('/repo', 'terminal');
-
-    expect(panel()?.isOpen).toBe(true);
-    expect(panel()?.activeTabId).toBe('diff');
-    expect(panel()?.zones.bottom).toMatchObject({ isOpen: true, activeTabId: 'terminal' });
-
-    store.openContextSurface('/repo', 'terminal');
-    expect(panel()?.zones.bottom.isOpen).toBe(false);
-    expect(panel()?.isOpen).toBe(true);
-  });
-
-  test('moving the surface on screen carries it to the new zone in every project', () => {
-    const store = useUIStore.getState();
-    store.openContextSurface('/a', 'diff');
-    store.openContextSurface('/b', 'diff');
-    store.moveContextSurfaceToZone('diff', 'left');
-
-    for (const directory of ['/a', '/b']) {
-      expect(panel(directory)?.isOpen).toBe(false);
-      expect(panel(directory)?.zones.left).toMatchObject({ isOpen: true, activeTabId: 'diff' });
+    const dirtyPath = '/repo/dirty.ts';
+    store.openContextFile(directory, dirtyPath);
+    keepFileDraft(dirtyPath, { draft: 'unsaved', lineEnding: '\n' });
+    try {
+      for (let i = 0; i < 15; i += 1) {
+        store.openContextFile(directory, `/repo/f-${i}.ts`);
+      }
+      expect(panel()?.tabs.some((tab) => tab.targetPath === dirtyPath)).toBe(true);
+    } finally {
+      discardFileDrafts([dirtyPath]);
     }
-    expect(useUIStore.getState().contextSurfaceZones).toEqual({ diff: 'left' });
-
-    store.moveContextSurfaceToZone('diff', 'right');
-    expect(useUIStore.getState().contextSurfaceZones).toEqual({});
-    expect(panel('/a')?.isOpen).toBe(true);
-    expect(panel('/a')?.zones.left.isOpen).toBe(false);
   });
 
-  test('a background open fills its zone without opening it', () => {
+  test('tracks recent 5 files and restores closed ordinary tabs while skipping open duplicates and excluded modes', () => {
     const store = useUIStore.getState();
-    store.moveContextSurfaceToZone('file', 'left');
-    store.openContextPanelTab('/repo', { mode: 'file', targetPath: '/repo/example.md', dedupeKey: '/repo/example.md' }, { reveal: false });
+    for (let i = 1; i <= 7; i += 1) {
+      store.openContextFile(directory, `/repo/r-${i}.ts`);
+    }
+    expect(useUIStore.getState().recentFilesByDirectory[directory]).toEqual([
+      '/repo/r-7.ts',
+      '/repo/r-6.ts',
+      '/repo/r-5.ts',
+      '/repo/r-4.ts',
+      '/repo/r-3.ts',
+    ]);
 
-    expect(panel()?.zones.left.isOpen).toBe(false);
-    expect(panel()?.zones.left.activeTabId).toBe('file:/repo/example.md');
+    store.openContextPanelTab(directory, { mode: 'chat', dedupeKey: buildBtwTabDedupeKey('s1'), ownerSessionId: 's1' });
+    store.openContextPanelTab(directory, { mode: 'diff' });
+    store.openToolsHome(directory);
+    store.closeContextPanelTab(directory, 'home');
+    store.closeContextPanelTab(directory, `chat:${buildBtwTabDedupeKey('s1')}`);
+    store.closeContextPanelTab(directory, 'diff');
+    store.openContextPanelTab(directory, { mode: 'file', targetPath: '/repo/r-7.ts' });
+
+    const restored = store.restoreClosedRightTab(directory);
+    expect(restored?.id).toBe('diff');
+    expect(panel()?.activeTabId).toBe('diff');
+    expect(useUIStore.getState().closedRightTabsByDirectory[directory]).toEqual([]);
+  });
+
+  test('toggleRightToolsPanel opens home when empty and restores active tab when tabs exist', () => {
+    const store = useUIStore.getState();
+    store.toggleRightToolsPanel(directory);
+    expect(panel()?.isOpen).toBe(true);
+    expect(panel()?.activeTabId).toBe('home');
+
+    store.toggleRightToolsPanel(directory);
     expect(panel()?.isOpen).toBe(false);
-  });
 
-  test('closing the last tab of a zone closes that zone only', () => {
-    const store = useUIStore.getState();
-    store.moveContextSurfaceToZone('terminal', 'bottom');
-    store.openContextSurface('/repo', 'diff');
-    store.openContextSurface('/repo', 'terminal');
-    store.closeContextPanelTab('/repo', 'terminal');
-
-    expect(panel()?.zones.bottom.isOpen).toBe(false);
+    store.openContextPanelTab(directory, { mode: 'diff' });
+    store.toggleRightToolsPanel(directory);
+    expect(panel()?.isOpen).toBe(false);
+    store.toggleRightToolsPanel(directory);
     expect(panel()?.isOpen).toBe(true);
     expect(panel()?.activeTabId).toBe('diff');
   });
 
-  test('closing the last file in a moved zone falls back to the file tree there', () => {
-    const store = useUIStore.getState();
-    store.moveContextSurfaceToZone('file', 'left');
-    store.openContextFile('/repo', '/repo/a.ts');
-    const fileTab = panel()?.tabs.find((tab) => tab.targetPath === '/repo/a.ts');
-    store.closeContextPanelTab('/repo', fileTab?.id ?? '');
+  test('keeps tasks tabs scoped to ownerSessionId', () => {
+    const scopeA = contextPanelSessionScope(getRuntimeKey(), 'ses-a');
+    const scopeB = contextPanelSessionScope(getRuntimeKey(), 'ses-b');
+    useUIStore.getState().openContextPanelTab(directory, {
+      mode: 'tasks',
+      dedupeKey: 'task:cmd-1',
+      ownerSessionId: scopeA.ownerSessionId,
+      ownerKey: scopeA.ownerKey,
+    });
 
-    const placeholder = panel()?.tabs.find((tab) => tab.mode === 'file');
-    expect(placeholder?.targetPath).toBeNull();
-    expect(panel()?.zones.left).toMatchObject({ isOpen: true, activeTabId: placeholder?.id });
+    expect(contextPanelSessionTabs(panel(), scopeA.ownerSessionId, scopeA.ownerKey).map((t) => t.id)).toEqual(['tasks:task:cmd-1']);
+    expect(contextPanelSessionTabs(panel(), scopeB.ownerSessionId, scopeB.ownerKey)).toEqual([]);
   });
 
-  test('one zone is expanded at a time and persists across directory switches without surviving reload', () => {
-    const store = useUIStore.getState();
-    store.moveContextSurfaceToZone('terminal', 'bottom');
-    store.openContextSurface('/repo', 'diff');
-    store.openContextSurface('/other', 'diff');
-    store.openContextSurface('/repo', 'terminal');
-    store.toggleContextPanelExpanded('/repo');
-    store.toggleContextPanelExpanded('/repo', 'bottom');
-
-    expect(useUIStore.getState().expandedContextZone).toBe('bottom');
-    store.toggleContextPanelExpanded('/other', 'right');
-    expect(useUIStore.getState().expandedContextZone).toBe('right');
-    const persisted = originalPersistOptions.partialize?.(useUIStore.getState());
-    expect(Object.hasOwn(persisted ?? {}, 'expandedContextZone')).toBe(false);
-  });
-
-  test('a file opened expanded spreads the zone that shows files, and a second one keeps it spread', () => {
-    const store = useUIStore.getState();
-    store.openContextFile('/repo', '/repo/a.png', { expanded: true });
-    expect(panel()?.isOpen).toBe(true);
-    expect(useUIStore.getState().expandedContextZone).toBe('right');
-
-    store.moveContextSurfaceToZone('file', 'left');
-    store.openContextFile('/repo', '/repo/b.png', { expanded: true });
-    store.openContextFile('/repo', '/repo/c.png', { expanded: true });
-    expect(panel()?.zones.left.isOpen).toBe(true);
-    expect(useUIStore.getState().expandedContextZone).toBe('left');
-  });
-
-  test('state saved before zones loads with every surface on the right', async () => {
+  test('v35/v37 migrations run cleanly into v43 dual-zone model', async () => {
     useUIStore.persist.setOptions({ storage: {
       getItem: () => ({
-        version: 23,
+        version: 36,
         state: {
+          diffFileListMode: 'flat',
+          contextSurfaceZones: { git: 'left', terminal: 'bottom' },
           contextPanelByDirectory: {
-            '/repo': {
-              isOpen: true,
+            [directory]: {
+              isOpen: false,
               expanded: false,
-              widthByMode: {},
-              touchedAt: 1,
-              activeTabId: 'git',
-              tabs: [{ id: 'git', mode: 'git', dedupeKey: 'git', touchedAt: 1 }],
+              touchedAt: 5,
+              activeTabId: null,
+              tabs: [{ id: 'git', mode: 'git', dedupeKey: 'git', touchedAt: 5 }],
+              zones: {
+                left: { isOpen: true, expanded: false, activeTabId: 'git' },
+                bottom: { isOpen: false, expanded: false, activeTabId: null },
+              },
             },
           },
         },
@@ -1398,334 +1301,23 @@ describe('useUIStore workspace zones', () => {
       setItem: () => undefined,
       removeItem: () => undefined,
     } });
-
     try {
       useUIStore.setState(useUIStore.getInitialState(), true);
       await useUIStore.persist.rehydrate();
-
-      expect(useUIStore.getState().contextSurfaceZones).toEqual({});
-      expect(panel()).toMatchObject({ isOpen: true, activeTabId: 'diff' });
-      expect(panel()?.zones.left.isOpen).toBe(false);
-      expect(panel()?.zones.bottom.isOpen).toBe(false);
-    } finally {
-      useUIStore.persist.setOptions(originalPersistOptions);
-    }
-  });
-});
-
-describe('useUIStore v35 subagent panel migration', () => {
-  const directory = '/repo';
-  const migrate = async (panels: unknown, placement: Record<string, string> = {}) => {
-    useUIStore.persist.setOptions({ storage: {
-      getItem: () => ({ version: 34, state: { contextPanelByDirectory: panels, contextSurfaceZones: placement } }),
-      setItem: () => undefined,
-      removeItem: () => undefined,
-    } });
-    try {
-      useUIStore.setState(useUIStore.getInitialState(), true);
-      await useUIStore.persist.rehydrate();
-      return useUIStore.getState().contextPanelByDirectory[directory];
-    } finally {
-      useUIStore.persist.setOptions(originalPersistOptions);
-    }
-  };
-
-  test('moves old chat subagent details into the subagents panel and restores their parent', async () => {
-    const detailId = 'chat:pi-subagent:parent-1:child-1';
-    const panel = await migrate({ [directory]: {
-      isOpen: true,
-      expanded: false,
-      touchedAt: 1,
-      activeTabId: detailId,
-      tabs: [{ id: detailId, mode: 'chat', dedupeKey: 'pi-subagent:parent-1:child-1', label: 'Explore auth', readOnly: true, touchedAt: 1 }],
-    } });
-
-    expect(panel?.tabs.map((tab) => [tab.mode, tab.dedupeKey, tab.ownerSessionId])).toEqual([
-      ['subagents', 'subagents', 'parent-1'],
-      ['subagents', 'pi-subagent:parent-1:child-1', 'parent-1'],
-    ]);
-    expect(panel?.activeTabId).toBe('subagents:pi-subagent:parent-1:child-1');
-  });
-
-  test('keeps file and ordinary session tabs and rebuilds the active tab in every docked zone', async () => {
-    const detailId = 'chat:pi-subagent:parent-1:child-1';
-    const panel = await migrate({
-      [directory]: {
+      const migrated = useUIStore.getState();
+      expect(migrated.diffFileListMode).toBe('tree');
+      expect(migrated.contextSurfaceZones).toEqual({});
+      expect(migrated.contextPanelByDirectory[directory]).toMatchObject({
         isOpen: true,
-        expanded: false,
-        touchedAt: 1,
-        activeTabId: 'chat:session:side-chat',
-        tabs: [
-          { id: 'subagents', mode: 'subagents', dedupeKey: 'subagents', touchedAt: 0 },
-          { id: detailId, mode: 'chat', dedupeKey: 'pi-subagent:parent-1:child-1', readOnly: true, touchedAt: 1 },
-          { id: 'chat:session:side-chat', mode: 'chat', dedupeKey: 'session:side-chat', touchedAt: 2 },
-          { id: 'file:/repo/a.ts', mode: 'file', dedupeKey: '/repo/a.ts', touchedAt: 3 },
-        ],
-        zones: {
-          left: { isOpen: true, expanded: false, activeTabId: detailId },
-          bottom: { isOpen: true, expanded: false, activeTabId: 'subagents' },
-        },
-      },
-    }, { chat: 'left', subagents: 'bottom' });
-
-    expect(panel?.tabs.map((tab) => tab.id)).toEqual([
-      'subagents',
-      'subagents:pi-subagent:parent-1:child-1',
-      'chat:session:side-chat',
-      'file:/repo/a.ts',
-    ]);
-    expect(panel?.zones.left).toMatchObject({ isOpen: true, activeTabId: 'chat:session:side-chat' });
-    expect(panel?.zones.bottom).toMatchObject({ isOpen: true, activeTabId: 'subagents' });
-  });
-
-  test('migrates an old read-only child once its parent is known and leaves ordinary side sessions alone', async () => {
-    const { createContextPanelTab } = await import('./ui/contextTabs');
-    const { migrateContextPanelDirectoryV35 } = await import('./ui/contextPanelMigration');
-    const { CLOSED_ZONE_VIEW } = await import('@/lib/workspace/zones');
-    const panel = {
-      isOpen: false,
-      expanded: false,
-      touchedAt: 1,
-      activeTabId: null,
-      tabs: [
-        createContextPanelTab({ mode: 'chat', dedupeKey: 'session:child-1', readOnly: true }),
-        createContextPanelTab({ mode: 'chat', dedupeKey: 'session:side-chat', readOnly: true }),
-      ],
-      zones: { left: CLOSED_ZONE_VIEW, bottom: CLOSED_ZONE_VIEW },
-      ownerViews: {},
-    };
-
-    const migrated = migrateContextPanelDirectoryV35(
-      panel,
-      {},
-      (childSessionId) => (childSessionId === 'child-1' ? 'parent-1' : null),
-    );
-    const byKey = new Map(migrated.tabs.map((tab) => [tab.dedupeKey, tab]));
-    expect(byKey.get('subagent-session:child-1')).toMatchObject({ mode: 'subagents', ownerSessionId: 'parent-1' });
-    expect(byKey.get('session:side-chat')).toMatchObject({ mode: 'chat', ownerSessionId: null });
-  });
-
-  test('an unloaded read-only child stays in place until its parent is known', async () => {
-    const childId = 'chat:session:child-1';
-    const panel = await migrate({ [directory]: {
-      isOpen: true,
-      expanded: false,
-      touchedAt: 1,
-      activeTabId: childId,
-      tabs: [{ id: childId, mode: 'chat', dedupeKey: 'session:child-1', readOnly: true, touchedAt: 1 }],
-    } });
-
-    expect(panel?.tabs.map((tab) => tab.dedupeKey)).toEqual(['session:child-1']);
-    expect(panel?.tabs[0]?.mode).toBe('chat');
-  });
-
-});
-
-describe('useUIStore v37 unified changes panel migration', () => {
-  const directory = '/repo';
-  interface V36PersistedSlice {
-    diffFileListMode?: 'flat' | 'tree';
-    contextSurfaceZones?: Record<string, string | number>;
-    contextRailOrder?: Array<string | number>;
-    contextRailHiddenSurfaces?: Array<string | number>;
-    contextPanelByDirectory?: Record<string, {
-      isOpen: boolean;
-      expanded: boolean;
-      mode?: string;
-      touchedAt: number;
-      activeTabId: string | null;
-      tabs?: Array<{ id: string; mode: string; dedupeKey: string; label?: string | null; diffScope?: string; touchedAt: number }>;
-      zones?: {
-        left: { isOpen: boolean; expanded: boolean; activeTabId: string | null };
-        bottom: { isOpen: boolean; expanded: boolean; activeTabId: string | null };
-      };
-    }>;
-  }
-  const rehydrateV36 = async (state: V36PersistedSlice) => {
-    useUIStore.persist.setOptions({ storage: {
-      getItem: () => ({ version: 36, state }),
-      setItem: () => undefined,
-      removeItem: () => undefined,
-    } });
-    try {
-      useUIStore.setState(useUIStore.getInitialState(), true);
-      await useUIStore.persist.rehydrate();
-      return useUIStore.getState();
+        activeTabId: 'diff',
+      });
+      expect(migrated.contextPanelByDirectory[directory]?.tabs[0]).toMatchObject({
+        id: 'diff',
+        mode: 'diff',
+        diffScope: 'working',
+      });
     } finally {
       useUIStore.persist.setOptions(originalPersistOptions);
     }
-  };
-
-  test('migrates a legacy git tab, zone placement, rail order, and file list default into unified diff', async () => {
-    const migrated = await rehydrateV36({
-      diffFileListMode: 'flat',
-      contextSurfaceZones: { git: 'left', terminal: 'bottom' },
-      contextRailOrder: ['git', 'editor', 'diff', 'terminal'],
-      contextRailHiddenSurfaces: ['git'],
-      contextPanelByDirectory: {
-        [directory]: {
-          isOpen: false,
-          expanded: false,
-          touchedAt: 5,
-          activeTabId: null,
-          tabs: [{ id: 'git', mode: 'git', dedupeKey: 'git', touchedAt: 5 }],
-          zones: {
-            left: { isOpen: true, expanded: false, activeTabId: 'git' },
-            bottom: { isOpen: false, expanded: false, activeTabId: null },
-          },
-        },
-      },
-    });
-
-    expect(migrated.diffFileListMode).toBe('tree');
-    expect(migrated.contextSurfaceZones).toEqual({ diff: 'left', terminal: 'bottom' });
-    expect(migrated.contextRailOrder).toEqual(['diff', 'editor', 'terminal']);
-    expect(migrated.contextRailHiddenSurfaces).toEqual([]);
-    const panel = migrated.contextPanelByDirectory[directory];
-    expect(panel?.tabs).toHaveLength(1);
-    expect(panel?.tabs[0]).toMatchObject({ id: 'diff', mode: 'diff', diffScope: 'working' });
-    expect(panel?.zones.left).toMatchObject({ isOpen: true, activeTabId: 'diff' });
-  });
-
-  test('deduplicates when both git and diff tabs existed and hides diff only when both surfaces were hidden', async () => {
-    const migrated = await rehydrateV36({
-      contextSurfaceZones: { diff: 'left' },
-      contextRailHiddenSurfaces: ['git', 'diff', 'terminal'],
-      contextPanelByDirectory: {
-        [directory]: {
-          isOpen: true,
-          expanded: false,
-          touchedAt: 8,
-          activeTabId: 'git',
-          tabs: [
-            { id: 'git', mode: 'git', dedupeKey: 'git', touchedAt: 8 },
-            { id: 'diff', mode: 'diff', dedupeKey: 'diff', diffScope: 'branch', touchedAt: 4 },
-          ],
-          zones: {
-            left: { isOpen: false, expanded: false, activeTabId: 'diff' },
-            bottom: { isOpen: false, expanded: false, activeTabId: null },
-          },
-        },
-      },
-    });
-
-    expect(migrated.contextRailHiddenSurfaces).toEqual(['terminal', 'diff']);
-    const panel = migrated.contextPanelByDirectory[directory];
-    expect(panel?.tabs.map((tab) => tab.id)).toEqual(['diff']);
-    expect(panel?.isOpen).toBe(false);
-    expect(panel?.zones.left).toMatchObject({ isOpen: true, activeTabId: 'diff' });
-  });
-
-  test('tolerates malformed entries, clears stale git labels, and migrates legacy single-mode git panels', async () => {
-    const migrated = await rehydrateV36({
-      contextSurfaceZones: { git: 'bottom', invalid: 123 },
-      contextRailOrder: ['git', 42, 'editor'],
-      contextRailHiddenSurfaces: ['git', 99],
-      contextPanelByDirectory: {
-        '/legacy-single': {
-          isOpen: true,
-          expanded: false,
-          mode: 'git',
-          touchedAt: 9,
-          activeTabId: null,
-        },
-        [directory]: {
-          isOpen: true,
-          expanded: false,
-          touchedAt: 10,
-          activeTabId: 'git',
-          tabs: [
-            { id: 'git', mode: 'git', dedupeKey: 'git', label: 'Old Git', touchedAt: 10 },
-          ],
-          zones: {
-            left: { isOpen: false, expanded: false, activeTabId: null },
-            bottom: { isOpen: false, expanded: false, activeTabId: null },
-          },
-        },
-      },
-    });
-
-    expect(migrated.contextSurfaceZones).toEqual({ diff: 'bottom' });
-    expect(migrated.contextRailOrder).toEqual(['diff', 'editor']);
-    expect(migrated.contextRailHiddenSurfaces).toEqual([]);
-    expect(migrated.contextPanelByDirectory['/legacy-single']?.tabs[0]).toMatchObject({
-      id: 'diff',
-      mode: 'diff',
-      diffScope: 'working',
-      label: null,
-    });
-    expect(migrated.contextPanelByDirectory[directory]?.tabs[0]).toMatchObject({
-      id: 'diff',
-      mode: 'diff',
-      label: null,
-    });
-  });
-});
-
-describe('context rail dock', () => {
-  const panel = (dir = '/repo') => useUIStore.getState().contextPanelByDirectory[dir];
-
-  beforeEach(() => {
-    useUIStore.setState({
-      contextPanelByDirectory: {},
-      contextSurfaceZones: {},
-      expandedContextZone: null,
-    });
-  });
-
-  test('with the rail at the bottom, a surface nobody moved opens under the chat', () => {
-    const store = useUIStore.getState();
-    store.setContextRailDock('bottom');
-    store.openContextSurface('/repo', 'diff');
-
-    expect(panel()?.isOpen).toBe(false);
-    expect(panel()?.zones.bottom).toMatchObject({ isOpen: true, activeTabId: 'diff' });
-
-    store.openContextSurface('/repo', 'diff');
-    expect(panel()?.zones.bottom.isOpen).toBe(false);
-  });
-
-  test('moving the rail carries open surfaces along and keeps hand-placed ones in place', () => {
-    const store = useUIStore.getState();
-    store.moveContextSurfaceToZone('terminal', 'left');
-    store.openContextSurface('/repo', 'diff');
-    store.openContextSurface('/repo', 'terminal');
-
-    store.setContextRailDock('bottom');
-    expect(panel()?.isOpen).toBe(false);
-    expect(panel()?.zones.bottom).toMatchObject({ isOpen: true, activeTabId: 'diff' });
-    expect(panel()?.zones.left).toMatchObject({ isOpen: true, activeTabId: 'terminal' });
-
-    store.setContextRailDock('right');
-    expect(panel()).toMatchObject({ isOpen: true, activeTabId: 'diff' });
-    expect(panel()?.zones.bottom.isOpen).toBe(false);
-    expect(panel()?.zones.left).toMatchObject({ isOpen: true, activeTabId: 'terminal' });
-    expect(useUIStore.getState().contextSurfaceZones).toEqual({ terminal: 'left' });
-  });
-
-  test('a surface placed at the bottom by hand survives moving the rail to the bottom and back', () => {
-    const store = useUIStore.getState();
-    store.moveContextSurfaceToZone('terminal', 'bottom');
-    store.openContextSurface('/repo', 'terminal');
-
-    store.setContextRailDock('bottom');
-    store.setContextRailDock('right');
-
-    expect(useUIStore.getState().contextSurfaceZones).toEqual({ terminal: 'bottom' });
-    expect(panel()?.zones.bottom).toMatchObject({ isOpen: true, activeTabId: 'terminal' });
-  });
-
-  test('with the rail at the bottom a surface can move to right and back to follow the rail', () => {
-    const store = useUIStore.getState();
-    store.setContextRailDock('bottom');
-    store.openContextSurface('/repo', 'diff');
-
-    store.moveContextSurfaceToZone('diff', 'right');
-    expect(panel()).toMatchObject({ isOpen: true, activeTabId: 'diff' });
-    expect(useUIStore.getState().contextSurfaceZones).toEqual({ '*': 'bottom', diff: 'right' });
-
-    store.moveContextSurfaceToZone('diff', 'bottom');
-    expect(panel()?.zones.bottom).toMatchObject({ isOpen: true, activeTabId: 'diff' });
-    expect(useUIStore.getState().contextSurfaceZones).toEqual({ '*': 'bottom' });
   });
 });

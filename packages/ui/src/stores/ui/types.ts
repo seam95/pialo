@@ -68,9 +68,27 @@ export type ContextPanelModeView = {
   isOpen: boolean;
 };
 
+export type BottomTerminalViewState = {
+  isOpen: boolean;
+  expanded: boolean;
+  targetDirectory: string | null;
+};
+
+export type ClosedRightTabEntry = {
+  descriptor: ContextPanelTabDescriptor;
+  index: number;
+  closedAt: number;
+};
+
+export type ToolsHomeSectionsState = {
+  tasks: boolean;
+  recent: boolean;
+};
+
 export type ContextPanelOwnerView = {
   chat: ContextPanelModeView;
   subagents: ContextPanelModeView;
+  right?: ContextPanelModeView;
   touchedAt: number;
 };
 
@@ -79,6 +97,8 @@ export type ContextPanelDirectoryState = {
   expanded: boolean;
   tabs: ContextPanelTab[];
   activeTabId: string | null;
+  lastActiveRightTabId?: string | null;
+  bottomTerminal?: BottomTerminalViewState;
   zones: MovedZoneViews;
   touchedAt: number;
   ownerViews: Record<string, ContextPanelOwnerView>;
@@ -116,6 +136,10 @@ export interface UIStore {
   sidebarWidth: number;
   contextPanelByDirectory: Record<string, ContextPanelDirectoryState>;
   contextPanelOwnerKey: string | null;
+  closedRightTabsByDirectory: Record<string, ClosedRightTabEntry[]>;
+  recentFilesByDirectory: Record<string, string[]>;
+  toolsHomeSections: ToolsHomeSectionsState;
+  toolsHomeCollapsedGroups: ToolsHomeSectionsState;
   contextRailOrder: string[];
   contextRailHiddenSurfaces: string[];
   mobileWorkspaceTabOrder: string[];
@@ -280,6 +304,13 @@ export interface UIStore {
   toggleContextEditor: () => void;
   setContextEditorTreeWidth: (width: number) => void;
   openContextSurface: (directory: string, mode: ContextPanelMode) => void;
+  openToolsHome: (directory: string) => void;
+  dismissToolsHome: (directory: string) => void;
+  toggleRightToolsPanel: (directory: string) => void;
+  toggleBottomTerminal: (directory: string, options?: { targetDirectory?: string | null; open?: boolean }) => void;
+  restoreClosedRightTab: (directory: string) => ContextPanelTab | null;
+  setToolsHomeSectionEnabled: (section: 'tasks' | 'recent', enabled: boolean) => void;
+  toggleToolsHomeGroupCollapsed: (group: 'tasks' | 'recent') => void;
   switchContextPanelOwner: (input: {
     from: { directory: string; ownerKey: string } | null;
     to: { directory: string; ownerKey: string; ownerSessionId: string | null };

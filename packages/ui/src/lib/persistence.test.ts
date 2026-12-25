@@ -959,7 +959,7 @@ describe('updateDesktopSettings', () => {
     expect(saveCalls.some((changes) => changes.toolJsonViewMode === 'formatted')).toBe(true);
   });
 
-  test('legacy server lists show telemetry, while explicit hiding survives hydration', async () => {
+  test('legacy server lists drop mcp and map telemetry to stats while keeping explicit marker', async () => {
     getWindow();
     for (const explicit of [undefined, false, true]) {
       invalidateSettingsCache();
@@ -968,12 +968,12 @@ describe('updateDesktopSettings', () => {
         source: 'web',
       }));
       await syncDesktopSettings();
-      expect(useUIStore.getState().workStatusHiddenSections).toEqual(explicit ? ['telemetry'] : []);
+      expect(useUIStore.getState().workStatusHiddenSections).toEqual(['stats']);
       expect(useUIStore.getState().workStatusHiddenSectionsExplicit).toBe(explicit === true);
     }
   });
 
-  test('autosaves telemetry hiding and its list together, then restores them through settings load', async () => {
+  test('autosaves stats hiding and its list together, then restores them through settings load', async () => {
     getWindow();
     invalidateSettingsCache();
     let server: SettingsPayload = { workStatusHiddenSections: [] };
@@ -983,18 +983,17 @@ describe('updateDesktopSettings', () => {
     await syncDesktopSettings();
     expect(useUIStore.getState().workStatusHiddenSections).toEqual([]);
     startAppearanceAutoSave();
-    useUIStore.getState().setWorkStatusSectionVisible('telemetry', false);
+    useUIStore.getState().setWorkStatusSectionVisible('stats', false);
     await delay(600);
     expect(saves.some((changes) => changes.workStatusHiddenSectionsExplicit === true)).toBe(true);
-    expect(server.workStatusHiddenSections).toEqual(['telemetry']);
+    expect(server.workStatusHiddenSections).toEqual(['stats']);
     expect(server.workStatusHiddenSectionsExplicit).toBe(true);
     invalidateSettingsCache();
     await syncDesktopSettings();
-    expect(useUIStore.getState().workStatusHiddenSections).toEqual(['telemetry']);
+    expect(useUIStore.getState().workStatusHiddenSections).toEqual(['stats']);
     expect(useUIStore.getState().workStatusHiddenSectionsExplicit).toBe(true);
-    // An unrelated partial save response must not re-enable a hidden section.
     await updateDesktopSettings({ workStatusPanelEnabled: useUIStore.getState().workStatusPanelEnabled });
-    expect(useUIStore.getState().workStatusHiddenSections).toEqual(['telemetry']);
+    expect(useUIStore.getState().workStatusHiddenSections).toEqual(['stats']);
   });
 
   test('applies persisted autoSaveEnabled from server settings', async () => {
@@ -1215,7 +1214,7 @@ describe('updateDesktopSettings', () => {
       expect(useUIStore.getState().showReasoningTraces).toBe(false);
       expect(useUIStore.getState().terminalShell).toBe('fish');
       expect(useUIStore.getState().favoriteModels).toHaveLength(1);
-      expect(useUIStore.getState().workStatusHiddenSections).toEqual(['telemetry']);
+      expect(useUIStore.getState().workStatusHiddenSections).toEqual(['stats']);
       expect(saveCalls).toEqual([]);
     } finally {
       stopModelPrefs();
