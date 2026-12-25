@@ -456,12 +456,6 @@ const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
     keywords: ['worktree', 'setup commands', 'shared', 'team', 'only mine'],
   },
   {
-    id: 'projects.worktree.teardown',
-    page: 'projects',
-    titleKey: 'settings.pialo.worktrees.teardown.title',
-    keywords: ['worktree', 'teardown', 'cleanup', 'delete', 'docker', 'stop'],
-  },
-  {
     id: 'projects.planMode.directory',
     page: 'projects',
     titleKey: 'settings.projects.planMode.title',

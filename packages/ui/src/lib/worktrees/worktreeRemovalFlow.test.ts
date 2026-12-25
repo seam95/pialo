@@ -1,42 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 
-import { GitWorktreeRequestError } from '@/lib/api/types';
 import type { Session } from '@/lib/pi/model';
-import { captureRuntimeInstance, switchRuntimeEndpoint } from '@/lib/runtime-switch';
 
-import { archiveSessionsThenRemoveWorktree, deleteWithoutTeardownToast, groupSessionTreesByFolder, moveSessionsThenRemoveWorktree, WorktreeKeepStoppedError } from './worktreeRemovalFlow';
-
-describe('deleteWithoutTeardownToast', () => {
-  test('offers the retry only for a delete its teardown stopped, from the server or the extension host, and waits for it', () => {
-    const retries: string[] = [];
-    const fromServer = new GitWorktreeRequestError('WORKTREE_TEARDOWN_FAILED', 'Worktree teardown command failed', 500);
-    const fromBridge = Object.assign(new Error('Worktree teardown command failed'), { code: 'WORKTREE_TEARDOWN_FAILED' });
-
-    for (const error of [fromServer, fromBridge]) {
-      const options = deleteWithoutTeardownToast(error, 'Delete without teardown', () => retries.push('again'), captureRuntimeInstance());
-      expect(options?.action.label).toBe('Delete without teardown');
-      expect(options?.duration).toBe(Infinity);
-      options?.action.onClick();
-    }
-    expect(retries).toEqual(['again', 'again']);
-
-    for (const error of [new Error('folder in use'), new GitWorktreeRequestError('WORKTREE_ARCHIVE_PARTIAL', 'partial', 500)]) {
-      expect(deleteWithoutTeardownToast(error, 'Delete without teardown', () => retries.push('never'), captureRuntimeInstance())).toBeUndefined();
-    }
-    expect(retries).toEqual(['again', 'again']);
-  });
-
-  test('a retry offered before a host switch does nothing after it', () => {
-    const retries: string[] = [];
-    const error = new GitWorktreeRequestError('WORKTREE_TEARDOWN_FAILED', 'Worktree teardown command failed', 500);
-    const options = deleteWithoutTeardownToast(error, 'Delete without teardown', () => retries.push('again'), captureRuntimeInstance());
-
-    switchRuntimeEndpoint({ apiBaseUrl: 'http://retry-b.test', runtimeKey: 'retry-b' });
-    options?.action.onClick();
-
-    expect(retries).toEqual([]);
-  });
-});
+import { archiveSessionsThenRemoveWorktree, groupSessionTreesByFolder, moveSessionsThenRemoveWorktree, WorktreeKeepStoppedError } from './worktreeRemovalFlow';
 
 describe('archiveSessionsThenRemoveWorktree', () => {
   test('archives linked sessions while the worktree still exists, then removes it', async () => {

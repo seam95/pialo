@@ -360,7 +360,6 @@ mock.module("@/lib/pialoConfig", () => ({
 }))
 mock.module("@/lib/sharedTrustConfirmation", () => ({
   resolveWorktreeSetupCommands: async () => [],
-  resolveWorktreeTeardownCommands: async () => [],
 }))
 
 mock.module("@/lib/worktrees/worktreeBootstrap", () => ({

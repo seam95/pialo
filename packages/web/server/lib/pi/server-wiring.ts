@@ -139,7 +139,7 @@ export interface PiHostOptions {
   isTodosToolEnabled?: () => Promise<boolean>;
   planMode?: PlanModeSettingsPort;
   isBackgroundCommandsToolEnabled?: () => Promise<boolean>;
-  worktree?: { isToolEnabled?: () => Promise<boolean>; bootstrapStore?: BootstrapStore; readProjectSetup?: (projectID: string | undefined) => Promise<import('../projects/contracts.js').WorktreeSetupInput>; isCheckoutBusy?: (directory: string, excludeSessionIds: readonly string[]) => boolean | Promise<boolean>; readTeardownCommand?: (projectID: string, projectPath: string) => Promise<string | undefined>; projectRoots?: () => readonly string[] | Promise<readonly string[]>; createWorktree?: (directory: string, input: import('../git/service-contracts.js').WorktreeCreateInput) => Promise<import('../git/service-contracts.js').WorktreeCreateResult> };
+  worktree?: { isToolEnabled?: () => Promise<boolean>; bootstrapStore?: BootstrapStore; readProjectSetup?: (projectID: string | undefined) => Promise<import('../projects/contracts.js').WorktreeSetupInput>; isCheckoutBusy?: (directory: string, excludeSessionIds: readonly string[]) => boolean | Promise<boolean>; projectRoots?: () => readonly string[] | Promise<readonly string[]>; createWorktree?: (directory: string, input: import('../git/service-contracts.js').WorktreeCreateInput) => Promise<import('../git/service-contracts.js').WorktreeCreateResult> };
   getSubsessionNewTaskPrompt?: () => Promise<SubsessionNewTaskPrompt>;
   isSubsessionWaitsEnabled?: () => Promise<boolean>;
   isSubsessionLeadEnabled?: () => Promise<boolean>;
@@ -590,7 +590,7 @@ export function createPiHost(options: PiHostOptions): PiHost {
     dataDir: options.dataDir, lifecycle, sessionManager, hasBackgroundWork, validateDirectoryPath: options.validateDirectoryPath,
     hasActiveClient: () => (ws?.interactiveClientCount() ?? 0) > 0, isWorktreeToolEnabled: options.worktree?.isToolEnabled,
     bootstrapStore: options.worktree?.bootstrapStore, readProjectSetup: options.worktree?.readProjectSetup, log,
-    isCheckoutBusy: options.worktree?.isCheckoutBusy, readTeardownCommand: options.worktree?.readTeardownCommand, isInPlanMode: (id) => planModeBundle.runtime.isSessionInPlanMode(id),
+    isCheckoutBusy: options.worktree?.isCheckoutBusy, isInPlanMode: (id) => planModeBundle.runtime.isSessionInPlanMode(id),
     projectRoots: options.worktree?.projectRoots, createWorktree: options.worktree?.createWorktree, onSessionSettled: settleSubsessions,
   });
 

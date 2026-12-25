@@ -68,7 +68,7 @@ contracts in `project-import/DOCUMENTATION.md`.
   worktrees. A session missing from the global cache is fetched before routing,
   since a run can create it after that cache last loaded.
 - Worktree removal reads current global and live sessions at each step, including
-  subdirectories, and reads the current navigation state after slow teardown.
+  subdirectories, and reads the current navigation state after removal.
   Kept sessions move before removal; archived sessions are archived while the
   folder exists and restored if removal fails. Repeated quick-delete clicks share
   one pending operation, and a failed safety check opens the ordinary dialog.

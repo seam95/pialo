@@ -21,7 +21,6 @@ export interface ProjectAction {
 export interface SharedProjectConfig {
   setupWorktree: string[];
   setupWorktreeWait: boolean | null;
-  teardownWorktree: string[];
   projectActions: ProjectAction[];
 }
 
@@ -42,7 +41,6 @@ export type SharedProjectRead<Document extends SharedProjectDocument = SharedPro
 export interface StoredProjectSetupPatch {
   'setup-worktree'?: string[];
   'setup-worktree-wait'?: boolean;
-  teardownWorktree?: string[];
   createWorktreeCommand?: string | undefined;
   planModeDirectory?: string | undefined;
   projectActions?: ProjectAction[];

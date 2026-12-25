@@ -140,7 +140,6 @@ export interface WorktreeRemovalInput {
   createdBranch?: string;
   force?: boolean;
   cancelSetup?: boolean;
-  teardownCommand?: string | undefined;
   disposeInstance?: ((directory: string) => Promise<void>) | undefined;
 }
 export interface WorktreeArchiveInput extends WorktreeRemovalInput {

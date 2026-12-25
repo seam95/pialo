@@ -12,7 +12,6 @@ const setupOf = (): ProjectSetup => ({
   trust: { hash: null, trusted: true },
   setupWorktree: [],
   setupWorktreeWait: false,
-  teardownWorktree: [],
   projectActions: [],
   projectActionsPrimaryId: null,
   shared: {
@@ -20,14 +19,12 @@ const setupOf = (): ProjectSetup => ({
     path: '.pialo/project.json',
     setupWorktree: [],
     setupWorktreeWait: null,
-    teardownWorktree: [],
     projectActions: [],
   },
   personal: {
     setupWorktree: [],
     setupWorktreeWait: null,
     setupWorktreeMode: 'append',
-    teardownWorktree: [],
     createWorktreeCommand: '',
     projectActions: [],
     projectActionsPrimaryId: null,
@@ -45,8 +42,6 @@ const setupState: ProjectSetupState = {
     hiddenSharedActionIds: async () => true,
     personalCommands: async () => true,
     sharedCommands: async () => true,
-    personalTeardownCommands: async () => true,
-    sharedTeardownCommands: async () => true,
   },
 };
 

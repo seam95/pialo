@@ -1,5 +1,4 @@
 import { getWorktreeCreateCommand, substituteCommandVariables } from '@/lib/pialoConfig';
-import { resolveWorktreeTeardownCommands } from '@/lib/sharedTrustConfirmation';
 import { normalizePath as normalizePathImpl } from '@/lib/pathNormalization';
 import { captureRuntimeInstance, getRuntimeKey, subscribeRuntimeEndpointChanged } from '@/lib/runtime-switch';
 import { toast } from '@/components/ui';
@@ -9,14 +8,12 @@ import { git } from '@/lib/gitApi';
 
 import {
   clearWorktreeBootstrapState,
-  getWorktreeBootstrapState,
   markWorktreeBootstrapPending,
   setWorktreeBootstrapState,
   startWorktreeBootstrapWatcher,
 } from '@/lib/worktrees/worktreeBootstrap';
 import { invalidateResolvedProjectRootCache, resolveProjectRoot } from '@/lib/worktrees/worktreeStatus';
 import { clearWorktreeRemoval, markWorktreeRemoving } from '@/lib/worktrees/worktreeRemovalState';
-import { WorktreeKeepStoppedError } from '@/lib/worktrees/worktreeRemovalFlow';
 import { checkoutHoldsSubfolder } from '@/lib/worktrees/worktreePaths';
 import type {
   CreateGitWorktreePayload,
@@ -728,19 +725,6 @@ const forgetRemovedWorktree = (project: ProjectRef, worktree: WorktreeMetadata):
   clearWorktreeRemoval(worktree.path);
 };
 
-export const resolveWorktreeTeardownCommand = async (
-  project: ProjectRef,
-  worktree: WorktreeMetadata,
-  { ask = true }: { ask?: boolean } = {},
-): Promise<string | undefined> => {
-  if (getWorktreeBootstrapState(worktree.path)?.status === 'failed') return undefined;
-  if (worktree.provenance?.kind === 'contributor-fork') return undefined;
-  return joinWorktreeCommands({
-    projectDirectory: normalizePath(project.path),
-    commands: await resolveWorktreeTeardownCommands(project, { ask }),
-  });
-};
-
 export async function archiveProjectWorktree(
   project: ProjectRef,
   worktree: WorktreeMetadata,
@@ -761,7 +745,6 @@ export async function archiveProjectWorktree(
 
 export async function removeProjectWorktree(project: ProjectRef, worktree: WorktreeMetadata, options?: {
   deleteLocalBranch?: boolean;
-  skipTeardown?: boolean;
   discardChanges?: boolean;
 }): Promise<boolean> {
   const projectDirectory = normalizePath(project.path);
@@ -769,13 +752,10 @@ export async function removeProjectWorktree(project: ProjectRef, worktree: Workt
   const deleteLocalBranch = options?.deleteLocalBranch === true;
   const removal = markWorktreeRemoving(worktree.path);
   try {
-    const teardownCommand = options?.skipTeardown === true ? undefined : await resolveWorktreeTeardownCommand(project, worktree);
-    if (!removal.isCurrent()) throw new WorktreeKeepStoppedError('switched');
     const raw = await git.worktree.remove(projectDirectory, {
       directory: worktree.path,
       deleteLocalBranch,
       force: options?.discardChanges !== false,
-      teardownCommand,
     });
     if (!raw?.success) {
       throw new Error('Worktree removal failed');

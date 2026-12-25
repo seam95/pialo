@@ -31,7 +31,6 @@ const gitLibraries = {
   observeWorktreeTopology: vi.fn(),
   subscribeWorktreeTopologyChanges: vi.fn(),
   removeWorktree: vi.fn(),
-  teardownWorktree: vi.fn(),
   archiveWorktree: vi.fn(),
   listWorktreeArchives: vi.fn(),
   deleteWorktreeArchive: vi.fn(),
@@ -68,7 +67,6 @@ vi.mock('./index.js', () => ({
   observeWorktreeTopology: gitLibraries.observeWorktreeTopology,
   subscribeWorktreeTopologyChanges: gitLibraries.subscribeWorktreeTopologyChanges,
   removeWorktree: gitLibraries.removeWorktree,
-  teardownWorktree: gitLibraries.teardownWorktree,
   archiveWorktree: gitLibraries.archiveWorktree,
   listWorktreeArchives: gitLibraries.listWorktreeArchives,
   deleteWorktreeArchive: gitLibraries.deleteWorktreeArchive,
@@ -798,36 +796,12 @@ describe('git worktree archive routes', () => {
   });
 });
 
-describe('git worktree teardown routes', () => {
+describe('git worktree removal routes', () => {
   const worktreeBootstrapStore = { remove: vi.fn() };
-  const teardownFailure = () => Object.assign(new Error('Worktree teardown command failed, so the worktree was kept: no compose file'), { code: 'WORKTREE_TEARDOWN_FAILED' });
 
   beforeEach(() => {
     gitLibraries.removeWorktree.mockReset();
     gitLibraries.archiveWorktree.mockReset();
-    gitLibraries.teardownWorktree.mockReset();
-  });
-
-
-  it('answers a failed teardown with its code, on a delete and on a teardown alone', async () => {
-    gitLibraries.removeWorktree.mockRejectedValue(teardownFailure());
-    gitLibraries.teardownWorktree.mockRejectedValue(teardownFailure());
-    const { app, getRoute } = createRouteRegistry();
-    registerGitRoutes(app, { worktreeBootstrapStore });
-    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
-    try {
-      const removal = createMockResponse();
-      await getRoute('DELETE', '/api/git/worktrees')({ query: { directory: '/repo' }, body: { directory: '/repo/wt', teardownCommand: 'docker compose down' } }, removal);
-      const teardown = createMockResponse();
-      await getRoute('POST', '/api/git/worktrees/teardown')({ query: { directory: '/repo' }, body: { directory: '/repo/wt', teardownCommand: 'docker compose down' } }, teardown);
-      for (const response of [removal, teardown]) {
-        expect(response.statusCode).toBe(500);
-        expect(response.body).toEqual({ error: 'Worktree teardown command failed, so the worktree was kept: no compose file', code: 'WORKTREE_TEARDOWN_FAILED' });
-      }
-      expect(gitLibraries.teardownWorktree).toHaveBeenCalledWith('/repo', expect.objectContaining({ directory: '/repo/wt', teardownCommand: 'docker compose down' }));
-    } finally {
-      consoleError.mockRestore();
-    }
   });
 
   it('defaults DELETE /api/git/worktrees force to true and honors explicit false', async () => {

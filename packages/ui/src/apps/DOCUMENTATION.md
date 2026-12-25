@@ -88,7 +88,7 @@
 - Hidden workspace panes keep navigation but perform visibility-scoped reads only while shown. Entering a comparison scope reports loading during render to avoid a false empty frame; revisits retain the previous list while refreshing. Failed background folder reloads preserve the listing already on screen.
 - Mobile reverts bound concurrency because the server serializes them per repository and excess POSTs occupy connections needed for reads. Local branch creation never implicitly pushes. A failed dirty-switch commit leaves the user on the source branch; a conflict stays as a merge or rebase in progress.
 - Identity selection applies a stored profile to the repository's local Git configuration. The menu leads with the global Git identity and offers stored profiles next, and an SSH profile is disabled for a non-SSH primary remote.
-- Worktree deletion handles sessions in every subfolder while their directory still exists. Archiving rolls back if removal fails; keeping sessions moves them to the project first. Teardown retries reread options at execution time, and a failed local-branch deletion preserves the worktree with its reason.
+- Worktree deletion handles sessions in every subfolder while their directory still exists. Archiving rolls back if removal fails; keeping sessions moves them to the project first, and a failed local-branch deletion preserves the worktree with its reason.
 - Files navigation remains rooted for parent traversal, while an explicit chat tool target can open outside the workspace through the editor's existing outside-workspace read path. Image-preview navigation retains the browsed folder as Back's destination. Upload completion reloads only the folder still on screen.
 
 ### Native chrome, notifications and snapshots

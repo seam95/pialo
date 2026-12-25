@@ -25,7 +25,6 @@ const emptyPersonal = {
   setupWorktree: [],
   setupWorktreeWait: null,
   setupWorktreeMode: 'append',
-  teardownWorktree: [],
   createWorktreeCommand: '',
   projectActions: [],
   projectActionsPrimaryId: null,
@@ -114,7 +113,6 @@ describe('project setup sanitizers', () => {
       setupWorktree: ['bun install'],
       setupWorktreeWait: true,
       setupWorktreeMode: 'replace',
-      teardownWorktree: ['docker compose down'],
       createWorktreeCommand: 'git parhel add "$WORKTREE_PATH" "$WORKTREE_BRANCH"',
       projectActions: [{ id: 'a', name: 'A', command: 'x', icon: null }],
       projectActionsPrimaryId: null,
@@ -137,8 +135,6 @@ describe('project setup sanitizers', () => {
       setupWorktreeMode: 'replace',
     });
     expect(projectSetupPatchToStored({})).toEqual({});
-    expect(projectSetupPatchToStored({ teardownWorktree: [' docker compose down ', ''] })).toEqual({ teardownWorktree: ['docker compose down'] });
-    expect(() => projectSetupPatchToStored({ teardownWorktree: 'docker compose down' })).toThrow('teardownWorktree must be');
     expect(projectSetupPatchToStored({ createWorktreeCommand: ' git parhel add "$WORKTREE_PATH" ' })).toEqual({ createWorktreeCommand: 'git parhel add "$WORKTREE_PATH"' });
     // An empty command removes the key, back to the built-in creation.
     expect(projectSetupPatchToStored({ createWorktreeCommand: '  ' })).toEqual({ createWorktreeCommand: undefined });
@@ -186,14 +182,13 @@ describe('shared project config', () => {
       config: {
         setupWorktree: ['bun install'],
         setupWorktreeWait: true,
-        teardownWorktree: ['docker compose down'],
         projectActions: [{ id: 'dev', name: 'Dev', command: 'bun run dev', icon: null }],
       },
     });
     expect(parseSharedProjectConfig('{"version":1}')).toEqual({
       status: 'ok',
       document: { version: 1 },
-      config: { setupWorktree: [], setupWorktreeWait: null, teardownWorktree: [], projectActions: [] },
+      config: { setupWorktree: [], setupWorktreeWait: null, projectActions: [] },
     });
   });
 
@@ -202,7 +197,6 @@ describe('shared project config', () => {
     expect(parseSharedProjectConfig('[]')).toEqual({ status: 'invalid', reason: 'not an object' });
     expect(parseSharedProjectConfig('{"version":2}').reason).toMatch(/unsupported version/);
     expect(parseSharedProjectConfig('{"version":1,"setupWorktree":"bun install"}').reason).toMatch(/setupWorktree must be/);
-    expect(parseSharedProjectConfig('{"version":1,"teardownWorktree":"docker compose down"}').reason).toMatch(/teardownWorktree must be/);
   });
 
   it('merges shared and personal by the agreed rules', () => {
@@ -211,7 +205,6 @@ describe('shared project config', () => {
       config: {
         setupWorktree: ['bun install'],
         setupWorktreeWait: true,
-        teardownWorktree: ['docker compose down'],
         projectActions: [
           { id: 'dev', name: 'Dev', command: 'bun run dev', icon: null },
           { id: 'test', name: 'Test', command: 'bun test', icon: null },
@@ -222,7 +215,6 @@ describe('shared project config', () => {
     const personal = {
       ...emptyPersonal,
       setupWorktree: ['cp .env.example .env'],
-      teardownWorktree: ['rm -f .dev.pid'],
       projectActions: [{ id: 'test', name: 'My test', command: 'bun test --watch', icon: null }],
       projectActionsPrimaryId: 'test',
       hiddenSharedActionIds: ['lint'],
@@ -231,7 +223,6 @@ describe('shared project config', () => {
     const merged = mergeProjectSetup(personal, shared);
     expect(merged.setupWorktree).toEqual(['bun install', 'cp .env.example .env']);
     expect(merged.setupWorktreeWait).toBe(true);
-    expect(merged.teardownWorktree).toEqual(['docker compose down', 'rm -f .dev.pid']);
     expect(merged.projectActions).toEqual([
       { id: 'dev', name: 'Dev', command: 'bun run dev', icon: null, source: 'shared' },
       { id: 'test', name: 'My test', command: 'bun test --watch', icon: null, source: 'personal' },
@@ -243,17 +234,14 @@ describe('shared project config', () => {
   });
 
   it('hashes the executable parts of the shared config, order-independent for actions', () => {
-    const base = { setupWorktree: ['bun install'], teardownWorktree: [], projectActions: [{ id: 'b', name: 'B', command: 'y', icon: null }, { id: 'a', name: 'A', command: 'x', icon: null }], setupWorktreeWait: null };
+    const base = { setupWorktree: ['bun install'], projectActions: [{ id: 'b', name: 'B', command: 'y', icon: null }, { id: 'a', name: 'A', command: 'x', icon: null }], setupWorktreeWait: null };
     const hash = sharedTrustHashOf(base);
     expect(hash).toMatch(/^sha256:[0-9a-f]{64}$/);
-    // A trust answer recorded before teardown commands existed still matches.
-    const legacy = createHash('sha256').update(JSON.stringify({
+    const expected = createHash('sha256').update(JSON.stringify({
       setupWorktree: ['bun install'],
       projectActions: [{ id: 'a', command: 'x' }, { id: 'b', command: 'y' }],
     })).digest('hex');
-    expect(hash).toBe(`sha256:${legacy}`);
-    expect(sharedTrustHashOf({ ...base, teardownWorktree: ['docker compose down'] })).not.toBe(hash);
-    expect(sharedTrustHashOf({ ...base, setupWorktree: [], projectActions: [], teardownWorktree: ['docker compose down'] })).toMatch(/^sha256:/);
+    expect(hash).toBe(`sha256:${expected}`);
     expect(sharedTrustHashOf({ ...base, projectActions: [...base.projectActions].reverse() })).toBe(hash);
     // Renaming or re-describing does not change what runs; changing a command does.
     expect(sharedTrustHashOf({ ...base, projectActions: base.projectActions.map((a) => ({ ...a, name: 'Renamed', icon: 'rocket' })) })).toBe(hash);
@@ -263,7 +251,7 @@ describe('shared project config', () => {
   });
 
   it('reports trust: nothing to trust without executable shared parts, trusted only for the recorded hash', () => {
-    const inert = { status: 'ok', config: { setupWorktree: [], setupWorktreeWait: null, teardownWorktree: [], projectActions: [] } };
+    const inert = { status: 'ok', config: { setupWorktree: [], setupWorktreeWait: null, projectActions: [] } };
     expect(mergeProjectSetup(emptyPersonal, inert).trust).toEqual({ hash: null, trusted: true });
     expect(mergeProjectSetup(emptyPersonal, { status: 'missing' }).trust).toEqual({ hash: null, trusted: true });
 
@@ -274,12 +262,11 @@ describe('shared project config', () => {
     expect(mergeProjectSetup({ ...emptyPersonal, sharedTrust: { hash: 'sha256:stale', trustedAt: 1 } }, risky).trust.trusted).toBe(false);
   });
 
-  it('lets the personal wait flag and replace mode win over shared, and keeps the shared teardown in replace mode', () => {
-    const shared = { status: 'ok', config: { setupWorktree: ['bun install'], setupWorktreeWait: true, teardownWorktree: ['docker compose down'], projectActions: [] } };
+  it('lets the personal wait flag and replace mode win over shared', () => {
+    const shared = { status: 'ok', config: { setupWorktree: ['bun install'], setupWorktreeWait: true, projectActions: [] } };
     const merged = mergeProjectSetup({ ...emptyPersonal, setupWorktree: ['mine'], setupWorktreeWait: false, setupWorktreeMode: 'replace' }, shared);
     expect(merged.setupWorktree).toEqual(['mine']);
     expect(merged.setupWorktreeWait).toBe(false);
-    expect(merged.teardownWorktree).toEqual(['docker compose down']);
   });
 
   it('carries an invalid shared read through with its reason and merges nothing from it', () => {
@@ -292,7 +279,7 @@ describe('shared project config', () => {
 });
 
 describe('shared project config writes', () => {
-  const empty = { setupWorktree: [], setupWorktreeWait: null, teardownWorktree: [], projectActions: [] };
+  const empty = { setupWorktree: [], setupWorktreeWait: null, projectActions: [] };
 
   it('applies a patch over the current config and refuses wrong shapes', () => {
     const next = applySharedProjectSetupPatch({ ...empty, setupWorktree: ['old'] }, {
@@ -320,17 +307,24 @@ describe('shared project config writes', () => {
     ].join('\n'));
     expect(isSharedProjectConfigEmpty(empty)).toBe(true);
     expect(isSharedProjectConfigEmpty({ ...empty, setupWorktreeWait: false })).toBe(false);
-    expect(isSharedProjectConfigEmpty({ ...empty, teardownWorktree: ['docker compose down'] })).toBe(false);
+    expect(isSharedProjectConfigEmpty(empty, { version: 1, teardownWorktree: ['docker compose down'] })).toBe(false);
     expect(isSharedProjectConfigEmpty(empty, { version: 1, draftStarters: [] })).toBe(false);
   });
 
-  it('writes teardown commands through a patch and back out of the file', () => {
-    const next = applySharedProjectSetupPatch(empty, { teardownWorktree: [' docker compose down ', ''] });
-    expect(next.teardownWorktree).toEqual(['docker compose down']);
-    expect(() => applySharedProjectSetupPatch(empty, { teardownWorktree: 'x' })).toThrow('teardownWorktree must be');
-    const text = serializeSharedProjectConfig(next);
-    expect(JSON.parse(text)).toEqual({ version: 1, teardownWorktree: ['docker compose down'] });
-    expect(parseSharedProjectConfig(text).config.teardownWorktree).toEqual(['docker compose down']);
+  it('preserves removed teardownWorktree as a foreign key in shared project files', () => {
+    expect(SHARED_SETUP_KEYS).not.toContain('teardownWorktree');
+    const document = { version: 1, setupWorktree: ['bun install'], teardownWorktree: ['docker compose down'] };
+    const parsed = parseSharedProjectConfig(JSON.stringify(document));
+    expect(parsed.status).toBe('ok');
+    expect(parsed.config).toEqual({ setupWorktree: ['bun install'], setupWorktreeWait: null, projectActions: [] });
+    expect(parsed.document).toEqual(document);
+    const merged = mergeProjectSetup(emptyPersonal, parsed);
+    expect(merged).not.toHaveProperty('teardownWorktree');
+    expect(merged.trust.hash).toBe(sharedTrustHashOf({ setupWorktree: ['bun install'], setupWorktreeWait: null, projectActions: [] }));
+    expect(JSON.parse(serializeSharedProjectConfig(empty, parsed.document))).toEqual({
+      version: 1,
+      teardownWorktree: ['docker compose down'],
+    });
   });
 });
 
@@ -505,11 +499,11 @@ describe('project setup runtime', () => {
       expect((await readRaw(projectId)).sharedTrust.hash).toBe(shared.trust.hash);
 
       // A second patch replaces only the keys it names.
-      const withTeardown = await runtime.updateSharedProjectSetup(projectId, { teardownWorktree: ['docker compose down'] });
-      expect(withTeardown.shared.teardownWorktree).toEqual(['docker compose down']);
-      expect(withTeardown.shared.setupWorktree).toEqual(['bun install']);
+      const withWait = await runtime.updateSharedProjectSetup(projectId, { setupWorktreeWait: true });
+      expect(withWait.shared.setupWorktreeWait).toBe(true);
+      expect(withWait.shared.setupWorktree).toEqual(['bun install']);
 
-      const emptied = await runtime.updateSharedProjectSetup(projectId, { setupWorktree: [], projectActions: [], teardownWorktree: [] });
+      const emptied = await runtime.updateSharedProjectSetup(projectId, { setupWorktree: [], setupWorktreeWait: null, projectActions: [] });
       expect(emptied.shared.status).toBe('missing');
       await expect(readFile(sharedPath, 'utf8')).rejects.toMatchObject({ code: 'ENOENT' });
       await expect(readFile(path.join(repo, '.pialo'), 'utf8')).rejects.toMatchObject({ code: 'ENOENT' });

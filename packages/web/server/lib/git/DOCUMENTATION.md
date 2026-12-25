@@ -330,63 +330,6 @@ Preview and creation return the filesystem-resolved path Git lists, including wh
 
 Existing sessions keep their stored directory. Pi does not move a session's directory in this stage; open the real worktree path as a project instead.
 
-### Worktree teardown commands
-
-`DELETE /api/git/worktrees` takes an optional `teardownCommand`: the project's
-`teardownWorktree` list joined with `&&`, after the client's trust prompt
-(`resolveWorktreeTeardownCommands` in
-`packages/ui/src/lib/sharedTrustConfirmation.ts`). `POST
-/api/git/worktrees/teardown` runs it alone and removes nothing
-(`teardownWorktree`). An archive uses that route before it archives any session,
-so a failing teardown leaves the sessions alone, and `POST
-/api/git/worktrees/archives` then snapshots what the teardown left; a delete
-with a remote branch uses it the same way before the remote delete. It runs through the same shell runner as the setup
-commands, with the worktree as working directory, stdin closed, and the
-project's current environment (both routes are user actions). The request
-waits for it, so it is stopped after 5 minutes and the removal fails as for any
-other failing command.
-
-- It runs before anything is touched: before the bootstrap record is cleared,
-  the Pi sessions released and `git worktree remove` runs.
-- A failing command throws `Worktree teardown command failed, so the worktree
-  was kept: <output>` with `code: 'WORKTREE_TEARDOWN_FAILED'` and leaves the
-  worktree, its instance and its branch as they were; `<output>` keeps only the
-  last 2000 characters. The routes answer 500 with that text and the code. The
-  delete toasts (the delete dialogs, mobile and the overview) then offer
-  "Delete without teardown", which repeats that delete with the same options
-  and no teardown command, and stay until answered or closed. Only that click
-  skips a teardown.
-- A registered worktree whose folder is already gone skips the teardown, so a
-  folder deleted outside the app stays removable. So does a worktree whose
-  bootstrap failed: its setup commands never ran, and the teardown would run
-  against a checkout that may not have landed. An unregistered leftover never
-  runs it.
-- The client prompts for trust before a shared teardown command. Concurrent deletes in one project share the answer. Server-side cleanups for scheduled tasks and failed session moves carry no teardown command.
-- A delete that also removes the remote branch checks that the remote is
-  ready, then runs the teardown alone, then plans and runs the remote delete,
-  then removes the worktree without a teardown command
-  (`runBoundRemoteBranchDelete`'s `beforePlan`). A remote that refuses stops
-  nothing, and a failing teardown never reaches the remote delete.
-
-#### Why a failed teardown keeps the worktree
-
-The commands exist to stop what lives in the folder (a Docker stack, a dev
-server). Deleting it anyway leaves that process running against a folder that is
-gone, or fails `git worktree remove` halfway. A failed removal already restores
-the sessions archived for it (`packages/ui/src/lib/worktrees/worktreeRemovalFlow.ts`),
-so keeping the worktree fits the existing failure path. The command list is
-shared with the whole team, so one broken command must not block a delete:
-"Delete without teardown" lets the user go on, and only by hand.
-
-#### Why the client's rollbacks still run teardown
-
-A worktree removed because session creation, a session move or an archive
-restore failed right after creating it has run its setup commands, which may
-have started what the teardown stops. Skipping the teardown there would leave
-that running with nothing on screen; a failing teardown leaves a worktree the
-user sees and can delete. A worktree whose bootstrap failed is the exception
-above.
-
 ### Worktree removal with .git directory symlinks
 
 Server removal supports the `.git` directory symlinks used by git-annex. Only a
@@ -942,16 +885,11 @@ The subagent host reads the bootstrap status after that wait, refuses a `failed`
 - **清理绝不回滚已成功的合并。** 任一前置检查不满足时返回 `skipped` 与原因；合并结果和分支都保留。
 - **五道检查按顺序执行。** 源路径不是主工作区、不是已配置项目根或其祖先；在 `git worktree list` 中登记且未锁定、检出分支仍是整合的分支（detached HEAD 的空分支名视为不匹配并跳过）；工作区干净（`.gitignore` 忽略的产物不算脏）；已初始化子模块内部也干净；`computeIntegratePlan` 复核为零未合入提交；工作树内没有忙碌会话。
 - **先迁会话，再删目录。** 会话迁移失败直接返回 `failed` 并保留工作树。迁移保留 monorepo 子目录相对路径：目标项目下存在同名子目录时迁到对应子目录，否则回退到项目根。
-- **删除分两步。** 先 `removeWorktree(..., { deleteLocalBranch: false, teardownCommand })`，成功后单独尝试删除本地分支。远端默认分支、被其他 worktree 检出的分支或删除失败都只把 `branchDeleted` 置为 `false`，不把已删工作树误报成异常。
-- **teardown 走项目信任边界。** 清理读取项目 setup 的 `teardownWorktree`；未受信任的仓库只执行个人 teardown，不执行共享脚本。
+- **删除分两步。** 先 `removeWorktree(..., { deleteLocalBranch: false })`，成功后单独尝试删除本地分支。远端默认分支、被其他 worktree 检出的分支或删除失败都只把 `branchDeleted` 置为 `false`，不把已删工作树误报成异常。
 
 ### 为什么清理不放进 `integrate.ts`
 
-`integrate.ts` 已经依赖 `service.ts` 提供的端口与读写，而清理需要 `removeWorktree`、`deleteBranch` 与项目 setup。放进 `integrate.ts` 会形成 `service -> integrate -> cleanup -> service` 的环。清理独立成模块后，路由和模型过渡器都从上层调用，环消失。
-
-### 为什么 teardown 用路径派生项目 ID
-
-`resolveWorktreeProjectContext` 返回的 `projectID` 是 Git 根提交标识，用于工作树目录命名；个人项目配置存储在 `path_<base64url>` 派生的文件下，共享 `.pialo/project.json` 也需要由路径派生 ID 解析。清理因此用 `createProjectIdFromPath(realpath(primaryWorktree))` 读取 setup，并把项目路径传给 teardown 解析器替换 `$ROOT_PROJECT_PATH` 与 `$ROOT_WORKTREE_PATH`。
+`integrate.ts` 已经依赖 `service.ts` 提供的端口与读写，而清理需要 `removeWorktree` 与 `deleteBranch`。放进 `integrate.ts` 会形成 `service -> integrate -> cleanup -> service` 的环。清理独立成模块后，路由和模型过渡器都从上层调用，环消失。
 
 ### 为什么冲突时把清理选择写进标记
 

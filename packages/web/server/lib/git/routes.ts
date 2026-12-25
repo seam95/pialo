@@ -46,7 +46,7 @@ type UncheckedFields = {
   readonly branch?: unknown; readonly message?: unknown; readonly addAll?: unknown; readonly files?: unknown;
   readonly stageFiles?: unknown; readonly branches?: unknown; readonly name?: unknown; readonly startPoint?: unknown;
   readonly force?: unknown; readonly oldName?: unknown; readonly newName?: unknown; readonly hash?: unknown;
-  readonly mode?: unknown; readonly deleteLocalBranch?: unknown; readonly teardownCommand?: unknown;
+  readonly mode?: unknown; readonly deleteLocalBranch?: unknown;
   readonly ref?: unknown; readonly id?: unknown; readonly sessionIds?: unknown; readonly title?: unknown;
   readonly deleteBranch?: unknown; readonly worktreeRoot?: unknown; readonly user?: unknown;
   readonly login?: unknown; readonly username?: unknown;
@@ -184,7 +184,6 @@ export function registerGitRoutes(app: Application, {
   const nonRepoStatus = (): NonRepositoryStatus => ({ current: '', tracking: null, ahead: 0, behind: 0, files: [], isClean: true });
   const nonRepoStatusPayload = () => ({ isGitRepository: false, ...nonRepoStatus() });
 
-  const worktreeTeardownCodeOf = <Cause>(error: Cause) => (errorFields(error)?.code === 'WORKTREE_TEARDOWN_FAILED' ? 'WORKTREE_TEARDOWN_FAILED' : undefined);
 
   const NETWORK_ERROR_MESSAGES = {
     NOT_FOUND: 'Git network operation was not found',
@@ -1642,29 +1641,11 @@ export function registerGitRoutes(app: Application, {
       const worktreeDirectory = textOf(body?.directory) ?? '';
       if (!worktreeDirectory) return res.status(400).json({ error: 'worktree directory is required' });
       if (!(worktreeBootstrapStore?.remove instanceof Function)) return res.status(501).json({ error: 'Worktree bootstrap storage is not available' });
-      const result = await removeWorktree(directory, { directory: worktreeDirectory, deleteLocalBranch: body?.deleteLocalBranch === true, force: body?.force !== false, teardownCommand: z.string().safeParse(body?.teardownCommand).data, disposeInstance: instanceDisposer() }, { bootstrapStore: worktreeBootstrapStore });
+      const result = await removeWorktree(directory, { directory: worktreeDirectory, deleteLocalBranch: body?.deleteLocalBranch === true, force: body?.force !== false, disposeInstance: instanceDisposer() }, { bootstrapStore: worktreeBootstrapStore });
       res.json({ success: Boolean(result) });
     } catch (error) {
       console.error('Failed to remove worktree:', error);
-      res.status(500).json({ error: messageOf(error) || 'Failed to remove worktree', code: worktreeTeardownCodeOf(error) });
-    }
-  }));
-
-  app.post('/api/git/worktrees/teardown', userAction(async (req, res) => {
-    const { teardownWorktree } = await getGitLibraries();
-    const directory = resolveDirectoryQuery(req.query.directory);
-    if (!directory) return res.status(400).json({ error: 'directory parameter is required' });
-    const worktreeDirectory = z.string().min(1).safeParse(fieldsOf(req.body)?.directory).data;
-    if (!worktreeDirectory) return res.status(400).json({ error: 'worktree directory is required' });
-    try {
-      await teardownWorktree(directory, {
-        directory: worktreeDirectory,
-        teardownCommand: z.string().safeParse(fieldsOf(req.body)?.teardownCommand).data,
-      });
-      res.json({ success: true });
-    } catch (error) {
-      console.error('Failed to tear down worktree:', error);
-      res.status(500).json({ error: messageOf(error) || 'Failed to tear down worktree', code: worktreeTeardownCodeOf(error) });
+      res.status(500).json({ error: messageOf(error) || 'Failed to remove worktree' });
     }
   }));
 

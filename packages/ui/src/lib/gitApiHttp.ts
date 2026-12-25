@@ -21,7 +21,6 @@ import type {
   CreateGitWorktreePayload,
   GitWorktreeCreateResult,
   RemoveGitWorktreePayload,
-  TeardownGitWorktreePayload,
   GitWorktreeSnapshotPayload,
   GitWorktreeSnapshotResult,
   ArchiveGitWorktreePayload,
@@ -1490,26 +1489,15 @@ export async function deleteGitWorktree(directory: string, payload: RemoveGitWor
     body: JSON.stringify(payload ?? {}),
   });
 
-  if (!response.ok) await throwWorktreeTeardownAwareError(response, 'Failed to delete worktree');
+  if (!response.ok) await throwWorktreeRequestError(response, 'Failed to delete worktree');
 
   return response.json();
 }
 
-export async function teardownGitWorktree(directory: string, payload: TeardownGitWorktreePayload): Promise<{ success: boolean }> {
-  const response = await runtimeFetch(buildUrl(`${API_BASE}/worktrees/teardown`, directory), {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  });
-  if (!response.ok) await throwWorktreeTeardownAwareError(response, 'Failed to tear down worktree');
-  return response.json();
-}
-
-const throwWorktreeTeardownAwareError = async (response: Response, fallback: string): Promise<never> => {
-  const body = z.object({ error: z.string().optional(), code: z.string().optional() }).catch({})
+const throwWorktreeRequestError = async (response: Response, fallback: string): Promise<never> => {
+  const body = z.object({ error: z.string().optional() }).catch({})
     .parse(await response.json().catch(() => null));
-  const message = body.error || response.statusText || fallback;
-  throw body.code ? new GitWorktreeRequestError(body.code, message, response.status) : new Error(message);
+  throw new Error(body.error || response.statusText || fallback);
 };
 
 const worktreeTitleResultSchema = z.object({ title: z.string(), branch: z.string() });

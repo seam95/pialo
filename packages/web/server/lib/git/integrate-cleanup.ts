@@ -4,7 +4,6 @@ import path from 'node:path';
 import { computeIntegratePlan } from './integrate.js';
 import { integrateGit } from './integrate-git-port.js';
 import { checkoutIsEmptyOfSessions, relocateSessionsOutOfCheckout, type IntegrateSessionManager } from './integrate-sessions.js';
-import { createProjectIdFromPath } from '../projects/project-id.js';
 import { deleteBranch, removeWorktree, resolveWorktreeProjectContext } from './service.js';
 import type { BootstrapStore } from './service-contracts.js';
 
@@ -32,7 +31,6 @@ export interface IntegrateCleanupInput {
 export interface IntegrateCleanupDependencies {
   sessionManager: IntegrateSessionManager;
   bootstrapStore?: BootstrapStore | undefined;
-  readTeardownCommand?: ((projectID: string, projectPath: string) => Promise<string | undefined>) | undefined;
   isCheckoutBusy?: ((directory: string, excludeSessionIds: readonly string[]) => boolean | Promise<boolean>) | undefined;
   projectRoots?: (() => readonly string[] | Promise<readonly string[]>) | undefined;
   log?: { warn: (message: string, error?: Error) => void };
@@ -161,10 +159,6 @@ export const cleanupIntegratedWorktree = async (
   }
 
   const projectPath = canonicalPath(primaryWorktree);
-  const teardownCommand = await dependencies.readTeardownCommand?.(
-    createProjectIdFromPath(projectPath),
-    projectPath,
-  ).catch(() => undefined);
   let relocatedSessionIds: string[] = [];
   try {
     const relocated = await relocateSessionsOutOfCheckout(directory, {
@@ -191,7 +185,6 @@ export const cleanupIntegratedWorktree = async (
       directory,
       deleteLocalBranch: false,
       force: submodules,
-      teardownCommand,
     }, dependencies.bootstrapStore === undefined ? {} : { bootstrapStore: dependencies.bootstrapStore });
   } catch (error) {
     return failed(directory, error instanceof Error ? error.message : String(error));

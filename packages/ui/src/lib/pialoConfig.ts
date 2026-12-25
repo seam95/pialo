@@ -47,7 +47,6 @@ const sharedSchema = z.object({
   path: z.string(),
   setupWorktree: z.array(z.string()),
   setupWorktreeWait: z.boolean().nullable(),
-  teardownWorktree: z.array(z.string()).default([]),
   projectActions: z.array(projectActionSchema),
 });
 
@@ -55,7 +54,6 @@ const personalSchema = z.object({
   setupWorktree: z.array(z.string()),
   setupWorktreeWait: z.boolean().nullable(),
   setupWorktreeMode: z.enum(['append', 'replace']),
-  teardownWorktree: z.array(z.string()).default([]),
   createWorktreeCommand: z.string().default(''),
   planModeDirectory: z.string().optional(),
   projectActions: z.array(projectActionSchema),
@@ -68,7 +66,6 @@ const projectSetupSchema = z.object({
   trust: z.object({ hash: z.string().nullable(), trusted: z.boolean() }),
   setupWorktree: z.array(z.string()),
   setupWorktreeWait: z.boolean(),
-  teardownWorktree: z.array(z.string()).default([]),
   projectActions: z.array(projectActionSchema.extend({ source: sourceSchema })),
   projectActionsPrimaryId: z.string().nullable(),
   shared: sharedSchema,
@@ -81,7 +78,6 @@ export type ProjectSetupPatch = Partial<{
   setupWorktree: string[];
   setupWorktreeWait: boolean;
   setupWorktreeMode: 'append' | 'replace';
-  teardownWorktree: string[];
   createWorktreeCommand: string;
   planModeDirectory: string | null;
   projectActions: PialoProjectAction[];
@@ -94,7 +90,6 @@ const EMPTY_PROJECT_SETUP: ProjectSetup = {
   trust: { hash: null, trusted: true },
   setupWorktree: [],
   setupWorktreeWait: false,
-  teardownWorktree: [],
   projectActions: [],
   projectActionsPrimaryId: null,
   shared: {
@@ -102,14 +97,12 @@ const EMPTY_PROJECT_SETUP: ProjectSetup = {
     path: '.pialo/project.json',
     setupWorktree: [],
     setupWorktreeWait: null,
-    teardownWorktree: [],
     projectActions: [],
   },
   personal: {
     setupWorktree: [],
     setupWorktreeWait: null,
     setupWorktreeMode: 'append',
-    teardownWorktree: [],
     createWorktreeCommand: '',
     projectActions: [],
     projectActionsPrimaryId: null,
@@ -179,7 +172,6 @@ export async function updateProjectSetup(project: ProjectRef, patch: ProjectSetu
 export type SharedProjectSetupPatch = Partial<{
   setupWorktree: string[];
   setupWorktreeWait: boolean | null;
-  teardownWorktree: string[];
   projectActions: PialoProjectAction[];
 }>;
 

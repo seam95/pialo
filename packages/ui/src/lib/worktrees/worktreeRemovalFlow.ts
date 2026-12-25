@@ -2,21 +2,6 @@ import type { Session } from '@/lib/pi/model';
 import { normalizePath } from '@/lib/pathNormalization';
 import { checkoutHoldsDirectory } from '@/lib/worktrees/worktreePaths';
 
-export const isWorktreeTeardownFailure = (error: Error): boolean => (
-  'code' in error && error.code === 'WORKTREE_TEARDOWN_FAILED'
-);
-
-export const deleteWithoutTeardownToast = (
-  error: Error,
-  label: string,
-  retryWithoutTeardown: () => void,
-  isStartRuntime: () => boolean,
-): { action: { label: string; onClick: () => void }; duration: number } | undefined => (
-  isWorktreeTeardownFailure(error)
-    ? { action: { label, onClick: () => { if (isStartRuntime()) retryWithoutTeardown(); } }, duration: Infinity }
-    : undefined
-);
-
 export type SessionArchiveResult = {
   archivedIds: string[];
   failedIds: string[];

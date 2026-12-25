@@ -10,14 +10,13 @@ import { cn } from '@/lib/utils';
 import { normalizePath as normalizePathImpl } from '@/lib/pathNormalization';
 import { canDeleteWorktreeBranch, checkUncommittedChanges, type UncommittedChangesCheck } from '@/lib/worktrees/worktreeStatus';
 import { getWorktreeDisplayName, removeProjectWorktree, type ProjectRef } from '@/lib/worktrees/worktreeManager';
-import { deleteWithoutTeardownToast } from '@/lib/worktrees/worktreeRemovalFlow';
 import { checkoutHoldsDirectory } from '@/lib/worktrees/worktreePaths';
 import { markWorktreeRemoving } from '@/lib/worktrees/worktreeRemovalState';
-import { archiveWorktreeSessionsThenRemove, readSessionsInWorktree, withSessionsNowInWorktree } from '@/lib/worktrees/worktreeUse';
+import { archiveWorktreeSessionsThenRemove } from '@/lib/worktrees/worktreeUse';
 import { useDirectoryStore } from '@/stores/useDirectoryStore';
 import { useGlobalSessionsStore } from '@/stores/useGlobalSessionsStore';
 import { useSessionUIStore } from '@/sync/session-ui-store';
-import { useAllLiveSessions, useSyncRuntime } from '@/sync/sync-context';
+import { useAllLiveSessions } from '@/sync/sync-context';
 import type { WorktreeMetadata } from '@/types/worktree';
 
 type MobileDeleteWorktreeDialogProps = {
@@ -44,7 +43,6 @@ export const MobileDeleteWorktreeDialog: React.FC<MobileDeleteWorktreeDialogProp
 }) => {
   const { t } = useI18n();
   const liveSessions = useAllLiveSessions();
-  const { childStores } = useSyncRuntime();
   const globalActiveSessions = useGlobalSessionsStore((state) => state.activeSessions);
   const archiveSessions = useSessionUIStore((state) => state.archiveSessions);
   const unarchiveSessions = useSessionUIStore((state) => state.unarchiveSessions);
@@ -79,8 +77,6 @@ export const MobileDeleteWorktreeDialog: React.FC<MobileDeleteWorktreeDialogProp
     return Array.from(merged.values());
   }, [globalActiveSessions, liveSessions, worktreePath]);
 
-  const readSessionsNowInWorktree = React.useCallback((path: string): Session[] => readSessionsInWorktree(childStores, path), [childStores]);
-
   React.useEffect(() => {
     if (!open) {
       setDeleteLocalBranch(false);
@@ -104,10 +100,9 @@ export const MobileDeleteWorktreeDialog: React.FC<MobileDeleteWorktreeDialogProp
     };
   }, [open, worktree?.path]);
 
-  const removeWorktree = React.useCallback(async (target: WorktreeMetadata, skipTeardown: boolean, discardChanges: boolean): Promise<boolean> => {
+  const removeWorktree = React.useCallback(async (target: WorktreeMetadata, discardChanges: boolean): Promise<boolean> => {
     const removedHere = await removeProjectWorktree(project, target, {
       deleteLocalBranch: canDeleteBranch && deleteLocalBranch,
-      skipTeardown,
       discardChanges,
     });
 
@@ -116,58 +111,50 @@ export const MobileDeleteWorktreeDialog: React.FC<MobileDeleteWorktreeDialogProp
     }
     return true;
   }, [deleteLocalBranch, canDeleteBranch, project, worktreePath]);
-  const removeWorktreeInBackground = React.useCallback((target: WorktreeMetadata, sessionIds: string[], discardChanges: boolean) => {
+  const removeWorktreeInBackground = React.useCallback(async (target: WorktreeMetadata, sessionIds: string[], discardChanges: boolean) => {
     const name = getWorktreeDisplayName(target);
-    const run = async (skipTeardown: boolean, attemptSessionIds: string[]): Promise<void> => {
-      const toastId = toast.loading(t('sessions.sidebar.sessionDialogs.worktree.removingTitle', { name }));
-      const removal = markWorktreeRemoving(target.path);
-      try {
-        const result = await archiveWorktreeSessionsThenRemove(target.path, {
-          sessionIds: attemptSessionIds,
-          removeWorktree: () => removeWorktree(target, skipTeardown, discardChanges),
-          archiveSessions,
-          restoreSessions: (ids) => unarchiveSessions(ids, { undo: true }),
-        });
-        if (!result.removed) {
-          toast.dismiss(toastId);
-          return;
-        }
-        const { failedIds } = result.archive;
-        if (failedIds.length > 0) {
-          toast.error(
-            failedIds.length === 1
-              ? t('sessions.sidebar.bulkActions.failedArchiveSingle', { count: failedIds.length })
-              : t('sessions.sidebar.bulkActions.failedArchivePlural', { count: failedIds.length }),
-            { id: toastId, description: t('sessions.sidebar.dialogs.deleteResult.tryAgain') },
-          );
-          return;
-        }
-
-        toast.success(t('sessions.sidebar.sessionDialogs.worktree.removed'), { id: toastId, description: name });
-        onDeleted?.();
-      } catch (error) {
-        const description = error instanceof Error
-          ? error.message
-          : t('sessions.sidebar.dialogs.deleteResult.tryAgain');
-        toast.error(t('sessions.sidebar.sessionDialogs.worktree.errorRemoveTitle'), {
-          id: toastId,
-          description,
-          ...(error instanceof Error
-            ? deleteWithoutTeardownToast(error, t('sessions.sidebar.sessionDialogs.worktree.deleteWithoutTeardown'), () => {
-              void run(true, withSessionsNowInWorktree(attemptSessionIds, target.path));
-            }, removal.isCurrent)
-            : undefined),
-        });
-      } finally {
-        removal.clear();
+    const toastId = toast.loading(t('sessions.sidebar.sessionDialogs.worktree.removingTitle', { name }));
+    const removal = markWorktreeRemoving(target.path);
+    try {
+      const result = await archiveWorktreeSessionsThenRemove(target.path, {
+        sessionIds,
+        removeWorktree: () => removeWorktree(target, discardChanges),
+        archiveSessions,
+        restoreSessions: (ids) => unarchiveSessions(ids, { undo: true }),
+      });
+      if (!result.removed) {
+        toast.dismiss(toastId);
+        return;
       }
-    };
-    void run(false, sessionIds);
-  }, [archiveSessions, onDeleted, project.path, readSessionsNowInWorktree, removeWorktree, t, unarchiveSessions]);
+      const { failedIds } = result.archive;
+      if (failedIds.length > 0) {
+        toast.error(
+          failedIds.length === 1
+            ? t('sessions.sidebar.bulkActions.failedArchiveSingle', { count: failedIds.length })
+            : t('sessions.sidebar.bulkActions.failedArchivePlural', { count: failedIds.length }),
+          { id: toastId, description: t('sessions.sidebar.dialogs.deleteResult.tryAgain') },
+        );
+        return;
+      }
+
+      toast.success(t('sessions.sidebar.sessionDialogs.worktree.removed'), { id: toastId, description: name });
+      onDeleted?.();
+    } catch (error) {
+      const description = error instanceof Error
+        ? error.message
+        : t('sessions.sidebar.dialogs.deleteResult.tryAgain');
+      toast.error(t('sessions.sidebar.sessionDialogs.worktree.errorRemoveTitle'), {
+        id: toastId,
+        description,
+      });
+    } finally {
+      removal.clear();
+    }
+  }, [archiveSessions, onDeleted, removeWorktree, t, unarchiveSessions]);
 
   const handleConfirm = () => {
     if (!worktree || isProcessing || uncommittedCheck === 'checking') return;
-    removeWorktreeInBackground(worktree, linkedSessions.map((session) => session.id), uncommittedCheck !== 'clean' || unpushedSubmodules.length > 0);
+    void removeWorktreeInBackground(worktree, linkedSessions.map((session) => session.id), uncommittedCheck !== 'clean' || unpushedSubmodules.length > 0);
     onClose();
   };
 

@@ -16,7 +16,6 @@ const setup: ProjectSetup = {
   trust: { hash: 'sha256:fixture', trusted: false },
   setupWorktree: ['true'],
   setupWorktreeWait: false,
-  teardownWorktree: [],
   projectActions: [],
   projectActionsPrimaryId: null,
   shared: {
@@ -24,14 +23,12 @@ const setup: ProjectSetup = {
     path: '.pialo/project.json',
     setupWorktree: ['true'],
     setupWorktreeWait: null,
-    teardownWorktree: [],
     projectActions: [],
   },
   personal: {
     setupWorktree: [],
     setupWorktreeWait: null,
     setupWorktreeMode: 'append',
-    teardownWorktree: [],
     createWorktreeCommand: '',
     projectActions: [],
     projectActionsPrimaryId: null,

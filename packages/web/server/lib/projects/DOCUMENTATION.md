@@ -20,12 +20,12 @@ that writes it:
 | Keys | Owner | Reached through |
 |---|---|---|
 | `version`, `scheduledTasks`, `scheduledWorktreeCleanups` | `project-config.js` (scheduled-task runtime) | `/api/projects/:projectId/scheduled-tasks/*` and internal cleanup recovery |
-| `setup-worktree`, `setup-worktree-wait`, `teardownWorktree`, `createWorktreeCommand`, `projectActions`, `projectActionsPrimaryId`, `projectPath` | `project-setup.js` via `readProjectSetup` / `updateProjectSetup` on the same runtime | `GET/PUT /api/projects/:projectId/config` (`routes.js`) |
+| `setup-worktree`, `setup-worktree-wait`, `createWorktreeCommand`, `projectActions`, `projectActionsPrimaryId`, `projectPath` | `project-setup.js` via `readProjectSetup` / `updateProjectSetup` on the same runtime | `GET/PUT /api/projects/:projectId/config` (`routes.js`) |
 
 A project's environment variables and environment command are not in this file either: values can be secrets, so they live in `environment.json` (mode 0600, `packages/web/server/lib/environment`).
 
 A second, optional source is the team's shared file, `<repo>/.pialo/project.json`
-(`version: 1`; `setupWorktree`, `setupWorktreeWait`, `teardownWorktree`, `projectActions`,
+(`version: 1`; `setupWorktree`, `setupWorktreeWait`, `projectActions`,
 and `magicPrompts`, which `../magic-prompts` owns). The server reads it from the checkout the project id names
 (`projectPathFromId`). `GET /api/projects/:projectId/config`
 returns one merged view: what runs at the top level, plus `shared` and `personal`
@@ -35,7 +35,6 @@ blocks so a page can edit the personal file without copying a teammate's entry i
 |---|---|
 | `setupWorktree` | shared first, then personal; personal `setupWorktreeMode: "replace"` uses the personal list only |
 | `setupWorktreeWait` | personal when the personal file sets it, else shared, else `false` |
-| `teardownWorktree` | shared first, then personal; `setupWorktreeMode` does not apply, so a user who skips the team's setup still stops what the team's setup may have started |
 | `projectActions` | union by `id`; a personal action replaces the shared one with the same id; ids in personal `hiddenSharedActionIds` are dropped; every entry carries `source` |
 | `projectActionsPrimaryId` | personal only |
 | `createWorktreeCommand` | personal only (`personal.createWorktreeCommand`, `''` when unset); see below |
@@ -91,11 +90,9 @@ and removes the file when only `version` is left.
 Shared setup commands and shared actions run on the machine of whoever pulls
 the repo, so they run only after the user has seen them. The view carries
 `trust: { hash, trusted }`: `hash` is `sharedTrustHashOf(shared)`, a SHA-256
-over the executable parts (`setupWorktree`, `teardownWorktree` when it is not
-empty, and each action's `id`, `command`, `runIn`, actions sorted by id; names
-and icons do not count), or `null` when nothing executes. An empty teardown list
-stays out of the hashed document, so an answer recorded before teardown
-commands existed still matches. `trusted` is true when nothing executes or the personal
+over the executable parts (`setupWorktree` and each action's `id`, `command`,
+`runIn`, actions sorted by id; names and icons do not count), or `null` when
+nothing executes. `trusted` is true when nothing executes or the personal
 file's `sharedTrust.hash` equals the current hash, so a pull that changes a
 command brings the prompt back. The client records an answer with a PUT of
 `sharedTrustHash` (`null` forgets it). The prompt itself lives in the shared
@@ -195,14 +192,14 @@ top-level document. Setup normalization validates only the keys it owns.
 Magic Prompts receives the original JSON entries and checks its own key before
 using it. The shared setup writer keeps the other keys through a repair.
 
-### Why removed `draftStarters` survives in old files
+### Why removed `draftStarters` and `teardownWorktree` survive in old files
 
-Starter pins were removed with the row that managed them, so the key is no
-longer part of this module's setup. An existing `.pialo/project.json` keeps it
-as any other foreign key: parsing ignores it, the merge never sees it, and a
-later setup save writes it back unchanged. Deleting it would edit a file a team
-committed on behalf of a feature this version no longer has. A file whose only
-remaining content is that key therefore counts as non-empty and stays put when
+Starter pins and worktree teardown commands were removed, so those keys are no
+longer part of this module's setup. An existing `.pialo/project.json` keeps them
+as any other foreign key: parsing ignores them, the merge never sees them, and a
+later setup save writes them back unchanged. Deleting them would edit a file a team
+committed on behalf of features this version no longer has. A file whose only
+remaining content is one of those keys therefore counts as non-empty and stays put when
 the setup keys are cleared.
 
 ### Why task text over a limit is rejected instead of truncated

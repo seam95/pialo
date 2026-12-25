@@ -1,7 +1,5 @@
 
-import { fetchProjectSetup, getProjectSetup, updateProjectSetup, type ProjectRef, type ProjectSetup } from './pialoConfig';
-import { captureRuntimeInstance } from './runtime-switch';
-import { WorktreeKeepStoppedError } from './worktrees/worktreeRemovalFlow';
+import { getProjectSetup, updateProjectSetup, type ProjectRef, type ProjectSetup } from './pialoConfig';
 
 export type SharedTrustChoice = 'trust' | 'skip' | 'cancel';
 
@@ -14,15 +12,12 @@ type PendingSharedTrustRequest = {
   sharedPath: string;
   runsIn: SharedTrustRunsIn;
   dismissChoice: SharedTrustDismissChoice;
-  awaitedAnswer: Promise<SharedTrustChoice> | null;
   setupCommands: string[];
-  teardownCommands: string[];
   actions: Array<{ id: string; name: string; command: string }>;
   resolve: (choice: SharedTrustChoice) => void;
 };
 
 let pendingRequest: PendingSharedTrustRequest | null = null;
-const pendingTeardownAnswers = new Map<string, { isCurrent: () => boolean; answer: Promise<SharedTrustChoice> }>();
 const listeners = new Set<() => void>();
 
 const emitChange = (): void => {
@@ -45,19 +40,12 @@ export const settleSharedTrustConfirmation = (choice: SharedTrustChoice): void =
   request?.resolve(choice);
 };
 
-const askForTrust = async (
+const askForTrust = (
   project: ProjectRef,
   setup: ProjectSetup,
   runsIn: SharedTrustRunsIn,
   dismissChoice: SharedTrustDismissChoice,
-  { teardown = false, isCurrent = () => true }: { teardown?: boolean; isCurrent?: () => boolean } = {},
 ): Promise<SharedTrustChoice> => {
-  while (pendingRequest?.awaitedAnswer) {
-    await pendingRequest.awaitedAnswer;
-  }
-  if (!isCurrent()) {
-    return dismissChoice;
-  }
   if (pendingRequest) {
     pendingRequest.resolve(pendingRequest.dismissChoice);
   }
@@ -68,9 +56,7 @@ const askForTrust = async (
     sharedPath: setup.shared.path,
     runsIn,
     dismissChoice,
-    awaitedAnswer: teardown ? answer : null,
     setupCommands: setup.shared.setupWorktree,
-    teardownCommands: setup.shared.teardownWorktree,
     actions: setup.shared.projectActions.map(({ id, name, command }) => ({ id, name, command })),
     resolve,
   };
@@ -83,17 +69,13 @@ const answerSharedTrust = async (
   setup: ProjectSetup,
   runsIn: SharedTrustRunsIn,
   dismissChoice: SharedTrustDismissChoice,
-  options?: { teardown?: boolean; isCurrent?: () => boolean },
 ): Promise<SharedTrustChoice> => {
   if (setup.trust.trusted || setup.trust.hash === null) {
     return 'trust';
   }
-  const choice = await askForTrust(project, setup, runsIn, dismissChoice, options);
+  const choice = await askForTrust(project, setup, runsIn, dismissChoice);
   if (choice !== 'trust') {
     return choice;
-  }
-  if (options?.isCurrent?.() === false) {
-    return dismissChoice;
   }
   const recorded = await updateProjectSetup(project, { sharedTrustHash: setup.trust.hash });
   if (!recorded) {
@@ -128,34 +110,6 @@ export const resolveWorktreeSetupCommands = async (project: ProjectRef, runsIn: 
 
 export const resolveWorktreeSetupCommandsOrCancel = async (project: ProjectRef, runsIn: SharedTrustRunsIn = 'machine'): Promise<string[] | null> => {
   return resolveWorktreeSetupCommandsForDismissal(project, runsIn, 'cancel');
-};
-
-export const resolveWorktreeTeardownCommands = async (project: ProjectRef, { ask = true }: { ask?: boolean } = {}): Promise<string[]> => {
-  const isCurrent = captureRuntimeInstance();
-  const assertCurrent = () => {
-    if (!isCurrent()) throw new WorktreeKeepStoppedError('switched');
-  };
-  const setup = await fetchProjectSetup(project);
-  assertCurrent();
-  if (setup.shared.teardownWorktree.length === 0) {
-    return setup.teardownWorktree;
-  }
-  if (!ask && !setup.trust.trusted) {
-    throw new Error('The repository\'s teardown commands are not trusted yet, so the worktree was kept. Archive or delete it yourself to review them.');
-  }
-  const key = `${project.path}\n${setup.trust.hash}`;
-  let pending = pendingTeardownAnswers.get(key);
-  if (!pending?.isCurrent()) {
-    const answer: Promise<SharedTrustChoice> = answerSharedTrust(project, setup, 'machine', 'skip', { teardown: true, isCurrent })
-      .finally(() => { if (pendingTeardownAnswers.get(key)?.answer === answer) pendingTeardownAnswers.delete(key); });
-    pending = { isCurrent, answer };
-    pendingTeardownAnswers.set(key, pending);
-  }
-  const choice = await pending.answer;
-  assertCurrent();
-  return choice === 'trust'
-    ? setup.teardownWorktree
-    : setup.personal.teardownWorktree;
 };
 
 export const resetSharedSetupTrust = (project: ProjectRef): Promise<boolean> => (

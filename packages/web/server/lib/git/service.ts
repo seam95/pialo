@@ -5676,38 +5676,6 @@ const removeGitWorktreeWhenFree = createGitWorktreeRemoval({
   },
 });
 
-const WORKTREE_TEARDOWN_TIMEOUT_MS = 5 * 60 * 1000;
-const WORKTREE_TEARDOWN_OUTPUT_MAX_CHARS = 2000;
-
-const WORKTREE_TEARDOWN_FAILED = 'WORKTREE_TEARDOWN_FAILED';
-
-const runWorktreeTeardown = async (worktreeDirectory: string, command: string | undefined) => {
-  if (!String(command || '').trim()) return;
-  if (!(await checkPathExists(worktreeDirectory))) return;
-  const bootstrap = worktreeBootstrapState.get(await toCanonicalBootstrapStateKey(worktreeDirectory));
-  if (bootstrap?.status === WORKTREE_BOOTSTRAP_FAILED) return;
-  const result = await runWorktreeStartCommand(worktreeDirectory, command, { timeoutMs: WORKTREE_TEARDOWN_TIMEOUT_MS });
-  if (!result.success) {
-    const shown = shownCommandFailure(result, WORKTREE_TEARDOWN_OUTPUT_MAX_CHARS);
-    throw Object.assign(new Error(`Worktree teardown command failed, so the worktree was kept: ${shown}`), { code: WORKTREE_TEARDOWN_FAILED });
-  }
-};
-
-export async function teardownWorktree(directory: string, input: WorktreeRemovalInput = {}) {
-  const targetDirectory = input?.directory === undefined ? undefined : normalizeDirectoryPath(input.directory);
-  if (!targetDirectory) throw new Error('Worktree directory is required');
-  const targetCanonical = await canonicalPath(targetDirectory);
-  await waitForActiveWorktreeBootstrap(targetDirectory);
-  await waitForActiveWorktreeBootstrap(targetCanonical);
-  const context = await resolveWorktreeProjectContext(directory, { tolerateWorktreeRootConfigError: true });
-  if (targetCanonical === await canonicalPath(context.primaryWorktree)) {
-    throw new Error('Cannot tear down the primary workspace');
-  }
-  const entry = await findRegisteredWorktree(context.primaryWorktree, targetCanonical);
-  if (entry?.worktree) await runWorktreeTeardown(entry.worktree, input?.teardownCommand);
-  return true;
-}
-
 export async function removeWorktree(directory: string, input: WorktreeRemovalInput = {}, { bootstrapStore }: BootstrapOptions = {}) {
   const targetDirectory = input?.directory === undefined ? undefined : normalizeDirectoryPath(input.directory);
   if (!targetDirectory) {
@@ -5764,8 +5732,6 @@ export async function removeWorktree(directory: string, input: WorktreeRemovalIn
     await removeManagedOrphan({ registered: false });
     return true;
   }
-
-  await runWorktreeTeardown(matchedEntry.worktree, input?.teardownCommand);
 
   await clearWorktreeBootstrapState(matchedEntry.worktree, bootstrapStore);
   const createdByCommand = await readWorktreeCreatedByCommand(matchedEntry.worktree);

@@ -28,7 +28,6 @@ describe('project settings search targets', () => {
     expect(projectSettingsTabForSearchTarget('projects.actions')).toBe('workflow');
     expect(projectSettingsTabForSearchTarget('projects.worktree')).toBe('workflow');
     expect(projectSettingsTabForSearchTarget('projects.worktree.create')).toBe('workflow');
-    expect(projectSettingsTabForSearchTarget('projects.worktree.teardown')).toBe('workflow');
   });
 
   test('every project search target below the header opens a tab', () => {

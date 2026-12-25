@@ -15,15 +15,14 @@ const setupWith = (commands: string[]) => ({
   trust: { hash: null, trusted: true },
   setupWorktree: commands,
   setupWorktreeWait: false,
-  teardownWorktree: [],
   projectActions: [],
   projectActionsPrimaryId: null,
   shared: {
     status: 'missing', path: '.pialo/project.json', setupWorktree: [], setupWorktreeWait: null,
-    teardownWorktree: [], projectActions: [],
+    projectActions: [],
   },
   personal: {
-    setupWorktree: commands, setupWorktreeWait: null, setupWorktreeMode: 'append', teardownWorktree: [],
+    setupWorktree: commands, setupWorktreeWait: null, setupWorktreeMode: 'append',
     createWorktreeCommand: '', projectActions: [], projectActionsPrimaryId: null,
     hiddenSharedActionIds: [], sharedTrust: null,
   },

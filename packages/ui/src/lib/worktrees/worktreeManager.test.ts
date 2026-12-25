@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, mock, spyOn, test } from 'bun:test';
 import { Window } from 'happy-dom';
-import type { GitWorktreeCreateResult, RemoveGitWorktreePayload, TeardownGitWorktreePayload } from '@/lib/api/types';
+import type { GitWorktreeCreateResult, RemoveGitWorktreePayload } from '@/lib/api/types';
 import { switchRuntimeEndpoint } from '@/lib/runtime-switch';
 import type { WorktreeMetadata } from '@/types/worktree';
 
@@ -33,10 +33,6 @@ const bootstrapWatcherOptions: Array<{ onReady?: () => void; onFailed?: () => vo
 const warningToasts: string[] = [];
 const infoToasts: string[] = [];
 const removeCalls: Array<{ directory: string; payload: RemoveGitWorktreePayload }> = [];
-const teardownCalls: Array<{ directory: string; payload: TeardownGitWorktreePayload }> = [];
-let teardownImplementation: (() => Promise<{ success: boolean }>) | undefined;
-// The order of what a removal sends out: the teardown alone, the remote delete, the removal.
-const steps: string[] = [];
 
 const sessionState = {
   availableWorktreesByProject: new Map<string, WorktreeMetadata[]>(),
@@ -53,16 +49,6 @@ mock.module('@/lib/pialoConfig', () => ({
   substituteCommandVariables: (command: string) => command,
 }));
 
-let teardownCommands: string[] = [];
-let teardownResolutions = 0;
-mock.module('@/lib/sharedTrustConfirmation', () => ({
-  resolveWorktreeTeardownCommands: async () => {
-    teardownResolutions += 1;
-    return teardownCommands;
-  },
-}));
-const failedBootstraps = new Set<string>();
-
 mock.module('@/components/ui', () => ({
   toast: {
     warning: (message: string) => warningToasts.push(message),
@@ -77,7 +63,7 @@ mock.module('@/lib/i18n', () => ({
 
 mock.module('@/lib/worktrees/worktreeBootstrap', () => ({
   clearWorktreeBootstrapState: mock(),
-  getWorktreeBootstrapState: (directory: string) => (failedBootstraps.has(directory) ? { status: 'failed', phase: 'directory-created', error: null, updatedAt: 1 } : null),
+  getWorktreeBootstrapState: () => null,
   markWorktreeBootstrapPending: mock(),
   setWorktreeBootstrapState: mock(),
   startWorktreeBootstrapWatcher: (directory: string, options?: { onReady?: () => void; onFailed?: () => void }) => {
@@ -133,14 +119,8 @@ mock.module('@/lib/gitApi', () => ({
         return Promise.resolve({ ok: true, errors: [] });
       }),
       remove: mock((directory: string, payload: RemoveGitWorktreePayload) => {
-        steps.push(`remove ${payload.teardownCommand ?? 'without teardown'}`);
         removeCalls.push({ directory, payload });
         return removeImplementation?.() ?? Promise.resolve({ success: true });
-      }),
-      teardown: mock((directory: string, payload: TeardownGitWorktreePayload) => {
-        steps.push(`teardown ${payload.teardownCommand}`);
-        teardownCalls.push({ directory, payload });
-        return teardownImplementation?.() ?? Promise.resolve({ success: true });
       }),
     },
   },
@@ -635,8 +615,6 @@ describe('worktreeManager list invalidation', () => {
         expect(isWorktreeRemoving(target.path)).toBe(true);
         expect(sessionState.availableWorktrees).toEqual([target]);
 
-        // The teardown commands resolve before git is asked.
-        await new Promise((resolve) => setTimeout(resolve, 0));
         answerGit({ success: true });
         await removal;
         expect(isWorktreeRemoving(target.path)).toBe(false);
@@ -655,15 +633,6 @@ describe('worktreeManager list invalidation', () => {
       } finally {
         removeImplementation = undefined;
       }
-    });
-
-    test('a host switch while the teardown commands load sends no removal to the new host', async () => {
-      const removal = removeProjectWorktree({ id: 'path:/repo', path: '/repo' }, target);
-      switchRuntimeEndpoint({ apiBaseUrl: 'http://removal-b.test', runtimeKey: 'removal-b' });
-
-      await expect(removal).rejects.toThrow('The server changed before the worktree was removed');
-      expect(removeCalls).toEqual([]);
-      expect(sessionState.availableWorktrees).toEqual([target]);
     });
 
     for (const late of ['succeeds', 'fails'] as const) {
@@ -694,32 +663,6 @@ describe('worktreeManager list invalidation', () => {
         }
       });
     }
-
-    test('the teardown commands go to the server as one chain that stops at the first failure', async () => {
-      teardownCommands = ['docker compose down', ' rm -f .pid '];
-      removeCalls.length = 0;
-      try {
-        await removeProjectWorktree({ id: 'path:/repo', path: '/repo' }, target);
-        expect(removeCalls.map((call) => call.payload.teardownCommand)).toEqual(['docker compose down && rm -f .pid']);
-      } finally {
-        teardownCommands = [];
-      }
-    });
-
-    test('a checkout whose bootstrap failed is removed without resolving teardown, as the server skips it', async () => {
-      teardownCommands = ['docker compose down'];
-      teardownResolutions = 0;
-      removeCalls.length = 0;
-      failedBootstraps.add(target.path);
-      try {
-        await removeProjectWorktree({ id: 'path:/repo', path: '/repo' }, target);
-        expect(teardownResolutions).toBe(0);
-        expect(removeCalls.map((call) => call.payload.teardownCommand)).toEqual([undefined]);
-      } finally {
-        teardownCommands = [];
-        failedBootstraps.clear();
-      }
-    });
   });
 });
 

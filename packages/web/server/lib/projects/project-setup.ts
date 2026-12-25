@@ -114,7 +114,6 @@ export const projectSetupViewOf = z.unknown().transform((raw): PersonalProjectSe
     setupWorktree: sanitizeSetupCommands(document['setup-worktree']),
     setupWorktreeWait: isBoolean(document['setup-worktree-wait']) ? document['setup-worktree-wait'] : null,
     setupWorktreeMode: isWorktreeMode(document.setupWorktreeMode) ? document.setupWorktreeMode : 'append',
-    teardownWorktree: sanitizeSetupCommands(document.teardownWorktree),
     createWorktreeCommand: sanitizeCreateWorktreeCommand(document.createWorktreeCommand),
     projectActions,
     projectActionsPrimaryId: primaryRaw && projectActions.some((action) => action.id === primaryRaw) ? primaryRaw : null,
@@ -145,10 +144,6 @@ export const projectSetupPatchToStored = z.unknown().transform((patch): StoredPr
   if ('setupWorktreeWait' in patch) {
     if (!isBoolean(patch.setupWorktreeWait)) throw new Error('setupWorktreeWait must be a boolean');
     stored['setup-worktree-wait'] = patch.setupWorktreeWait;
-  }
-  if ('teardownWorktree' in patch) {
-    if (!Array.isArray(patch.teardownWorktree)) throw new Error('teardownWorktree must be an array of commands');
-    stored.teardownWorktree = sanitizeSetupCommands(patch.teardownWorktree);
   }
   if ('createWorktreeCommand' in patch) {
     if (!isText(patch.createWorktreeCommand)) throw new Error('createWorktreeCommand must be a string');
@@ -197,7 +192,7 @@ export const projectSetupPatchToStored = z.unknown().transform((patch): StoredPr
 
 export const SHARED_CONFIG_RELATIVE_PATH = '.pialo/project.json';
 const SHARED_CONFIG_VERSION = 1;
-export const SHARED_SETUP_KEYS = Object.freeze(['version', 'setupWorktree', 'setupWorktreeWait', 'teardownWorktree', 'projectActions']);
+export const SHARED_SETUP_KEYS = Object.freeze(['version', 'setupWorktree', 'setupWorktreeWait', 'projectActions']);
 const SHARED_SETUP_KEY_SET = new Set(SHARED_SETUP_KEYS);
 
 const foreignSharedEntriesOf = (document: SharedProjectDocument) => (
@@ -211,7 +206,6 @@ export const defineOwnEntry = <Value>(target: SharedProjectDocument, key: string
 const EMPTY_SHARED: Readonly<SharedProjectConfig> = Object.freeze({
   setupWorktree: [],
   setupWorktreeWait: null,
-  teardownWorktree: [],
   projectActions: [],
 });
 
@@ -230,7 +224,6 @@ export const parseSharedProjectConfig = (raw: string): Exclude<SharedProjectRead
   const invalid = (reason: string): Extract<SharedProjectRead<JsonObject>, { status: 'invalid' }> => ({ status: 'invalid', reason, document });
   if ('setupWorktree' in parsed && !Array.isArray(parsed.setupWorktree)) return invalid('setupWorktree must be an array');
   if ('setupWorktreeWait' in parsed && !isBoolean(parsed.setupWorktreeWait)) return invalid('setupWorktreeWait must be a boolean');
-  if ('teardownWorktree' in parsed && !Array.isArray(parsed.teardownWorktree)) return invalid('teardownWorktree must be an array');
   if ('projectActions' in parsed && !Array.isArray(parsed.projectActions)) return invalid('projectActions must be an array');
   return {
     status: 'ok',
@@ -238,7 +231,6 @@ export const parseSharedProjectConfig = (raw: string): Exclude<SharedProjectRead
     config: {
       setupWorktree: sanitizeSetupCommands(parsed.setupWorktree),
       setupWorktreeWait: isBoolean(parsed.setupWorktreeWait) ? parsed.setupWorktreeWait : null,
-      teardownWorktree: sanitizeSetupCommands(parsed.teardownWorktree),
       projectActions: sanitizeProjectActions(parsed.projectActions),
     },
   };
@@ -248,7 +240,6 @@ const withSource = (entries: ProjectAction[], source: 'shared' | 'personal') => 
 
 export const sharedTrustHashOf = (shared: SharedProjectConfig) => {
   const commands = shared.setupWorktree;
-  const teardown = shared.teardownWorktree;
   const actions = shared.projectActions
     .map((action) => {
       const executable: Pick<ProjectAction, 'id' | 'command' | 'runIn'> = { id: action.id, command: action.command };
@@ -256,10 +247,8 @@ export const sharedTrustHashOf = (shared: SharedProjectConfig) => {
       return executable;
     })
     .sort((left, right) => (left.id < right.id ? -1 : left.id > right.id ? 1 : 0));
-  if (commands.length === 0 && teardown.length === 0 && actions.length === 0) return null;
-  const executable = teardown.length > 0
-    ? { setupWorktree: commands, projectActions: actions, teardownWorktree: teardown }
-    : { setupWorktree: commands, projectActions: actions };
+  if (commands.length === 0 && actions.length === 0) return null;
+  const executable = { setupWorktree: commands, projectActions: actions };
   const digest = crypto.createHash('sha256').update(JSON.stringify(executable)).digest('hex');
   return `sha256:${digest}`;
 };
@@ -278,7 +267,6 @@ export const mergeProjectSetup = (personal: PersonalProjectSetup, sharedRead: Sh
     setupWorktreeWait: personal.setupWorktreeWait !== null
       ? personal.setupWorktreeWait
       : shared.setupWorktreeWait === true,
-    teardownWorktree: [...shared.teardownWorktree, ...personal.teardownWorktree],
     projectActions: [...withSource(sharedActions, 'shared'), ...withSource(personal.projectActions, 'personal')],
     projectActionsPrimaryId: personal.projectActionsPrimaryId,
     shared: sharedBlockOf(sharedRead, shared),
@@ -301,7 +289,6 @@ const withoutEmptyIcon = (action: ProjectAction) => {
 export const isSharedProjectConfigEmpty = (config: SharedProjectConfig, document: SharedProjectDocument = {}) => (
   config.setupWorktree.length === 0
   && config.setupWorktreeWait === null
-  && config.teardownWorktree.length === 0
   && config.projectActions.length === 0
   && foreignSharedEntriesOf(document).length === 0
 );
@@ -310,7 +297,6 @@ export const serializeSharedProjectConfig = (config: SharedProjectConfig, docume
   const output: SharedProjectDocument = { version: SHARED_CONFIG_VERSION };
   if (config.setupWorktree.length > 0) output.setupWorktree = config.setupWorktree;
   if (config.setupWorktreeWait !== null) output.setupWorktreeWait = config.setupWorktreeWait;
-  if (config.teardownWorktree.length > 0) output.teardownWorktree = config.teardownWorktree;
   if (config.projectActions.length > 0) output.projectActions = sanitizeProjectActions(config.projectActions).map(withoutEmptyIcon);
   for (const [key, value] of foreignSharedEntriesOf(document)) defineOwnEntry(output, key, value);
   return `${JSON.stringify(output, null, 2)}\n`;
@@ -331,10 +317,6 @@ export const applySharedProjectSetupPatch = (current: SharedProjectConfig, patch
   if ('setupWorktreeWait' in patch) {
     if (patch.setupWorktreeWait !== null && !isBoolean(patch.setupWorktreeWait)) throw new Error('setupWorktreeWait must be a boolean or null');
     next.setupWorktreeWait = patch.setupWorktreeWait;
-  }
-  if ('teardownWorktree' in patch) {
-    if (!Array.isArray(patch.teardownWorktree)) throw new Error('teardownWorktree must be an array of commands');
-    next.teardownWorktree = sanitizeSetupCommands(patch.teardownWorktree);
   }
   if ('projectActions' in patch) {
     if (!Array.isArray(patch.projectActions)) throw new Error('projectActions must be an array');

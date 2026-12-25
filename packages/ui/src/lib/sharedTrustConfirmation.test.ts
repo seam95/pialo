@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, mock, test } from 'bun:test';
 
 import type { ProjectSetup } from './pialoConfig';
-import { switchRuntimeEndpoint } from './runtime-switch';
 
 const project = { id: 'p', path: '/repo' };
 
@@ -9,18 +8,8 @@ let setup: ProjectSetup;
 let patches: Array<Record<string, unknown>> = [];
 let saveOk = true;
 
-let readFails = false;
-let readGate: Promise<void> | null = null;
-
 mock.module('./pialoConfig', () => ({
   getProjectSetup: mock(async () => setup),
-  fetchProjectSetup: mock(async () => {
-    const gate = readGate;
-    readGate = null;
-    if (gate) await gate;
-    if (readFails) throw new Error('HTTP 500');
-    return setup;
-  }),
   updateProjectSetup: mock(async (_project: unknown, patch: Record<string, unknown>) => {
     patches.push(patch);
     return saveOk;
@@ -33,7 +22,6 @@ const {
   resetSharedSetupTrust,
   resolveWorktreeSetupCommands,
   resolveWorktreeSetupCommandsOrCancel,
-  resolveWorktreeTeardownCommands,
   settleSharedTrustConfirmation,
 } = await import('./sharedTrustConfirmation');
 
@@ -41,7 +29,6 @@ const baseSetup = (): ProjectSetup => ({
   trust: { hash: 'sha256:abc', trusted: false },
   setupWorktree: ['bun install', 'cp .env.example .env'],
   setupWorktreeWait: false,
-  teardownWorktree: ['docker compose down', 'rm -f .dev.pid'],
   projectActions: [{ id: 'dev', name: 'Dev', command: 'bun run dev', source: 'shared' }],
   projectActionsPrimaryId: null,
   shared: {
@@ -49,14 +36,12 @@ const baseSetup = (): ProjectSetup => ({
     path: '.pialo/project.json',
     setupWorktree: ['bun install'],
     setupWorktreeWait: null,
-    teardownWorktree: ['docker compose down'],
     projectActions: [{ id: 'dev', name: 'Dev', command: 'bun run dev' }],
   },
   personal: {
     setupWorktree: ['cp .env.example .env'],
     setupWorktreeWait: null,
     setupWorktreeMode: 'append',
-    teardownWorktree: ['rm -f .dev.pid'],
     createWorktreeCommand: '',
     projectActions: [],
     projectActionsPrimaryId: null,
@@ -70,7 +55,6 @@ describe('shared trust confirmation', () => {
     setup = baseSetup();
     patches = [];
     saveOk = true;
-    readFails = false;
     if (getSharedTrustConfirmationSnapshot()) settleSharedTrustConfirmation('skip');
   });
 
@@ -175,143 +159,6 @@ describe('shared trust confirmation', () => {
     const pending = ensureSharedSetupTrusted(project, setup);
     settleSharedTrustConfirmation('trust');
     expect(await pending).toBe(true);
-  });
-
-  test('teardown asks with the shared teardown commands; skip or closing runs only the personal ones', async () => {
-    const pending = resolveWorktreeTeardownCommands(project);
-    await Promise.resolve();
-    const request = getSharedTrustConfirmationSnapshot();
-    expect(request?.teardownCommands).toEqual(['docker compose down']);
-    expect(request?.dismissChoice).toBe('skip');
-
-    settleSharedTrustConfirmation('skip');
-    expect(await pending).toEqual(['rm -f .dev.pid']);
-    expect(patches).toEqual([]);
-  });
-
-  test('teardown runs the shared commands, then the personal ones, once trusted', async () => {
-    const pending = resolveWorktreeTeardownCommands(project);
-    await Promise.resolve();
-    settleSharedTrustConfirmation('trust');
-    expect(await pending).toEqual(['docker compose down', 'rm -f .dev.pid']);
-    expect(patches).toEqual([{ sharedTrustHash: 'sha256:abc' }]);
-  });
-
-  test('two teardowns in one project share one prompt and its answer', async () => {
-    const first = resolveWorktreeTeardownCommands(project);
-    const second = resolveWorktreeTeardownCommands(project);
-    await Promise.resolve();
-    await Promise.resolve();
-    expect(getSharedTrustConfirmationSnapshot()?.teardownCommands).toEqual(['docker compose down']);
-
-    settleSharedTrustConfirmation('trust');
-    expect(await first).toEqual(['docker compose down', 'rm -f .dev.pid']);
-    expect(await second).toEqual(['docker compose down', 'rm -f .dev.pid']);
-    expect(patches).toEqual([{ sharedTrustHash: 'sha256:abc' }]);
-    expect(getSharedTrustConfirmationSnapshot()).toBeNull();
-  });
-
-  test('a later prompt waits for an open teardown prompt, and each gets its own answer', async () => {
-    const otherProject = { id: 'other', path: '/other' };
-    const teardown = resolveWorktreeTeardownCommands(project);
-    await Promise.resolve();
-    await Promise.resolve();
-    const newSetup = resolveWorktreeSetupCommandsOrCancel(otherProject);
-    await Promise.resolve();
-    await Promise.resolve();
-    expect(getSharedTrustConfirmationSnapshot()?.project).toEqual(project);
-
-    settleSharedTrustConfirmation('trust');
-    expect(await teardown).toEqual(['docker compose down', 'rm -f .dev.pid']);
-    await Promise.resolve();
-    expect(getSharedTrustConfirmationSnapshot()?.project).toEqual(otherProject);
-
-    settleSharedTrustConfirmation('skip');
-    expect(await newSetup).toEqual(['cp .env.example .env']);
-  });
-
-  for (const [label, hosts] of [['another host', ['trust-b']], ['a switch away and back', ['trust-c', 'trust-b']]] as const) {
-    test(`a teardown prompt left from before ${label} saves no trust, and the next removal gets its own prompt`, async () => {
-      const before = resolveWorktreeTeardownCommands(project);
-      await Promise.resolve();
-      await Promise.resolve();
-      for (const host of hosts) switchRuntimeEndpoint({ apiBaseUrl: `http://${host}.test`, runtimeKey: host });
-      const after = resolveWorktreeTeardownCommands(project);
-      await Promise.resolve();
-      await Promise.resolve();
-
-      settleSharedTrustConfirmation('trust');
-      await expect(before).rejects.toThrow('The server changed before the worktree was removed');
-      expect(patches).toEqual([]);
-
-      await Promise.resolve();
-      expect(getSharedTrustConfirmationSnapshot()?.project).toEqual(project);
-      settleSharedTrustConfirmation('trust');
-      expect(await after).toEqual(['docker compose down', 'rm -f .dev.pid']);
-      expect(patches).toEqual([{ sharedTrustHash: 'sha256:abc' }]);
-    });
-  }
-
-  test('a teardown whose config read returns after a host switch opens no prompt, and the new host\'s removal asks for itself', async () => {
-    let answerRead: () => void = () => undefined;
-    readGate = new Promise((resolve) => { answerRead = resolve; });
-    const before = resolveWorktreeTeardownCommands(project);
-    switchRuntimeEndpoint({ apiBaseUrl: 'http://trust-d.test', runtimeKey: 'trust-d' });
-    answerRead();
-    await Promise.resolve();
-    await Promise.resolve();
-
-    expect(getSharedTrustConfirmationSnapshot()).toBeNull();
-    await expect(before).rejects.toThrow('The server changed before the worktree was removed');
-
-    const after = resolveWorktreeTeardownCommands(project);
-    await Promise.resolve();
-    await Promise.resolve();
-    expect(getSharedTrustConfirmationSnapshot()?.project).toEqual(project);
-    settleSharedTrustConfirmation('trust');
-    expect(await after).toEqual(['docker compose down', 'rm -f .dev.pid']);
-    expect(patches).toEqual([{ sharedTrustHash: 'sha256:abc' }]);
-  });
-
-  test('a teardown waiting behind another prompt opens none of its own after a host switch', async () => {
-    const otherProject = { id: 'other', path: '/other' };
-    const otherPrompt = resolveWorktreeTeardownCommands(otherProject);
-    await Promise.resolve();
-    await Promise.resolve();
-    const waiting = resolveWorktreeTeardownCommands(project);
-    await Promise.resolve();
-    await Promise.resolve();
-    expect(getSharedTrustConfirmationSnapshot()?.project).toEqual(otherProject);
-
-    switchRuntimeEndpoint({ apiBaseUrl: 'http://trust-e.test', runtimeKey: 'trust-e' });
-    settleSharedTrustConfirmation('skip');
-    const [otherStop, waitingStop] = [otherPrompt, waiting].map((request) => request.then(() => 'resolved', (error: Error) => error.message));
-    expect(await otherStop).toBe('The server changed before the worktree was removed');
-    await Promise.resolve();
-    expect(getSharedTrustConfirmationSnapshot()).toBeNull();
-    expect(await waitingStop).toBe('The server changed before the worktree was removed');
-    expect(patches).toEqual([]);
-  });
-
-  test('teardown without shared commands never asks', async () => {
-    setup.shared.teardownWorktree = [];
-    setup.teardownWorktree = ['rm -f .dev.pid'];
-    expect(await resolveWorktreeTeardownCommands(project)).toEqual(['rm -f .dev.pid']);
-    expect(getSharedTrustConfirmationSnapshot()).toBeNull();
-  });
-
-  test('teardown nobody started by hand never asks: untrusted shared commands reject, trusted ones run', async () => {
-    await expect(resolveWorktreeTeardownCommands(project, { ask: false })).rejects.toThrow('not trusted yet');
-    expect(getSharedTrustConfirmationSnapshot()).toBeNull();
-
-    setup.trust.trusted = true;
-    expect(await resolveWorktreeTeardownCommands(project, { ask: false })).toEqual(['docker compose down', 'rm -f .dev.pid']);
-    expect(getSharedTrustConfirmationSnapshot()).toBeNull();
-  });
-
-  test('teardown rejects when the setup cannot be read, so the removal stops', async () => {
-    readFails = true;
-    await expect(resolveWorktreeTeardownCommands(project)).rejects.toThrow('HTTP 500');
   });
 
   test('reset forgets the recorded answer', async () => {

@@ -24,7 +24,6 @@ import {
   listSetupCommands,
   moveSetupCommand,
   removeSetupCommand,
-  type WorktreeCommandKind,
 } from './projectSetupModel';
 import type { ProjectSetupState } from './useProjectSetup';
 
@@ -61,38 +60,24 @@ const CommandInput: React.FC<{
   );
 };
 
-const COMMAND_TEXT = {
-  setup: {
-    aria: 'settings.projects.worktrees.commandAria',
-    placeholder: 'settings.pialo.worktrees.setup.commandPlaceholder',
-    saveFailed: 'settings.pialo.worktrees.setup.toast.saveFailed',
-  },
-  teardown: {
-    aria: 'settings.projects.worktrees.teardownCommandAria',
-    placeholder: 'settings.pialo.worktrees.teardown.commandPlaceholder',
-    saveFailed: 'settings.pialo.worktrees.teardown.toast.saveFailed',
-  },
-} as const;
-
-const SetupCommands: React.FC<{ projectRef: ProjectRef; setup: ProjectSetup; setupState: ProjectSetupState; kind: WorktreeCommandKind }> = ({ projectRef, setup, setupState, kind }) => {
+const SetupCommands: React.FC<{ projectRef: ProjectRef; setup: ProjectSetup; setupState: ProjectSetupState }> = ({ projectRef, setup, setupState }) => {
   const { t } = useI18n();
   const { write, reload } = setupState;
   const [adding, setAdding] = React.useState(false);
   const [wait, setWait] = React.useState(setup.setupWorktreeWait);
   React.useEffect(() => setWait(setup.setupWorktreeWait), [setup.setupWorktreeWait]);
-  const entries = listSetupCommands(setup, kind);
+  const entries = listSetupCommands(setup);
   const shareable = canWriteShared(setup);
   const replaceMode = setup.personal.setupWorktreeMode === 'replace';
-  const text = COMMAND_TEXT[kind];
 
   const settle = async (ok: boolean) => {
-    if (!ok) toast.error(t(text.saveFailed));
+    if (!ok) toast.error(t('settings.pialo.worktrees.setup.toast.saveFailed'));
     await reload();
   };
 
   return (
     <div className="space-y-4">
-      {kind === 'setup' && setup.shared.status === 'invalid' ? (
+      {setup.shared.status === 'invalid' ? (
         <p className="typography-meta text-[var(--status-warning)]">
           {t('settings.projects.shared.invalid', { path: setup.shared.path, reason: setup.shared.reason ?? '' })}
         </p>
@@ -107,7 +92,7 @@ const SetupCommands: React.FC<{ projectRef: ProjectRef; setup: ProjectSetup; set
                 <CommandInput
                   value={entry.command}
                   disabled={!editable}
-                  ariaLabel={t(text.aria, { position: position + 1 })}
+                  ariaLabel={t('settings.projects.worktrees.commandAria', { position: position + 1 })}
                   onCommit={(command) => void editSetupCommand(setup, write, entry, command).then(settle)}
                 />
                 {entry.skipped ? (
@@ -143,11 +128,11 @@ const SetupCommands: React.FC<{ projectRef: ProjectRef; setup: ProjectSetup; set
           <CommandInput
             value=""
             autoFocus
-            placeholder={t(text.placeholder)}
+            placeholder={t('settings.pialo.worktrees.setup.commandPlaceholder')}
             ariaLabel={t('settings.pialo.worktrees.setup.addCommand')}
             onCommit={(command) => {
               setAdding(false);
-              if (command.trim()) void addSetupCommand(setup, write, kind, command).then(settle);
+              if (command.trim()) void addSetupCommand(setup, write, command).then(settle);
             }}
           />
         </div>
@@ -158,27 +143,25 @@ const SetupCommands: React.FC<{ projectRef: ProjectRef; setup: ProjectSetup; set
         </Button>
       )}
 
-      {kind === 'setup' ? (
-        <div className={SETTINGS_OPTION_STACK_CLASS}>
-          {setup.shared.setupWorktree.length > 0 ? (
-            <SettingsCheckboxRow
-              settingsItem="projects.worktree.setup.replace"
-              checked={replaceMode}
-              onChange={(next) => void updateProjectSetup(projectRef, { setupWorktreeMode: next ? 'replace' : 'append' }).then(settle)}
-              label={t('settings.projects.shared.replaceMode')}
-            />
-          ) : null}
+      <div className={SETTINGS_OPTION_STACK_CLASS}>
+        {setup.shared.setupWorktree.length > 0 ? (
           <SettingsCheckboxRow
-            settingsItem="projects.worktree.setup.wait"
-            checked={wait}
-            onChange={(next) => {
-              setWait(next);
-              void saveWorktreeSetupWaitEnabled(projectRef, next).then(settle);
-            }}
-            label={t('settings.pialo.worktrees.setup.waitForCommands')}
+            settingsItem="projects.worktree.setup.replace"
+            checked={replaceMode}
+            onChange={(next) => void updateProjectSetup(projectRef, { setupWorktreeMode: next ? 'replace' : 'append' }).then(settle)}
+            label={t('settings.projects.shared.replaceMode')}
           />
-        </div>
-      ) : null}
+        ) : null}
+        <SettingsCheckboxRow
+          settingsItem="projects.worktree.setup.wait"
+          checked={wait}
+          onChange={(next) => {
+            setWait(next);
+            void saveWorktreeSetupWaitEnabled(projectRef, next).then(settle);
+          }}
+          label={t('settings.pialo.worktrees.setup.waitForCommands')}
+        />
+      </div>
     </div>
   );
 };
@@ -279,27 +262,9 @@ export const ProjectWorktreesSection: React.FC<{
         ) : undefined}
       >
         {setupState.load.state === 'ready'
-          ? <SetupCommands projectRef={projectRef} setup={setupState.load.setup} setupState={setupState} kind="setup" />
+          ? <SetupCommands projectRef={projectRef} setup={setupState.load.setup} setupState={setupState} />
           : <ProjectSetupUnavailable setupState={setupState} />}
       </SettingsSection>
-
-      {setupState.load.state === 'ready' ? (
-        <SettingsSection
-          title={t('settings.pialo.worktrees.teardown.title')}
-          settingsItem="projects.worktree.teardown"
-          titleAccessory={(
-            <SettingsInfoHint>
-              {t('settings.pialo.worktrees.teardown.tooltipPrefix')}
-              {' '}
-              <code className="rounded bg-sidebar-accent/50 px-1 font-mono text-xs">$ROOT_PROJECT_PATH</code>
-              {' '}
-              {t('settings.pialo.worktrees.teardown.tooltipSuffix')}
-            </SettingsInfoHint>
-          )}
-        >
-          <SetupCommands projectRef={projectRef} setup={setupState.load.setup} setupState={setupState} kind="teardown" />
-        </SettingsSection>
-      ) : null}
 
       {setupState.load.state === 'ready' ? (
         <CreateCommandDisclosure key={projectRef.id} projectRef={projectRef} setup={setupState.load.setup} setupState={setupState} />

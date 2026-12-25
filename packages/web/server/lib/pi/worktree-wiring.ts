@@ -62,7 +62,6 @@ export interface WorktreeHostDependencies {
   readProjectSetup?: ((projectID: string | undefined) => Promise<WorktreeSetupInput>) | undefined;
   createWorktree?: ((directory: string, input: WorktreeCreateInput) => Promise<WorktreeCreateResult>) | undefined;
   isCheckoutBusy?: ((directory: string, excludeSessionIds: readonly string[]) => boolean | Promise<boolean>) | undefined;
-  readTeardownCommand?: ((projectID: string, projectPath: string) => Promise<string | undefined>) | undefined;
   projectRoots?: (() => readonly string[] | Promise<readonly string[]>) | undefined;
   onSessionSettled?: ((sessionId: string) => void) | undefined;
   log?: { warn: (message: string, error?: Error) => void } | undefined;
@@ -214,7 +213,6 @@ export const createWorktreeHost = (dependencies: WorktreeHostDependencies): Work
   const cleanupOptions: Parameters<typeof cleanupIntegratedWorktree>[1] = { sessionManager };
   if (dependencies.bootstrapStore !== undefined) cleanupOptions.bootstrapStore = dependencies.bootstrapStore;
   if (dependencies.isCheckoutBusy !== undefined) cleanupOptions.isCheckoutBusy = dependencies.isCheckoutBusy;
-  if (dependencies.readTeardownCommand !== undefined) cleanupOptions.readTeardownCommand = dependencies.readTeardownCommand;
   if (dependencies.projectRoots !== undefined) cleanupOptions.projectRoots = dependencies.projectRoots;
 
   const transition = createSessionWorktreeTransition({

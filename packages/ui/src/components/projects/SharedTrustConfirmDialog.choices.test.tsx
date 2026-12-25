@@ -14,7 +14,6 @@ const setup: ProjectSetup = {
   trust: { hash: 'sha256:fixture', trusted: false },
   setupWorktree: ['bun install', 'cp .env.example .env'],
   setupWorktreeWait: false,
-  teardownWorktree: [],
   projectActions: [],
   projectActionsPrimaryId: null,
   shared: {
@@ -22,14 +21,12 @@ const setup: ProjectSetup = {
     path: '.pialo/project.json',
     setupWorktree: ['bun install'],
     setupWorktreeWait: null,
-    teardownWorktree: [],
     projectActions: [],
   },
   personal: {
     setupWorktree: ['cp .env.example .env'],
     setupWorktreeWait: null,
     setupWorktreeMode: 'append',
-    teardownWorktree: [],
     createWorktreeCommand: '',
     projectActions: [],
     projectActionsPrimaryId: null,

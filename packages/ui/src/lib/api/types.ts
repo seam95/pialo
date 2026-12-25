@@ -866,12 +866,6 @@ export interface GitWorktreeCreateResult {
 export interface RemoveGitWorktreePayload {
   directory: string;
   deleteLocalBranch?: boolean; force?: boolean;
-  teardownCommand?: string;
-}
-
-export interface TeardownGitWorktreePayload {
-  directory: string;
-  teardownCommand: string;
 }
 
 export interface GitWorktreeSnapshotPayload {
@@ -936,7 +930,6 @@ interface GitWorktreeAPI {
   preview?(directory: string, payload: CreateGitWorktreePayload): Promise<GitWorktreeCreateResult>;
   create?(directory: string, payload: CreateGitWorktreePayload): Promise<GitWorktreeCreateResult>;
   remove?(directory: string, payload: RemoveGitWorktreePayload): Promise<{ success: boolean }>;
-  teardown?(directory: string, payload: TeardownGitWorktreePayload): Promise<{ success: boolean }>;
   setTitle?(directory: string, title: string, by?: 'user' | 'agent'): Promise<GitWorktreeTitleResult>;
   setPinned?(directory: string, pinned: boolean, list?: string | null): Promise<GitWorktreePinResult>;
   snapshot?(directory: string, payload: GitWorktreeSnapshotPayload): Promise<GitWorktreeSnapshotResult>;

@@ -12,7 +12,6 @@ import {
   createWorktree,
   listProjectWorktrees,
   removeProjectWorktree,
-  resolveWorktreeTeardownCommand,
   type ProjectRef,
 } from '@/lib/worktrees/worktreeManager';
 import { archiveSessionsThenRemoveWorktree, WorktreeKeepStoppedError } from '@/lib/worktrees/worktreeRemovalFlow';
@@ -83,7 +82,6 @@ export async function archiveWorktreeWork(input: {
   worktree: WorktreeMetadata;
   sessions: readonly Session[];
   title?: string;
-  askForTrust?: boolean;
 }): Promise<void> {
   const sessionIds = input.sessions.map((session) => session.id);
   let partial: Error | null = null;
@@ -92,12 +90,6 @@ export async function archiveWorktreeWork(input: {
     if (!removal.isCurrent()) throw new WorktreeKeepStoppedError('switched');
   };
   try {
-    const teardownCommand = await resolveWorktreeTeardownCommand(input.project, input.worktree, { ask: input.askForTrust });
-    assertCurrent();
-    if (teardownCommand) {
-      await git.worktree.teardown(normalizePath(input.project.path) ?? input.project.path, { directory: input.worktree.path, teardownCommand });
-    }
-    assertCurrent();
     await archiveSessionsThenRemoveWorktree({
       sessionIds,
       archiveSessions: async (ids) => {

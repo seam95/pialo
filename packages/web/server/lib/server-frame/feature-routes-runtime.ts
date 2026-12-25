@@ -8,7 +8,6 @@ import { registerSessionFoldersRoutes } from '../session-folders/routes.js';
 import { registerSessionDraftRoutes } from '../session-drafts/routes.js';
 import { registerHostSessionRoutes, type HostSessionRoutesDependencies } from '../host-sessions/routes.js';
 import { registerProjectDirectoryRoutes, registerProjectSetupRoutes } from '../projects/routes.js';
-import { worktreeTeardownOf } from '../projects/worktree-setup.js';
 import { createThemeFolderWatch } from '../appearance/theme-watch.js';
 import { registerSettingsUtilityRoutes } from './core-routes.js';
 import { registerProjectIconRoutes } from '../appearance/project-icon-routes.js';
@@ -204,10 +203,6 @@ export const createFeatureRoutesRuntime = (dependencies: FeatureRuntimeDependenc
       disposeDirectoryTree,
       worktreeCleanup: {
         cleanupDependencies: {
-          readTeardownCommand: async (projectID: string, projectPath: string) => (
-            worktreeTeardownOf(await routeDependencies.projectConfigRuntime.readProjectSetup(projectID), projectPath)
-            || undefined
-          ),
           projectRoots: async () => (await routeDependencies.listConfiguredProjects()).map((project) => project.path),
           isCheckoutBusy: routeDependencies.isCheckoutBusy,
           bootstrapStore: worktreeBootstrapStore,

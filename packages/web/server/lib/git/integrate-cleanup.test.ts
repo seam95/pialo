@@ -3,11 +3,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 
-import { createProjectConfigRuntime } from '../projects/project-config.js';
-import { createProjectIdFromPath } from '../projects/project-id.js';
-import { worktreeTeardownOf } from '../projects/worktree-setup.js';
 import { cleanupIntegratedWorktree } from './integrate-cleanup.js';
 import { computeIntegratePlan, integrateWorktreeCommits } from './service.js';
 
@@ -86,14 +83,13 @@ const createSessionManager = () => {
 
 const cleanupDependencies = (overrides: Partial<Parameters<typeof cleanupIntegratedWorktree>[1]> = {}) => ({
   sessionManager: createSessionManager(),
-  readTeardownCommand: async () => undefined,
   projectRoots: () => [],
   isCheckoutBusy: () => false,
   ...overrides,
 });
 
 describe('integrated worktree cleanup', () => {
-  it('removes a clean integrated worktree, runs teardown, moves sessions back and deletes the branch', async () => {
+  it('removes a clean integrated worktree, moves sessions back and deletes the branch', async () => {
     const { root, repo } = createRepo();
     const worktree = addWorktree(root, repo, 'feature', 'feature');
     commitInWorktree(worktree, 'feature\n', 'feature change');
@@ -104,14 +100,12 @@ describe('integrated worktree cleanup', () => {
 
     const sessionManager = createSessionManager();
     sessionManager.setSessions([{ sessionId: 'ses_1', directory: path.join(worktree, 'sub') }]);
-    const teardownLog = path.join(root, 'teardown.log');
-    const readTeardownCommand = vi.fn(async () => `printf teardown > "${teardownLog}"`);
 
     const result = await cleanupIntegratedWorktree({
       sourceWorktreePath: worktree,
       sourceBranch: 'feature',
       targetBranch: 'main',
-    }, cleanupDependencies({ sessionManager, readTeardownCommand }));
+    }, cleanupDependencies({ sessionManager }));
 
     expect(result).toEqual({
       status: 'removed',
@@ -121,8 +115,6 @@ describe('integrated worktree cleanup', () => {
       relocatedSessionIds: ['ses_1'],
     });
     expect(fs.existsSync(worktree)).toBe(false);
-    expect(readTeardownCommand).toHaveBeenCalledWith(expect.any(String), expect.any(String));
-    expect(fs.readFileSync(teardownLog, 'utf8')).toBe('teardown');
     expect(sessionManager.moved).toEqual([{
       sessionId: 'ses_1',
       sourceDirectory: path.join(worktree, 'sub'),
@@ -277,45 +269,6 @@ describe('integrated worktree cleanup', () => {
 
 
 describe('integrated worktree cleanup with the project setup', () => {
-  it('finds the personal setup by path-derived project id and runs the teardown command', async () => {
-    const { root, repo } = createRepo();
-    const worktree = addWorktree(root, repo, 'feature', 'feature');
-    commitInWorktree(worktree, 'feature\n', 'feature change');
-    await integrateAll(repo, 'feature', 'main');
-    const projectPath = fs.realpathSync(repo);
-    const projectID = createProjectIdFromPath(projectPath);
-    expect(projectID.startsWith('path_')).toBe(true);
-    const projectsDir = path.join(root, 'projects');
-    fs.mkdirSync(projectsDir, { recursive: true });
-    const teardownLog = path.join(root, 'teardown-project.log');
-    fs.writeFileSync(path.join(projectsDir, `${projectID}.json`), JSON.stringify({
-      projectPath,
-      teardownWorktree: [`printf teardown > "${teardownLog}"`],
-    }));
-    const projectConfig = createProjectConfigRuntime({
-      fsPromises: fs.promises,
-      path,
-      projectsDirPath: projectsDir,
-      createTaskID: () => 'task-1',
-    });
-    const seen: Array<{ projectID: string; projectPath: string }> = [];
-
-    const result = await cleanupIntegratedWorktree({
-      sourceWorktreePath: worktree,
-      sourceBranch: 'feature',
-      targetBranch: 'main',
-    }, cleanupDependencies({
-      readTeardownCommand: async (id, projectPathOfCall) => {
-        seen.push({ projectID: id, projectPath: projectPathOfCall });
-        return worktreeTeardownOf(await projectConfig.readProjectSetup(id), projectPathOfCall) || undefined;
-      },
-    }));
-
-    expect(result).toMatchObject({ status: 'removed', branchDeleted: true });
-    expect(seen).toEqual([{ projectID, projectPath }]);
-    expect(fs.readFileSync(teardownLog, 'utf8')).toBe('teardown');
-  });
-
   it('treats a project root reached through a symlinked path as protected', async () => {
     const { root, repo } = createRepo();
     const worktree = addWorktree(root, repo, 'feature', 'feature');

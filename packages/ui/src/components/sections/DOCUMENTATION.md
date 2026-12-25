@@ -239,8 +239,7 @@ embedded subsession setting and Code Mode all persist through it.
   project action commands through a single-column `ProjectActionEditorDialog`
   with collapsible advanced options) and `ProjectWorktreesSection` (hidden for
   non-Git folders, ordered as setup commands with the Manage worktrees header
-  action, teardown commands, and a collapsible custom create-command
-  disclosure).
+  action and a collapsible custom create-command disclosure).
 - Environment (`ProjectEnvironmentSection`) edits the project's environment
   variables, shows the scope boundary (Git, terminal, and project actions only;
   not passed to AI agents) with a link to Providers host settings, and keeps
@@ -493,7 +492,7 @@ Shell 退出关闭标签页和项目操作打开终端按用户要求保留。
 
 ### 为什么操作与工作树合并为「工作流」标签
 
-项目操作和工作树初始化、清理命令都服务于当前项目的自动化与运行环境生命周期，且共同读写 `.pialo/project.json` 中的团队命令；分开成两个标签后，“操作”页往往只有一个列表，而打开非 Git 目录时“工作树”标签又成了一页空占位。合并为“工作流”标签后，非 Git 目录只需隐藏工作树区块即可，配置结构也与团队命令文件保持一致。
+项目操作和工作树初始化命令都服务于当前项目的自动化与运行环境生命周期，且共同读写 `.pialo/project.json` 中的团队命令；分开成两个标签后，“操作”页往往只有一个列表，而打开非 Git 目录时“工作树”标签又成了一页空占位。合并为“工作流”标签后，非 Git 目录只需隐藏工作树区块即可，配置结构也与团队命令文件保持一致。
 
 ### 为什么侧边栏的编辑项目弹窗只保留身份信息
 

@@ -20,10 +20,6 @@ export const sessionsInWorktree = (sessions: readonly Session[], path: string): 
   return root ? sessions.filter((session) => isInside(resolveGlobalSessionDirectory(session), root)) : [];
 };
 
-export const withSessionsNowInWorktree = (sessionIds: readonly string[], path: string): string[] => [
-  ...new Set([...sessionIds, ...sessionsInWorktree(useGlobalSessionsStore.getState().activeSessions, path).map((session) => session.id)]),
-];
-
 export const archiveWorktreeSessionsThenRemove = (
   _path: string,
   options: Parameters<typeof archiveSessionsThenRemoveWorktree>[0],

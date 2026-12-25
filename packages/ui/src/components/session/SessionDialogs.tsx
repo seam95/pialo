@@ -23,9 +23,8 @@ import { canDeleteWorktreeBranch, canDeleteWorktreeWithoutConfirm, checkUncommit
 import { getWorktreeDisplayName, removeProjectWorktree } from '@/lib/worktrees/worktreeManager';
 import { leaveFinishedSessions } from '@/lib/sessionTabs';
 import { checkoutHoldsDirectory } from '@/lib/worktrees/worktreePaths';
-import { deleteWithoutTeardownToast, isWorktreeTeardownFailure } from '@/lib/worktrees/worktreeRemovalFlow';
 import { markWorktreeRemoving } from '@/lib/worktrees/worktreeRemovalState';
-import { archiveWorktreeSessionsThenRemove, withSessionsNowInWorktree } from '@/lib/worktrees/worktreeUse';
+import { archiveWorktreeSessionsThenRemove } from '@/lib/worktrees/worktreeUse';
 import { useSessionUIStore } from '@/sync/session-ui-store';
 import * as sessionActions from '@/sync/session-actions';
 import { useDirectoryStore } from '@/stores/useDirectoryStore';
@@ -246,7 +245,6 @@ export const SessionDialogs: React.FC = () => {
         worktree: WorktreeMetadata,
         deleteLocalBranch: boolean,
         toastId: string | number | undefined,
-        skipTeardown: boolean,
         discardChanges: boolean,
     ): Promise<boolean> => {
         const projectRef = getProjectRefForWorktree(worktree);
@@ -258,7 +256,6 @@ export const SessionDialogs: React.FC = () => {
                 worktree,
                 {
                     deleteLocalBranch,
-                    skipTeardown,
                     discardChanges,
                 }
             );
@@ -288,7 +285,6 @@ export const SessionDialogs: React.FC = () => {
 
             return true;
         } catch (error) {
-            if (error instanceof Error && isWorktreeTeardownFailure(error)) throw error;
             toast.error(t('sessions.sidebar.sessionDialogs.worktree.errorRemoveTitle'), {
                 id: toastId,
                 description: renderToastDescription(error instanceof Error ? error.message : t('sessions.sidebar.dialogs.deleteResult.tryAgain')),
@@ -297,63 +293,55 @@ export const SessionDialogs: React.FC = () => {
         }
     }, [getProjectRefForWorktree, setDraftBootstrapPendingDirectory, setNewSessionDraftTarget, t]);
 
-    const removeSelectedWorktreeInBackground = React.useCallback((
+    const removeSelectedWorktreeInBackground = React.useCallback(async (
         worktree: WorktreeMetadata,
         sessionIds: string[],
         deleteLocalBranch: boolean,
         discardChanges: boolean,
     ): Promise<void> => {
-        const run = async (skipTeardown: boolean, attemptSessionIds: string[]): Promise<void> => {
-            const toastId = toast.loading(t('sessions.sidebar.sessionDialogs.worktree.removingTitle', { name: getWorktreeDisplayName(worktree) }));
-            const removal = markWorktreeRemoving(worktree.path);
-            try {
-                const result = await archiveWorktreeSessionsThenRemove(worktree.path, {
-                    sessionIds: attemptSessionIds,
-                    removeWorktree: () => removeSelectedWorktree(worktree, deleteLocalBranch, toastId, skipTeardown, discardChanges),
-                    restoreSessions: (ids) => unarchiveSessions(ids, { undo: true }),
-                    archiveSessions: async (ids) => {
-                        if (ids.length === 1) {
-                            const success = await archiveSession(ids[0]);
-                            return success
-                                ? { archivedIds: ids, failedIds: [] }
-                                : { archivedIds: [], failedIds: ids };
-                        }
-                        return archiveSessions(ids);
-                    },
-                });
-                if (!result.removed) return;
-                if (removal.isCurrent()) leaveFinishedSessions(attemptSessionIds, { projectId: getProjectRefForWorktree(worktree).id });
+        const toastId = toast.loading(t('sessions.sidebar.sessionDialogs.worktree.removingTitle', { name: getWorktreeDisplayName(worktree) }));
+        const removal = markWorktreeRemoving(worktree.path);
+        try {
+            const result = await archiveWorktreeSessionsThenRemove(worktree.path, {
+                sessionIds,
+                removeWorktree: () => removeSelectedWorktree(worktree, deleteLocalBranch, toastId, discardChanges),
+                restoreSessions: (ids) => unarchiveSessions(ids, { undo: true }),
+                archiveSessions: async (ids) => {
+                    if (ids.length === 1) {
+                        const success = await archiveSession(ids[0]);
+                        return success
+                            ? { archivedIds: ids, failedIds: [] }
+                            : { archivedIds: [], failedIds: ids };
+                    }
+                    return archiveSessions(ids);
+                },
+            });
+            if (!result.removed) return;
+            if (removal.isCurrent()) leaveFinishedSessions(sessionIds, { projectId: getProjectRefForWorktree(worktree).id });
 
-                toast.success(t('sessions.sidebar.sessionDialogs.worktree.removed'), {
-                    id: toastId,
-                    description: renderToastDescription(getWorktreeDisplayName(worktree)),
-                });
+            toast.success(t('sessions.sidebar.sessionDialogs.worktree.removed'), {
+                id: toastId,
+                description: renderToastDescription(getWorktreeDisplayName(worktree)),
+            });
 
-                const { failedIds } = result.archive;
-                if (failedIds.length > 0) {
-                    toast.error(failedIds.length === 1
-                        ? t('sessions.sidebar.bulkActions.failedArchiveSingle', { count: failedIds.length })
-                        : t('sessions.sidebar.bulkActions.failedArchivePlural', { count: failedIds.length }), {
-                        description: renderToastDescription(t('sessions.sidebar.dialogs.deleteResult.tryAgain')),
-                    });
-                }
-            } catch (error) {
-                toast.error(t('sessions.sidebar.sessionDialogs.worktree.errorRemoveTitle'), {
-                    id: toastId,
-                    description: renderToastDescription(error instanceof Error
-                        ? error.message
-                        : t('sessions.sidebar.dialogs.deleteResult.tryAgain')),
-                    ...(error instanceof Error
-                        ? deleteWithoutTeardownToast(error, t('sessions.sidebar.sessionDialogs.worktree.deleteWithoutTeardown'), () => {
-                            void run(true, withSessionsNowInWorktree(attemptSessionIds, worktree.path));
-                        }, removal.isCurrent)
-                        : undefined),
+            const { failedIds } = result.archive;
+            if (failedIds.length > 0) {
+                toast.error(failedIds.length === 1
+                    ? t('sessions.sidebar.bulkActions.failedArchiveSingle', { count: failedIds.length })
+                    : t('sessions.sidebar.bulkActions.failedArchivePlural', { count: failedIds.length }), {
+                    description: renderToastDescription(t('sessions.sidebar.dialogs.deleteResult.tryAgain')),
                 });
-            } finally {
-                removal.clear();
             }
-        };
-        return run(false, sessionIds);
+        } catch (error) {
+            toast.error(t('sessions.sidebar.sessionDialogs.worktree.errorRemoveTitle'), {
+                id: toastId,
+                description: renderToastDescription(error instanceof Error
+                    ? error.message
+                    : t('sessions.sidebar.dialogs.deleteResult.tryAgain')),
+            });
+        } finally {
+            removal.clear();
+        }
     }, [archiveSession, archiveSessions, getProjectRefForWorktree, removeSelectedWorktree, t, unarchiveSessions]);
 
     const quickDeletePathsRef = React.useRef<Set<string>>(new Set());
