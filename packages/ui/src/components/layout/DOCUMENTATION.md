@@ -40,13 +40,13 @@ the fixed session view once the fork exists.
 
 ## Context inspector
 
-`ContextSidebarTab.tsx` 是上下文面板的主体，顶栏用 `SortableTabsStrip`（`active-pill`、`intrinsicWidth`、`pillSize="toolbar"`）在「概览」与「原始请求」之间切换。概览由 `context-inspector/ContextOverviewTab.tsx` 的三张卡组成：当前上下文、用量与趋势、局部活动；原始请求在 `ContextRequestTab.tsx`，聚合计算集中在 `context-inspector/contextInspectorModel.ts`。
+`ContextSidebarTab.tsx` 是上下文面板的主体，顶栏用 `SortableTabsStrip`（`active-pill`、`intrinsicWidth`、`pillSize="toolbar"`）在「概览」与「轨迹」之间切换。概览由 `context-inspector/ContextOverviewTab.tsx` 的三张卡组成：当前上下文、用量与趋势、局部活动；运行轨迹在 `context-inspector/TrajectoryTab.tsx`，纯数据模型集中在 `trajectoryModel.ts`、`trajectoryTimelineModel.ts` 与 `trajectorySearch.ts`。
 
 ### 数据来源
 
 - 会话累计严格来自 `session.getStats`，最近一步来自服务端 `trendSteps` 的最后一项。拉取失败时显示 `--`，不回退累加前端尾部消息。
 - 窗口构成优先使用服务端 `session.contextBreakdown`；缺失或失败时退回 `contextBreakdown.ts` 的内容估算，只展示能分辨的粗分类。
-- `session.contextRequest` 只在「原始请求」视图打开时请求，概览与关闭的面板都不发这个 RPC。
+- 轨迹视图直接从已加载的 `records` 与 `serverBreakdown.trendSteps` 实时投影出 7 类记录、请求编号和累计用量；`session.contextRequest` 仅在用户点选「系统」记录或切到工具「Schema」页签时按需拉取，概览与关闭的面板都不发这个 RPC。
 - 文件排行、命令列表与事件只覆盖已加载消息；`stats.totalMessages` 大于已加载条数时标注「最近 N 条」。
 - 家族内容作为活动卡的局部页签，只在存在父会话、子会话、Pi 子智能体或待注入备注时出现。
 
@@ -56,19 +56,18 @@ the fixed session view once the fork exists.
 
 ### 趋势与步级明细
 
-用量与性能卡通过 `@container/usage-card` 在宽屏展示 4 列指标网格、窄屏折成 2 列，并在趋势区提供「图表 / 步级明细」切换。图表在构成模式下默认按实际步骤峰值自适应缩放并允许切回按上下文窗口上限，同时在柱顶标示缓存失效点与压缩竖线。步级明细表按最新步在顶展示窗口增量、输出、缓存命中、耗时条与成本，点击任意行或柱子都锁定对应 `stepId` 切入原始请求。
+用量与性能卡通过 `@container/usage-card` 在宽屏展示 4 列指标网格、窄屏折成 2 列，并在趋势区提供「图表 / 步级明细」切换。图表在构成模式下默认按实际步骤峰值自适应缩放并允许切回按上下文窗口上限，同时在柱顶标示缓存失效点与压缩竖线。步级明细表按最新步在顶展示窗口增量、输出、缓存命中、耗时条与成本，点击任意行或柱子都切入「轨迹」页签并定位对应请求。
 
-### 原始请求检查器
+### 运行轨迹检查器
 
-面板用 `ResizeObserver` 测量内容宽度，`>= 720px` 时挂载可拖拽调宽的左右分栏（支持双击复位、键盘调节与关闭详情全宽浏览列表）：左侧条目流与右侧详情各自滚动，只挂载一份详情；更窄时点击条目在原行展开同一份详情。工具栏固定一行，包含历史快照选择、凹槽 6 类筛选、仅看新增、按顺序/按体积排序、实时搜索框与整份快照复制。按顺序浏览且未筛选时，列表把「请求前缀」折叠为可一键收起的区块，并在对话流按 Turn 分隔；工具条目同行展示工具名、主参数摘要与结果首行预览。右侧详情的「概述」以元数据网格和分区预览呈现正文、参数、结果与工具结构，JSON/参数/结构页签默认以可折叠 `JsonTreeView` 展示并支持切回源码高亮。历史步骤不存在时 `ENTRY_NOT_FOUND` 触发一次回到 `"current"`，不会并发补发请求。
+- 工具栏固定单行（28px），提供「时长」（等宽操作 / 按实际耗时并压缩空闲间隙）、「轮次」「调用」「子调用」三级折叠开关和覆盖已折叠子调用的实时搜索框。
+- 顶部三泳道时间线（输入 / 模型 / 工具）始终保持从左到右的时间轴方向（`dir="ltr"`）。模型条带在存在首字时间与结束时间时切分首字延迟与解码生成两段，悬停 500ms 展示精确时间与分段耗时；左键点击色块选中并滚动到记录，左键拖拽框选闭区间过滤账本，滚轮以鼠标位置为锚点缩放，右键单击清除选区，放大后按住右键拖拽平移。运行中记录仅绘制起点标记，不伪造实时耗时条。
+- 账本默认从已驻留 `records` 尾部 50 条派生，但请求编号与累计用量覆盖完整驻留窗口。点击「加载更早的历史」或滚近顶部时先展开已驻留前缀，耗尽后再通过 `SessionMessageLoader.loadOlder` 请求上一页历史。宽屏未打开详情且可见行达到 100 行时启用 `@tanstack/react-virtual` 虚拟化；所有 DOM 监听、滚动尾部跟随、补页锚点补偿与时间线手势均收拢在 `packages/ui/src/hooks/useTrajectoryController.ts` 与 `useTrajectoryTimelineInteraction.ts`。
+- 面板用 `ResizeObserver` 测量内容宽度，`>= 720px` 时挂载可拖拽调宽的左右分栏（支持双击复位、键盘调节、RTL 镜像与关闭详情全宽浏览列表）；更窄时点击任意行或请求按钮在原行展开同一份 `TrajectoryDetailPanel`。代码执行工具（`codemode`/`execute`）在详情中提供语法高亮源码、换行开关、`{}` 原始 JSON 切换与复制；计时页签支持点击开始时间在本地时间与 Unix 毫秒时间戳间切换。
 
-### 交互状态
+### 为什么运行轨迹以纯前端投影为主而不默认拉取完整请求
 
-筛选、搜索词、前缀折叠、展开行、趋势模式、缩放开关、步级表切换、选中条目与分栏宽度都保存在组件局部 state。概览的下钻不复用 `workStatusExpandedSections`，避免和工作状态卡联动。外壳按会话与目录给内容组件换 `key`，切换时整棵子树重挂载，视图、步骤、跨视图焦点与局部状态一起回到初始值。点击趋势柱或步级表行会锁定该步的 `stepId` 再切入原始请求，而不是只带一个条目焦点。原始请求在宿主重连后重新拉取一次当前快照。
-
-### 为什么原始请求按需拉取而不跟随上下文拆解
-
-`session.contextBreakdown` 会在每个工作状态卡刷新时被请求，把完整请求流塞进去会让普通对话也承担大帧序列化与图片投影的成本。检查器只在用户打开「原始请求」时才拉取一次，概览只消费轻量的 `trendSteps`。
+`session.contextRequest` 需要服务端附着并构建完整投影帧。轨迹视图直接消费已驻留的消息记录和 `trendSteps`，切到「轨迹」即可零等待查看全会话时序与流式变化，只在查看「系统」提示词/工具目录或单个工具 `Schema` 时按需调用一次 `session.contextRequest`。
 
 ### 为什么宽窄布局只挂载一份详情
 
@@ -76,7 +75,7 @@ the fixed session view once the fork exists.
 
 ### 为什么跨视图焦点只消费一次
 
-从概览点进某条命令时，用户要的是那一条结果；快照后续刷新不应把选中项拉回旧目标。父组件保存一次性目标，检查器在快照命中后立即清空，之后的刷新保留用户当前选择。
+从概览点进某条命令时，用户要的是那一条结果；快照后续刷新不应把选中项拉回旧目标。父组件保存一次性目标，轨迹控制器在自动扩容窗口并展开祖先折叠后立即清空，之后的刷新保留用户当前选择。
 
 ### 为什么会话累计不累加已加载消息
 

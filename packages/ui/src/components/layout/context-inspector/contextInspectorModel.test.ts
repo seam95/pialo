@@ -184,17 +184,14 @@ describe('context inspector model', () => {
   });
 });
 
-import type { ContextRequestItem, SessionContextBreakdown, SessionContextRequestSnapshot } from '@pialo/contracts';
+import type { SessionContextBreakdown } from '@pialo/contracts';
 
 import { buildContextBreakdownView } from '@/components/chat/work-status/contextBreakdownView';
 import {
   buildOverviewBreakdownGroups,
   buildTrendSeries,
-  filterAndSortRequestItems,
   latestCompactionTimestamp,
-  resolveRequestTargetFocus,
   summarizeLoadedStepsTiming,
-  summarizeRequestItemPreview,
 } from './contextInspectorModel';
 
 const richBreakdown = (): SessionContextBreakdown => ({
@@ -425,89 +422,5 @@ describe('trend series model', () => {
     const series = buildTrendSeries([{ info: record.info, parts: [] }], null);
     expect(series[0]).toMatchObject({ stepId: 'transcript-1', durationMs: 1_500, delta: null });
     expect(series[0]?.id).toBe('step:transcript-1');
-  });
-});
-
-const requestItem = (partial: Partial<ContextRequestItem> & Pick<ContextRequestItem, 'id' | 'category'>): ContextRequestItem => ({
-  kind: 'user',
-  title: partial.id,
-  tokens: 100,
-  isNew: false,
-  step: 0,
-  turn: 0,
-  timestamp: 1,
-  meta: {},
-  ...partial,
-});
-
-describe('request inspector model', () => {
-  const items: ContextRequestItem[] = [
-    requestItem({ id: 'system', category: 'system', kind: 'system_prompt', tokens: 900 }),
-    requestItem({ id: 'user-1', category: 'user', tokens: 40, isNew: true }),
-    requestItem({ id: 'tool-1', category: 'tool_result', kind: 'tool_result', toolName: 'bash', toolCallId: 'call-1', tokens: 400, isNew: true }),
-    requestItem({ id: 'tool-2', category: 'tool_result', kind: 'tool_result', toolName: 'read', toolCallId: 'call-2', tokens: 120, isNew: true }),
-    requestItem({ id: 'assistant-1', category: 'assistant', kind: 'assistant', tokens: 60 }),
-  ];
-
-  test('filters by category, search query, and new-only, then sorts by size', () => {
-    expect(filterAndSortRequestItems(items, { filter: 'user', diffOnly: false, sort: 'order' }).map((item) => item.id))
-      .toEqual(['user-1']);
-    expect(filterAndSortRequestItems(items, { filter: 'all', diffOnly: true, sort: 'order' }).map((item) => item.id))
-      .toEqual(['user-1', 'tool-1', 'tool-2']);
-    expect(filterAndSortRequestItems(items, { filter: 'all', diffOnly: false, sort: 'size' }).map((item) => item.id))
-      .toEqual(['system', 'tool-1', 'tool-2', 'assistant-1', 'user-1']);
-    expect(filterAndSortRequestItems(items, { filter: 'all', diffOnly: false, sort: 'order', query: 'bash' }).map((item) => item.id))
-      .toEqual(['tool-1']);
-  });
-
-  test('extracts concise argument and result previews for tool items', () => {
-    const toolPreview = summarizeRequestItemPreview(requestItem({
-      id: 'tool-bash',
-      category: 'tool_result',
-      kind: 'tool_result',
-      title: 'bash',
-      toolName: 'bash',
-      toolArgs: { command: 'bun test src/a.test.ts' },
-      toolResult: '\n  12 pass\n  0 fail',
-    }));
-    expect(toolPreview).toEqual({
-      primary: 'bash',
-      secondary: 'bun test src/a.test.ts',
-      result: '12 pass',
-    });
-  });
-
-  test('resolves a tool call id precisely among several tools in one step', () => {
-    const snapshot: SessionContextRequestSnapshot = {
-      model: null,
-      contextWindow: 200_000,
-      selectedStepId: 'current',
-      totalTokens: 1_000,
-      compacted: false,
-      truncated: false,
-      steps: [{
-        id: 'step-2',
-        index: 1,
-        turn: 1,
-        role: 'assistant',
-        label: 'Step 2',
-        timestamp: 2,
-        windowTokens: 900,
-        delta: 100,
-        cacheReadTokens: 0,
-        cacheWriteTokens: 0,
-        uncachedInputTokens: 900,
-        cacheHitPercent: 0,
-        durationMs: 1_000,
-        flag: 'cache_miss',
-      }],
-      toolSchemas: {},
-      items: items.map((item) => (item.id === 'tool-1' ? { ...item, entryId: 'step-2' } : item)),
-    };
-    expect(resolveRequestTargetFocus(snapshot, { toolCallId: 'call-2' })).toBe('tool-2');
-    expect(resolveRequestTargetFocus(snapshot, { entryId: 'step-2' })).toBe('tool-1');
-    expect(resolveRequestTargetFocus(snapshot, { toolName: 'read' })).toBe('tool-2');
-    expect(resolveRequestTargetFocus(snapshot, { latestCacheMiss: true })).toBe('tool-1');
-    expect(resolveRequestTargetFocus(snapshot, { toolCallId: 'missing' })).toBeNull();
   });
 });

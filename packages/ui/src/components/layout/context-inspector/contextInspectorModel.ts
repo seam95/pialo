@@ -874,12 +874,4 @@ export function summarizeLoadedStepsTiming(steps: readonly TrendStepPoint[]): Lo
   };
 }
 
-export {
-  filterAndSortRequestItems,
-  isRequestPrefixItem,
-  resolveRequestTargetFocus,
-  summarizeRequestItemPreview,
-  type RequestInspectTarget,
-  type RequestItemFilter,
-  type RequestItemSort,
-} from './contextRequestModel';
+export type { RequestInspectTarget } from './trajectoryTypes';

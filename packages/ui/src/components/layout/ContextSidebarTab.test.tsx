@@ -18,8 +18,6 @@ import { getSyncChildStores } from '@/sync/sync-refs';
 import { useSessionUIStore } from '@/sync/session-ui-store';
 import { ContextPanelHeaderSlotProvider } from './contextPanelHeaderSlot';
 import { ContextPanelContent } from './ContextSidebarTab';
-import { ContextRequestTab } from './context-inspector/ContextRequestTab';
-import { PiWsError } from '@/lib/pi/ws-client';
 
 const DIRECTORY = '/repo/app';
 const SESSION_ID = 'session-1';
@@ -36,6 +34,7 @@ const GLOBAL_NAMES = [
   'Event',
   'KeyboardEvent',
   'MouseEvent',
+  'PointerEvent',
   'requestAnimationFrame',
   'cancelAnimationFrame',
   'getComputedStyle',
@@ -244,9 +243,10 @@ type MessageRecord = { info: Message; parts: Part[] };
 const assistantRecord = (id: string, tokens: { input: number; output: number; cacheRead?: number }, parts: Part[] = []): MessageRecord => ({
   info: {
     id,
+    entryID: id,
     sessionID: SESSION_ID,
     role: 'assistant',
-    time: { created: 2_000, completed: 2_400 },
+    time: { created: 2_000, firstToken: 2_100, responseCompleted: 2_400, completed: 2_400 },
     agent: 'build',
     providerID: 'anthropic',
     modelID: 'claude-sonnet-4-6',
@@ -264,6 +264,7 @@ const assistantRecord = (id: string, tokens: { input: number; output: number; ca
 const userRecord = (id: string): MessageRecord => ({
   info: {
     id,
+    entryID: id,
     sessionID: SESSION_ID,
     role: 'user',
     time: { created: 1_000 },
@@ -350,6 +351,7 @@ const createHarness = (): Harness => {
     Event: dom.Event,
     KeyboardEvent: dom.KeyboardEvent,
     MouseEvent: dom.MouseEvent,
+    PointerEvent: dom.PointerEvent,
     requestAnimationFrame: (callback: FrameRequestCallback) => {
       queueMicrotask(() => callback(0));
       return 0;
@@ -518,15 +520,18 @@ afterEach(async () => {
 });
 
 describe('context panel views', () => {
-  test('switches between overview and the raw request without loading the raw snapshot early', async () => {
+  test('switches between overview and trajectory without loading server request details early', async () => {
     await render();
     expect(findButton('Overview')).toBeDefined();
-    expect(findButton('Raw request')).toBeDefined();
+    expect(findButton('Trajectory')).toBeDefined();
+    expect(findButton('Raw request')).toBeUndefined();
     expect(findButton('Browser')).toBeUndefined();
     expect(piClient.getSessionContextRequest).not.toHaveBeenCalled();
 
-    await act(async () => clickButton(findButton('Raw request')));
+    await act(async () => clickButton(findButton('Trajectory')));
     expect(findButton('Overview')).toBeDefined();
+    expect(harness.host.querySelector('[role="toolbar"][aria-label="Trajectory toolbar"]')).not.toBeNull();
+    expect(piClient.getSessionContextRequest).not.toHaveBeenCalled();
   });
 
   test('omits an in-page compact button and shows auto-compact status with a settings link', async () => {
@@ -600,11 +605,8 @@ describe('context panel views', () => {
       await Promise.resolve();
       await Promise.resolve();
     });
-    expect(getRequestSpy.mock.calls[getRequestSpy.mock.calls.length - 1]?.[0]).toEqual({
-      directory: DIRECTORY,
-      sessionId: SESSION_ID,
-      stepId: 'a1',
-    });
+    expect(getRequestSpy.mock.calls).toHaveLength(0);
+    expect(findButton('Request #1')?.getAttribute('aria-pressed')).toBe('true');
   });
 
   test('renders five breakdown groups and expands tool results and system details in place', async () => {
@@ -659,15 +661,13 @@ describe('context panel views', () => {
       await Promise.resolve();
     });
     expect(harness.host.textContent).not.toContain('Current context');
-    expect(getRequestSpy.mock.calls[getRequestSpy.mock.calls.length - 1]?.[0]).toEqual({
-      directory: DIRECTORY,
-      sessionId: SESSION_ID,
-      stepId: 'a1',
-    });
+    expect(findButton('Request #1')?.getAttribute('aria-pressed')).toBe('true');
+    expect(getRequestSpy.mock.calls).toHaveLength(0);
 
     await act(async () => clickButton(findButton('Overview')));
     await act(async () => clickButton(findButton('Cache hit')));
     expect(harness.host.textContent).not.toContain('Current context');
+    expect(findButton('Request #1')?.getAttribute('aria-pressed')).toBe('true');
   });
 
   test('switches the activity tabs, shows the loaded tail, and opens a file', async () => {
@@ -693,7 +693,7 @@ describe('context panel views', () => {
     expect(event).not.toBeNull();
   });
 
-  test('resets to the current snapshot when jumping from overview after inspecting a historical step', async () => {
+  test('switches focus cleanly when jumping from a step to a command from overview', async () => {
     await render();
     const bars = harness.host.querySelectorAll('[data-trend-step]');
     await act(async () => bars[0]?.dispatchEvent(new MouseEvent('click', { bubbles: true })));
@@ -701,11 +701,7 @@ describe('context panel views', () => {
       await Promise.resolve();
       await Promise.resolve();
     });
-    expect(getRequestSpy.mock.calls[getRequestSpy.mock.calls.length - 1]?.[0]).toEqual({
-      directory: DIRECTORY,
-      sessionId: SESSION_ID,
-      stepId: 'a1',
-    });
+    expect(findButton('Request #1')?.getAttribute('aria-pressed')).toBe('true');
 
     await act(async () => clickButton(findButton('Overview')));
     await act(async () => clickButton(findTextButton('Commands')));
@@ -715,10 +711,8 @@ describe('context panel views', () => {
       await Promise.resolve();
       await Promise.resolve();
     });
-    expect(getRequestSpy.mock.calls[getRequestSpy.mock.calls.length - 1]?.[0]).toEqual({
-      directory: DIRECTORY,
-      sessionId: SESSION_ID,
-    });
+    expect(harness.host.querySelector('[data-record-id="tool:t1"]')?.getAttribute('data-selected')).toBe('true');
+    expect(getRequestSpy.mock.calls).toHaveLength(0);
   });
 
   test('renders fallback trend bars from window tokens when server trendSteps are absent', async () => {
@@ -735,37 +729,27 @@ describe('context panel views', () => {
     expect(harness.host.textContent).not.toContain('Auto-compact reserve');
   });
 
-  test('keeps compaction summaries inside the conversation section rather than the request prefix', async () => {
-    currentRequest = requestOf({
-      items: [
-        ...requestOf().items.slice(0, 1),
-        {
-          id: 'compaction:c1',
-          entryId: 'c1',
-          category: 'system',
-          kind: 'compaction_summary',
-          title: 'Compaction summary',
-          tokens: 400,
-          isNew: false,
-          step: 0,
-          turn: 0,
-          timestamp: 900,
-          meta: {},
-          content: 'Summary of earlier work',
-        },
-        ...requestOf().items.slice(1),
-      ],
-    });
+  test('places compaction summaries in the between-turns section', async () => {
+    messages = [
+      ...messages,
+      {
+        id: 'c1',
+        entryID: 'c1',
+        sessionID: SESSION_ID,
+        role: 'compaction',
+        status: 'completed',
+        reason: 'auto',
+        summary: 'Summary of earlier work',
+        time: { created: 3_000 },
+      },
+    ];
     await render();
-    await act(async () => clickButton(findButton('Raw request')));
-    await act(async () => {
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-    const prefixToggle = allButtons().find((button) => button.textContent?.includes('Request prefix'));
-    await act(async () => clickButton(prefixToggle));
-    expect(harness.host.querySelector('[data-request-item="prefix:system"]')).toBeNull();
-    expect(harness.host.querySelector('[data-request-item="compaction:c1"]')).not.toBeNull();
+    await act(async () => clickButton(findButton('Trajectory')));
+    const compactionRow = harness.host.querySelector('[data-record-id="compacted:c1"]');
+    expect(compactionRow).not.toBeNull();
+    expect(compactionRow?.textContent).toContain('Gap');
+    expect(compactionRow?.textContent).toContain('Summary of earlier work');
+    expect(harness.host.querySelector('[data-record-id="system:initial"]')).not.toBeNull();
   });
 
   test('hides the family tab without family members and shows it with a subagent', async () => {
@@ -843,7 +827,7 @@ describe('context panel views', () => {
     const toolbar = harness.headerSlot.querySelector('[data-context-panel-toolbar]');
     expect(toolbar).not.toBeNull();
     expect(harness.headerSlot.textContent).toContain('Overview');
-    expect(harness.headerSlot.textContent).toContain('Raw request');
+    expect(harness.headerSlot.textContent).toContain('Trajectory');
 
     const queuedNotes: SubsessionQueuedNotesSnapshot = {
       parentSessionId: SESSION_ID,
@@ -872,17 +856,7 @@ describe('context panel views', () => {
   });
 });
 
-describe('raw request inspector', () => {
-  const openRequest = async (width = 900): Promise<void> => {
-    observedWidth = width;
-    await render();
-    await act(async () => clickButton(findButton('Raw request')));
-    await act(async () => {
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-  };
-
+describe('trajectory inspector', () => {
   const settle = async (): Promise<void> => {
     await act(async () => {
       await Promise.resolve();
@@ -890,159 +864,225 @@ describe('raw request inspector', () => {
     });
   };
 
-  test('requests the snapshot only after the view opens and renders the list and detail panes', async () => {
-    await openRequest();
-    expect(getRequestSpy.mock.calls[0]?.[0]).toEqual({ directory: DIRECTORY, sessionId: SESSION_ID });
-    expect(harness.host.querySelectorAll('[data-request-item]')).toHaveLength(5);
+  const openTrajectory = async (width = 900): Promise<void> => {
+    observedWidth = width;
+    await render();
+    await act(async () => clickButton(findButton('Trajectory')));
+    await settle();
+  };
 
-    await act(async () => clickButton(harness.host.querySelector('[data-request-item="tool:t1"] button')));
-    expect(findTextButton('Schema')).toBeDefined();
+  const clickRow = (selector: string): void => {
+    const row = harness.host.querySelector(selector);
+    expect(row).not.toBeNull();
+    if (row instanceof HTMLElement) row.click();
+  };
+
+  test('fetches server request details only when opening SYSTEM or a tool Schema tab', async () => {
+    await openTrajectory();
+    expect(getRequestSpy.mock.calls).toHaveLength(0);
+
+    await act(async () => clickRow('[data-record-id="tool:t1"] [role="row"]'));
+    expect(getRequestSpy.mock.calls).toHaveLength(0);
     await act(async () => clickButton(findTextButton('Schema')));
+    await settle();
+    expect(getRequestSpy.mock.calls[0]?.[0]).toEqual({ directory: DIRECTORY, sessionId: SESSION_ID });
     expect(harness.host.textContent).toContain('Run a command');
 
-    await act(async () => clickButton(harness.host.querySelector('[data-request-item="assistant:a1"] button')));
-    expect(findTextButton('Text')).toBeDefined();
-    expect(findTextButton('Thinking')).toBeDefined();
-    await act(async () => clickButton(findTextButton('Thinking')));
-    expect(harness.host.textContent).toContain('Let me check');
+    await act(async () => clickRow('[data-record-id="system:initial"] [role="row"]'));
+    await settle();
+    expect(harness.host.textContent).toContain('Base prompt');
   });
 
-  test('filters by category and new items and sorts by size', async () => {
-    await openRequest();
-    await act(async () => clickButton(findTextButton('Only new')));
-    expect(harness.host.querySelectorAll('[data-request-item]')).toHaveLength(3);
+  test('supports duration mode, three-level collapse summaries, and search across collapsed subcalls', async () => {
+    const codemodeTool: ToolPart = {
+      id: 'cm1',
+      sessionID: SESSION_ID,
+      messageID: 'a1',
+      type: 'tool',
+      callID: 'cm1',
+      tool: 'codemode',
+      reportedDurationMs: 250,
+      state: {
+        status: 'completed',
+        input: { description: 'Inspect config', code: 'return await tools.read({ path: "package.json" });', language: 'typescript' },
+        output: '{"ok":true}',
+        time: { start: 2_100, end: 2_350 },
+        metadata: {
+          toolCalls: [
+            { tool: 'read', status: 'completed', input: { path: 'needle-path.ts' }, durationMs: 40 },
+          ],
+        },
+      },
+    };
+    parts.set('a1', [...(parts.get('a1') ?? []), codemodeTool]);
+    await openTrajectory();
 
-    await act(async () => clickButton(findTextButton('In order')));
-    expect(findTextButton('By size')).toBeDefined();
-    const ids = Array.from(harness.host.querySelectorAll('[data-request-item]')).map((element) => element.getAttribute('data-request-item'));
-    expect(ids).toEqual(['tool:t1', 'assistant:a1', 'tool:t2']);
+    const durationBtn = findButton('Use actual duration');
+    expect(durationBtn).toBeDefined();
+    await act(async () => clickButton(durationBtn));
+    expect(findButton('Use equal-width operations')?.getAttribute('aria-pressed')).toBe('true');
 
-    await act(async () => clickButton(findTextButton('Only new')));
-    await act(async () => clickButton(findTextButton('User')));
-    const users = Array.from(harness.host.querySelectorAll('[data-request-item]'));
-    expect(users).toHaveLength(1);
-    expect(users[0]?.getAttribute('data-request-item')).toBe('user:u1');
-  });
+    await act(async () => clickButton(findButton('Collapse all subcalls') ?? findButton('Collapse subcalls')));
+    expect(harness.host.querySelector('[data-record-id="subtool:cm1:0"]')).toBeNull();
+    expect(harness.host.querySelector('[data-collapsed-summary="tool"]')).not.toBeNull();
 
-  test('requests the selected historical step id', async () => {
-    observedWidth = 900;
-    const getRequest = spyOn(piClient, 'getSessionContextRequest').mockImplementation(async () => currentRequest);
-    spies.push(getRequest);
-    const { createRoot } = await import('react-dom/client');
-    harness.root = createRoot(harness.host);
+    const search = harness.host.querySelector('input[type="search"]');
+    expect(search).not.toBeNull();
     await act(async () => {
-      harness.root?.render(
-        <ThemeSystemProvider>
-          <I18nProvider>
-            <ContextRequestTab
-              sessionId={SESSION_ID}
-              directory={DIRECTORY}
-              isWideLayout
-              stepId="a1"
-              pendingFocus={null}
-              onStepChange={() => undefined}
-              onFocusConsumed={() => undefined}
-            />
-          </I18nProvider>
-        </ThemeSystemProvider>,
-      );
+      if (search instanceof HTMLInputElement) {
+        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+        setter?.call(search, 'needle-path.ts');
+        search.dispatchEvent(new Event('input', { bubbles: true }));
+      }
     });
-    await act(async () => {
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-    expect(getRequest.mock.calls[0]?.[0]).toEqual({ directory: DIRECTORY, sessionId: SESSION_ID, stepId: 'a1' });
+    expect(harness.host.querySelector('[data-record-id="subtool:cm1:0"]')).not.toBeNull();
+
+    await act(async () => clickButton(findButton('Clear search')));
+    await act(async () => clickButton(harness.host.querySelector('[data-collapsed-summary="tool"] button')));
+    expect(harness.host.querySelector('[data-record-id="subtool:cm1:0"]')).not.toBeNull();
+
+    await act(async () => clickButton(findButton('Collapse calls')));
+    expect(harness.host.querySelector('[data-record-id="tool:t1"]')).toBeNull();
+    expect(harness.host.querySelector('[data-collapsed-summary="assistant"]')).not.toBeNull();
+    await act(async () => clickButton(findButton('Expand calls')));
+
+    await act(async () => clickButton(findButton('Collapse turns')));
+    expect(harness.host.querySelector('[data-collapsed-summary="turn"]')).not.toBeNull();
+    await act(async () => clickButton(findButton('Expand turns')));
+    expect(harness.host.querySelector('[data-record-id="tool:t1"]')).not.toBeNull();
   });
 
-  test('jumps from an overview command to the exact tool result', async () => {
+  test('renders timeline lanes, selects a record on click, and filters rows with brush drag', async () => {
+    await openTrajectory();
+    const track = harness.host.querySelector('[aria-label="Timeline overview; drag horizontally to focus events"]');
+    expect(track).not.toBeNull();
+    expect(harness.host.querySelectorAll('[data-timeline-span]').length).toBeGreaterThan(0);
+
+    if (track instanceof HTMLElement) {
+      Object.defineProperty(track, 'getBoundingClientRect', {
+        configurable: true,
+        value: () => ({ left: 0, top: 0, right: 400, bottom: 60, width: 400, height: 60, x: 0, y: 0, toJSON: () => ({}) }),
+      });
+    }
+
+    const toolBar = harness.host.querySelector('[data-timeline-span="tool"]');
+    expect(toolBar).not.toBeNull();
+    const toolIndex = toolBar?.getAttribute('data-timeline-record-index');
+    await act(async () => {
+      toolBar?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, pointerId: 1, clientX: 200 }));
+      track?.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0, pointerId: 1, clientX: 200 }));
+    });
+    expect(harness.host.querySelector(`[data-record-index="${toolIndex}"]`)?.getAttribute('data-selected')).toBe('true');
+
+    await act(async () => {
+      track?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, pointerId: 2, clientX: 10 }));
+      track?.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerId: 2, clientX: 80 }));
+      track?.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0, pointerId: 2, clientX: 80 }));
+    });
+    expect(harness.host.querySelectorAll('[data-record-id]').length).toBeLessThan(5);
+  });
+
+  test('opens request usage and toggles started timestamp between local time and Unix ms', async () => {
+    await openTrajectory();
+    await act(async () => clickButton(findButton('Request #1')));
+    const details = harness.host.querySelector('aside[aria-label="Event details"]');
+    expect(details).not.toBeNull();
+
+    await act(async () => clickButton(findTextButton('Usage')));
+    expect(details?.textContent).toContain('This request');
+    expect(details?.textContent).toContain('Session total');
+    expect(details?.textContent).toContain('10,000 tok');
+
+    await act(async () => clickButton(findTextButton('Timing')));
+    const startedButton = details?.querySelector('button[dir="ltr"]');
+    expect(startedButton).not.toBeNull();
+    expect(startedButton?.textContent).not.toBe('2000');
+    await act(async () => clickButton(startedButton));
+    expect(startedButton?.textContent).toBe('2000');
+  });
+
+  test('renders codemode code view and toggles raw JSON arguments', async () => {
+    parts.set('a1', [
+      ...(parts.get('a1') ?? []),
+      {
+        id: 'cm2',
+        sessionID: SESSION_ID,
+        messageID: 'a1',
+        type: 'tool',
+        callID: 'cm2',
+        tool: 'codemode',
+        state: {
+          status: 'completed',
+          input: { description: 'Read manifest', code: 'return 42;', language: 'typescript' },
+          output: '42',
+          time: { start: 2_100, end: 2_200 },
+        },
+      },
+    ]);
+    await openTrajectory();
+    await act(async () => clickRow('[data-record-id="tool:cm2"] [role="row"]'));
+    const details = harness.host.querySelector('aside[aria-label="Event details"]');
+    expect(details?.textContent).toContain('Read manifest');
+    expect(details?.textContent).toContain('return 42;');
+
+    const rawJsonBtn = details?.querySelector('button[aria-label="Raw JSON"]');
+    expect(rawJsonBtn).not.toBeNull();
+    await act(async () => clickButton(rawJsonBtn));
+    expect(details?.textContent).toContain('"description"');
+  });
+
+  test('supports wide split detail close and narrow inline expand/collapse', async () => {
+    await openTrajectory(900);
+    await act(async () => clickRow('[data-record-id="tool:t1"] [role="row"]'));
+    expect(harness.host.querySelector('[role="separator"][aria-label="Resize event details"]')).not.toBeNull();
+    await act(async () => clickButton(findButton('Close details')));
+    expect(harness.host.querySelector('aside[aria-label="Event details"]')).toBeNull();
+
+    await act(async () => harness.root?.unmount());
+    harness.root = null;
+    await openTrajectory(460);
+    const row = harness.host.querySelector('[data-record-id="tool:t1"] [role="row"]');
+    await act(async () => {
+      if (row instanceof HTMLElement) row.click();
+    });
+    expect(harness.host.querySelector('[data-record-id="tool:t1"] aside[aria-label="Event details"]')).not.toBeNull();
+    await act(async () => {
+      if (row instanceof HTMLElement) row.click();
+    });
+    expect(harness.host.querySelector('[data-record-id="tool:t1"] aside[aria-label="Event details"]')).toBeNull();
+  });
+
+  test('keeps model-switched system events on their own content without fetching server request details', async () => {
+    messages = [
+      ...messages,
+      {
+        id: 'ms1',
+        entryID: 'ms1',
+        sessionID: SESSION_ID,
+        role: 'model-switched',
+        previous: { providerID: 'openai', id: 'gpt-4.1' },
+        model: { providerID: 'anthropic', id: 'claude-sonnet-4-6' },
+        time: { created: 2_600 },
+      },
+    ];
+    await openTrajectory();
+    await act(async () => clickRow('[data-record-id="system:model:ms1"] [role="row"]'));
+    await settle();
+    expect(getRequestSpy.mock.calls).toHaveLength(0);
+    const details = harness.host.querySelector('aside[aria-label="Event details"]');
+    expect(details?.textContent).toContain('openai/gpt-4.1 → anthropic/claude-sonnet-4-6');
+    expect(details?.textContent).not.toContain('Base prompt');
+  });
+
+  test('jumps from an overview command to the exact tool record', async () => {
     await render();
     await act(async () => clickButton(findTextButton('Commands')));
     const command = harness.host.querySelector('button[aria-label="bun test"]');
     expect(command).not.toBeNull();
     await act(async () => clickButton(command));
     await settle();
-    expect(findTextButton('Overview')).toBeDefined();
+    expect(harness.host.querySelector('[data-record-id="tool:t1"]')?.getAttribute('data-selected')).toBe('true');
     expect(harness.host.textContent).toContain('bun test');
     expect(harness.host.textContent).toContain('passed');
-  });
-
-  test('filters request items with the live search input and collapses the request prefix', async () => {
-    await openRequest();
-    const prefixToggle = allButtons().find((button) => button.textContent?.includes('Request prefix'));
-    expect(prefixToggle).toBeDefined();
-    await act(async () => clickButton(prefixToggle));
-    expect(harness.host.querySelector('[data-request-item="prefix:system"]')).toBeNull();
-    await act(async () => clickButton(prefixToggle));
-    expect(harness.host.querySelector('[data-request-item="prefix:system"]')).not.toBeNull();
-
-    const search = harness.host.querySelector('input[placeholder="Filter items…"]');
-    expect(search).not.toBeNull();
-    await act(async () => {
-      if (search instanceof HTMLInputElement) {
-        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
-        setter?.call(search, 'bun test');
-        search.dispatchEvent(new Event('input', { bubbles: true }));
-      }
-    });
-    const matched = Array.from(harness.host.querySelectorAll('[data-request-item]')).map((el) => el.getAttribute('data-request-item'));
-    expect(matched).toEqual(['tool:t1']);
-  });
-
-  test('shows the truncation notice for a truncated snapshot or item', async () => {
-    currentRequest = requestOf({
-      truncated: true,
-      items: requestOf().items.map((item) => (item.id === 'tool:t1' ? { ...item, truncated: true } : item)),
-    });
-    await openRequest();
-    expect(harness.host.textContent).toContain('Truncated to fit the transport limit');
-  });
-
-  test('expands a row inline in a narrow panel and collapses it again', async () => {
-    await openRequest(460);
-    expect(harness.host.querySelectorAll('[data-request-item]')).toHaveLength(5);
-
-    const row = harness.host.querySelector('[data-request-item="tool:t1"] button');
-    await act(async () => clickButton(row));
-    expect(harness.host.querySelector('[data-request-item="tool:t1"]')?.textContent).toContain('Call ID');
-    await act(async () => clickButton(row));
-    expect(harness.host.querySelector('[data-request-item="tool:t1"]')?.textContent).not.toContain('Call ID');
-  });
-});
-
-describe('raw request step recovery', () => {
-  test('resets an expired historical step once and keeps the current error', async () => {
-    const onStepChange = spyOn({ change: (_stepId: string) => undefined }, 'change');
-    spies.push(onStepChange);
-    const getRequest = spyOn(piClient, 'getSessionContextRequest').mockRejectedValue(
-      new PiWsError('session.contextRequest', 'Unknown context request step', 'ENTRY_NOT_FOUND'),
-    );
-    spies.push(getRequest);
-    observedWidth = 900;
-    const { createRoot } = await import('react-dom/client');
-    harness.root = createRoot(harness.host);
-    await act(async () => {
-      harness.root?.render(
-        <ThemeSystemProvider>
-          <I18nProvider>
-            <ContextRequestTab
-              sessionId={SESSION_ID}
-              directory={DIRECTORY}
-              isWideLayout
-              stepId="missing-entry"
-              pendingFocus={null}
-              onStepChange={onStepChange}
-              onFocusConsumed={() => undefined}
-            />
-          </I18nProvider>
-        </ThemeSystemProvider>,
-      );
-    });
-    await act(async () => {
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-    expect(onStepChange).toHaveBeenCalled();
-    expect(onStepChange.mock.calls[0]).toEqual(['current']);
-    expect(harness.host.textContent).toContain('Could not read the request');
   });
 });

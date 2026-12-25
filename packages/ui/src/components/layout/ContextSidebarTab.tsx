@@ -19,8 +19,8 @@ import { ContextPanelHeaderToolbar } from './contextPanelHeaderSlot';
 import { useInContextPanelHeader } from './contextPanelHeaderSlotContext';
 import { composeContextBreakdown, type ContextBuckets } from './contextBreakdown';
 import { ContextOverviewTab } from './context-inspector/ContextOverviewTab';
-import { ContextRequestTab } from './context-inspector/ContextRequestTab';
-import type { RequestInspectTarget } from './context-inspector/contextInspectorModel';
+import { TrajectoryTab } from './context-inspector/TrajectoryTab';
+import type { RequestInspectTarget } from './context-inspector/trajectoryTypes';
 import { useSubagentRows } from '@/components/chat/work-status/useSubagentRows';
 import { useLoadedSkills } from '@/components/chat/work-status/sessionContextGroups';
 import { usePiCatalogStore } from '@/stores/piCatalog';
@@ -31,11 +31,11 @@ import { useSubsessionQueuedNotes } from '@/hooks/useSubsessionQueuedNotes';
 import { useElementWidth } from '@/hooks/useElementWidth';
 import { openPiSubagentTab } from '@/components/chat/subagents/panel';
 
-type ContextPanelView = 'overview' | 'request';
+type ContextPanelView = 'overview' | 'trajectory';
 
 const VIEW_KEYS = {
   overview: 'contextInspector.view.overview',
-  request: 'contextInspector.view.request',
+  trajectory: 'contextInspector.view.trajectory',
 } as const;
 
 type SessionMessage = { info: { role: string; time?: { created?: number } }; parts: Part[] };
@@ -300,7 +300,6 @@ const ContextPanelContentInner: React.FC = () => {
   const { stats, error: statsError } = useSessionStats(sessionId, directory);
 
   const [view, setView] = React.useState<ContextPanelView>('overview');
-  const [stepId, setStepId] = React.useState('current');
   const [pendingFocus, setPendingFocus] = React.useState<RequestInspectTarget | null>(null);
 
   const sectionRef = React.useRef<HTMLDivElement>(null);
@@ -345,9 +344,8 @@ const ContextPanelContentInner: React.FC = () => {
   }, [directory, openContextFile]);
 
   const inspectTarget = (target: RequestInspectTarget) => {
-    setStepId(target.stepId ?? 'current');
     setPendingFocus(target);
-    setView('request');
+    setView('trajectory');
   };
 
   const familyMemberCount = subagentRows.length + piSubagents.subagents.length + (queuedNotes?.notes.length ?? 0) + (session?.parentID ? 1 : 0);
@@ -370,11 +368,11 @@ const ContextPanelContentInner: React.FC = () => {
 
   const viewItems = React.useMemo<SortableTabsStripItem[]>(() => [
     { id: 'overview', label: t(VIEW_KEYS.overview) },
-    { id: 'request', label: t(VIEW_KEYS.request) },
+    { id: 'trajectory', label: t(VIEW_KEYS.trajectory) },
   ], [t]);
 
   const selectView = (id: string): void => {
-    if (id !== 'overview' && id !== 'request') return;
+    if (id !== 'overview' && id !== 'trajectory') return;
     setView(id);
   };
 
@@ -450,13 +448,15 @@ const ContextPanelContentInner: React.FC = () => {
         </ScrollableOverlay>
       ) : (
         <div className="flex min-h-0 flex-1 flex-col">
-          <ContextRequestTab
+          <TrajectoryTab
             sessionId={sessionId}
             directory={directory}
+            records={records}
+            serverBreakdown={serverBreakdown}
+            sessionModel={providerModel}
+            systemPrompt={systemPrompt}
             isWideLayout={isWideLayout}
-            stepId={stepId}
             pendingFocus={pendingFocus}
-            onStepChange={setStepId}
             onFocusConsumed={() => setPendingFocus(null)}
           />
         </div>
