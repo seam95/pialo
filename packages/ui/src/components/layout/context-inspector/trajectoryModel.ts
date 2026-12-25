@@ -28,22 +28,8 @@ import type {
   TrajectoryUsage,
 } from './trajectoryTypes';
 
-const TOOL_ARG_SUMMARY_KEYS = [
-  'command',
-  'path',
-  'filePath',
-  'file_path',
-  'file',
-  'pattern',
-  'query',
-  'url',
-  'description',
-  'name',
-  'title',
-  'task',
-] as const;
-
 const PREVIEW_CHAR_LIMIT = 140;
+const TOOL_ARGS_SUMMARY_LIMIT = 240;
 const PAGE_STEP = 50;
 
 const nonEmptyTextSchema = z.string().trim().min(1);
@@ -109,16 +95,23 @@ const safeStringify = (value: SerializablePayload): string => {
   }
 };
 
+const formatCompactJsonValue = (value: JsonValue): string => {
+  if (Array.isArray(value)) {
+    return `[${value.map((item) => formatCompactJsonValue(item)).join(', ')}]`;
+  }
+  const parsedObject = jsonRecordSchema.safeParse(value);
+  if (!parsedObject.success) return JSON.stringify(value) ?? '';
+  const entries = Object.entries(parsedObject.data);
+  return `{${entries.map(([key, item]) => `${JSON.stringify(key)}: ${formatCompactJsonValue(item)}`).join(', ')}}`;
+};
+
 const parseToolArgsSummary = (input: Record<string, JsonValue>): string => {
-  for (const key of TOOL_ARG_SUMMARY_KEYS) {
-    const parsed = nonEmptyTextSchema.safeParse(input[key]);
-    if (parsed.success) return firstLineOf(parsed.data);
-  }
-  for (const value of Object.values(input)) {
-    const parsed = nonEmptyTextSchema.safeParse(value);
-    if (parsed.success) return firstLineOf(parsed.data);
-  }
-  return '';
+  if (Object.keys(input).length === 0) return '';
+  const compact = formatCompactJsonValue(input);
+  if (compact === '{}') return '';
+  return compact.length > TOOL_ARGS_SUMMARY_LIMIT
+    ? `${compact.slice(0, TOOL_ARGS_SUMMARY_LIMIT - 1)}…`
+    : compact;
 };
 
 const parseCodeLanguage = (value: JsonValue): TrajectoryCodeLanguage => {
@@ -419,6 +412,8 @@ export function buildTrajectoryLayout(input: BuildTrajectoryInput): TrajectoryLa
         turnByMessageId.set(record.info.id, trackedTurn);
       } else if (record.info.role === 'compaction') {
         turnByMessageId.set(record.info.id, null);
+      } else if (record.info.role === 'system' && trackedTurn === null) {
+        turnByMessageId.set(record.info.id, null);
       } else {
         turnByMessageId.set(record.info.id, trackedTurn ?? 1);
       }
@@ -471,15 +466,13 @@ export function buildTrajectoryLayout(input: BuildTrajectoryInput): TrajectoryLa
   const hasExplicitSystem = records.some((record) => record.info.role === 'system');
   if (!hasExplicitSystem && (systemPrompt.length > 0 || serverBreakdown !== null)) {
     const firstRecord = visibleRecords[0];
-    const initialTurn = firstRecord ? (turnByMessageId.get(firstRecord.info.id) ?? 1) : 1;
-    const targetTurn = initialTurn === null ? 1 : initialTurn;
-    const bucket = ensureTurnBucket(targetTurn);
+    const bucket = ensureTurnBucket(null);
     const initialCell: Omit<TrajectoryCell, 'index'> = {
       recordId: 'system:initial',
       kind: 'system',
       state: 'complete',
       text: firstLineOf(systemPrompt),
-      turn: targetTurn,
+      turn: null,
       group: 'system:initial',
       isInitialSystem: true,
       startedAt: firstRecord?.info.time?.created ?? null,

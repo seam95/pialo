@@ -192,7 +192,12 @@ describe('buildTrajectoryLayout', () => {
     expect(userCell?.imageCount).toBe(1);
     expect(userCell?.fileCount).toBe(1);
 
-    const compactionTurn = layout.turns.find((turn) => turn.turn === null);
+    expect(layout.cellsById.get('system:initial')?.turn).toBeNull();
+    expect(userCell?.turn).toBe(1);
+
+    const compactionTurn = layout.turns.find(
+      (turn) => turn.turn === null && turn.groups.some((group) => group.kind === 'compaction'),
+    );
     expect(compactionTurn?.groups[0]?.cells[0]?.kind).toBe('compacted');
 
     const toolCell = layout.cellsById.get('tool:call-1');
@@ -203,6 +208,7 @@ describe('buildTrajectoryLayout', () => {
     const subtoolErr = layout.cellsById.get('subtool:call-1:1');
     expect(subtoolErr?.isError).toBe(true);
     expect(subtoolErr?.parentToolId).toBe('tool:call-1');
+    expect(subtoolErr?.toolArgsSummary).toBe('{"pattern": "foo"}');
     expect(subtoolErr?.timeSeconds).toBeCloseTo(0.045);
 
     const runningAssistant = layout.cellsById.get('assistant:a2');

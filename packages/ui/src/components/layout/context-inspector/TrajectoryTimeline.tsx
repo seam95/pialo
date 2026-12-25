@@ -31,17 +31,19 @@ const KIND_KEYS = {
   subtool: 'contextInspector.trajectory.kind.subtool',
 } satisfies Record<TrajectoryRecordKind, I18nKey>;
 
+const ASSISTANT_DECODING_COLOR = 'color-mix(in srgb, var(--status-info) 55%, var(--status-error))';
+const ASSISTANT_TTFT_COLOR = `color-mix(in srgb, ${ASSISTANT_DECODING_COLOR} 50%, var(--surface-subtle))`;
+
 const spanBaseColor = (span: TrajectoryTimelineSpan): string => {
   if (span.isError) return 'var(--status-error)';
-  if (span.kind === 'system') return 'var(--muted-foreground)';
-  if (span.kind === 'user' || span.kind === 'context') return 'var(--chart-2)';
-  if (span.kind === 'message' || span.kind === 'compacted') return 'var(--chart-1)';
-  if (span.kind === 'subtool') return 'var(--chart-5)';
-  return 'var(--chart-3)';
+  if (span.kind === 'system' || span.kind === 'compacted') return 'var(--muted-foreground)';
+  if (span.kind === 'user') return 'var(--status-info)';
+  if (span.kind === 'context') return 'color-mix(in srgb, var(--status-success) 68%, var(--muted-foreground))';
+  if (span.kind === 'message') return ASSISTANT_DECODING_COLOR;
+  return 'var(--status-warning)';
 };
 
 const spanBackground = (span: TrajectoryTimelineSpan): string => {
-  const color = spanBaseColor(span);
   if (
     span.kind === 'message'
     && !span.isError
@@ -50,9 +52,9 @@ const spanBackground = (span: TrajectoryTimelineSpan): string => {
     && span.ttftMs + span.decodingMs > 0
   ) {
     const ttftPct = (span.ttftMs / (span.ttftMs + span.decodingMs)) * 100;
-    return `linear-gradient(to right, color-mix(in srgb, ${color} 40%, transparent) ${ttftPct}%, ${color} ${ttftPct}%)`;
+    return `linear-gradient(to right, ${ASSISTANT_TTFT_COLOR} 0, ${ASSISTANT_TTFT_COLOR} ${ttftPct}%, ${ASSISTANT_DECODING_COLOR} ${ttftPct}%, ${ASSISTANT_DECODING_COLOR} 100%)`;
   }
-  return color;
+  return spanBaseColor(span);
 };
 
 type Props = {
@@ -105,10 +107,19 @@ export const TrajectoryTimeline: React.FC<Props> = ({
   });
 
   const laneLabels = (
-    <div className="flex w-12 shrink-0 flex-col justify-between py-1.5 pe-2 text-end text-[0.65rem] leading-none text-muted-foreground select-none">
-      <span>{t('contextInspector.trajectory.column.input')}</span>
-      <span>{t('contextInspector.trajectory.column.model')}</span>
-      <span>{t('contextInspector.trajectory.column.tools')}</span>
+    <div
+      aria-hidden
+      className="relative w-[44px] shrink-0 border-e border-edge-muted text-[10px] leading-none text-muted-foreground select-none"
+    >
+      <span className="absolute inset-e-[3px] top-[7px] flex h-[8px] items-center justify-end text-end">
+        {t('contextInspector.trajectory.column.input')}
+      </span>
+      <span className="absolute inset-e-[3px] top-[21px] flex h-[8px] items-center justify-end text-end">
+        {t('contextInspector.trajectory.column.model')}
+      </span>
+      <span className="absolute inset-e-[3px] top-[35px] flex h-[8px] items-center justify-end text-end">
+        {t('contextInspector.trajectory.column.tools')}
+      </span>
     </div>
   );
 
@@ -117,10 +128,10 @@ export const TrajectoryTimeline: React.FC<Props> = ({
       <section
         ref={rootRef}
         aria-label={t('contextInspector.trajectory.timeline.aria')}
-        className="flex h-16 shrink-0 items-stretch border-b border-edge bg-[var(--surface-background)] px-3 py-1"
+        className="grid h-[50px] shrink-0 grid-cols-[44px_minmax(0,1fr)] overflow-hidden border-b border-edge bg-[var(--surface-subtle)] select-none"
       >
         {laneLabels}
-        <div className="relative flex flex-1 items-center justify-center rounded-sm border border-edge-muted bg-[var(--surface-elevated)] typography-micro text-muted-foreground">
+        <div className="relative flex items-center justify-center typography-micro text-muted-foreground">
           {t('contextInspector.trajectory.timeline.noTimingData')}
         </div>
       </section>
@@ -140,7 +151,7 @@ export const TrajectoryTimeline: React.FC<Props> = ({
     <section
       ref={rootRef}
       aria-label={t('contextInspector.trajectory.timeline.aria')}
-      className="flex h-16 shrink-0 items-stretch border-b border-edge bg-[var(--surface-background)] px-3 py-1"
+      className="grid h-[50px] shrink-0 grid-cols-[44px_minmax(0,1fr)] overflow-hidden border-b border-edge bg-[var(--surface-subtle)] select-none"
     >
       {laneLabels}
       <div
@@ -150,14 +161,11 @@ export const TrajectoryTimeline: React.FC<Props> = ({
         aria-label={t('contextInspector.trajectory.timeline.overviewAria')}
         data-panning={panning ? 'true' : undefined}
         className={cn(
-          'relative min-w-0 flex-1 overflow-hidden rounded-sm border border-edge-muted bg-[var(--surface-elevated)] outline-none focus-visible:ring-1 focus-visible:ring-primary',
+          'relative min-w-0 overflow-hidden touch-none outline-none focus-visible:outline focus-visible:outline-1 focus-visible:-outline-offset-1 focus-visible:outline-primary',
           panning ? 'cursor-grabbing' : 'cursor-crosshair',
         )}
         {...trackHandlers}
       >
-        <div className="pointer-events-none absolute inset-x-0 top-1/3 h-px bg-edge-muted" aria-hidden />
-        <div className="pointer-events-none absolute inset-x-0 top-2/3 h-px bg-edge-muted" aria-hidden />
-
         {showsEarlierBoundary ? (
           <Tooltip delayDuration={TIMELINE_TOOLTIP_DELAY_MS}>
             <TooltipTrigger asChild>
@@ -176,9 +184,10 @@ export const TrajectoryTimeline: React.FC<Props> = ({
                   event.stopPropagation();
                   clearHover();
                 }}
+                onPointerMove={(event) => event.stopPropagation()}
                 onPointerDown={(event) => event.stopPropagation()}
-                // oxlint-disable-next-line pialo/no-physical-sides -- timeline tracks stay LTR along the time axis
-                className="absolute left-0 top-0 bottom-0 z-20 flex w-5 items-center justify-center border-r border-edge-muted bg-[var(--surface-muted)] text-[0.7rem] text-muted-foreground hover:bg-interactive-hover hover:text-foreground"
+                // oxlint-disable-next-line pialo/no-physical-sides -- timeline boundary button anchors the LTR start of the time axis
+                className="absolute left-0 top-0 bottom-0 z-20 flex w-7 items-center justify-start border-0 bg-[linear-gradient(to_right,var(--surface-subtle)_0,var(--surface-subtle)_38%,transparent_100%)] pl-[3px] text-[13px] leading-none text-muted-foreground opacity-75 transition-opacity hover:opacity-100 focus-visible:shadow-[inset_0_0_0_1px_var(--primary)] focus-visible:outline-none disabled:cursor-default"
               >
                 {loadingEarlier ? <Spinner className="size-3" /> : '…'}
               </button>
@@ -195,27 +204,48 @@ export const TrajectoryTimeline: React.FC<Props> = ({
           <div
             aria-hidden
             // oxlint-disable-next-line pialo/no-physical-sides -- timeline hover line uses measured left fraction inside dir="ltr"
-            className="pointer-events-none absolute inset-y-0 left-0 z-10 w-px bg-[color-mix(in_srgb,var(--foreground)_32%,transparent)]"
-            style={{ left: `${hover.fraction * 100}%` }}
+            className="pointer-events-none absolute inset-y-0 left-0 z-10 w-[2px] bg-primary"
+            style={{ left: `clamp(0px, calc(${hover.fraction * 100}% - 1px), calc(100% - 2px))` }}
           />
         ) : null}
 
         {visibleRange !== null ? (
-          <div
-            aria-hidden
-            // oxlint-disable-next-line pialo/no-physical-sides -- timeline selection window uses left/width inside dir="ltr"
-            className="pointer-events-none absolute inset-y-0 left-0 z-10 border-x border-primary bg-[color-mix(in_srgb,var(--primary)_14%,transparent)]"
-            style={{
-              left: `${visibleRange.start * 100}%`,
-              width: `${Math.max(0.2, (visibleRange.end - visibleRange.start) * 100)}%`,
-            }}
-          />
+          <>
+            <div
+              aria-hidden
+              className={cn(
+                // oxlint-disable-next-line pialo/no-physical-sides -- timeline selection overlay uses left/width inside dir="ltr"
+                'pointer-events-none absolute inset-y-0 left-0 z-10 min-w-px shadow-[-100vw_0_0_100vw_color-mix(in_srgb,var(--surface-elevated)_58%,transparent),100vw_0_0_100vw_color-mix(in_srgb,var(--surface-elevated)_58%,transparent)]',
+                draft === null
+                  ? 'bg-[color-mix(in_srgb,var(--primary)_12%,transparent)]'
+                  : 'bg-[color-mix(in_srgb,var(--primary)_18%,transparent)]',
+              )}
+              style={{
+                left: `${visibleRange.start * 100}%`,
+                width: `${(visibleRange.end - visibleRange.start) * 100}%`,
+              }}
+            />
+            <div
+              aria-hidden
+              className={cn(
+                // oxlint-disable-next-line pialo/no-physical-sides -- timeline selection edges use left/width inside dir="ltr"
+                'pointer-events-none absolute inset-y-0 left-0 z-20 min-w-px before:absolute before:inset-y-0 before:left-0 before:bg-primary after:absolute after:inset-y-0 after:right-0 after:bg-primary',
+                draft === null
+                  ? 'before:w-[3px] after:w-[3px]'
+                  : 'before:w-[2px] after:w-[2px]',
+              )}
+              style={{
+                left: `${visibleRange.start * 100}%`,
+                width: `${(visibleRange.end - visibleRange.start) * 100}%`,
+              }}
+            />
+          </>
         ) : null}
 
         <div
           aria-hidden
           // oxlint-disable-next-line pialo/no-physical-sides -- timeline turn ticks project along LTR time domain
-          className="pointer-events-none absolute inset-y-0 left-0"
+          className="pointer-events-none absolute inset-y-0 left-0 z-10"
           style={{
             left: `${domainLeftPercent}%`,
             width: `${domainWidthPercent}%`,
@@ -228,7 +258,7 @@ export const TrajectoryTimeline: React.FC<Props> = ({
                 key={boundary.turn}
                 data-turn={boundary.turn}
                 // oxlint-disable-next-line pialo/no-physical-sides -- timeline turn tick uses left% inside dir="ltr"
-                className="absolute inset-y-0 left-0 w-px bg-edge"
+                className="absolute inset-y-0 left-0 w-[0.5px] bg-edge"
                 style={{ left: `${((boundary.time - model.start) / fullDuration) * 100}%` }}
               />
             ))}
@@ -237,7 +267,7 @@ export const TrajectoryTimeline: React.FC<Props> = ({
         <div
           data-timeline-domain=""
           // oxlint-disable-next-line pialo/no-physical-sides -- timeline spans project along LTR time domain
-          className="absolute inset-y-0 left-0"
+          className="absolute top-[7px] bottom-[7px] left-0 z-[5]"
           style={{
             left: `${domainLeftPercent}%`,
             width: `${domainWidthPercent}%`,
@@ -248,7 +278,7 @@ export const TrajectoryTimeline: React.FC<Props> = ({
             .map((span) => {
               const leftPct = ((span.start - model.start) / fullDuration) * 100;
               const rawWidthPct = ((span.end - span.start) / fullDuration) * 100;
-              const widthPct = span.isRunning || rawWidthPct <= 0 ? 0 : Math.max(0.35, rawWidthPct);
+              const gapExpr = `min(${Math.max(0.08, rawWidthPct * 0.08)}%, 2px)`;
               const isSelected = span.index === selectedIndex;
               const isHovered = hover?.recordIndex === span.index;
               const matchesSearch = searchMatchIndexes === null || searchMatchIndexes.has(span.index);
@@ -274,6 +304,8 @@ export const TrajectoryTimeline: React.FC<Props> = ({
                 }));
               }
 
+              const isQuietKind = span.kind === 'system' || span.kind === 'compacted';
+
               return (
                 <Tooltip key={span.index} delayDuration={TIMELINE_TOOLTIP_DELAY_MS}>
                   <TooltipTrigger asChild>
@@ -285,16 +317,31 @@ export const TrajectoryTimeline: React.FC<Props> = ({
                       data-dimmed={dimmed ? 'true' : undefined}
                       className={cn(
                         // oxlint-disable-next-line pialo/no-physical-sides -- timeline bars position with left/width inside dir="ltr"
-                        'absolute left-0 rounded-[2px] transition-opacity',
-                        widthPct === 0 ? 'w-[3px]' : 'min-w-[3px]',
-                        dimmed ? 'opacity-25' : 'opacity-90 hover:opacity-100',
-                        (isSelected || isHovered) && 'z-10 opacity-100 ring-1 ring-foreground ring-offset-1 ring-offset-[var(--surface-elevated)]',
+                        'absolute left-0 h-[8px] rounded-[1px] transition-opacity',
+                        mode === 'sequence' ? 'w-[8px] min-w-[8px]' : 'min-w-[2px]',
+                        !matchesSearch
+                          ? 'opacity-15'
+                          : !inRange
+                            ? 'opacity-20'
+                            : isQuietKind && !span.isError
+                              ? 'opacity-75'
+                              : 'opacity-100',
+                        isSelected
+                          ? 'z-10 opacity-100 shadow-[0_0_0_1px_var(--surface-subtle),0_0_0_2px_var(--primary)]'
+                          : isHovered
+                            ? 'z-10 opacity-100 shadow-[0_0_0_1px_var(--surface-subtle),0_0_0_2px_color-mix(in_srgb,var(--primary)_80%,transparent)]'
+                            : undefined,
                       )}
                       style={{
-                        left: `${leftPct}%`,
-                        width: widthPct === 0 ? '3px' : `${widthPct}%`,
-                        top: `calc(${span.lane * 33.333}% + 3px)`,
-                        height: 'calc(33.333% - 6px)',
+                        left: mode === 'sequence'
+                          ? `calc(${leftPct}% + 1px)`
+                          : `calc(${leftPct}% + ${gapExpr})`,
+                        width: mode === 'sequence'
+                          ? '8px'
+                          : span.isRunning || rawWidthPct <= 0
+                            ? '2px'
+                            : `max(2px, calc(${rawWidthPct}% - 2 * ${gapExpr}))`,
+                        top: `${span.lane * 14}px`,
                         background: spanBackground(span),
                       }}
                     />

@@ -53,54 +53,75 @@ const KIND_KEY = {
   subtool: 'contextInspector.trajectory.kind.subtool',
 } satisfies Record<TrajectoryRecordKind, I18nKey>;
 
+const ASSISTANT_ACCENT = 'color-mix(in srgb, var(--status-info) 55%, var(--status-error))';
+
 const KIND_STYLE = {
   system: {
     backgroundColor: 'color-mix(in srgb, var(--foreground) 7%, transparent)',
     color: 'var(--muted-foreground)',
   },
   user: {
-    backgroundColor: 'color-mix(in srgb, var(--chart-2) 14%, transparent)',
-    color: 'var(--chart-2)',
+    backgroundColor: 'color-mix(in srgb, var(--status-info) 14%, transparent)',
+    color: 'var(--status-info-text)',
   },
   context: {
     backgroundColor: 'color-mix(in srgb, var(--status-success) 14%, transparent)',
     color: 'var(--status-success-text)',
   },
   compacted: {
-    backgroundColor: 'color-mix(in srgb, var(--status-info) 14%, transparent)',
-    color: 'var(--status-info-text)',
+    backgroundColor: 'color-mix(in srgb, var(--foreground) 7%, transparent)',
+    color: 'var(--muted-foreground)',
   },
   message: {
-    backgroundColor: 'color-mix(in srgb, var(--chart-1) 14%, transparent)',
-    color: 'var(--chart-1)',
+    backgroundColor: `color-mix(in srgb, ${ASSISTANT_ACCENT} 15%, transparent)`,
+    color: ASSISTANT_ACCENT,
   },
   tool: {
-    backgroundColor: 'color-mix(in srgb, var(--chart-3) 14%, transparent)',
-    color: 'var(--chart-3)',
+    backgroundColor: 'color-mix(in srgb, var(--status-warning) 16%, transparent)',
+    color: 'var(--status-warning-text)',
   },
   subtool: {
-    backgroundColor: 'color-mix(in srgb, var(--chart-5) 14%, transparent)',
-    color: 'var(--chart-5)',
+    backgroundColor: 'color-mix(in srgb, var(--status-warning) 10%, transparent)',
+    color: 'color-mix(in srgb, var(--status-warning-text) 72%, var(--muted-foreground))',
   },
 } satisfies Record<TrajectoryRecordKind, React.CSSProperties>;
 
 export const TrajectoryKindTag: React.FC<{
   kind: TrajectoryRecordKind;
   compact?: boolean;
-}> = ({ kind, compact = false }) => {
+  responsive?: boolean;
+}> = ({ kind, compact = false, responsive = false }) => {
   const { t } = useI18n();
   const label = t(KIND_KEY[kind]);
+  if (responsive) {
+    return (
+      <span
+        data-role-kind={kind}
+        title={label}
+        aria-label={label}
+        style={KIND_STYLE[kind]}
+        className="inline-flex h-[19px] w-[19px] shrink-0 items-center justify-center rounded-[3px] border border-transparent text-[10px] font-semibold leading-[16px] tracking-[0.03em] select-none @[620px]/trajectory-table:w-auto @[620px]/trajectory-table:px-[5px]"
+      >
+        <Icon name={KIND_ICON[kind]} className="size-[13px] shrink-0 @[620px]/trajectory-table:hidden" />
+        <span className="hidden truncate @[620px]/trajectory-table:inline">{label}</span>
+      </span>
+    );
+  }
   return (
     <span
       data-role-kind={kind}
+      title={label}
       style={KIND_STYLE[kind]}
       className={cn(
-        'inline-flex h-[18px] shrink-0 items-center justify-center gap-1 rounded px-1.5 text-[0.65rem] font-semibold leading-none select-none',
-        compact ? 'w-5 px-0' : 'min-w-[2.5rem]',
+        'inline-flex h-[19px] shrink-0 items-center justify-center gap-1 rounded-[3px] border border-transparent text-[10px] font-semibold leading-[16px] tracking-[0.03em] select-none',
+        compact ? 'w-[19px] px-0' : 'px-[5px]',
       )}
     >
-      <Icon name={KIND_ICON[kind]} className="size-3 shrink-0" />
-      {compact ? null : <span className="truncate">{label}</span>}
+      {compact ? (
+        <Icon name={KIND_ICON[kind]} className="size-[13px] shrink-0" />
+      ) : (
+        <span className="truncate">{label}</span>
+      )}
     </span>
   );
 };

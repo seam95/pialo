@@ -1,12 +1,12 @@
 import React from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import type { SessionContextRequestSnapshot } from '@pialo/contracts';
+import { Icon } from '@/components/icon/Icon';
 import { Spinner } from '@/components/ui/spinner';
 import { useSplitPaneResize } from '@/hooks/useSplitPaneResize';
 import { useTrajectoryScrollSync, type TrajectoryDetailTab } from '@/hooks/useTrajectoryController';
 import { useI18n } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
-import { formatElapsedSeconds } from './trajectoryTimelineModel';
 import type {
   TrajectoryCell,
   TrajectoryLayout,
@@ -16,7 +16,7 @@ import { TrajectoryDetailPanel } from './TrajectoryDetailPanel';
 import { TrajectoryKindTag } from './TrajectoryDetailSections';
 
 const VIRTUALIZATION_THRESHOLD = 100;
-const VIRTUAL_ROW_ESTIMATE_PX = 34;
+const VIRTUAL_ROW_ESTIMATE_PX = 30;
 const VIRTUAL_OVERSCAN_ROWS = 12;
 const DEFAULT_LEFT_PERCENT = 52;
 const MIN_LEFT_PERCENT = 32;
@@ -247,7 +247,8 @@ export const TrajectoryTable: React.FC<Props> = ({
   onOpenCall,
   onClearSelection,
 }) => {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const isCompactLabelLocale = locale === 'zh-CN' || locale === 'zh-TW' || locale === 'ja' || locale === 'ko';
   const [scrollElement, setScrollElement] = React.useState<HTMLDivElement | null>(null);
   const scrollerRef = React.useRef<HTMLDivElement | null>(null);
 
@@ -376,21 +377,26 @@ export const TrajectoryTable: React.FC<Props> = ({
 
   const activeTurn = selectedRequest ? selectedRequest.turn : selectedRecord?.turn ?? null;
 
-  const renderRow = (row: LedgerRow) => {
+  const renderRow = (row: LedgerRow, rowIndex: number) => {
     if (row.kind === 'summary') {
       return (
         <div
           key={row.key}
           data-collapsed-summary={row.summaryKind}
-          className="border-b border-edge-muted bg-[var(--surface-subtle)]"
+          className="border-b border-edge-muted bg-[var(--surface-elevated)]"
         >
           <button
             type="button"
             onClick={() => expandSummary(row)}
-            className="flex w-full items-center gap-2 px-3 py-1.5 text-start typography-micro text-muted-foreground transition-colors hover:bg-interactive-hover hover:text-foreground"
+            className={cn(
+              'flex h-[20px] w-full items-center text-start text-[12px] leading-[16px] text-muted-foreground transition-colors hover:bg-interactive-hover hover:text-foreground focus-visible:shadow-[inset_0_0_0_1px_var(--primary)] focus-visible:outline-none',
+              isCompactLabelLocale
+                ? 'ps-[54px] @[620px]/trajectory-table:ps-[88px]'
+                : 'ps-[54px] @[620px]/trajectory-table:ps-[120px]',
+            )}
           >
-            <span className="font-mono text-[0.7rem]">…</span>
-            <span>{summaryText(row)}</span>
+            <span className="me-1.5 font-semibold text-muted-foreground/80">…</span>
+            <span className="truncate">{summaryText(row)}</span>
           </button>
         </div>
       );
@@ -401,6 +407,7 @@ export const TrajectoryTable: React.FC<Props> = ({
     const isRequestSelected = request !== undefined && selectedRequest?.id === request.id;
     const isTurnActive = row.turn !== null && activeTurn === row.turn && !cell.isInitialSystem;
     const showInlineDetail = !isWideLayout && (isSelected || isRequestSelected);
+    const hideSectionBadge = Boolean(cell.isInitialSystem) || (cell.kind === 'system' && row.turn === null);
 
     const requestLabel = request
       ? t(
@@ -436,6 +443,7 @@ export const TrajectoryTable: React.FC<Props> = ({
     const inlineResult = cell.kind === 'tool' || cell.kind === 'subtool'
       ? cell.resultSummary || (cell.state === 'running' ? '' : t('contextInspector.trajectory.record.noOutput'))
       : undefined;
+    const isNoOutputResult = inlineResult === t('contextInspector.trajectory.record.noOutput');
 
     const attachmentBadges: string[] = [];
     if (cell.kind === 'user') {
@@ -447,6 +455,16 @@ export const TrajectoryTable: React.FC<Props> = ({
       }
     }
 
+    const isToolRow = cell.kind === 'tool' || cell.kind === 'subtool';
+    const isToolCallOnlyAssistant = cell.kind === 'message' && !cell.text && row.hasToolChildren;
+    const showTurnDivider = row.turnStart && rowIndex > 0 && !hideSectionBadge;
+    const turnFullLabel = row.turn === null
+      ? t('contextInspector.trajectory.section.betweenTurns')
+      : t('contextInspector.trajectory.turn.label', { turn: row.turn });
+    const turnDisplayLabel = row.turn === null
+      ? t('contextInspector.trajectory.section.betweenTurnsShort')
+      : turnFullLabel;
+
     return (
       <div
         key={row.key}
@@ -456,40 +474,11 @@ export const TrajectoryTable: React.FC<Props> = ({
         data-error={cell.isError ? 'true' : undefined}
         data-running={cell.state === 'running' ? 'true' : undefined}
         data-selected={isSelected ? 'true' : undefined}
-        className="relative border-b border-edge-muted last:border-b-0"
+        className={cn(
+          'relative overflow-visible border-b border-edge-muted last:border-b-0',
+          showTurnDivider && 'before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:z-[1] before:h-[2px] before:-translate-y-1/2 before:bg-edge',
+        )}
       >
-        {request && requestLabel ? (
-          <div className="flex items-center gap-1.5 border-b border-edge-muted bg-[var(--surface-background)] px-3 py-1">
-            <button
-              type="button"
-              aria-label={requestLabel}
-              aria-pressed={isRequestSelected}
-              onClick={(event) => {
-                event.stopPropagation();
-                onSelectRequest(request.id, !isWideLayout);
-              }}
-              className={cn(
-                'inline-flex h-5 items-center gap-1.5 rounded-full border px-2 text-[0.6875rem] font-medium transition-colors',
-                isRequestSelected
-                  ? 'border-primary bg-interactive-selection text-interactive-selection-foreground'
-                  : 'border-edge-muted bg-[var(--surface-elevated)] text-muted-foreground hover:border-edge-strong hover:text-foreground',
-              )}
-            >
-              <span
-                className="size-1.5 shrink-0 rounded-full"
-                style={{
-                  backgroundColor: request.status === 'error'
-                    ? 'var(--status-error)'
-                    : request.status === 'running'
-                      ? 'var(--status-info)'
-                      : 'var(--status-success)',
-                }}
-              />
-              <span>{requestLabel}</span>
-            </button>
-          </div>
-        ) : null}
-
         <div
           role="row"
           tabIndex={0}
@@ -510,80 +499,166 @@ export const TrajectoryTable: React.FC<Props> = ({
             onSelectRecord(cell.recordId, !isWideLayout);
           }}
           className={cn(
-            'relative flex min-h-[30px] cursor-pointer items-center gap-2 px-3 py-1 text-start typography-micro transition-colors',
+            'relative flex h-[30px] cursor-pointer items-center overflow-visible text-start text-[12px] leading-[18px] transition-colors focus-visible:shadow-[inset_0_0_0_1px_var(--primary)] focus-visible:outline-none',
             isSelected ? 'tr-selected' : 'hover:bg-interactive-hover',
-            cell.kind === 'subtool' && 'ps-6',
           )}
         >
-          {isTurnActive ? (
-            <span className="absolute inset-y-0 inset-s-0 w-[2px] bg-[color-mix(in_srgb,var(--primary)_40%,transparent)]" aria-hidden />
-          ) : null}
-          {isSelected ? (
-            <span className="absolute inset-y-0 inset-s-0 w-[2.5px] bg-primary" aria-hidden />
-          ) : null}
-
-          {row.turnStart ? (
-            <span className="w-10 shrink-0 text-[0.65rem] font-medium text-muted-foreground tabular-nums">
-              {row.turn === null
-                ? t('contextInspector.trajectory.section.betweenTurnsShort')
-                : `#${row.turn}`}
-            </span>
-          ) : (
-            <span className="w-10 shrink-0" aria-hidden />
-          )}
-
-          <TrajectoryKindTag kind={cell.kind} compact={!isWideLayout} />
-
-          <span
-            dir={(cell.kind === 'tool' || cell.kind === 'subtool') && !cell.codeProgram ? 'ltr' : undefined}
-            className="flex min-w-0 flex-1 items-baseline gap-1.5 overflow-hidden"
+          <div
+            className={cn(
+              'relative flex h-full shrink-0 items-center justify-end overflow-visible pe-[3px] @[620px]/trajectory-table:pe-1',
+              isCompactLabelLocale
+                ? 'w-[50px] ps-[28px] @[620px]/trajectory-table:w-[84px] @[620px]/trajectory-table:ps-[36px]'
+                : 'w-[50px] ps-[28px] @[620px]/trajectory-table:w-[116px] @[620px]/trajectory-table:ps-[36px]',
+            )}
           >
-            <span
-              dir={cell.kind === 'tool' || cell.kind === 'subtool' ? 'ltr' : 'auto'}
-              className={cn(
-                'truncate tr-ui-start-align',
-                cell.isError ? 'text-[var(--status-error-text)]' : 'text-foreground',
-                (cell.kind === 'tool' || cell.kind === 'subtool') && 'font-mono text-[0.72rem] font-medium',
-                cell.kind === 'message' && !cell.text && 'text-muted-foreground',
-              )}
-            >
-              {previewPrimary}
-            </span>
-            {secondaryArgs ? (
-              <span dir="ltr" className="min-w-0 shrink truncate font-mono text-[0.7rem] text-muted-foreground">
-                {secondaryArgs}
-              </span>
-            ) : null}
-            {inlineResult !== undefined && inlineResult.length > 0 ? (
+            {isTurnActive ? (
               <span
-                dir="ltr"
+                aria-hidden
                 className={cn(
-                  'min-w-0 flex-1 truncate font-mono text-[0.7rem]',
-                  cell.isError ? 'text-[var(--status-error-text)]' : 'text-muted-foreground',
+                  'pointer-events-none absolute -inset-y-px inset-s-0 z-[4] w-[2px]',
+                  cell.isError
+                    ? 'bg-[color-mix(in_srgb,var(--status-error)_28%,var(--surface-elevated))]'
+                    : 'bg-[color-mix(in_srgb,var(--primary)_28%,var(--surface-elevated))]',
+                )}
+              />
+            ) : null}
+            {isSelected ? (
+              <span
+                aria-hidden
+                className={cn(
+                  'pointer-events-none absolute inset-y-0 inset-s-0 z-[5] w-[3px]',
+                  cell.isError ? 'bg-[var(--status-error)]' : 'bg-primary',
+                )}
+              />
+            ) : null}
+
+            {request && requestLabel ? (
+              <button
+                type="button"
+                aria-label={requestLabel}
+                aria-pressed={isRequestSelected}
+                data-label={requestLabel}
+                data-request-status={request.status}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onSelectRequest(request.id, !isWideLayout);
+                }}
+                onDoubleClick={(event) => event.stopPropagation()}
+                className={cn(
+                  'group/req absolute top-[-8px] inset-s-1.5 z-[6] size-4 cursor-pointer border-0 bg-transparent p-0 focus-visible:outline-none @[620px]/trajectory-table:inset-s-3',
+                  'before:absolute before:top-[5.5px] before:inset-s-[5.5px] before:size-[5px] before:rounded-full before:content-[""] before:transition-[background-color,box-shadow]',
+                  isRequestSelected
+                    ? 'before:bg-[color-mix(in_srgb,var(--primary)_22%,var(--surface-elevated))] before:shadow-[0_0_0_1.5px_var(--primary)]'
+                    : request.status === 'error'
+                      ? 'before:bg-[var(--status-error)] before:shadow-[0_0_0_2px_var(--surface-elevated)]'
+                      : 'before:bg-muted-foreground/60 before:shadow-[0_0_0_2px_var(--surface-elevated)] hover:before:bg-primary focus-visible:before:bg-primary',
+                  'after:pointer-events-none after:absolute after:top-[2px] after:inset-s-[17px] after:w-max after:whitespace-nowrap after:rounded-[2px] after:border after:border-edge-muted after:bg-[var(--surface-elevated)] after:px-1 after:font-mono after:text-[9px] after:leading-[12px] after:text-muted-foreground after:opacity-0 after:shadow-sm after:transition-opacity after:content-[attr(data-label)] hover:after:opacity-100 focus-visible:after:opacity-100',
+                )}
+              />
+            ) : null}
+
+            {row.turnStart && !hideSectionBadge ? (
+              <span
+                aria-label={turnFullLabel}
+                className={cn(
+                  'pointer-events-none absolute top-0 inset-s-0 z-[3] inline-flex w-max items-center rounded-ee-[3px] px-[5px] py-px font-mono text-[9px] leading-[11px] tabular-nums select-none whitespace-nowrap',
+                  isTurnActive
+                    ? 'bg-[color-mix(in_srgb,var(--primary)_18%,var(--surface-elevated))] text-primary'
+                    : 'bg-[var(--surface-muted)] text-muted-foreground',
                 )}
               >
-                <span aria-hidden className="me-1 opacity-60">→</span>
-                {inlineResult}
+                <span className="hidden @[620px]/trajectory-table:inline">{turnDisplayLabel}</span>
+                <span className="@[620px]/trajectory-table:hidden">
+                  {row.turn === null ? t('contextInspector.trajectory.section.betweenTurnsShort') : `#${row.turn}`}
+                </span>
               </span>
             ) : null}
-            {attachmentBadges.map((badge) => (
-              <span key={badge} className="shrink-0 rounded bg-[var(--surface-subtle)] px-1.5 py-0.5 text-[0.65rem] text-muted-foreground">
-                {badge}
-              </span>
-            ))}
-          </span>
 
-          <span dir="ltr" className="flex shrink-0 items-center gap-2 text-[0.6875rem] tabular-nums text-muted-foreground">
+            <TrajectoryKindTag kind={cell.kind} responsive />
+          </div>
+
+          <div
+            className={cn(
+              'flex min-w-0 flex-1 items-center overflow-hidden pe-2 ps-1',
+              cell.kind === 'subtool' && 'ps-5',
+            )}
+          >
+            {isToolRow ? (
+              <div
+                dir={cell.codeProgram ? undefined : 'ltr'}
+                className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden @[620px]/trajectory-table:grid @[620px]/trajectory-table:grid-cols-[clamp(180px,36cqw,480px)_minmax(0,1fr)] @[620px]/trajectory-table:gap-2"
+              >
+                <span className="flex min-w-0 shrink items-center gap-[7px] truncate">
+                  {cell.codeProgram ? (
+                    <>
+                      <Icon name="code" className="size-3 shrink-0 text-muted-foreground" />
+                      <span dir="auto" className={cn('truncate text-[12px]', cell.isError ? 'text-[var(--status-error-text)]' : 'text-foreground')}>
+                        {previewPrimary}
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <span
+                        dir="ltr"
+                        className={cn(
+                          'shrink-0 font-mono text-[12px] leading-[18px]',
+                          cell.isError ? 'text-[var(--status-error-text)]' : 'text-foreground',
+                        )}
+                      >
+                        {previewPrimary}
+                      </span>
+                      {secondaryArgs ? (
+                        <span dir="ltr" className="min-w-0 flex-1 truncate font-mono text-[12px] leading-[18px] text-muted-foreground">
+                          {secondaryArgs}
+                        </span>
+                      ) : null}
+                    </>
+                  )}
+                </span>
+                {inlineResult !== undefined && inlineResult.length > 0 ? (
+                  <span
+                    dir="ltr"
+                    className={cn(
+                      'flex min-w-0 flex-1 items-center truncate font-mono text-[12px] leading-[18px]',
+                      cell.isError
+                        ? 'text-[var(--status-error-text)]'
+                        : isNoOutputResult
+                          ? 'text-muted-foreground/60'
+                          : 'text-muted-foreground',
+                    )}
+                  >
+                    <span aria-hidden className="me-2 shrink-0 text-muted-foreground/60">→</span>
+                    <span className="min-w-0 truncate">{inlineResult}</span>
+                  </span>
+                ) : null}
+              </div>
+            ) : (
+              <span className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
+                <span
+                  dir="auto"
+                  className={cn(
+                    'min-w-0 truncate tr-ui-start-align text-[12px] leading-[18px]',
+                    cell.isError
+                      ? 'text-[var(--status-error-text)]'
+                      : isToolCallOnlyAssistant
+                        ? 'text-muted-foreground'
+                        : 'text-foreground',
+                  )}
+                >
+                  {previewPrimary}
+                </span>
+                {attachmentBadges.map((badge) => (
+                  <span key={badge} className="shrink-0 rounded bg-[var(--surface-subtle)] px-1.5 py-0.5 text-[10px] leading-none text-muted-foreground">
+                    {badge}
+                  </span>
+                ))}
+              </span>
+            )}
+
             {cell.state === 'running' ? (
-              <Spinner className="size-3" />
+              <Spinner className="ms-2 size-3 shrink-0" />
             ) : null}
-            {cell.kind === 'message' && cell.output !== undefined ? (
-              <span>{t('contextInspector.trajectory.unit.tokens', { value: cell.output.toLocaleString() })}</span>
-            ) : null}
-            {cell.state !== 'running' && cell.timeSeconds !== null ? (
-              <span>{formatElapsedSeconds(cell.timeSeconds)}</span>
-            ) : null}
-          </span>
+          </div>
         </div>
 
         {showInlineDetail ? (
@@ -601,7 +676,7 @@ export const TrajectoryTable: React.FC<Props> = ({
       onClick={(event) => {
         if (event.target === event.currentTarget) onClearSelection();
       }}
-      className="min-h-0 flex-1 overflow-y-auto bg-[var(--surface-elevated)] [overflow-anchor:none]"
+      className="@container/trajectory-table min-h-0 flex-1 overflow-x-hidden overflow-y-auto bg-[var(--surface-elevated)] [overflow-anchor:none]"
     >
       {hasOlderHistory ? (
         <div className="border-b border-edge-muted">
@@ -609,7 +684,7 @@ export const TrajectoryTable: React.FC<Props> = ({
             type="button"
             disabled={olderLoading}
             onClick={() => requestOlder(false)}
-            className="flex w-full items-center justify-center gap-1.5 py-1.5 typography-micro text-muted-foreground transition-colors hover:bg-interactive-hover hover:text-foreground disabled:opacity-60"
+            className="flex h-[29px] w-full items-center justify-center gap-1.5 text-[12px] text-muted-foreground transition-colors hover:bg-interactive-hover hover:text-foreground disabled:opacity-60"
           >
             {olderLoading ? <Spinner className="size-3" /> : null}
             <span>
@@ -643,13 +718,13 @@ export const TrajectoryTable: React.FC<Props> = ({
                 className="absolute inset-x-0 top-0"
                 style={{ transform: `translateY(${virtualItem.start}px)` }}
               >
-                {renderRow(row)}
+                {renderRow(row, virtualItem.index)}
               </div>
             );
           })}
         </div>
       ) : (
-        <div role="grid" aria-rowcount={rows.length}>{rows.map(renderRow)}</div>
+        <div role="grid" aria-rowcount={rows.length}>{rows.map((row, index) => renderRow(row, index))}</div>
       )}
     </div>
   );
