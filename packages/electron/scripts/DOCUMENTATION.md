@@ -33,7 +33,7 @@ These scripts own desktop asset staging, Electron bundling and native-module rep
 - SignPath signs only app-owned executables. The two signing requests bracket the app build and installer build; upstream binaries keep their upstream signatures. The second pass reuses the unpacked app because the signed executable contains its ASAR hash. The sign hook swaps the uninstaller at the point between NSIS generation and embedding.
 - Pi, TypeBox, `jiti` and `@pialo/contracts` keep their only module identity inside `app.asar`. Package validation requires their archive entries, and runtime hooks resolve extension imports to those same URLs.
 - `sherpa-onnx-node` 2.0.3 与 `piper-phonemize-node` 1.6.1 均提供全平台（含 Windows ARM64）原生包，打包校验要求每个目标平台都包含对应的 `sherpa-onnx`、`piper-phonemize` 原生库以及解包后的 `espeak-ng-data/phontab`，并拒绝任何非目标平台或架构的语音原生包进入归档。`mac.files`、`win.files`、`linux.files` 必须在 `!` 排除项前保留至少一个正向条目（`"package.json"`）：`electron-builder` 的 `doMergeConfigs` 只把顶层 `build.files` 规范化为对象过滤集，子平台的字符串数组会被放进独立的默认 matcher；如果其中只有 `!` 排除项，`getMainFileMatchers` 会自动补上 `**/*`，导致整个 `packages/electron/`（含 `.cache/`、脚本与测试文件）被打进 `app.asar`。
-- 离线/免公证打包（`PIALO_DISABLE_NOTARIZE=1`）使用临时工作目录隔离项目内的 `electron-builder.env`，并统一使用绝对路径传入 hook 与 entitlements。默认仍保持临时签名（`-`）并关闭时间戳与公证；当传入 `PIALO_MAC_SIGN_IDENTITY=auto` 或指定证书名时，会使用本机受信任代码签名证书签名 `.app`（仅关闭公证），使本地打出的 macOS 包具备稳定签名身份以支持原地自动更新。
+- 离线/免公证打包（`PIALO_DISABLE_NOTARIZE=1`）使用临时工作目录隔离项目内的 `electron-builder.env`，并统一使用绝对路径传入 hook 与 entitlements。它会清空 `CSC_*`、`APPLE_*` 等凭据并关闭公证，在 macOS 上默认自动选用本机受信任代码签名证书（等效于 `auto`），未检测到可用证书时回退为临时签名（`-`）并关闭时间戳；需要强制临时签名时可显式传入 `PIALO_MAC_SIGN_IDENTITY=-` 或 `adhoc`，也可以传入具体证书名。
 - 本地一键发版脚本 `scripts/release-github.mjs`（`bun run release:github`）负责校验工作区版本一致、构建 macOS 与 Windows x64 产物、为 `latest-mac.yml` 补齐 `minimumSystemVersion: 22.0.0`、按字节与 SHA-512 校验清单与安装包一致性、上传全部安装包/清单/blockmap 到 GitHub Release，并在公开后拉取 `releases/latest/download/latest*.yml` 验证版本生效。
 
 ## Decisions
@@ -50,9 +50,9 @@ Installing with a Windows `--os` resolves the optional dependencies for that pla
 
 Electron Builder configuration changes can duplicate UI output or exclude a required runtime file. Checking the resulting ASAR header proves the package contains the intended runtime inputs independently of the pattern configuration.
 
-### 为什么免公证打包拆分为默认临时签名与可选本机证书签名
+### 为什么免公证打包默认自动选用本机证书并保留显式临时签名回退
 
-残留的 `CSC_*` 或 `APPLE_*` 环境变量会让无证书机器在打包时失败，因此 `PIALO_DISABLE_NOTARIZE=1` 默认继续清空它们并使用临时签名以保持既有离线构建行为。但在本机发版场景下，Squirrel.Mac 原地更新需要稳定的代码签名身份，仅关闭公证而保留本机代码签名证书即可在无需公证凭据的前提下打通自动更新，因此通过显式环境变量 `PIALO_MAC_SIGN_IDENTITY`（`auto` 或具体证书名）开启本机证书签名。
+默认使用临时签名（`-`）会让每次本地重新打包的 macOS 二进制哈希都发生变化，macOS TCC 无法跨版本保留隐私权限，Squirrel.Mac 原地自动更新也会因为缺少稳定签名身份而被阻止。现在 `PIALO_DISABLE_NOTARIZE=1` 仍清空 `CSC_*` 与 `APPLE_*` 并关闭公证，但默认改为在 macOS 上自动选用本机受信任的代码签名证书（找不到证书时自动回退为 `-`），同时保留 `PIALO_MAC_SIGN_IDENTITY=-` 或 `adhoc` 供明确需要临时签名的环境跳过钥匙串查询。
 
 ### Windows ConPTY 打包校验
 

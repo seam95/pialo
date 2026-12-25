@@ -44,10 +44,10 @@ export const resolveMacOfflineSigningIdentity = ({
   listIdentities = listLocalMacSigningIdentities,
 } = {}) => {
   const trimmed = String(requested ?? '').trim();
-  if (!trimmed || trimmed === '-' || trimmed.toLowerCase() === 'adhoc') {
+  if (trimmed === '-' || trimmed.toLowerCase() === 'adhoc') {
     return '-';
   }
-  if (trimmed.toLowerCase() === 'auto') {
+  if (!trimmed || trimmed.toLowerCase() === 'auto') {
     if (platform !== 'darwin') return '-';
     return selectLocalMacSigningIdentity(listIdentities()) ?? '-';
   }

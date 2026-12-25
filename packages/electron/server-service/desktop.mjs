@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
@@ -52,14 +53,36 @@ export const resolveServiceEntry = (mainDirectory) => {
 
 const requireBuiltin = createRequire(import.meta.url);
 
-const installedAppIdentity = (resourcesPath) => {
-  if (!resourcesPath) return null;
+const physicalFs = (() => {
   try {
-    const stat = requireBuiltin('original-fs').statSync(path.join(resourcesPath, 'app.asar'));
+    return requireBuiltin('original-fs');
+  } catch {
+    return fs;
+  }
+})();
+
+const fileIdentity = (targetPath, statSync = physicalFs.statSync) => {
+  if (!targetPath) return null;
+  try {
+    const stat = statSync(targetPath);
     return `${stat.dev}:${stat.ino}:${stat.mtimeMs}`;
   } catch {
     return null;
   }
+};
+
+export const installedAppIdentity = (resourcesPath, execPath = process.execPath, statSync = physicalFs.statSync) => {
+  if (!resourcesPath) return null;
+  const asar = fileIdentity(path.join(resourcesPath, 'app.asar'), statSync);
+  if (!asar) return null;
+  const executable = fileIdentity(execPath, statSync);
+  return executable ? `${asar}|${executable}` : asar;
+};
+
+export const serviceBuildIdForInstall = (buildId, installIdentity) => {
+  if (!installIdentity) return buildId;
+  const digest = crypto.createHash('sha256').update(installIdentity).digest('hex').slice(0, 12);
+  return `${buildId}@${digest}`;
 };
 
 const openServerLog = (logsDir) => {
@@ -142,7 +165,8 @@ export const createDesktopServerService = ({
   let recovery = null;
   let gate = null;
   const restarts = [];
-  const installedAtStart = launch.packaged ? installedAppIdentity(launch.resourcesPath) : null;
+  const installedAtStart = launch.packaged ? installedAppIdentity(launch.resourcesPath, process.execPath) : null;
+  const effectiveBuildId = serviceBuildIdForInstall(launch.buildId, installedAtStart);
 
   const pushHostState = () => current?.setHostState({
     focused: BrowserWindow.getAllWindows().some((window) => !window.isDestroyed() && window.isFocused()),
@@ -154,10 +178,10 @@ export const createDesktopServerService = ({
   const connect = () => {
     const connection = createServiceConnection({
       userDataDir: launch.userDataDir,
-      buildId: launch.buildId,
+      buildId: effectiveBuildId,
       launchKey: launchKeyFor(launch.settingsPath, launch.serverConfig),
       spawnService: () => {
-        const serviceEnv = buildServiceLaunchEnv(process.env, launch, ensureRunDirectory(launch.userDataDir));
+        const serviceEnv = buildServiceLaunchEnv(process.env, { ...launch, buildId: effectiveBuildId }, ensureRunDirectory(launch.userDataDir));
         return spawnServiceProcess({
           execPath: process.execPath,
           entryPath: launch.entryPath,
@@ -211,7 +235,7 @@ export const createDesktopServerService = ({
       restarts.push(now);
       await delay(RESTART_DELAYS_MS[Math.min(attempt, RESTART_DELAYS_MS.length - 1)]);
       if (ending) return false;
-      if (installedAtStart && installedAppIdentity(launch.resourcesPath) !== installedAtStart) {
+      if (installedAtStart && installedAppIdentity(launch.resourcesPath, process.execPath) !== installedAtStart) {
         log.warn('[service] the installed app changed under the running one; restarting the app instead of the server');
         gate?.close();
         onInstallChanged();

@@ -3,7 +3,15 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { createRequestGate, isServerServiceEnabled, resolveServiceEntry, serverServiceSwitch, serviceBuildId } from './desktop.mjs';
+import {
+  createRequestGate,
+  installedAppIdentity,
+  isServerServiceEnabled,
+  resolveServiceEntry,
+  serverServiceSwitch,
+  serviceBuildId,
+  serviceBuildIdForInstall,
+} from './desktop.mjs';
 
 test('server service runs by default only in packaged non-AppImage builds', () => {
   assert.equal(isServerServiceEnabled({ env: {}, packaged: true, platform: 'darwin' }), true);
@@ -51,6 +59,49 @@ test('serviceBuildId changes with server-build.json and falls back when invalid'
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('installedAppIdentity tracks app.asar and main executable replacement', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pialo-install-id-'));
+  try {
+    assert.equal(installedAppIdentity('', ''), null);
+    assert.equal(installedAppIdentity(dir, ''), null);
+
+    const asar = path.join(dir, 'app.asar');
+    const executable = path.join(dir, 'Pialo');
+    fs.writeFileSync(asar, 'asar-v1');
+    fs.writeFileSync(executable, 'exec-v1');
+
+    const initial = installedAppIdentity(dir, executable);
+    assert.equal(typeof initial, 'string');
+    assert.equal(installedAppIdentity(dir, executable), initial);
+
+    const nextAsar = path.join(dir, 'app.asar.next');
+    fs.writeFileSync(nextAsar, 'asar-v2');
+    fs.renameSync(nextAsar, asar);
+    const afterAsarReplace = installedAppIdentity(dir, executable);
+    assert.notEqual(afterAsarReplace, initial);
+
+    const nextExecutable = path.join(dir, 'Pialo.next');
+    fs.writeFileSync(nextExecutable, 'exec-v2');
+    fs.renameSync(nextExecutable, executable);
+    const afterExecReplace = installedAppIdentity(dir, executable);
+    assert.notEqual(afterExecReplace, afterAsarReplace);
+
+    assert.equal(installedAppIdentity(dir, path.join(dir, 'missing')), afterExecReplace.split('|')[0]);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('serviceBuildIdForInstall folds install identity into buildId deterministically', () => {
+  assert.equal(serviceBuildIdForInstall('0.3.0+abc', null), '0.3.0+abc');
+  assert.equal(serviceBuildIdForInstall('0.3.0+abc', ''), '0.3.0+abc');
+
+  const first = serviceBuildIdForInstall('0.3.0+abc', '1:2:100|1:3:100');
+  assert.match(first, /^0\.3\.0\+abc@[0-9a-f]{12}$/);
+  assert.equal(serviceBuildIdForInstall('0.3.0+abc', '1:2:100|1:3:100'), first);
+  assert.notEqual(serviceBuildIdForInstall('0.3.0+abc', '1:2:100|1:4:200'), first);
 });
 
 test('createRequestGate releases held requests on open and cancels after close', async () => {

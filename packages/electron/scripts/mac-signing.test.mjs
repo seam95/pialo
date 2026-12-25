@@ -39,11 +39,74 @@ test('prefers Developer ID Application, then Apple Development, then other local
   assert.equal(selectLocalMacSigningIdentity([]), null);
 });
 
-test('resolves offline macOS signing identity while keeping ad-hoc as the default', () => {
-  assert.equal(resolveMacOfflineSigningIdentity({ requested: undefined, platform: 'darwin' }), '-');
-  assert.equal(resolveMacOfflineSigningIdentity({ requested: '', platform: 'darwin' }), '-');
-  assert.equal(resolveMacOfflineSigningIdentity({ requested: 'adhoc', platform: 'darwin' }), '-');
-  assert.equal(resolveMacOfflineSigningIdentity({ requested: '-', platform: 'darwin' }), '-');
+test('resolves offline macOS signing identity by preferring local identity with ad-hoc fallback and opt-out', () => {
+  const neverCalled = () => {
+    throw new Error('listIdentities should not be called when ad-hoc is explicitly requested');
+  };
+  assert.equal(
+    resolveMacOfflineSigningIdentity({
+      requested: undefined,
+      platform: 'darwin',
+      listIdentities: () => ['Local Codesign', 'Apple Development: Dev User (TEAM123)'],
+    }),
+    'Apple Development: Dev User (TEAM123)',
+  );
+  assert.equal(
+    resolveMacOfflineSigningIdentity({
+      requested: '',
+      platform: 'darwin',
+      listIdentities: () => ['Local Codesign', 'Apple Development: Dev User (TEAM123)'],
+    }),
+    'Apple Development: Dev User (TEAM123)',
+  );
+  assert.equal(
+    resolveMacOfflineSigningIdentity({
+      requested: undefined,
+      platform: 'darwin',
+      listIdentities: () => [],
+    }),
+    '-',
+  );
+  assert.equal(
+    resolveMacOfflineSigningIdentity({
+      requested: '',
+      platform: 'darwin',
+      listIdentities: () => [],
+    }),
+    '-',
+  );
+  assert.equal(
+    resolveMacOfflineSigningIdentity({
+      requested: undefined,
+      platform: 'linux',
+      listIdentities: () => ['Apple Development: Dev User (TEAM123)'],
+    }),
+    '-',
+  );
+  assert.equal(
+    resolveMacOfflineSigningIdentity({
+      requested: '',
+      platform: 'linux',
+      listIdentities: () => ['Apple Development: Dev User (TEAM123)'],
+    }),
+    '-',
+  );
+  assert.equal(
+    resolveMacOfflineSigningIdentity({
+      requested: 'adhoc',
+      platform: 'darwin',
+      listIdentities: neverCalled,
+    }),
+    '-',
+  );
+  assert.equal(
+    resolveMacOfflineSigningIdentity({
+      requested: '-',
+      platform: 'darwin',
+      listIdentities: neverCalled,
+    }),
+    '-',
+  );
   assert.equal(
     resolveMacOfflineSigningIdentity({
       requested: 'auto',

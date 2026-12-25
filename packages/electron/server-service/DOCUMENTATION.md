@@ -12,7 +12,7 @@
 - `inherited-descriptors.mjs`: Linux inheritable-FD discovery and cleanup before startup.
 - `oom-scope.mjs`: Linux `systemd-run --user --scope` wrapper with `OOMPolicy=continue` and uncached dynamic probing for `--expand-environment=no`.
 - `background.mjs`: `desktopKeepServerRunning` state helper (off by default) and IPC command adapter.
-- `desktop.mjs`: Electron main-process adapter that manages spawning, reattaching, request gating during restarts, app.asar identity checks, and `PIALO_DESKTOP_SERVICE` overrides.
+- `desktop.mjs`: Electron main-process adapter that manages spawning, reattaching, request gating during restarts, install-bound `buildId` and `app.asar`/executable identity checks, and `PIALO_DESKTOP_SERVICE` overrides.
 - `login-agent.mjs`: macOS `SMAppService` helper (`server-agent.json` stored at `0600`) that keeps login items synchronized with `desktopKeepServerRunning` without double registration. `createMacLoginAgent` stays inactive until packaged builds ship the corresponding `*.server.plist` and helper entrypoint.
 - `detached-update.mjs`: read-only release manifest check used by `service.mjs` when no desktop window is attached; honors `PIALO_DISABLE_UPDATER=1` and invalid feed fail-closed rules, and reports `installBlocked: 'desktop-host'`.
 - `probe.mjs`: observer-role handshake reader for inspecting a running service without disrupting attached windows.
@@ -30,3 +30,10 @@
 - When `desktopKeepServerRunning` is off or a stop is requested, the main process refuses to skip `getQuitRiskStatus` confirmation and stops the service before exiting.
 - When `desktopKeepServerRunning` is on and a downloaded update exists at quit time, the main process checks `getUpdateIdleStatus()` and defers installation (leaving the service running and writing `<userData>/deferred-update`) whenever the service is busy or unreachable.
 - Pialo has no enterprise mode; this directory never checks enterprise-mode flags or policy files.
+- Packaged desktop launches fold the installed `app.asar` and main executable stat fingerprint (`dev:ino:mtimeMs`) into the service `buildId` (`<buildId>@<12-hex>`), so overwriting or re-signing the app bundle on disk forces the newly launched app to replace any leftover background `service.mjs` still running from the old binary.
+
+## Decisions
+
+### Why the packaged service `buildId` includes the installed app and executable fingerprint
+
+`service.mjs` content hashes alone stay identical when an app bundle is rebuilt or re-signed with the same bundle bytes, and `app.asar` alone does not change when only the main executable is re-signed. Reusing a background `service.mjs` spawned from an unlinked binary leaves macOS TCC comparing the live process against a different on-disk binary, triggering repeated signing-info errors (`-67034`) and permission prompts. Folding both `app.asar` and `process.execPath` stat identities into the packaged `buildId` makes the existing build-id replacement path cleanly swap out stale services on relaunch.
