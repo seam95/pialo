@@ -7,6 +7,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { SettingsInfoHint } from '@/components/sections/shared/SettingsInfoHint';
 import { useI18n } from '@/lib/i18n';
 
 type RevertMessageDialogProps = {
@@ -26,8 +27,11 @@ export function RevertMessageDialog(props: RevertMessageDialogProps) {
     <Dialog open={open} onOpenChange={(nextOpen) => { if (!submitting) onOpenChange(nextOpen); }}>
       <DialogContent className="max-w-md">
         <DialogHeader>
-          <DialogTitle>{t('chat.messageBody.revertDialog.title')}</DialogTitle>
-          <DialogDescription>{t('chat.messageBody.revertDialog.description')}</DialogDescription>
+          <div className="flex items-center justify-center gap-1.5 sm:justify-start">
+            <DialogTitle>{t('chat.messageBody.revertDialog.title')}</DialogTitle>
+            <SettingsInfoHint>{t('chat.messageBody.revertDialog.description')}</SettingsInfoHint>
+          </div>
+          <DialogDescription className="sr-only">{t('chat.messageBody.revertDialog.description')}</DialogDescription>
         </DialogHeader>
 
         {trimmedPreview ? (

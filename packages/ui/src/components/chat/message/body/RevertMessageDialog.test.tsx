@@ -64,6 +64,15 @@ const button = (label: string): HTMLButtonElement => {
   return element;
 };
 
+const settle = async () => {
+  for (let round = 0; round < 6; round += 1) {
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+  }
+};
+
 beforeEach(async () => {
   confirmCount = 0;
   await act(async () => root.render(null));
@@ -83,8 +92,18 @@ describe('RevertMessageDialog', () => {
   test('states that workspace files on disk are unchanged and confirms rollback', async () => {
     await render({ open: true, previewText: 'Refactor the parser loop' });
     expect(document.body.textContent).toContain('Roll back conversation to here?');
-    expect(document.body.textContent).toContain('Files on disk in your workspace are not changed.');
     expect(document.body.textContent).toContain('Refactor the parser loop');
+    const description = document.querySelector('[data-slot="dialog-description"]');
+    expect(description?.textContent).toContain('Files on disk in your workspace are not changed.');
+    expect(description?.className).toContain('sr-only');
+    expect(document.querySelector('[data-slot="tooltip-content"]')).toBeNull();
+
+    const hintButton = document.querySelector<HTMLButtonElement>('button[aria-label="More information"]');
+    if (!hintButton) throw new Error('Missing revert info hint');
+    await act(async () => { hintButton.click(); });
+    await settle();
+    const hint = document.querySelector('[data-slot="tooltip-content"]');
+    expect(hint?.textContent).toContain('Files on disk in your workspace are not changed.');
 
     await act(async () => button('Roll back').click());
     expect(confirmCount).toBe(1);

@@ -79,6 +79,15 @@ const typeTitle = async (title: string) => {
   });
 };
 
+const settle = async () => {
+  for (let round = 0; round < 6; round += 1) {
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+  }
+};
+
 const pressEnter = async () => {
   await act(async () => {
     input().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
@@ -109,6 +118,21 @@ describe('customForkTitle', () => {
 });
 
 describe('ForkMessageDialog', () => {
+  test('keeps the fork explanation behind the info hint', async () => {
+    await render({ open: true, initialTitle: 'Source (fork)' });
+    const description = document.querySelector('[data-slot="dialog-description"]');
+    expect(description?.textContent).toContain('Creates a new session with the conversation up to this reply.');
+    expect(description?.className).toContain('sr-only');
+    expect(document.querySelector('[data-slot="tooltip-content"]')).toBeNull();
+
+    const hintButton = document.querySelector<HTMLButtonElement>('button[aria-label="More information"]');
+    if (!hintButton) throw new Error('Missing fork info hint');
+    await act(async () => { hintButton.click(); });
+    await settle();
+    const hint = document.querySelector('[data-slot="tooltip-content"]');
+    expect(hint?.textContent).toContain('Creates a new session with the conversation up to this reply.');
+  });
+
   test('prefills the suggested title and sends no custom title before an edit', async () => {
     await render({ open: true, initialTitle: 'Source (fork)' });
     expect(input().value).toBe('Source (fork)');

@@ -9,6 +9,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { SettingsInfoHint } from '@/components/sections/shared/SettingsInfoHint';
 import { useI18n } from '@/lib/i18n';
 import { customForkTitle } from './forkDialogTitle';
 
@@ -51,8 +52,11 @@ export function ForkMessageDialog(props: ForkMessageDialogProps) {
     <Dialog open={open} onOpenChange={(nextOpen) => { if (!submitting) onOpenChange(nextOpen); }}>
       <DialogContent className="max-w-md">
         <DialogHeader>
-          <DialogTitle>{t('chat.messageBody.forkDialog.title')}</DialogTitle>
-          <DialogDescription>{t('chat.messageBody.forkDialog.description')}</DialogDescription>
+          <div className="flex items-center justify-center gap-1.5 sm:justify-start">
+            <DialogTitle>{t('chat.messageBody.forkDialog.title')}</DialogTitle>
+            <SettingsInfoHint>{t('chat.messageBody.forkDialog.description')}</SettingsInfoHint>
+          </div>
+          <DialogDescription className="sr-only">{t('chat.messageBody.forkDialog.description')}</DialogDescription>
         </DialogHeader>
 
         <div className="space-y-1.5">

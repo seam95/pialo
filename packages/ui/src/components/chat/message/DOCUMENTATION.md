@@ -61,12 +61,14 @@ turn projection and scroll-follow policy.
 - Message comparison includes tool output, synthetic shell-action state and
   compaction summaries, so streamed state changes reach memoized rows.
 - 用户消息操作栏的编辑按钮属于当前聊天列，编辑目标使用持久化的树节点 ID；实时消息尚未带节点 ID 时在提交前重新读取。
-- 用户消息操作栏的回退按钮（桌面图标按钮与移动端操作菜单项）仅在非 `peek`、可编辑且存在 `sessionId` 时展示，点击后懒挂载轻量确认弹窗并明确告知工作区磁盘文件保持不变。确认后按消息 `entryID`（缺失时通过 `piClient.getSessionMessage` 补查）调用 `piClient.navigateSessionTree`；仅当未取消且当前输入框草稿为空时将返回的 `editorText` 追加到草稿，随后通过 `messageLoader.replaceBranchHistory(target, 500)` 刷新分支历史。每次异步返回后核对 `captureRuntimeInstance()`，出错时保留弹窗并弹错误提示。
+- 用户消息操作栏的回退按钮（桌面图标按钮与移动端操作菜单项）仅在非 `peek`、可编辑且存在 `sessionId` 时展示，点击后懒挂载轻量确认弹窗，回退范围和磁盘文件保持不变的说明收在标题旁的 `SettingsInfoHint` 中，并保留 `sr-only` 的 `DialogDescription` 供读屏朗读；确认后按消息 `entryID`（缺失时通过 `piClient.getSessionMessage` 补查）调用 `piClient.navigateSessionTree`；仅当未取消且当前输入框草稿为空时将返回的 `editorText` 追加到草稿，随后通过 `messageLoader.replaceBranchHistory(target, 500)` 刷新分支历史。每次异步返回后核对 `captureRuntimeInstance()`，出错时保留弹窗并弹错误提示。
 - A fork action appears only on a completed assistant reply whose finish is not
   `tool-calls`, outside peek surfaces. The dialog prefills the source title plus
   one ` (fork)` suffix and sends a custom title only after the reader edits it
   to non-empty text; the server otherwise reads the latest source title when
-  the fork is confirmed.
+  the fork is confirmed. The fork explanation sits behind the `SettingsInfoHint`
+  next to the title, with the same text kept as a `sr-only` `DialogDescription`
+  for screen readers.
 - 图片查看器分为桌面/平板缩放卡片（`ImagePreviewCard`）与手机全屏查看器（`ImagePreviewPhone`）两种视图，通过 `useTabletLayout()` 分流；多图时在下一帧延迟渲染缩略图胶片条（`ImagePreviewStrip`），由 `IntersectionObserver` 按视口可见范围触发解码，全局并发上限 3 路且单张源像素上限 1 亿。
 - 图片预览测量结果按 URL 归属；单张图片与受保护字节上限为 50 MB / 1 亿像素，超出后显示过大提示。受保护图片和 `/api/pi/images/...` 引用经 `normalizeGalleryItem` 自动标记为 `protected` 并由 `useGalleryImageLoads` 按需通过 loader 拉取字节（手机模式同时预拉相邻两张），运行时端点切换前自动中止并清空缓存。
 - Escape 与移动端返回层接入 `usePreviewDismissLayer(open, close, stepBack)`：放大状态下先回退至适应窗口并复位手机工具栏，已处适应状态时再关闭灯箱；`closeAllBackLayers()` 直接走 `onDismiss` 跳过分步回退。桌面端在灯箱打开期间接管 `pialo:zoom` 缩放命令，`useComposerAbortEscape` 在 `isImagePreviewOpen` 为真时重置中止计时器。
