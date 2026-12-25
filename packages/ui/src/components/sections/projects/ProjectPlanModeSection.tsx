@@ -42,7 +42,7 @@ const ProjectPlanModeForm: React.FC<{
     <SettingsSection title={t('settings.projects.planMode.title')}>
       <SettingsFieldRow
         label={t('settings.projects.planMode.title')}
-        description={t('settings.projects.planMode.description')}
+        info={t('settings.projects.planMode.description')}
         settingsItem="projects.planMode.directory"
         controlClassName="max-w-none"
       >
