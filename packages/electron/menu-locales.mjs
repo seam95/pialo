@@ -67,6 +67,8 @@ export const MENU_LOCALE_DICTIONARIES = {
     'hideOthers': 'Hide Others',
     'quit': 'Quit',
     'quitKeepServer': 'Quit App (Keep Server Running)',
+    'restartServer': 'Restart Server',
+    'restartServerFailed': 'Failed to restart the background server.',
     'quitAndStopServer': 'Quit and Stop Server',
   },
   ar: {
@@ -135,6 +137,8 @@ export const MENU_LOCALE_DICTIONARIES = {
     'hideOthers': 'إخفاء الآخرين',
     'quit': 'إنهاء',
     'quitKeepServer': 'إنهاء التطبيق (إبقاء الخادم قيد التشغيل)',
+    'restartServer': 'إعادة تشغيل الخادم',
+    'restartServerFailed': 'تعذرت إعادة تشغيل الخادم الخلفي.',
     'quitAndStopServer': 'إنهاء وإيقاف الخادم',
   },
   de: {
@@ -203,6 +207,8 @@ export const MENU_LOCALE_DICTIONARIES = {
     'hideOthers': 'Andere ausblenden',
     'quit': 'Beenden',
     'quitKeepServer': 'App beenden (Server weiterlaufen lassen)',
+    'restartServer': 'Server neu starten',
+    'restartServerFailed': 'Hintergrundserver konnte nicht neu gestartet werden.',
     'quitAndStopServer': 'Beenden und Server stoppen',
   },
   es: {
@@ -271,6 +277,8 @@ export const MENU_LOCALE_DICTIONARIES = {
     'hideOthers': 'Ocultar otros',
     'quit': 'Salir',
     'quitKeepServer': 'Salir de la aplicación (mantener el servidor activo)',
+    'restartServer': 'Reiniciar servidor',
+    'restartServerFailed': 'No se pudo reiniciar el servidor en segundo plano.',
     'quitAndStopServer': 'Salir y detener el servidor',
   },
   fr: {
@@ -339,6 +347,8 @@ export const MENU_LOCALE_DICTIONARIES = {
     'hideOthers': 'Masquer les autres',
     'quit': 'Quitter',
     'quitKeepServer': 'Quitter l\'application (laisser le serveur actif)',
+    'restartServer': 'Redémarrer le serveur',
+    'restartServerFailed': 'Impossible de redémarrer le serveur d’arrière-plan.',
     'quitAndStopServer': 'Quitter et arrêter le serveur',
   },
   he: {
@@ -407,6 +417,8 @@ export const MENU_LOCALE_DICTIONARIES = {
     'hideOthers': 'הסתרת האחרים',
     'quit': 'יציאה',
     'quitKeepServer': 'יציאה מהיישום (השארת השרת פעיל)',
+    'restartServer': 'הפעל מחדש את השרת',
+    'restartServerFailed': 'הפעלת שרת הרקע מחדש נכשלה.',
     'quitAndStopServer': 'יציאה ועצירת השרת',
   },
   ja: {
@@ -475,6 +487,8 @@ export const MENU_LOCALE_DICTIONARIES = {
     'hideOthers': 'ほかを非表示',
     'quit': '終了',
     'quitKeepServer': 'アプリを終了（サーバーを実行し続ける）',
+    'restartServer': 'サーバーを再起動',
+    'restartServerFailed': 'バックグラウンドサーバーの再起動に失敗しました。',
     'quitAndStopServer': '終了してサーバーを停止',
   },
   ko: {
@@ -543,6 +557,8 @@ export const MENU_LOCALE_DICTIONARIES = {
     'hideOthers': '기타 가리기',
     'quit': '종료',
     'quitKeepServer': '앱 종료(서버 계속 실행)',
+    'restartServer': '서버 다시 시작',
+    'restartServerFailed': '백그라운드 서버를 다시 시작하지 못했습니다.',
     'quitAndStopServer': '종료하고 서버 중지',
   },
   nl: {
@@ -611,6 +627,8 @@ export const MENU_LOCALE_DICTIONARIES = {
     'hideOthers': 'Andere verbergen',
     'quit': 'Stoppen',
     'quitKeepServer': 'App afsluiten (server actief houden)',
+    'restartServer': 'Server herstarten',
+    'restartServerFailed': 'Kan de achtergrondserver niet herstarten.',
     'quitAndStopServer': 'Stoppen en server stoppen',
   },
   pl: {
@@ -679,6 +697,8 @@ export const MENU_LOCALE_DICTIONARIES = {
     'hideOthers': 'Ukryj pozostałe',
     'quit': 'Zakończ',
     'quitKeepServer': 'Zamknij aplikację (zostaw serwer uruchomiony)',
+    'restartServer': 'Uruchom serwer ponownie',
+    'restartServerFailed': 'Nie udało się ponownie uruchomić serwera w tle.',
     'quitAndStopServer': 'Zakończ i zatrzymaj serwer',
   },
   'pt-BR': {
@@ -747,6 +767,8 @@ export const MENU_LOCALE_DICTIONARIES = {
     'hideOthers': 'Ocultar outros',
     'quit': 'Sair',
     'quitKeepServer': 'Sair do aplicativo (manter o servidor ativo)',
+    'restartServer': 'Reiniciar servidor',
+    'restartServerFailed': 'Falha ao reiniciar o servidor em segundo plano.',
     'quitAndStopServer': 'Sair e parar o servidor',
   },
   tr: {
@@ -815,6 +837,8 @@ export const MENU_LOCALE_DICTIONARIES = {
     'hideOthers': 'Diğerlerini Gizle',
     'quit': 'Çık',
     'quitKeepServer': 'Uygulamadan çık (sunucuyu çalışır tut)',
+    'restartServer': 'Sunucuyu yeniden başlat',
+    'restartServerFailed': 'Arka plan sunucusu yeniden başlatılamadı.',
     'quitAndStopServer': 'Çık ve sunucuyu durdur',
   },
   uk: {
@@ -883,6 +907,8 @@ export const MENU_LOCALE_DICTIONARIES = {
     'hideOthers': 'Сховати інші',
     'quit': 'Вийти',
     'quitKeepServer': 'Вийти з програми (залишити сервер запущеним)',
+    'restartServer': 'Перезапустити сервер',
+    'restartServerFailed': 'Не вдалося перезапустити фоновий сервер.',
     'quitAndStopServer': 'Вийти й зупинити сервер',
   },
   'zh-CN': {
@@ -951,6 +977,8 @@ export const MENU_LOCALE_DICTIONARIES = {
     'hideOthers': '隐藏其他',
     'quit': '退出',
     'quitKeepServer': '退出界面（保持服务运行）',
+    'restartServer': '重启后台服务',
+    'restartServerFailed': '重启后台服务失败。',
     'quitAndStopServer': '完全退出（含后台服务）',
   },
   'zh-TW': {
@@ -1019,6 +1047,8 @@ export const MENU_LOCALE_DICTIONARIES = {
     'hideOthers': '隱藏其他',
     'quit': '退出',
     'quitKeepServer': '退出介面（保持服務執行）',
+    'restartServer': '重新啟動背景服務',
+    'restartServerFailed': '重新啟動背景服務失敗。',
     'quitAndStopServer': '完全退出（含背景服務）',
   },
 };

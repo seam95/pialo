@@ -516,7 +516,7 @@ const reconcileMacLoginItem = () => reconcileMacLoginItems({
 });
 const quitAndStopServer = () => { state.stopServerOnQuit = true; void requestQuitWithConfirmation({ stopServer: true }); };
 const serverServiceCommands = createServerServiceCommands({
-  background: backgroundServer, getHandle: () => state.serverHandle, quitAndStopServer,
+  background: backgroundServer, getHandle: () => state.serverHandle,
   onKeepRunningChanged: () => {
     const keepRunning = backgroundServer.keepsRunning();
     applyApplicationMenu();
@@ -2870,8 +2870,6 @@ const handleInvoke = async (browserWindow, command, args = {}, senderFrame = nul
 
     case 'desktop_server_service_status':
     case 'desktop_server_set_keep_running':
-    case 'desktop_server_restart':
-    case 'desktop_server_quit_and_stop':
       return serverServiceCommands(command, args);
 
     case 'desktop_get_minimize_to_tray': {
@@ -3595,6 +3593,25 @@ const quitMenuItems = (t, roleItem, macAccelerator = false) => {
   return [keepItem, { label: t('quitAndStopServer'), click: () => quitAndStopServer() }];
 };
 
+const restartServerFromMenu = async (locale) => {
+  let restarted = false;
+  try {
+    restarted = state.serverHandle?.restart ? await state.serverHandle.restart() : false;
+  } catch (error) {
+    log.warn('[electron] failed to restart the background server:', error?.message || error);
+  }
+  if (restarted) return;
+  try {
+    await dialog.showMessageBox({
+      type: 'error',
+      title: menuLabel(locale, 'restartServer'),
+      message: menuLabel(locale, 'restartServerFailed'),
+    });
+  } catch (error) {
+    log.warn('[electron] failed to show restart error dialog:', error?.message || error);
+  }
+};
+
 const buildMacMenu = (locale = 'en') => {
   const dispatchAction = (action) => dispatchMenuAction(action);
   const t = (key) => menuLabel(locale, key);
@@ -3690,6 +3707,9 @@ const buildMacMenu = (locale = 'en') => {
         { label: t('toggleDeveloperTools'), accelerator: menuKey('toggle_developer_tools', 'Cmd+Alt+I'), click: () => openDevToolsForMenuTarget() },
         { type: 'separator' },
         { label: t('clearCache'), click: () => void handleInvoke(null, 'desktop_clear_cache') },
+        ...(serverServiceEnabled() ? [
+          { label: t('restartServer'), click: () => { void restartServerFromMenu(locale); } },
+        ] : []),
         ...(GITHUB_BUG_REPORT_URL ? [
           { type: 'separator' },
           { label: t('reportABug'), click: () => shell.openExternal(GITHUB_BUG_REPORT_URL) },
@@ -3809,6 +3829,9 @@ const buildAutoHiddenMenu = (locale = 'en') => {
         { label: t('showDiagnostics'), accelerator: menuKey('show_diagnostics', 'Ctrl+Shift+L'), click: () => dispatchAction('download-logs') },
         { type: 'separator' },
         { label: t('clearCache'), click: () => void handleInvoke(null, 'desktop_clear_cache') },
+        ...(serverServiceEnabled() ? [
+          { label: t('restartServer'), click: () => { void restartServerFromMenu(locale); } },
+        ] : []),
         ...(GITHUB_BUG_REPORT_URL ? [
           { type: 'separator' },
           { label: t('reportABug'), click: () => shell.openExternal(GITHUB_BUG_REPORT_URL) },

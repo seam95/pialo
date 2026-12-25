@@ -26,7 +26,6 @@ export const createBackgroundServer = ({
 export const createServerServiceCommands = ({
   background,
   getHandle,
-  quitAndStopServer,
   onKeepRunningChanged = () => {},
 }) => async (command, args) => {
   switch (command) {
@@ -45,13 +44,6 @@ export const createServerServiceCommands = ({
       await background.setKeepsRunning(args?.enabled === true);
       onKeepRunningChanged();
       return { keepRunning: background.keepsRunning() };
-    case 'desktop_server_restart': {
-      const handle = getHandle();
-      return handle?.restart ? handle.restart() : false;
-    }
-    case 'desktop_server_quit_and_stop':
-      quitAndStopServer();
-      return true;
     default:
       throw new Error(`Unknown server command: ${command}`);
   }

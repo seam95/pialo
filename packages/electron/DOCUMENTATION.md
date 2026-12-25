@@ -222,7 +222,7 @@ Extensions run inside the app and may call native `import()` or `createRequire()
 ### 为什么独立后台服务默认关闭常驻且打包单独输出 `service.mjs`
 
 - 打包版非 AppImage 默认通过 `server-service/service.mjs` 独立子进程托管 `@pialo/web` 与 Pi 运行时，使桌面壳重启或窗口退出不会强制连带结束服务端；`dist-bundle/server-build.json` 记录 `@pialo/web`、`@pialo/contracts` 与锁文件摘要，避免升级桌面端后误附着旧版本服务。
-- `desktopKeepServerRunning` 默认保持 `false`，延续用户关闭/退出即停服的既有心智；用户可在「设置 -> 常规 -> 桌面应用」显式开启常驻后台，开启后应用菜单与系统托盘同步拆分并本地化「退出界面（保持服务运行）」与「完全退出（含后台服务）」，切换开关或界面语言时托盘即时刷新。
+- `desktopKeepServerRunning` 默认保持 `false`，延续用户关闭/退出即停服的既有心智；用户可在「设置 -> 常规 -> 桌面应用」显式开启常驻后台。设置里只保留常驻开关，重启后台服务是「帮助」菜单中的维护操作，完全退出入口留在应用菜单与系统托盘。开启常驻后应用菜单与系统托盘同步拆分并本地化「退出界面（保持服务运行）」与「完全退出（含后台服务）」，切换开关或界面语言时托盘即时刷新。
 - `desktop_server_*` IPC 命令仅对本地桌面页面开放，绝不加入 `COMMANDS_SAFE_FOR_REMOTE`；`mintOutsideFileGrant` 优先经控制通道转发至当前后台服务子进程签发，确保授权缓存与 HTTP 服务端进程一致。
 
 ### 为什么后台自动下载默认开启且在常驻忙碌时延后安装

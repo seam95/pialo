@@ -303,32 +303,6 @@ export const setDesktopKeepServerRunning = async (enabled: boolean): Promise<{ k
   }
 };
 
-export const restartDesktopServerService = async (): Promise<boolean> => {
-  if (!canUseElectronDesktopIPC() || !isDesktopLocalOriginActive()) {
-    return false;
-  }
-
-  try {
-    return z.boolean().parse(await invokeDesktop('desktop_server_restart'));
-  } catch (error) {
-    console.warn('Failed to restart desktop server service', error);
-    return false;
-  }
-};
-
-export const quitAndStopDesktopServer = async (): Promise<boolean> => {
-  if (!canUseElectronDesktopIPC() || !isDesktopLocalOriginActive()) {
-    return false;
-  }
-
-  try {
-    return z.boolean().parse(await invokeDesktop('desktop_server_quit_and_stop'));
-  } catch (error) {
-    console.warn('Failed to quit and stop desktop server', error);
-    return false;
-  }
-};
-
 const normalizeOrigin = (raw: string): string | null => {
   const trimmed = raw.trim();
   if (!trimmed) return null;

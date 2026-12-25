@@ -16,9 +16,7 @@ import {
   isDesktopKeepAwakeMode,
   isDesktopLocalOriginActive,
   isDesktopShell,
-  quitAndStopDesktopServer,
   restartDesktopApp,
-  restartDesktopServerService,
   setDesktopKeepAwake,
   setDesktopKeepServerRunning,
   setDesktopLaunchAtLogin,
@@ -63,8 +61,6 @@ export const DesktopAppSettings: React.FC = () => {
   const [isSavingKeepAwake, setIsSavingKeepAwake] = React.useState(false);
   const [serverStatus, setServerStatus] = React.useState<DesktopServerServiceStatus | null>(null);
   const [isSavingKeepRunning, setIsSavingKeepRunning] = React.useState(false);
-  const [isRestartingServer, setIsRestartingServer] = React.useState(false);
-  const [serverNotice, setServerNotice] = React.useState<string | null>(null);
   const [autoUpdateSupported, setAutoUpdateSupported] = React.useState(false);
   const [autoUpdateEnabled, setAutoUpdateEnabled] = React.useState(true);
   const [isSavingAutoUpdate, setIsSavingAutoUpdate] = React.useState(false);
@@ -318,7 +314,6 @@ export const DesktopAppSettings: React.FC = () => {
     setServerStatus((current) => (current ? { ...current, keepRunning: nextValue } : current));
     setIsSavingKeepRunning(true);
     setAppError(null);
-    setServerNotice(null);
     reportSettingsSaveState('saving');
     try {
       const result = await setDesktopKeepServerRunning(nextValue);
@@ -335,34 +330,6 @@ export const DesktopAppSettings: React.FC = () => {
       setIsSavingKeepRunning(false);
     }
   }, [isSavingKeepRunning, serverStatus, t]);
-
-  const handleRestartServer = React.useCallback(async () => {
-    if (!serverStatus?.supported || isRestartingServer) {
-      return;
-    }
-    setIsRestartingServer(true);
-    setAppError(null);
-    setServerNotice(null);
-    try {
-      const restarted = await restartDesktopServerService();
-      if (!restarted) {
-        throw new Error(t('settings.pialo.desktopServer.error.restartFailed'));
-      }
-      setServerNotice(t('settings.pialo.desktopServer.status.restarted'));
-    } catch (cause) {
-      setAppError(cause instanceof Error ? cause.message : t('settings.pialo.desktopServer.error.restartFailed'));
-    } finally {
-      setIsRestartingServer(false);
-    }
-  }, [isRestartingServer, serverStatus, t]);
-
-  const handleQuitAndStopServer = React.useCallback(async () => {
-    if (!serverStatus?.supported) {
-      return;
-    }
-    setAppError(null);
-    await quitAndStopDesktopServer();
-  }, [serverStatus]);
 
   const handleAutoUpdateToggle = React.useCallback(async (nextValue: boolean) => {
     if (!autoUpdateSupported || isSavingAutoUpdate) {
@@ -530,39 +497,7 @@ export const DesktopAppSettings: React.FC = () => {
         </p>
       ) : null}
 
-      {serverNotice ? (
-        <p className="typography-micro text-muted-foreground">{serverNotice}</p>
-      ) : null}
-
       <SettingsErrorLine message={appError} />
-
-      {serverStatus?.supported && serverStatus.running ? (
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            type="button"
-            size="xs"
-            variant="outline"
-            onClick={() => { void handleRestartServer(); }}
-            disabled={isRestartingServer}
-            className="!font-normal"
-          >
-            {isRestartingServer
-              ? t('settings.pialo.desktopServer.actions.restartingServer')
-              : t('settings.pialo.desktopServer.actions.restartServer')}
-          </Button>
-          {serverStatus.keepRunning ? (
-            <Button
-              type="button"
-              size="xs"
-              variant="outline"
-              onClick={() => { void handleQuitAndStopServer(); }}
-              className="!font-normal"
-            >
-              {t('settings.pialo.desktopServer.actions.quitAndStop')}
-            </Button>
-          ) : null}
-        </div>
-      ) : null}
 
       {isLinuxDesktop ? (
         <Button

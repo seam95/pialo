@@ -39,7 +39,6 @@ describe('DesktopAppSettings keep-awake selector', () => {
   let setReply: (nextMode: string) => Promise<InvokeReply>;
   let setKeepRunningReply: (enabled: boolean) => Promise<InvokeReply>;
   let setAutoUpdateReply: (enabled: boolean) => Promise<InvokeReply>;
-  let restartServerReply: () => Promise<boolean>;
   let saveStates: string[];
   let saveStateListener: ((event: Event) => void) | null = null;
   const globalNames = [
@@ -79,10 +78,6 @@ describe('DesktopAppSettings keep-awake selector', () => {
         return { ...serverStatus };
       case 'desktop_server_set_keep_running':
         return setKeepRunningReply(args?.enabled === true);
-      case 'desktop_server_restart':
-        return restartServerReply();
-      case 'desktop_server_quit_and_stop':
-        return true;
       case 'desktop_get_auto_update':
         return { ...autoUpdateStatus };
       case 'desktop_set_auto_update':
@@ -154,7 +149,6 @@ describe('DesktopAppSettings keep-awake selector', () => {
       serverStatus = { ...serverStatus, keepRunning: enabled };
       return { keepRunning: enabled };
     };
-    restartServerReply = async () => true;
     setReply = async (nextMode) => {
       const mode: DesktopKeepAwakeMode = nextMode === 'off'
         || nextMode === 'working'
@@ -270,7 +264,7 @@ describe('DesktopAppSettings keep-awake selector', () => {
     expect(host.textContent).toContain('Failed to update keep awake setting');
   });
 
-  test('toggles background server keep-running mode and shows restart and quit-and-stop actions', async () => {
+  test('toggles background server keep-running mode and keeps server actions out of settings', async () => {
     serverStatus = {
       supported: true,
       keepRunning: false,
@@ -281,7 +275,7 @@ describe('DesktopAppSettings keep-awake selector', () => {
     await render();
     const checkbox = host.querySelector<HTMLElement>('[aria-label="Keep background server running after quit"]');
     if (!checkbox) throw new Error('keep-running checkbox not found');
-    expect(host.textContent).toContain('Restart server');
+    expect(host.textContent).not.toContain('Restart server');
     expect(host.textContent).not.toContain('Quit and stop server');
     await act(async () => {
       checkbox.click();
@@ -291,16 +285,9 @@ describe('DesktopAppSettings keep-awake selector', () => {
       { command: 'desktop_server_set_keep_running', args: { enabled: true } },
     ]);
     expect(saveStates).toEqual(['saving', 'saved']);
-    expect(host.textContent).toContain('Quit and stop server');
-
-    const quitButton = [...host.querySelectorAll<HTMLButtonElement>('button')]
-      .find((entry) => entry.textContent?.trim() === 'Quit and stop server');
-    if (!quitButton) throw new Error('quit and stop button not found');
-    await act(async () => {
-      quitButton.click();
-    });
-    await act(async () => {});
-    expect(calls.some((entry) => entry.command === 'desktop_server_quit_and_stop')).toBe(true);
+    expect(host.textContent).not.toContain('Restart server');
+    expect(host.textContent).not.toContain('Quit and stop server');
+    expect(calls.some((entry) => entry.command === 'desktop_server_restart' || entry.command === 'desktop_server_quit_and_stop')).toBe(false);
   });
 
   test('disables keep-running toggle and explains why on AppImage builds', async () => {
@@ -336,7 +323,6 @@ describe('DesktopAppSettings keep-awake selector', () => {
     await act(async () => {});
     expect(saveStates).toEqual(['saving', 'error']);
     expect(host.textContent).toContain('Failed to update background server setting.');
-    expect(host.textContent).not.toContain('Quit and stop server');
   });
 
   test('toggles automatic background downloads and rolls back on IPC failure', async () => {

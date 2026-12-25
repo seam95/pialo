@@ -33,15 +33,12 @@ test('desktopKeepServerRunning defaults to false and respects AppImage block', a
   });
   assert.equal(appImageBg.keepsRunning(), false);
 
-  let quitCalls = 0;
   let notifyCalls = 0;
   const invoke = createServerServiceCommands({
     background: bg,
     getHandle: () => ({
       getServiceStatus: async () => ({ startedAt: 42 }),
-      restart: async () => true,
     }),
-    quitAndStopServer: () => { quitCalls += 1; },
     onKeepRunningChanged: () => { notifyCalls += 1; },
   });
   assert.deepEqual(await invoke('desktop_server_service_status'), {
@@ -53,7 +50,4 @@ test('desktopKeepServerRunning defaults to false and respects AppImage block', a
   });
   assert.deepEqual(await invoke('desktop_server_set_keep_running', { enabled: false }), { keepRunning: false });
   assert.equal(notifyCalls, 1);
-  assert.equal(await invoke('desktop_server_restart'), true);
-  assert.equal(await invoke('desktop_server_quit_and_stop'), true);
-  assert.equal(quitCalls, 1);
 });

@@ -29,7 +29,7 @@ branches in `SettingsView.tsx`.
 
 ## 桌面端防休眠模式
 
-`pialo/DesktopAppSettings.tsx` 通过 `getDesktopKeepAwake` 与 `setDesktopKeepAwake` 将防休眠控制从复选框改为五档下拉选择器（`off`、`working`、`plugged`、`working-or-plugged`、`always`）。`supportsPowerSource` 为 `false`（Linux）时仅展示 `off`、`working`、`always`；切换期间上报 `reportSettingsSaveState`，失败或返回空值时回滚到上一模式并展示错误提示。
+`pialo/DesktopAppSettings.tsx` 通过 `getDesktopKeepAwake` 与 `setDesktopKeepAwake` 将防休眠控制从复选框改为五档下拉选择器（`off`、`working`、`plugged`、`working-or-plugged`、`always`）。`supportsPowerSource` 为 `false`（Linux）时仅展示 `off`、`working`、`always`；切换期间上报 `reportSettingsSaveState`，失败或返回空值时回滚到上一模式并展示错误提示。桌面端后台服务只在这里保留常驻开关，重启后台服务是帮助菜单里的维护操作，完全退出入口在应用菜单和系统托盘。
 
 ## Providers
 
