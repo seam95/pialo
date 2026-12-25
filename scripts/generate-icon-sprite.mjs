@@ -13,7 +13,7 @@ import { readFileSync, writeFileSync, readdirSync, statSync } from "node:fs"
 import { resolve, dirname } from "node:path"
 import { fileURLToPath } from "node:url"
 
-import { glyphInner } from "./brand/geometry.mjs"
+import { pialoMarkInner } from "./brand/mark.mjs"
 import { brandAndCustomGlyphs } from "./icons/brand-glyphs.mjs"
 import { FILLED_LUCIDE_ICONS, LUCIDE_ICON_MAP } from "./icons/lucide-map.mjs"
 import { openInAppGlyphs } from "./icons/open-in-apps.mjs"
@@ -28,9 +28,8 @@ const LUCIDE_STROKE_WIDTH = "2"
 const customIconData = new Map([
   ...openInAppGlyphs,
   ...brandAndCustomGlyphs,
-  // The Pialo glyph from scripts/brand, scaled from its 32 grid to 24.
-  // Stroke is tuned to sit with Lucide's line weight at row sizes.
-  ["pialo", `<g transform="scale(0.75)">${glyphInner({ stroke: 1.9 })}</g>`],
+  // The Pialo D-and-chevron mark from scripts/brand, drawn on the 24 grid.
+  ["pialo", pialoMarkInner()],
   // Command Code — corner squares + center square (official logo geometry).
   [
     "command-code",

@@ -2,7 +2,7 @@
 
 ## Ownership
 
-`scripts/brand` owns every drawing of the Pialo logo. `logo-source.mjs` cuts the empty margin off the app-icon artwork (`pialo-icon-source.png`, a rounded tile on transparency) and renders it at every size; it also renders the menu-bar mark from `tray-icon-source.png`, the ring and prompt glyph without the tile. `raster.mjs` builds the `.ico` container and the pixel cube Canary still uses; `generate.mjs` writes each file where its runtime reads it. `bun run brand:generate` rewrites all of them; `bun run brand:generate --check` fails when a generated text file was edited by hand. `geometry.mjs` keeps the Canary drawings and the small file-type glyph.
+`scripts/brand` owns every drawing of the Pialo logo. `logo-source.mjs` cuts the empty margin off the app-icon artwork (`pialo-icon-source.png`, a rounded tile on transparency) and renders it at every size; it also renders the menu-bar mark from `tray-icon-source.png`, the D-and-chevron mark without the tile. `mark.mjs` holds that mark as the one-colour vector used for the in-app `pialo` icon. `raster.mjs` builds the `.ico` container and the pixel cube Canary still uses; `generate.mjs` writes each file where its runtime reads it. `bun run brand:generate` rewrites all of them; `bun run brand:generate --check` fails when a generated text file was edited by hand. `geometry.mjs` keeps the Canary drawings and the small file-type glyph.
 
 One picture covers every release surface:
 
@@ -37,11 +37,11 @@ The menu bar shows a template image, so macOS keeps only its alpha and applies i
 
 ### Why the app icon is one picture and not layers
 
-The supplied artwork is a rendered glass icon. Splitting it into shell and tier layers would change the approved look, and one picture keeps the Dock, the taskbar and the web icon identical. The trade-off: macOS Clear and Tinted apply to the whole picture rather than to separate glass layers.
+The supplied artwork is a rendered mark with its own bevel and shading. Splitting it into separate layers would change the approved look, and one picture keeps the Dock, the taskbar and the web icon identical. The trade-off: macOS Clear and Tinted apply to the whole picture rather than to separate layers.
 
 ### Why the source picture is already transparent
 
-The artwork arrives as a JPEG whose transparent area shows the editor's checkerboard, and JPEG has no alpha. It is prepared once as a PNG with the tile's own alpha, so `logo-source.mjs` reads the shape from the file. The earlier source carried a grey backdrop and the module cut the tile out by brightness; on a JPEG-derived edge the threshold fell inside the tile's soft shadow, and the mask came out with a ragged fringe. The alpha is exact, so the fringe cannot return.
+The artwork arrives as a transparent PNG of the mark. It is placed once on the rounded light tile and saved as a PNG with the tile's own alpha, so `logo-source.mjs` reads the shape from the file. The earlier source carried a grey backdrop and the module cut the tile out by brightness; on a JPEG-derived edge the threshold fell inside the tile's soft shadow, and the mask came out with a ragged fringe. The alpha is exact, so the fringe cannot return.
 
 ### Why the small Windows sizes are downscaled and not redrawn
 

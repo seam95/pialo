@@ -1,10 +1,9 @@
 // The Pialo app icon comes from one picture (`pialo-icon-source.png`):
-// a rounded light tile with a blue glass ring and the prompt glyph, on
+// a rounded light tile with the dark D-shaped sweep and grey chevron mark, on
 // transparency. This module cuts the empty margin away and hands the result to
 // every output in generate.mjs, so macOS, Windows and the web all show the
 // same artwork. The macOS menu bar takes its mark from `tray-icon-source.png`
-// instead: the ring and prompt glyph without the light tile, which a template
-// image drops anyway.
+// instead: the mark without the light tile, which a template image drops anyway.
 
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -74,13 +73,13 @@ const trayMark = () => {
   return trayMarkPromise;
 };
 
-/** The menu-bar mark fills the height of a transparent square.
+/** The menu-bar mark fits inside a transparent square, centred on both axes.
  * macOS draws it as a template image, so only its alpha shows. */
 export const trayLogoPng = async (size) => {
-  const mark = await sharp(await trayMark()).resize({ height: size }).png().toBuffer();
-  const { width } = await sharp(mark).metadata();
+  const mark = await sharp(await trayMark()).resize({ width: size, height: size, fit: 'inside' }).png().toBuffer();
+  const { width, height } = await sharp(mark).metadata();
   return sharp({ create: { width: size, height: size, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
-    .composite([{ input: mark, left: Math.round((size - width) / 2), top: 0 }])
+    .composite([{ input: mark, left: Math.round((size - width) / 2), top: Math.round((size - height) / 2) }])
     .png()
     .toBuffer();
 };
