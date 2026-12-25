@@ -223,11 +223,18 @@ jobs:
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
-          if [[ -n "$APPLE_CERTIFICATE" && -n "$APPLE_CERTIFICATE_PASSWORD" && -n "$APPLE_ID" && -n "$APPLE_PASSWORD" && -n "$APPLE_TEAM_ID" ]]; then
+          if [[ -n "$APPLE_CERTIFICATE" && -n "$APPLE_CERTIFICATE_PASSWORD" ]]; then
             echo "signed=true" >> "$GITHUB_OUTPUT"
+            if [[ -n "$APPLE_ID" && -n "$APPLE_PASSWORD" && -n "$APPLE_TEAM_ID" ]]; then
+              echo "notarized=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "notarized=false" >> "$GITHUB_OUTPUT"
+              echo "Apple notarization secrets not configured; signing without notarization."
+            fi
           else
             echo "signed=false" >> "$GITHUB_OUTPUT"
-            echo "Apple signing/notarization secrets not configured; building without notarization."
+            echo "notarized=false" >> "$GITHUB_OUTPUT"
+            echo "Apple signing secrets not configured; building without certificate or notarization."
           fi
 
       - name: Install Apple Certificate
@@ -259,7 +266,7 @@ jobs:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          PIALO_DISABLE_NOTARIZE: ${{ steps.apple_signing.outputs.signed == 'true' && '0' || '1' }}
+          PIALO_DISABLE_NOTARIZE: ${{ steps.apple_signing.outputs.notarized == 'true' && '0' || '1' }}
           ELECTRON_BUILDER_ARCH: ${{ matrix.arch }}
         run: |
           bun run build:web-assets
@@ -270,6 +277,8 @@ jobs:
 
       - name: Verify signature + entitlements + notarization
         if: ${{ steps.apple_signing.outputs.signed == 'true' }}
+        env:
+          NOTARIZED: ${{ steps.apple_signing.outputs.notarized }}
         run: |
           set -euo pipefail
 
@@ -294,20 +303,24 @@ jobs:
             exit 1
           fi
 
-          # Require notary ticket stapled
-          # stapler validate looks the ticket up in Apple CloudKit, which drops
-          # connections now and then (error 68); retry before failing the build.
-          for attempt in 1 2 3 4 5; do
-            if xcrun stapler validate "$APP_PATH"; then
-              break
-            fi
-            if [ "$attempt" -eq 5 ]; then
-              echo "Error: stapler validate failed after $attempt attempts"
-              exit 1
-            fi
-            echo "stapler validate failed (attempt $attempt), retrying in 30s"
-            sleep 30
-          done
+          if [ "$NOTARIZED" = "true" ]; then
+            # Require notary ticket stapled
+            # stapler validate looks the ticket up in Apple CloudKit, which drops
+            # connections now and then (error 68); retry before failing the build.
+            for attempt in 1 2 3 4 5; do
+              if xcrun stapler validate "$APP_PATH"; then
+                break
+              fi
+              if [ "$attempt" -eq 5 ]; then
+                echo "Error: stapler validate failed after $attempt attempts"
+                exit 1
+              fi
+              echo "stapler validate failed (attempt $attempt), retrying in 30s"
+              sleep 30
+            done
+          else
+            echo "Skipping stapler validate because notarization secrets are not configured."
+          fi
 
           ENTITLEMENTS=$(codesign -d --entitlements :- "$APP_PATH" 2>&1 || true)
           if echo "$ENTITLEMENTS" | grep -q "com.apple.security.app-sandbox"; then
