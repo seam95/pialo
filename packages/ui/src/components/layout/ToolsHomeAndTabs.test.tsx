@@ -43,8 +43,10 @@ const { QuickOpenFileDialog } = await import('./QuickOpenFileDialog');
 
 const DIR = '/repo/tools-test';
 
+const EMPTY_TABS: readonly import('@/stores/ui/types').ContextPanelTab[] = [];
+
 const GuardHarness: React.FC<{ ids: string[] }> = ({ ids }) => {
-  const tabs = useUIStore((state) => state.contextPanelByDirectory[DIR]?.tabs ?? []);
+  const tabs = useUIStore((state) => state.contextPanelByDirectory[DIR]?.tabs ?? EMPTY_TABS);
   const { requestCloseTabs, dialog } = useGuardedTabClose(DIR, tabs);
   return (
     <>
@@ -182,5 +184,20 @@ describe('ToolsHomeView, QuickOpenFileDialog & useGuardedTabClose', () => {
     } finally {
       closeSpy.mockRestore();
     }
+  });
+
+  test('renders QuickOpenFileDialog and ToolsHomeView safely when recentFilesByDirectory has no entry for current directory', async () => {
+    useUIStore.setState({ recentFilesByDirectory: {} });
+    await act(async () => {
+      root.render(
+        <I18nProvider>
+          <TooltipProvider>
+            <QuickOpenFileDialog directory="/repo/missing-recent" />
+            <ToolsHomeView directoryKey="/repo/missing-recent" effectiveDirectory="/repo/missing-recent" visible openTabs={[]} tabLabels={new Map()} />
+          </TooltipProvider>
+        </I18nProvider>,
+      );
+    });
+    expect(host.querySelector('[data-tools-home="true"]')).not.toBeNull();
   });
 });

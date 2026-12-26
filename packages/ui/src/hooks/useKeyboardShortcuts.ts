@@ -493,6 +493,7 @@ export const useKeyboardShortcuts = () => {
       }
       if (
         target?.closest('[role="dialog"]')
+        || Boolean(document.querySelector('[role="dialog"]'))
         || target?.closest('[data-btw-composer="true"]')
         || isTerminalEventTarget(target)
         || isVimEditorEventTarget(target)

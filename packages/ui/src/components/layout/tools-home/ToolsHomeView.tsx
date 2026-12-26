@@ -43,6 +43,8 @@ const readDiffBadge = (directoryKey: string): string | undefined => {
   return added > 0 || removed > 0 ? `+${added} -${removed}` : undefined;
 };
 
+const EMPTY_RECENT_FILES: readonly string[] = [];
+
 export const ToolsHomeView: React.FC<ToolsHomeViewProps> = ({
   directoryKey,
   effectiveDirectory,
@@ -61,7 +63,7 @@ export const ToolsHomeView: React.FC<ToolsHomeViewProps> = ({
   const shortcutOverrides = useUIStore((state) => state.shortcutOverrides);
   const toolsHomeSections = useUIStore((state) => state.toolsHomeSections);
   const toolsHomeCollapsedGroups = useUIStore((state) => state.toolsHomeCollapsedGroups);
-  const recentFiles = useUIStore((state) => (directoryKey ? (state.recentFilesByDirectory[directoryKey] ?? []) : []));
+  const recentFiles = useUIStore((state) => (directoryKey ? (state.recentFilesByDirectory[directoryKey] ?? EMPTY_RECENT_FILES) : EMPTY_RECENT_FILES));
   const setToolsHomeSectionEnabled = useUIStore((state) => state.setToolsHomeSectionEnabled);
   const toggleToolsHomeGroupCollapsed = useUIStore((state) => state.toggleToolsHomeGroupCollapsed);
   const openContextSurface = useUIStore((state) => state.openContextSurface);

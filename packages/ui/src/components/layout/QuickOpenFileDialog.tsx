@@ -8,6 +8,8 @@ import { cn } from '@/lib/utils';
 import { useFileSearchStore } from '@/stores/useFileSearchStore';
 import { normalizeContextPanelDirectoryKey, useUIStore } from '@/stores/useUIStore';
 
+const EMPTY_RECENT_FILES: readonly string[] = [];
+
 export const QuickOpenFileDialog: React.FC<{ directory: string }> = ({ directory }) => {
   const { t } = useI18n();
   const [open, setOpen] = React.useState(false);
@@ -17,7 +19,7 @@ export const QuickOpenFileDialog: React.FC<{ directory: string }> = ({ directory
   const searchFiles = useFileSearchStore((state) => state.searchFiles);
   const openContextFile = useUIStore((state) => state.openContextFile);
   const directoryKey = React.useMemo(() => (directory ? normalizeContextPanelDirectoryKey(directory) : ''), [directory]);
-  const recentFiles = useUIStore((state) => (directoryKey ? (state.recentFilesByDirectory[directoryKey] ?? []) : []));
+  const recentFiles = useUIStore((state) => (directoryKey ? (state.recentFilesByDirectory[directoryKey] ?? EMPTY_RECENT_FILES) : EMPTY_RECENT_FILES));
 
   React.useEffect(() => {
     const onOpen = () => {
