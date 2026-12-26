@@ -142,7 +142,6 @@ export const WorkStatusFlatRows: React.FC<Props> = ({
   const leaveWorkStatus = useLeaveWorkStatus();
   const { git } = useRuntimeAPIs();
   const openContextOverview = useUIStore((state) => state.openContextOverview);
-  const openContextSurface = useUIStore((state) => state.openContextSurface);
   const openContextPanelTab = useUIStore((state) => state.openContextPanelTab);
   const isMobile = useUIStore((state) => state.isMobile);
   const piSettings = usePiSettingsStore((state) => state.settings);
@@ -375,7 +374,7 @@ export const WorkStatusFlatRows: React.FC<Props> = ({
     }
   };
 
-  const renderers: Record<WorkStatusItemId, () => React.ReactNode> = {
+  const renderers = {
     project: () => projectLabel ? (
       <WorkStatusRow
         icon="folder"
@@ -394,7 +393,7 @@ export const WorkStatusFlatRows: React.FC<Props> = ({
             <RowChevron />
           </>
         )}
-        onClick={directory ? () => { openContextSurface(directory, 'diff'); leaveWorkStatus?.(); } : undefined}
+        onClick={directory ? () => { openContextPanelTab(directory, { mode: 'diff', diffScope: 'working' }); leaveWorkStatus?.('tools'); } : undefined}
         ariaLabel={t('chat.workStatus.action.openGit')}
       />
     ) : null,
@@ -410,12 +409,12 @@ export const WorkStatusFlatRows: React.FC<Props> = ({
             <RowChevron />
           </>
         )}
-        onClick={directory ? () => { openContextPanelTab(directory, { mode: 'diff', diffScope: 'working' }); leaveWorkStatus?.(); } : undefined}
+        onClick={directory ? () => { openContextPanelTab(directory, { mode: 'diff', diffScope: 'working' }); leaveWorkStatus?.('tools'); } : undefined}
         ariaLabel={t('chat.workStatus.action.openChanges')}
       />
     ) : null,
     context: () => {
-      if (!sessionId && effectivePercent === null && ownBreakdown.status !== 'error') return null;
+      if (!sessionId && effectivePercent === null && ownBreakdown.error === null) return null;
       const ringColor = usageTone === 'critical' ? 'var(--status-error)' : usageTone === 'warn' ? 'var(--status-warning)' : 'var(--foreground)';
       const showHighWater = Boolean(sessionId) && !isCompacted && (usageTone === 'warn' || usageTone === 'critical');
       return (
@@ -431,7 +430,7 @@ export const WorkStatusFlatRows: React.FC<Props> = ({
                 <RowChevron />
               </>
             )}
-            onClick={directory ? () => { openContextOverview(directory); leaveWorkStatus?.(); } : undefined}
+            onClick={directory ? () => { openContextOverview(directory); leaveWorkStatus?.('tools'); } : undefined}
             ariaLabel={t('chat.workStatus.action.openContext')}
           />
           {showHighWater ? (
@@ -522,7 +521,7 @@ export const WorkStatusFlatRows: React.FC<Props> = ({
         )}
         onClick={() => {
           if (!isMobile && directory) openSubagentsPanel(directory, sessionId);
-          leaveWorkStatus?.();
+          leaveWorkStatus?.('tools');
         }}
       />
     ) : null,
@@ -531,7 +530,7 @@ export const WorkStatusFlatRows: React.FC<Props> = ({
         icon="terminal-box"
         label={t('chat.workStatus.item.jobs')}
         value={<><span>{runningJobsCount}</span><RowChevron /></>}
-        onClick={directory ? () => { openContextSurface(directory, 'tasks'); leaveWorkStatus?.(); } : undefined}
+        onClick={directory ? () => { openContextPanelTab(directory, { mode: 'tasks', dedupeKey: 'tasks' }); leaveWorkStatus?.('tools'); } : undefined}
       />
     ) : null,
     pins: () => pinned.length > 0 ? (
@@ -542,7 +541,7 @@ export const WorkStatusFlatRows: React.FC<Props> = ({
         onClick={() => setOpenDialog('pins')}
       />
     ) : null,
-  };
+  } satisfies Record<WorkStatusItemId, () => React.ReactNode>;
 
   const renderedItems = itemOrder
     .filter((id) => isVisible(id))

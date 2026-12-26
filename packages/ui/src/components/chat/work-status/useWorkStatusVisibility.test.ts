@@ -95,9 +95,10 @@ const renderVisibility = (isMobile: boolean, upperWidth: number, hasUpperContain
     result.roomy = next.roomy;
     result.roomyBesidePanel = next.roomyBesidePanel;
     React.useLayoutEffect(() => {
-      next.rowRef(rowNode);
-      return () => next.rowRef(null);
-    }, [next.rowRef]);
+      const { rowRef } = next;
+      rowRef(rowNode);
+      return () => rowRef(null);
+    });
     return null;
   };
 

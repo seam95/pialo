@@ -221,11 +221,11 @@ export const migrateUnifiedChangesStateV37 = (state: PersistedUIStateV37Input): 
 
   const parsedPanels = rawRecordV37Schema.safeParse(state.contextPanelByDirectory);
   if (parsedPanels.success) {
-    const nextByDirectory: Record<string, z.infer<typeof rawPanelV37Schema> | unknown> = {};
+    const nextByDirectory: Record<string, object> = {};
     for (const [directory, rawEntry] of Object.entries(parsedPanels.data)) {
       const parsedPanel = rawPanelV37Schema.safeParse(rawEntry);
       if (!parsedPanel.success) {
-        nextByDirectory[directory] = rawEntry;
+        if (isPlainRecord(rawEntry)) nextByDirectory[directory] = rawEntry;
         continue;
       }
 
@@ -345,16 +345,24 @@ export const migrateUnifiedChangesStateV37 = (state: PersistedUIStateV37Input): 
   state.diffFileListMode = 'tree';
 };
 
+const zoneSizesSchema = z.object({
+  right: z.number().finite().optional(),
+  bottom: z.number().finite().optional(),
+});
+
+const isPlainRecord = (value: unknown): value is object =>
+  z.record(z.string(), z.unknown()).safeParse(value).success;
+
 export const migrateWorkspaceV43 = (state: Record<string, unknown>): void => {
-  const sizesRecord = z.record(z.string(), z.unknown()).safeParse(state.contextZoneSizes);
+  const sizesRecord = zoneSizesSchema.safeParse(state.contextZoneSizes);
   const nextSizes: { right?: number; bottom?: number } = {};
   if (sizesRecord.success) {
     const rawRight = sizesRecord.data.right;
-    if (typeof rawRight === 'number' && Number.isFinite(rawRight)) {
+    if (rawRight !== undefined) {
       nextSizes.right = rawRight === 640 ? RIGHT_TOOLS_DEFAULT_WIDTH : rawRight;
     }
     const rawBottom = sizesRecord.data.bottom;
-    if (typeof rawBottom === 'number' && Number.isFinite(rawBottom)) {
+    if (rawBottom !== undefined) {
       nextSizes.bottom = rawBottom === 320 ? BOTTOM_TERMINAL_DEFAULT_HEIGHT : rawBottom;
     }
   }
@@ -445,16 +453,16 @@ export const migrateWorkspaceV43 = (state: Record<string, unknown>): void => {
   }
 
   migrateWorkStatusItemsV43(state);
-  if (!state.toolsHomeSections || typeof state.toolsHomeSections !== 'object') {
+  if (!isPlainRecord(state.toolsHomeSections)) {
     state.toolsHomeSections = { tasks: true, recent: true };
   }
-  if (!state.toolsHomeCollapsedGroups || typeof state.toolsHomeCollapsedGroups !== 'object') {
+  if (!isPlainRecord(state.toolsHomeCollapsedGroups)) {
     state.toolsHomeCollapsedGroups = { tasks: false, recent: false };
   }
-  if (!state.closedRightTabsByDirectory || typeof state.closedRightTabsByDirectory !== 'object') {
+  if (!isPlainRecord(state.closedRightTabsByDirectory)) {
     state.closedRightTabsByDirectory = {};
   }
-  if (!state.recentFilesByDirectory || typeof state.recentFilesByDirectory !== 'object') {
+  if (!isPlainRecord(state.recentFilesByDirectory)) {
     state.recentFilesByDirectory = {};
   }
 };

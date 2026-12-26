@@ -10,7 +10,7 @@ import type { TurnSnapshotDiff } from './turnSnapshotDiff';
 const EMPTY_DIFFS: TurnSnapshotDiff[] = [];
 const EMPTY_FILES: string[] = [];
 
-const selectTranscriptKey = (messages: Message[]): string => {
+const selectTranscriptKey = (messages: Message[]) => {
     const last = messages[messages.length - 1];
     if (!last) return '';
     const completed = last.role === 'assistant' ? last.time.completed ?? '' : '';
@@ -37,7 +37,7 @@ const pickTurnMessages = (
             current.assistantMessages.push(record);
         }
     }
-    if (turns.length === 0) return { messages: [], isLatestTurn: true, resolvedTurnId: requestedTurnId ?? null };
+    if (turns.length === 0) return { messages: [], isLatestTurn: !requestedTurnId, resolvedTurnId: requestedTurnId ?? null };
     if (requestedTurnId) {
         const index = turns.findIndex((turn) => (
             turn.turnId === requestedTurnId
@@ -78,6 +78,7 @@ export function useLastTurnDiff(
     const running = statusType !== undefined && statusType !== 'idle';
 
     const selectedTurn = React.useMemo(
+        // SAFETY: useSessionMessageRecords yields message entries structurally compatible with ChatMessageEntry.
         () => pickTurnMessages(records as readonly ChatMessageEntry[], turnId),
         [records, turnId],
     );
@@ -87,7 +88,7 @@ export function useLastTurnDiff(
     );
 
     const shouldQueryHostLatest = Boolean(enabled && sessionId && selectedTurn.isLatestTurn && (!running || live));
-    const [result, setResult] = React.useState<{ sessionId: string; readKey: string; diffs: TurnSnapshotDiff[] } | null>(null);
+    const [result, setResult] = React.useState<{ sessionId: string; directory: string | undefined; readKey: string; diffs: TurnSnapshotDiff[] } | null>(null);
     const [failure, setFailure] = React.useState<{ sessionId: string; message: string } | null>(null);
     const [attempt, nextAttempt] = React.useReducer((value: number) => value + 1, 0);
     const retry = React.useCallback(() => {
@@ -105,6 +106,7 @@ export function useLastTurnDiff(
                 if (cancelled) return;
                 setResult({
                     sessionId,
+                    directory,
                     readKey,
                     diffs: files.map((entry) => ({
                         file: entry.file,
@@ -138,7 +140,7 @@ export function useLastTurnDiff(
         };
     }
 
-    const own = result && result.sessionId === sessionId ? result : null;
+    const own = result && result.sessionId === sessionId && result.directory === directory ? result : null;
     const hostDiffs = own?.diffs ?? EMPTY_DIFFS;
     const useFallback = hostDiffs.length === 0 && (fallbackExtraction.diffs.length > 0 || fallbackExtraction.unverifiedFiles.length > 0);
     const diffs = useFallback ? fallbackExtraction.diffs : hostDiffs;

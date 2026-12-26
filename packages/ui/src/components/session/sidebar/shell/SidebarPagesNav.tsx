@@ -5,7 +5,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { TooltipLabelWithShortcut } from '@/components/ui/action-toolbar';
 import { formatShortcutForDisplay, getEffectiveShortcutCombo, type ShortcutActionId } from '@/lib/shortcuts';
 import { useWorkStatusToggle } from '@/components/chat/work-status/useWorkStatusToggle';
-import { useBackgroundShellsStore } from '@/sync/background-shells';
+import { useBackgroundImagesStore } from '@/sync/background-images';
+import { sessionTreeBackgroundTasks, useBackgroundShellsStore } from '@/sync/background-shells';
 import { useSessionUIStore } from '@/sync/session-ui-store';
 import { useGlobalSessionsStore } from '@/stores/useGlobalSessionsStore';
 import { cn } from '@/lib/utils';
@@ -28,23 +29,19 @@ const SIDEBAR_PAGES: readonly SidebarPage[] = [
 
 const useSessionTreeHasRunningTasks = (): boolean => {
   const currentSessionId = useSessionUIStore((state) => state.currentSessionId);
-  const shellSessionIds = useBackgroundShellsStore((state) => state.sessionIds);
+  const shellsById = useBackgroundShellsStore((state) => state.byId);
+  const endedShells = useBackgroundShellsStore((state) => state.ended);
+  const imagesById = useBackgroundImagesStore((state) => state.byId);
   const entityById = useGlobalSessionsStore((state) => state.entityById);
   return React.useMemo(() => {
-    if (!currentSessionId || shellSessionIds.size === 0) return false;
-    const queue = [currentSessionId];
-    const visited = new Set<string>([currentSessionId]);
-    while (queue.length > 0) {
-      const id = queue.shift()!;
-      if (shellSessionIds.has(id)) return true;
-      for (const session of entityById.values()) {
-        if (session.parentID !== id || session.kind === 'subsession' || visited.has(session.id)) continue;
-        visited.add(session.id);
-        queue.push(session.id);
-      }
-    }
-    return false;
-  }, [currentSessionId, entityById, shellSessionIds]);
+    if (!currentSessionId) return false;
+    return sessionTreeBackgroundTasks(currentSessionId, {
+      shellsById,
+      endedShells,
+      imagesById,
+      entityById,
+    }).some((entry) => entry.status === 'running');
+  }, [currentSessionId, endedShells, entityById, imagesById, shellsById]);
 };
 
 export function SidebarPagesNav(): React.ReactNode {

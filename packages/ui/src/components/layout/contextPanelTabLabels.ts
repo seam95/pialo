@@ -78,6 +78,10 @@ export const getTabLabel = (
     return t('contextPanel.mode.diff');
   }
 
+  if (tab.mode === 'home') {
+    return t('toolsHome.title');
+  }
+
   if (tab.mode === 'tasks') {
     return tab.label || t('contextPanel.mode.tasks');
   }

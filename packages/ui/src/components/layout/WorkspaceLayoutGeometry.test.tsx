@@ -2,7 +2,7 @@ import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { Window } from 'happy-dom';
 import { afterEach, beforeEach, describe, expect, mock, test } from 'bun:test';
-import { computeWorkspaceLayoutMode } from './MainLayout';
+import { computeWorkspaceLayoutMode } from '@/lib/workspace/layoutMode';
 import { WorkspacePaneSizer } from './WorkspacePaneSizer';
 import { MaximizedQuickComposer } from './MaximizedQuickComposer';
 import { useConfigStore } from '@/stores/useConfigStore';
@@ -125,8 +125,8 @@ describe('WorkspacePaneSizer', () => {
       );
     });
 
-    const sizer = host.querySelector('[data-workspace-sizer="right"]') as HTMLDivElement;
-    expect(sizer).not.toBeNull();
+    const sizer = host.querySelector<HTMLDivElement>('[data-workspace-sizer="right"]');
+    if (!sizer) throw new Error('Expected right workspace sizer');
     expect(host.querySelector('[data-workspace-sizer-badge]')).toBeNull();
 
     await act(async () => {
@@ -161,7 +161,8 @@ describe('WorkspacePaneSizer', () => {
         </I18nProvider>,
       );
     });
-    const rtlSizer = host.querySelector('[data-workspace-sizer="right"]') as HTMLDivElement;
+    const rtlSizer = host.querySelector<HTMLDivElement>('[data-workspace-sizer="right"]');
+    if (!rtlSizer) throw new Error('Expected RTL right workspace sizer');
     await act(async () => {
       rtlSizer.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
     });
@@ -195,6 +196,7 @@ describe('MaximizedQuickComposer', () => {
     const sendMessage = mock(async () => undefined);
     const origCreate = useSessionUIStore.getState().createSession;
     const origSend = useSessionUIStore.getState().sendMessage;
+    // SAFETY: test stubs replace only the two session actions invoked by MaximizedQuickComposer.
     useSessionUIStore.setState({ createSession: createSession as never, sendMessage: sendMessage as never });
     let sent = 0;
 
@@ -206,7 +208,8 @@ describe('MaximizedQuickComposer', () => {
           </I18nProvider>,
         );
       });
-      const form = host.querySelector('[data-maximized-quick-composer="true"]') as HTMLFormElement;
+      const form = host.querySelector<HTMLFormElement>('[data-maximized-quick-composer="true"]');
+      if (!form) throw new Error('Expected quick composer form');
       await act(async () => {
         form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
       });
@@ -216,6 +219,47 @@ describe('MaximizedQuickComposer', () => {
       expect(useInputStore.getState().pendingInputText).toBeNull();
     } finally {
       useSessionUIStore.setState({ createSession: origCreate, sendMessage: origSend });
+    }
+  });
+
+  test('queues message with (sessionId, directory, runtimeKey) target when session is busy and followUpBehavior is queue', async () => {
+    const { useGlobalSessionStatusStore } = await import('@/sync/global-session-status');
+    const origAddToQueue = useMessageQueueStore.getState().addToQueue;
+    const origSend = useSessionUIStore.getState().sendMessage;
+    const origStatuses = useGlobalSessionStatusStore.getState().statusById;
+    const addToQueue = mock(async () => undefined);
+    const sendMessage = mock(async () => undefined);
+    useMessageQueueStore.setState({ followUpBehavior: 'queue', addToQueue });
+    // SAFETY: test stub replaces sendMessage to assert queueing skips direct send.
+    useSessionUIStore.setState({ sendMessage: sendMessage as never });
+    useGlobalSessionStatusStore.setState({ statusById: new Map([['ses-busy', { type: 'busy' }]]) });
+    let sent = 0;
+
+    try {
+      await act(async () => {
+        root.render(
+          <I18nProvider>
+            <MaximizedQuickComposer sessionId="ses-busy" directory="/repo" onSent={() => { sent += 1; }} />
+          </I18nProvider>,
+        );
+      });
+      const form = host.querySelector<HTMLFormElement>('[data-maximized-quick-composer="true"]');
+      if (!form) throw new Error('Expected quick composer form');
+      await act(async () => {
+        form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      });
+      expect(addToQueue).toHaveBeenCalledTimes(1);
+      expect(sendMessage).not.toHaveBeenCalled();
+      const firstCall = addToQueue.mock.calls[0];
+      expect(firstCall).toBeDefined();
+      expect(firstCall?.[0]?.sessionId).toBe('ses-busy');
+      expect(firstCall?.[0]?.directory).toBe('/repo');
+      expect(firstCall?.[1]?.text).toBe('hello world');
+      expect(sent).toBe(1);
+    } finally {
+      useMessageQueueStore.setState({ addToQueue: origAddToQueue });
+      useSessionUIStore.setState({ sendMessage: origSend });
+      useGlobalSessionStatusStore.setState({ statusById: origStatuses });
     }
   });
 });

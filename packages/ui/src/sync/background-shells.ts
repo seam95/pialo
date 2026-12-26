@@ -316,24 +316,49 @@ export type BackgroundTaskEntry = {
   directory?: string;
 };
 
-export const sessionTreeBackgroundTasks = (rootSessionId: string): BackgroundTaskEntry[] => {
+export type BackgroundTaskSnapshots = {
+  shellsById?: ReadonlyMap<string, TrackedShell>;
+  shellSessionIds?: ReadonlySet<string>;
+  endedShells?: ReadonlyMap<string, EndedShell>;
+  imagesById?: ReadonlyMap<string, { id: string; sessionID: string; path: string; model?: string; startedAt: number }>;
+  imageSessionIds?: ReadonlySet<string>;
+  entityById?: ReadonlyMap<string, { id: string; parentID?: string | null; kind?: string | null }>;
+};
+
+export const sessionTreeBackgroundTasks = (
+  rootSessionId: string,
+  snapshots?: BackgroundTaskSnapshots,
+): BackgroundTaskEntry[] => {
   if (!rootSessionId) return [];
-  const entityById = useGlobalSessionsStore.getState().entityById;
+  const entityById = snapshots?.entityById ?? useGlobalSessionsStore.getState().entityById;
   const parentOf = (id: string): string | undefined => {
     const session = entityById.get(id);
     return isSubagentChildSession(session) ? session?.parentID ?? undefined : undefined;
   };
   const shellState = useBackgroundShellsStore.getState();
   const imageState = useBackgroundImagesStore.getState();
+  const shellsById = snapshots?.shellsById ?? shellState.byId;
+  const endedShells = snapshots?.endedShells ?? shellState.ended;
+  const imagesById = snapshots?.imagesById ?? imageState.byId;
   const candidateSessionIds = new Set<string>();
-  for (const id of shellState.sessionIds) candidateSessionIds.add(id);
-  for (const ended of shellState.ended.values()) candidateSessionIds.add(ended.sessionID);
-  for (const id of imageState.sessionIds) candidateSessionIds.add(id);
+  if (snapshots?.shellSessionIds) {
+    for (const id of snapshots.shellSessionIds) candidateSessionIds.add(id);
+  } else {
+    for (const shell of shellsById.values()) {
+      if (shell.background) candidateSessionIds.add(shell.sessionID);
+    }
+  }
+  for (const ended of endedShells.values()) candidateSessionIds.add(ended.sessionID);
+  if (snapshots?.imageSessionIds) {
+    for (const id of snapshots.imageSessionIds) candidateSessionIds.add(id);
+  } else {
+    for (const image of imagesById.values()) candidateSessionIds.add(image.sessionID);
+  }
   const treeIds = new Set(sessionsInTree(candidateSessionIds, rootSessionId, parentOf));
   if (treeIds.size === 0) return [];
 
   const entries: BackgroundTaskEntry[] = [];
-  for (const shell of shellState.byId.values()) {
+  for (const shell of shellsById.values()) {
     if (!shell.background || !treeIds.has(shell.sessionID)) continue;
     entries.push({
       id: shell.id,
@@ -345,7 +370,7 @@ export const sessionTreeBackgroundTasks = (rootSessionId: string): BackgroundTas
       directory: shell.directory,
     });
   }
-  for (const ended of shellState.ended.values()) {
+  for (const ended of endedShells.values()) {
     if (!treeIds.has(ended.sessionID)) continue;
     entries.push({
       id: ended.id,
@@ -362,7 +387,7 @@ export const sessionTreeBackgroundTasks = (rootSessionId: string): BackgroundTas
       directory: ended.directory,
     });
   }
-  for (const image of imageState.byId.values()) {
+  for (const image of imagesById.values()) {
     if (!treeIds.has(image.sessionID)) continue;
     entries.push({
       id: image.id,

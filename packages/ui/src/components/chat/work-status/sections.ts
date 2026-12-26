@@ -32,7 +32,7 @@ export const WORK_STATUS_ITEM_LABEL_KEYS = {
   pins: 'chat.workStatus.item.pins',
 } as const satisfies Record<WorkStatusItemId, I18nKey>;
 
-const LEGACY_WORK_STATUS_EXPANSION: Readonly<Record<string, readonly WorkStatusItemId[]>> = {
+const LEGACY_WORK_STATUS_EXPANSION = {
   repository: ['project', 'branch', 'diff'],
   session: ['context', 'cost', 'images'],
   telemetry: ['stats'],
@@ -42,19 +42,23 @@ const LEGACY_WORK_STATUS_EXPANSION: Readonly<Record<string, readonly WorkStatusI
   pinned: ['pins'],
   skills: [],
   mcp: [],
-};
+} as const satisfies Record<string, readonly WorkStatusItemId[]>;
 
 const storedItemIdSchema = z.enum(WORK_STATUS_ITEM_IDS);
+const stringArraySchema = z.array(z.string());
 
 const readStoredItemId = (value: unknown): WorkStatusItemId | null => {
   const parsed = storedItemIdSchema.safeParse(value);
   return parsed.success ? parsed.data : null;
 };
 
+const isLegacyExpansionKey = (value: string): value is keyof typeof LEGACY_WORK_STATUS_EXPANSION =>
+  Object.hasOwn(LEGACY_WORK_STATUS_EXPANSION, value);
+
 const expandWorkStatusEntry = (entry: string): readonly WorkStatusItemId[] => {
   const item = readStoredItemId(entry);
   if (item) return [item];
-  return LEGACY_WORK_STATUS_EXPANSION[entry] ?? [];
+  return isLegacyExpansionKey(entry) ? LEGACY_WORK_STATUS_EXPANSION[entry] : [];
 };
 
 export const sanitizeWorkStatusItemOrder = (
@@ -63,9 +67,9 @@ export const sanitizeWorkStatusItemOrder = (
 ): WorkStatusItemId[] => {
   if (!arranged) return [...WORK_STATUS_ITEM_IDS];
   const ordered = new Set<WorkStatusItemId>();
-  if (Array.isArray(value)) {
-    for (const entry of value) {
-      if (typeof entry !== 'string') continue;
+  const parsed = stringArraySchema.safeParse(value);
+  if (parsed.success) {
+    for (const entry of parsed.data) {
       for (const id of expandWorkStatusEntry(entry)) ordered.add(id);
     }
   }
@@ -74,21 +78,26 @@ export const sanitizeWorkStatusItemOrder = (
 };
 
 export const sanitizeWorkStatusHiddenItems = (value: unknown): WorkStatusItemId[] => {
-  if (!Array.isArray(value)) return [];
+  const parsed = stringArraySchema.safeParse(value);
+  if (!parsed.success) return [];
   const seen = new Set<WorkStatusItemId>();
-  for (const entry of value) {
-    if (typeof entry !== 'string') continue;
+  for (const entry of parsed.data) {
     for (const id of expandWorkStatusEntry(entry)) seen.add(id);
   }
   return [...seen];
 };
 
-export const migrateWorkStatusItemsV43 = (state: Record<string, unknown>): void => {
+type LegacyWorkStatusMigrationState = {
+  workStatusSectionOrderExplicit?: unknown;
+  workStatusSectionOrder?: unknown;
+  workStatusHiddenSections?: unknown;
+  mobileWorkStatusHiddenSections?: unknown;
+};
+
+export const migrateWorkStatusItemsV43 = (state: LegacyWorkStatusMigrationState): void => {
   const orderExplicit = state.workStatusSectionOrderExplicit === true;
-  const rawOrder = Array.isArray(state.workStatusSectionOrder)
-    ? state.workStatusSectionOrder.filter((entry): entry is string => typeof entry === 'string')
-    : undefined;
-  state.workStatusSectionOrder = sanitizeWorkStatusItemOrder(rawOrder, orderExplicit);
+  const parsedOrder = stringArraySchema.safeParse(state.workStatusSectionOrder);
+  state.workStatusSectionOrder = sanitizeWorkStatusItemOrder(parsedOrder.success ? parsedOrder.data : undefined, orderExplicit);
   state.workStatusHiddenSections = sanitizeWorkStatusHiddenItems(state.workStatusHiddenSections);
   if (Array.isArray(state.mobileWorkStatusHiddenSections)) {
     state.mobileWorkStatusHiddenSections = sanitizeWorkStatusHiddenItems(state.mobileWorkStatusHiddenSections);

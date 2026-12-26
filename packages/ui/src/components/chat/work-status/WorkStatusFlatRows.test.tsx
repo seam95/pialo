@@ -2,7 +2,8 @@ import { afterAll, afterEach, beforeEach, describe, expect, spyOn, test } from '
 import { Window } from 'happy-dom';
 import React, { act } from 'react';
 import type { Root } from 'react-dom/client';
-import type { AssistantMessage, Message, Part, SessionTodoItem, SessionTodosSnapshot, UserMessage } from '@pialo/contracts';
+import type { SessionTodoItem, SessionTodosSnapshot } from '@pialo/contracts';
+import type { AssistantMessage, Message, Part, UserMessage } from '@/lib/pi/model';
 
 const dom = new Window({ url: 'http://work-status-flat.test', width: 1280, height: 800 });
 const GLOBAL_NAMES = [
@@ -57,7 +58,8 @@ const { useGlobalSessionsStore } = await import('@/stores/useGlobalSessionsStore
 const { piClient } = await import('@/lib/pi/client');
 const { WORK_STATUS_ITEM_IDS } = await import('./sections');
 const { WorkStatusFlatRows } = await import('./WorkStatusFlatRows');
-const { extractTodoFilePath, WorkStatusStatsDialog } = await import('./WorkStatusDetailDialogs');
+const { extractTodoFilePath } = await import('./todoFilePath');
+const { WorkStatusStatsDialog } = await import('./WorkStatusDetailDialogs');
 const { WorkStatusSectionsDialog } = await import('./WorkStatusSectionsDialog');
 const { computeLastReplyCacheHit } = await import('./contextUsage');
 const { getLatestCompletedTurnStats } = await import('./telemetry');
@@ -97,6 +99,7 @@ describe('WorkStatusFlatRows & detail dialogs', () => {
     };
     useSessionTodosStore.getState().resetForTests(todosApi);
     useProjectsStore.setState({ projects: [{ id: 'p1', path: DIR, label: 'DemoRepo' }] });
+    // SAFETY: minimal git store status fixture containing only fields read by WorkStatusFlatRows.
     useGitStore.setState({ directories: new Map([[DIR, { status: { current: 'main', files: [{ path: 'a.ts', status: 'M' }] } }]]) } as never);
     useBackgroundShellsStore.setState({ sessionIds: new Set([SESSION_ID]), byId: new Map([['job-1', { id: 'job-1', sessionID: SESSION_ID, directory: DIR, command: 'bun test', file: '', startedAt: Date.now(), background: true, source: 'shell' }]]) });
     useUIStore.setState({ workStatusSectionOrder: [...WORK_STATUS_ITEM_IDS], workStatusSectionOrderExplicit: true, workStatusHiddenSections: [], contextPanelByDirectory: {} });
@@ -165,6 +168,7 @@ describe('WorkStatusFlatRows & detail dialogs', () => {
       },
     });
     useGlobalSessionsStore.setState({
+      // SAFETY: minimal session entity fixture for rendering the cost row.
       entityById: new Map([[SESSION_ID, { id: SESSION_ID, directory: DIR, title: 'Main', cost: 0.42 } as never]]),
     });
 
@@ -173,6 +177,7 @@ describe('WorkStatusFlatRows & detail dialogs', () => {
     await act(async () => {
       childStore.setState((state) => ({
         ...state,
+        // SAFETY: minimal session summary fixture in child sync store.
         session: [{ id: SESSION_ID, directory: DIR, title: 'Main', cost: 0.42 } as never],
         sessionStatusReady: true,
         session_status: { [SESSION_ID]: { type: 'idle' } },
@@ -192,7 +197,7 @@ describe('WorkStatusFlatRows & detail dialogs', () => {
     const planBtn = host.querySelector<HTMLButtonElement>('[data-work-status-section="plan"] button');
     await act(async () => { planBtn?.click(); });
     const retry = [...document.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.includes('Try again'));
-    expect(retry).not.toBeUndefined();
+    expect(retry !== undefined).toBe(true);
     await act(async () => { retry?.click(); await Promise.resolve(); });
     expect(todoReads).toBe(2);
     expect(document.body.textContent).toContain('Fixing src/main.ts crash');
@@ -217,10 +222,10 @@ describe('WorkStatusFlatRows & detail dialogs', () => {
       agent: 'pi', providerID: 'anthropic', modelID: 'claude-sonnet-4', cost: 0.1,
       tokens: { input: 100, output: 100, reasoning: 0, cache: { read: 700, write: 0 } },
     };
-    const parts: Record<string, Part[]> = {
+    const parts = {
       u1: [{ id: 'p1', sessionID: SESSION_ID, messageID: 'u1', type: 'file', mime: 'image/png', url: PNG_DATA, filename: 'shot.png' }],
       a1: [],
-    };
+    } satisfies Record<string, Part[]>;
     const messages: Message[] = [user, a1];
     expect(computeLastReplyCacheHit(messages)).toBeCloseTo(87.5, 1);
     expect(collectSessionImages(messages, parts, DIR)).toHaveLength(1);

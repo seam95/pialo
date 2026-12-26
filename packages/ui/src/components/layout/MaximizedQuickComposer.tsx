@@ -2,6 +2,7 @@ import React from 'react';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/icon/Icon';
 import { useI18n } from '@/lib/i18n';
+import { toast } from '@/components/ui';
 import { getRuntimeKey } from '@/lib/runtime-switch';
 import { useConfigStore } from '@/stores/useConfigStore';
 import { createMessageQueueTarget, useMessageQueueStore } from '@/stores/messageQueueStore';
@@ -32,19 +33,22 @@ export const MaximizedQuickComposer: React.FC<MaximizedQuickComposerProps> = ({
   const variant = useConfigStore((state) => state.currentVariant);
   const [text, setText] = React.useState(pendingInputText ?? '');
   const [submitting, setSubmitting] = React.useState(false);
+  const lastPendingInputRef = React.useRef<string | null>(pendingInputText);
 
   React.useEffect(() => {
-    if (pendingInputText !== null && pendingInputText !== text) {
-      setText(pendingInputText);
-    }
+    if (pendingInputText === lastPendingInputRef.current) return;
+    lastPendingInputRef.current = pendingInputText;
+    setText(pendingInputText ?? '');
   }, [pendingInputText]);
 
   const busy = sessionId ? isSessionBusyNow(sessionId) : false;
+  const shouldQueue = busy && followUpBehavior === 'queue';
   const canSend = Boolean((text.trim() || attachedFiles.length > 0) && providerID && modelID && !submitting);
 
   const handleChange = React.useCallback((event: React.ChangeEvent<HTMLInputElement>) => {
     const value = event.target.value;
     setText(value);
+    lastPendingInputRef.current = value;
     setPendingInputText(value, 'replace');
   }, [setPendingInputText]);
 
@@ -65,8 +69,15 @@ export const MaximizedQuickComposer: React.FC<MaximizedQuickComposerProps> = ({
         targetDirectory = created.directory ?? directory;
       }
 
-      if (busy && targetSessionId && targetDirectory) {
-        const target = createMessageQueueTarget(getRuntimeKey(), targetDirectory, targetSessionId);
+      const targetBusy = targetSessionId ? isSessionBusyNow(targetSessionId) : false;
+      if (targetBusy && followUpBehavior === 'queue') {
+        const target = targetSessionId
+          ? createMessageQueueTarget(targetSessionId, targetDirectory, getRuntimeKey())
+          : null;
+        if (!target) {
+          toast.error(t('common.error'));
+          return;
+        }
         await addToQueue(target, {
           content: trimmed,
           text: trimmed,
@@ -87,13 +98,16 @@ export const MaximizedQuickComposer: React.FC<MaximizedQuickComposerProps> = ({
       }
 
       setText('');
+      lastPendingInputRef.current = null;
       setPendingInputText(null);
       clearAttachedFiles();
       onSent();
+    } catch (error) {
+      toast.error(error instanceof Error && error.message ? error.message : t('common.error'));
     } finally {
       setSubmitting(false);
     }
-  }, [addToQueue, attachedFiles, busy, clearAttachedFiles, directory, modelID, onSent, providerID, sessionId, setPendingInputText, submitting, text, variant]);
+  }, [addToQueue, attachedFiles, clearAttachedFiles, directory, followUpBehavior, modelID, onSent, providerID, sessionId, setPendingInputText, submitting, t, text, variant]);
 
   return (
     <form
@@ -105,18 +119,23 @@ export const MaximizedQuickComposer: React.FC<MaximizedQuickComposerProps> = ({
         type="text"
         value={text}
         onChange={handleChange}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' && event.nativeEvent.isComposing) {
+            event.preventDefault();
+          }
+        }}
         placeholder={t('workspace.quickComposer.placeholder')}
         aria-label={t('workspace.quickComposer.placeholder')}
         className="min-w-0 flex-1 bg-transparent text-sm text-foreground placeholder:text-muted-foreground outline-none"
       />
       {attachedFiles.length > 0 ? (
         <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-secondary px-1.5 py-0.5 typography-micro text-muted-foreground">
-          <Icon name="attachment" className="size-3" />
+          <Icon name="attachment-2" className="size-3" />
           {attachedFiles.length}
         </span>
       ) : null}
       <Button type="submit" size="sm" variant="default" disabled={!canSend} className="shrink-0">
-        {busy && followUpBehavior === 'queue'
+        {shouldQueue
           ? t('workspace.quickComposer.queue')
           : t('workspace.quickComposer.send')}
       </Button>

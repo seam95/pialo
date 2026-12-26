@@ -45,7 +45,6 @@ const CommandTaskLogPane: React.FC<{
         state={{
           sessionId: entry.ownerSessionId,
           commandId: entry.id,
-          title: entry.command,
           initialOutput: state.output,
           initialPage: state.page,
         }}
@@ -77,7 +76,6 @@ export const TasksSurfaceView: React.FC<TasksSurfaceViewProps> = ({
 }) => {
   const { t } = useI18n();
   const openContextPanelTab = useUIStore((state) => state.openContextPanelTab);
-  const openContextSurface = useUIStore((state) => state.openContextSurface);
   const shellsById = useBackgroundShellsStore((state) => state.byId);
   const endedShells = useBackgroundShellsStore((state) => state.ended);
   const imagesById = useBackgroundImagesStore((state) => state.byId);
@@ -85,7 +83,9 @@ export const TasksSurfaceView: React.FC<TasksSurfaceViewProps> = ({
   const [stoppingIds, setStoppingIds] = React.useState<ReadonlySet<string>>(() => new Set());
 
   const tasks = React.useMemo(
-    () => (sessionId ? sessionTreeBackgroundTasks(sessionId) : []),
+    () => (sessionId
+      ? sessionTreeBackgroundTasks(sessionId, { shellsById, endedShells, imagesById, entityById })
+      : []),
     [endedShells, entityById, imagesById, sessionId, shellsById],
   );
 
@@ -131,7 +131,7 @@ export const TasksSurfaceView: React.FC<TasksSurfaceViewProps> = ({
               type="button"
               variant="ghost"
               size="xs"
-              onClick={() => openContextSurface(directory, 'tasks')}
+              onClick={() => openContextPanelTab(directory, { mode: 'tasks', dedupeKey: 'tasks' })}
             >
               <Icon name="arrow-left" className="me-1 size-3.5" />
               {t('tasksView.back')}
@@ -172,6 +172,33 @@ export const TasksSurfaceView: React.FC<TasksSurfaceViewProps> = ({
     );
   }
 
+  if (commandId && !selectedEntry) {
+    return (
+      <div className="flex h-full min-h-0 flex-col bg-background" data-tasks-missing-view={commandId}>
+        <div
+          data-subview-toolbar="tasks"
+          className="flex h-10 shrink-0 items-center gap-2 border-b border-edge-muted bg-background px-2"
+        >
+          {directory ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              onClick={() => openContextPanelTab(directory, { mode: 'tasks', dedupeKey: 'tasks' })}
+            >
+              <Icon name="arrow-left" className="me-1 size-3.5" />
+              {t('tasksView.back')}
+            </Button>
+          ) : null}
+          <span className="min-w-0 flex-1 truncate typography-ui-label font-medium text-foreground">{t('tasksView.title')}</span>
+        </div>
+        <div className="flex flex-1 items-center justify-center p-6 text-center typography-meta text-muted-foreground">
+          {t('tasksView.empty')}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="flex h-full min-h-0 flex-col bg-background" data-tasks-list-view="true">
       <div
@@ -190,7 +217,34 @@ export const TasksSurfaceView: React.FC<TasksSurfaceViewProps> = ({
           <div className="space-y-1">
             {tasks.map((entry) => {
               const fromSubagent = sessionId !== null && entry.ownerSessionId !== sessionId;
-              return (
+              if (commandId && !selectedEntry) {
+    return (
+      <div className="flex h-full min-h-0 flex-col bg-background" data-tasks-missing-view={commandId}>
+        <div
+          data-subview-toolbar="tasks"
+          className="flex h-10 shrink-0 items-center gap-2 border-b border-edge-muted bg-background px-2"
+        >
+          {directory ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              onClick={() => openContextPanelTab(directory, { mode: 'tasks', dedupeKey: 'tasks' })}
+            >
+              <Icon name="arrow-left" className="me-1 size-3.5" />
+              {t('tasksView.back')}
+            </Button>
+          ) : null}
+          <span className="min-w-0 flex-1 truncate typography-ui-label font-medium text-foreground">{t('tasksView.title')}</span>
+        </div>
+        <div className="flex flex-1 items-center justify-center p-6 text-center typography-meta text-muted-foreground">
+          {t('tasksView.empty')}
+        </div>
+      </div>
+    );
+  }
+
+  return (
                 <div
                   key={entry.id}
                   data-task-row={entry.id}
@@ -205,6 +259,7 @@ export const TasksSurfaceView: React.FC<TasksSurfaceViewProps> = ({
                         mode: 'tasks',
                         dedupeKey: `task:${entry.id}`,
                         label: entry.command,
+                        ownerSessionId: sessionId,
                       });
                     }}
                   >

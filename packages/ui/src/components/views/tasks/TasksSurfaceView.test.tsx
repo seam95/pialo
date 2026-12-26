@@ -37,7 +37,8 @@ const { useBackgroundImagesStore } = await import('@/sync/background-images');
 const commandActions = await import('@/sync/background-command-actions');
 const { TasksSurfaceView } = await import('./TasksSurfaceView');
 
-const themeValue = {
+// SAFETY: BackgroundLogDialogContent reads only metadata.id/variant and colors.status/syntax from ThemeSystemContext.
+const themeValue: React.ComponentProps<typeof ThemeSystemContext.Provider>['value'] = {
   currentTheme: {
     metadata: { id: 'test', variant: 'light' },
     colors: {
@@ -51,7 +52,7 @@ const themeValue = {
       },
     },
   },
-} as unknown as React.ComponentProps<typeof ThemeSystemContext.Provider>['value'];
+} as never;
 const DIR = '/repo/tasks';
 const ROOT_SESSION = 'ses_root';
 const SUBAGENT_SESSION = 'ses_sub';
@@ -64,8 +65,11 @@ describe('sessionTreeBackgroundTasks & TasksSurfaceView', () => {
   beforeEach(() => {
     useGlobalSessionsStore.setState({
       entityById: new Map([
+        // SAFETY: minimal session fixtures for tree aggregation tests.
         [ROOT_SESSION, { id: ROOT_SESSION, directory: DIR, title: 'Root' } as never],
+        // SAFETY: minimal subagent session fixture with parentID and kind.
         [SUBAGENT_SESSION, { id: SUBAGENT_SESSION, directory: DIR, parentID: ROOT_SESSION, kind: 'subagent', title: 'Child' } as never],
+        // SAFETY: minimal standalone subsession fixture excluded from tree aggregation.
         [STANDALONE_SUBSESSION, { id: STANDALONE_SUBSESSION, directory: DIR, parentID: ROOT_SESSION, kind: 'subsession', title: 'Independent' } as never],
       ]),
     });
@@ -84,6 +88,7 @@ describe('sessionTreeBackgroundTasks & TasksSurfaceView', () => {
     useBackgroundImagesStore.setState({
       sessionIds: new Set([ROOT_SESSION]),
       byId: new Map([
+        // SAFETY: minimal background image entry fixture for task list rendering.
         ['img_1', { id: 'img_1', sessionID: ROOT_SESSION, path: '/tmp/out.png', model: 'nano', startedAt: 250 } as never],
       ]),
     });
@@ -120,7 +125,9 @@ describe('sessionTreeBackgroundTasks & TasksSurfaceView', () => {
       command: { id: 'cmd_sub', command: 'bun run test', status: 'running', startedAt: 200 },
       output: 'line 1\nline 2',
       page: { startLine: 1, endLine: 2, totalLines: 2, totalBytes: 13, hasMoreBefore: false, hasMoreAfter: false, truncated: false, unchanged: false },
+    // SAFETY: partial command output payload matching fields read by useBackgroundCommandOutput.
     } as never);
+    // SAFETY: mock resolves void for stopBackgroundCommands.
     const stopSpy = spyOn(commandActions, 'stopBackgroundCommands').mockResolvedValue(undefined as never);
     try {
       await act(async () => {
@@ -134,10 +141,12 @@ describe('sessionTreeBackgroundTasks & TasksSurfaceView', () => {
       });
       await act(async () => { await Promise.resolve(); });
 
-      expect(outputSpy).toHaveBeenCalledWith(SUBAGENT_SESSION, 'cmd_sub', expect.objectContaining({ limit: 200, maxBytes: 16384 }));
+      expect(outputSpy.mock.calls[0]?.[0]).toBe(SUBAGENT_SESSION);
+      expect(outputSpy.mock.calls[0]?.[1]).toBe('cmd_sub');
+      expect(outputSpy.mock.calls[0]?.[2]).toMatchObject({ limit: 200, maxBytes: 16384 });
       const stopBtn = [...host.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.includes('Stop'));
       await act(async () => { stopBtn?.click(); await Promise.resolve(); });
-      expect(stopSpy).toHaveBeenCalledWith([{ sessionId: SUBAGENT_SESSION, commandId: 'cmd_sub' }]);
+      expect(stopSpy.mock.calls[0]).toEqual([[{ sessionId: SUBAGENT_SESSION, commandId: 'cmd_sub' }]]);
     } finally {
       outputSpy.mockRestore();
       stopSpy.mockRestore();
@@ -145,6 +154,7 @@ describe('sessionTreeBackgroundTasks & TasksSurfaceView', () => {
   });
 
   test('stops legacy shell through piClient.stopBackgroundShells and explains no paginated logs', async () => {
+    // SAFETY: mock resolves void for legacy stopBackgroundShells.
     const legacyStopSpy = spyOn(piClient, 'stopBackgroundShells').mockResolvedValue(undefined as never);
     try {
       await act(async () => {
@@ -164,6 +174,7 @@ describe('sessionTreeBackgroundTasks & TasksSurfaceView', () => {
   });
 
   test('renders image summary for background image jobs and skips polling when hidden', async () => {
+    // SAFETY: mock output is never read while visible is false.
     const outputSpy = spyOn(piClient, 'backgroundCommandOutput').mockResolvedValue({} as never);
     try {
       await act(async () => {
@@ -186,5 +197,39 @@ describe('sessionTreeBackgroundTasks & TasksSurfaceView', () => {
     } finally {
       outputSpy.mockRestore();
     }
+  });
+
+  test('back button from task detail keeps right panel open and switches to tasks list', async () => {
+    const { useUIStore } = await import('@/stores/useUIStore');
+    useUIStore.setState({ contextPanelByDirectory: {} });
+    useUIStore.getState().openContextPanelTab(DIR, { mode: 'tasks', dedupeKey: 'task:cmd_sub', label: 'bun run test', ownerSessionId: ROOT_SESSION });
+
+    await act(async () => {
+      root.render(
+        <ThemeSystemContext.Provider value={themeValue}>
+          <I18nProvider>
+            <TasksSurfaceView sessionId={ROOT_SESSION} directory={DIR} commandId="cmd_sub" visible={false} />
+          </I18nProvider>
+        </ThemeSystemContext.Provider>,
+      );
+    });
+    const backBtn = [...host.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.includes('All tasks'));
+    await act(async () => { backBtn?.click(); });
+
+    const panel = useUIStore.getState().contextPanelByDirectory[DIR];
+    expect(panel?.isOpen).toBe(true);
+    expect(panel?.activeTabId).toBe('tasks');
+  });
+
+  test('shows missing task view instead of falling back to another session list', async () => {
+    await act(async () => {
+      root.render(
+        <I18nProvider>
+          <TasksSurfaceView sessionId={ROOT_SESSION} directory={DIR} commandId="cmd_missing" visible />
+        </I18nProvider>,
+      );
+    });
+    expect(host.querySelector('[data-tasks-missing-view="cmd_missing"]')).not.toBeNull();
+    expect(host.querySelector('[data-tasks-list-view="true"]')).toBeNull();
   });
 });

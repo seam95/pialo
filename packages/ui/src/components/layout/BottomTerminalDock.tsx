@@ -35,7 +35,10 @@ const shortDirLabel = (dir: string): string => {
   return parts.length <= 2 ? dir : `…/${parts.slice(-2).join('/')}`;
 };
 
-export const BottomTerminalDock: React.FC<{ narrowSingleView?: boolean }> = ({ narrowSingleView = false }) => {
+export const BottomTerminalDock: React.FC<{
+  narrowSingleView?: boolean;
+  availableHeight?: number | null;
+}> = ({ narrowSingleView = false, availableHeight = null }) => {
   const { t } = useI18n();
   const effectiveDirectory = useEffectiveDirectory() ?? '';
   const directoryKey = React.useMemo(
@@ -61,7 +64,6 @@ export const BottomTerminalDock: React.FC<{ narrowSingleView?: boolean }> = ({ n
   const setTabLabel = useTerminalStore((state) => state.setTabLabel);
   const clearTabBuffer = useTerminalStore((state) => state.clearTabBuffer);
 
-  const [availableHeight, setAvailableHeight] = React.useState<number | null>(null);
   const [previewHeight, setPreviewHeight] = React.useState<number | null>(null);
   const [confirmTabs, setConfirmTabs] = React.useState<TerminalTab[] | null>(null);
   const [renaming, setRenaming] = React.useState<{ id: string; value: string } | null>(null);
@@ -69,19 +71,6 @@ export const BottomTerminalDock: React.FC<{ narrowSingleView?: boolean }> = ({ n
 
   const registerBody = React.useCallback((element: HTMLDivElement | null) => {
     setZoneBody('bottom', element);
-  }, []);
-
-  React.useLayoutEffect(() => {
-    const parent = panelRef.current?.parentElement;
-    if (!parent || typeof ResizeObserver === 'undefined') return undefined;
-    const measure = () => setAvailableHeight(parent.clientHeight > 0 ? parent.clientHeight : null);
-    measure();
-    const observer = new ResizeObserver((entries) => {
-      const h = entries[entries.length - 1]?.contentRect.height;
-      setAvailableHeight(h && h > 0 ? Math.round(h) : null);
-    });
-    observer.observe(parent);
-    return () => observer.disconnect();
   }, []);
 
   const maxSize = availableHeight !== null
@@ -355,6 +344,7 @@ export const BottomTerminalDock: React.FC<{ narrowSingleView?: boolean }> = ({ n
             value={renaming?.value ?? ''}
             onChange={(event) => setRenaming((prev) => (prev ? { ...prev, value: event.target.value } : null))}
             onKeyDown={(event) => {
+              if (event.nativeEvent.isComposing) return;
               if (event.key === 'Enter' && renaming && terminalDirectory && renaming.value.trim()) {
                 setTabLabel(terminalDirectory, renaming.id, renaming.value.trim());
                 setRenaming(null);

@@ -77,7 +77,6 @@ export interface SummarizeLiveActivityOptions {
     includePiExploration?: boolean;
 }
 
-export const filePatchSchema = fileSchema;
 export const toolMetadataPatchSchema = metadataSchema;
 export const toolInputPathSchema = inputSchema;
 

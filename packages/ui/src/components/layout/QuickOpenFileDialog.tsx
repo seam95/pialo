@@ -6,7 +6,7 @@ import { getDropdownNavigationKey } from '@/components/ui/dropdown-navigation';
 import { useI18n } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import { useFileSearchStore } from '@/stores/useFileSearchStore';
-import { useUIStore } from '@/stores/useUIStore';
+import { normalizeContextPanelDirectoryKey, useUIStore } from '@/stores/useUIStore';
 
 export const QuickOpenFileDialog: React.FC<{ directory: string }> = ({ directory }) => {
   const { t } = useI18n();
@@ -16,7 +16,8 @@ export const QuickOpenFileDialog: React.FC<{ directory: string }> = ({ directory
   const [activeIndex, setActiveIndex] = React.useState(0);
   const searchFiles = useFileSearchStore((state) => state.searchFiles);
   const openContextFile = useUIStore((state) => state.openContextFile);
-  const recentFiles = useUIStore((state) => (directory ? (state.recentFilesByDirectory[directory] ?? []) : []));
+  const directoryKey = React.useMemo(() => (directory ? normalizeContextPanelDirectoryKey(directory) : ''), [directory]);
+  const recentFiles = useUIStore((state) => (directoryKey ? (state.recentFilesByDirectory[directoryKey] ?? []) : []));
 
   React.useEffect(() => {
     const onOpen = () => {

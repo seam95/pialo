@@ -23,17 +23,11 @@ import { useSessionTodosStore, type SessionTodosEntry } from '@/stores/useSessio
 import { useUIStore } from '@/stores/useUIStore';
 import { setContextObligatoryMessage } from '@/sync/session-actions';
 import { formatCost } from './subagentCost';
+import { extractTodoFilePath } from './todoFilePath';
 import type { SessionImageItem } from './sessionImages';
 import type { CompletedStepsSummary } from './telemetry';
 import { formatTelemetryDuration, formatTelemetryTokens, formatThroughputRate } from './telemetry';
 import type { SubagentCostRollup } from './useSubagentCostRollup';
-
-const FILE_PATH_PATTERN = /(?:^|[\s(`'"])((?:\/|\.\/|\.\.\/)?(?:[A-Za-z0-9._-]+\/)+[A-Za-z0-9._-]+\.[A-Za-z0-9]{1,10})(?=$|[\s)`'",:;!?])/;
-
-export function extractTodoFilePath(text: string): string | null {
-  const match = FILE_PATH_PATTERN.exec(text);
-  return match?.[1] ?? null;
-}
 
 const resolveProjectPath = (directory: string, rawPath: string): string => {
   if (/^(?:\/|[A-Za-z]:[\\/])/.test(rawPath)) return rawPath;
@@ -45,11 +39,11 @@ const resolveProjectPath = (directory: string, rawPath: string): string => {
 const formatExactTokens = (value: number): string => Math.round(value).toLocaleString('en-US');
 const formatSeconds = (ms: number): string => (ms / 1000).toFixed(2);
 
-const TODO_STATUS_ICON: Record<SessionTodoItem['status'], { name: IconName; color?: string }> = {
+const TODO_STATUS_ICON = {
   pending: { name: 'time' },
   in_progress: { name: 'record-circle', color: 'var(--status-info)' },
   completed: { name: 'checkbox-circle', color: 'var(--status-success)' },
-};
+} satisfies Record<SessionTodoItem['status'], { name: IconName; color?: string }>;
 
 const DetailMetricRow: React.FC<{
   label: string;
@@ -251,7 +245,7 @@ export const WorkStatusPlanDialog: React.FC<{
   scope: SessionTodoScope | null;
   entry: SessionTodosEntry;
   directory: string | null;
-  onLeave?: (() => void) | null;
+  onLeave?: ((target?: 'tools' | 'chat') => void) | null;
 }> = ({ open, onOpenChange, scope, entry, directory, onLeave }) => {
   const { t } = useI18n();
   const load = useSessionTodosStore((state) => state.load);
@@ -306,7 +300,7 @@ export const WorkStatusPlanDialog: React.FC<{
                         const targetPath = resolveProjectPath(directory, filePath);
                         openContextPanelTab(directory, { mode: 'file', targetPath, dedupeKey: targetPath });
                         onOpenChange(false);
-                        onLeave?.();
+                        onLeave?.('tools');
                       }}
                     >
                       {text}
@@ -332,7 +326,7 @@ export const WorkStatusPinnedDialog: React.FC<{
   sessionId: string | null;
   directory: string | null;
   pinned: ReadonlyArray<{ id: string; text: string | null }>;
-  onLeave?: (() => void) | null;
+  onLeave?: ((target?: 'tools' | 'chat') => void) | null;
 }> = ({ open, onOpenChange, sessionId, directory, pinned, onLeave }) => {
   const { t } = useI18n();
   const [busyId, setBusyId] = React.useState<string | null>(null);
@@ -367,7 +361,7 @@ export const WorkStatusPinnedDialog: React.FC<{
                     if (!sessionId) return;
                     requestMessageFocus(sessionId, entry.id);
                     onOpenChange(false);
-                    onLeave?.();
+                    onLeave?.('chat');
                   }}
                 >
                   {entry.text ?? t('chat.workStatus.pinned.unavailable')}
@@ -434,7 +428,7 @@ export const WorkStatusImagesDialog: React.FC<{
   sessionId: string;
   directory: string | null;
   touch?: boolean;
-  onLeave?: (() => void) | null;
+  onLeave?: ((target?: 'tools' | 'chat') => void) | null;
 }> = ({ open, onOpenChange, items, sessionId, directory, touch = false, onLeave }) => {
   const { t } = useI18n();
   const { rootRef, watch, visible } = useStripVisibility('0px');
@@ -480,7 +474,7 @@ export const WorkStatusImagesDialog: React.FC<{
                     <ContextMenuItem onClick={() => {
                       requestMessageFocus(sessionId, item.messageId);
                       onOpenChange(false);
-                      onLeave?.();
+                      onLeave?.('chat');
                     }}>
                       {t('chat.workStatus.pinned.reveal')}
                     </ContextMenuItem>

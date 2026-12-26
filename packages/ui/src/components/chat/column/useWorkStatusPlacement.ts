@@ -46,6 +46,7 @@ export const useWorkStatusPlacement = ({
     const workStatusHost = useRightSlotStore((state) => state.workStatusHost);
     const workStatusOverlayHost = useRightSlotStore((state) => state.workStatusOverlayHost);
     const narrowSingleView = useRightSlotStore((state) => state.narrowSingleView);
+    const chatCovered = useRightSlotStore((state) => state.chatCovered);
     const expandedContextZone = useUIStore((state) => state.expandedContextZone);
 
     const workStatusPanelEnabled = useUIStore((state) => state.workStatusPanelEnabled);
@@ -53,7 +54,7 @@ export const useWorkStatusPlacement = ({
     const setWorkStatusPanelFits = useUIStore((state) => state.setWorkStatusPanelFits);
     const setWorkStatusOverlayOpen = useUIStore((state) => state.setWorkStatusOverlayOpen);
     const setWorkStatusScrollTop = useUIStore((state) => state.setWorkStatusScrollTop);
-    const overlayAllowed = !isMobile && !pinned && (
+    const overlayAllowed = !isMobile && !pinned && !chatCovered && (
         !sessionStarted || !workStatusFits || narrowSingleView || expandedContextZone !== null
     );
     const workStatusOverlayMountable = overlayAllowed;

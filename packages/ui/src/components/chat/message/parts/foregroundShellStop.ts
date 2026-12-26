@@ -36,8 +36,6 @@ export const useForegroundShellStopping = (shellID: string | undefined): boolean
   useStoppingShells(useCallback((state) => (shellID ? state.ids.has(shellID) : false), [shellID]))
 );
 
-export const useForegroundShellStoppingIds = (): ReadonlySet<string> => useStoppingShells((state) => state.ids);
-
 export const stopForegroundShell = async (
   params: { sessionID: string; sessionDirectory?: string | null; shell: ShellToStop },
   settleTimeoutMs = SETTLE_TIMEOUT_MS,

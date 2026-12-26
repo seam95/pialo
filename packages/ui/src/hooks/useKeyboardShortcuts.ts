@@ -408,10 +408,12 @@ export const useKeyboardShortcuts = () => {
         'toggle_context_panel_expanded',
         'focus_tools_search',
       ];
-      const actionId = terminalCaptureActions.find((id) => {
-        const combo = getBinding(id);
-        return Boolean(combo) && /\bmod\b/.test(combo) && eventMatchesShortcut(event, combo);
-      }) ?? null;
+      const actionId = !isIMECompositionEvent(event) && !event.defaultPrevented && !shortcutRegistry.isSuspended()
+        ? (terminalCaptureActions.find((id) => {
+          const combo = getBinding(id);
+          return Boolean(combo) && /\bmod\b/.test(combo) && eventMatchesShortcut(event, combo);
+        }) ?? null)
+        : null;
       if (actionId && invokeRegistered(actionId, event)) {
         event.preventDefault();
         event.stopPropagation();
@@ -473,7 +475,7 @@ export const useKeyboardShortcuts = () => {
       }
     };
     const handleEscapeKeyDownCapture = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || (event.defaultPrevented && isTerminalEventTarget(event.target))) return;
+      if (event.key !== 'Escape' || isIMECompositionEvent(event) || (event.defaultPrevented && isTerminalEventTarget(event.target))) return;
       if (hasPreviewDismissLayer()) return;
       if (dispatcher.handleEscape()) {
         event.preventDefault();

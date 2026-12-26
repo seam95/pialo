@@ -9,7 +9,6 @@ import { useI18n } from '@/lib/i18n';
 import { getBtwSessionID } from '@/lib/sessionBtwMetadata';
 import { getAllSyncSessionMap } from '@/sync/sync-refs';
 import { useBtwStore } from '@/stores/useBtwStore';
-import { useTerminalStore } from '@/stores/useTerminalStore';
 import { useUIStore } from '@/stores/useUIStore';
 import { parseBtwTabDedupeKey } from '@/stores/ui/contextTabs';
 import type { ContextPanelTab } from '@/stores/ui/types';
@@ -19,13 +18,9 @@ type PendingClose = {
   unsavedFilePaths: string[];
   btwParentIds: string[];
   otherTabIds: string[];
-  activeTerminalIds: string[];
   unsavedCount: number;
   btwCount: number;
-  terminalCount: number;
 };
-
-const ACTIVE_TERMINAL_LIFECYCLES = new Set(['starting', 'running', 'stopping']);
 
 const isSubstantiveBtwTab = (parentSessionId: string): boolean => {
   const session = getAllSyncSessionMap().get(parentSessionId);
@@ -60,8 +55,8 @@ export function useGuardedTabClose(
     }
   }, [closeContextPanelTabs, directoryKey, t]);
 
-  const requestCloseTabs = React.useCallback((tabIds: readonly string[], options?: { terminalTabIds?: readonly string[] }) => {
-    if (!directoryKey || (tabIds.length === 0 && !options?.terminalTabIds?.length)) return;
+  const requestCloseTabs = React.useCallback((tabIds: readonly string[]) => {
+    if (!directoryKey || tabIds.length === 0) return;
     const drafts = useFileDraftsStore.getState().drafts;
     const unsavedFilePaths: string[] = [];
     const btwParentIds: string[] = [];
@@ -86,25 +81,16 @@ export function useGuardedTabClose(
       }
     }
 
-    const terminalTabIds = options?.terminalTabIds ?? [];
-    const terminalState = useTerminalStore.getState().getDirectoryState(directoryKey);
-    const activeTerminalIds = terminalTabIds.filter((id) => {
-      const term = terminalState?.tabs.find((entry) => entry.id === id);
-      return Boolean(term && ACTIVE_TERMINAL_LIFECYCLES.has(term.lifecycle));
-    });
-
     const plan: PendingClose = {
       tabIds: [...tabIds],
       unsavedFilePaths,
       btwParentIds,
       otherTabIds,
-      activeTerminalIds,
       unsavedCount: unsavedFilePaths.length,
       btwCount: btwRiskCount,
-      terminalCount: activeTerminalIds.length,
     };
 
-    if (plan.unsavedCount === 0 && plan.btwCount === 0 && plan.terminalCount === 0) {
+    if (plan.unsavedCount === 0 && plan.btwCount === 0) {
       void executeClose(plan);
       return;
     }
@@ -134,9 +120,6 @@ export function useGuardedTabClose(
             ) : null}
             {pending.btwCount > 0 ? (
               <li>• {t('guardedClose.btwBranches', { count: pending.btwCount })}</li>
-            ) : null}
-            {pending.terminalCount > 0 ? (
-              <li>• {t('guardedClose.activeTerminals', { count: pending.terminalCount })}</li>
             ) : null}
           </ul>
         ) : null}

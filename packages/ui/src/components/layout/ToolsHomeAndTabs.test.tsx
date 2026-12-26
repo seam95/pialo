@@ -64,14 +64,17 @@ describe('ToolsHomeView, QuickOpenFileDialog & useGuardedTabClose', () => {
       closedRightTabsByDirectory: {},
       recentFilesByDirectory: { [DIR]: ['/repo/tools-test/a.ts', '/repo/tools-test/b.ts'] },
       toolsHomeSections: { tasks: true, recent: true },
-      toolsHomeCollapsedGroups: {},
+      toolsHomeCollapsedGroups: { tasks: false, recent: false },
     });
     useSessionUIStore.setState({ currentSessionId: 'ses_1' });
+    // SAFETY: minimal session entity fixture for ToolsHomeView tests.
     useGlobalSessionsStore.setState({ entityById: new Map([['ses_1', { id: 'ses_1', directory: DIR, title: 'Main' } as never]]) });
+    // SAFETY: resetting drafts map to empty object for test isolation.
     useFileDraftsStore.setState({ drafts: {} } as never);
     useBtwStore.setState({ byParent: {} });
     useFileSearchStore.setState({
       searchFiles: async () => [{ name: 'alpha.ts', path: `${DIR}/alpha.ts`, relativePath: 'alpha.ts', extension: 'ts' }],
+    // SAFETY: overriding only searchFiles method needed by QuickOpen and ToolsHome tests.
     } as never);
     host = document.createElement('div');
     document.body.append(host);
@@ -108,16 +111,16 @@ describe('ToolsHomeView, QuickOpenFileDialog & useGuardedTabClose', () => {
     const setter = Object.getOwnPropertyDescriptor(dom.HTMLInputElement.prototype, 'value')?.set;
     await act(async () => {
       setter?.call(input, 'zzz-no-match');
-      input?.dispatchEvent(new dom.Event('input', { bubbles: true }));
+      input?.dispatchEvent(new Event('input', { bubbles: true }));
     });
     expect(host.textContent).toContain('No matching items');
 
-    const escEvent = new dom.CustomEvent('pialo:tools-home-escape', { cancelable: true });
+    const escEvent = new CustomEvent('pialo:tools-home-escape', { cancelable: true });
     await act(async () => { window.dispatchEvent(escEvent); });
     expect(escEvent.defaultPrevented).toBe(true);
     expect(input?.value).toBe('');
 
-    const secondEsc = new dom.CustomEvent('pialo:tools-home-escape', { cancelable: true });
+    const secondEsc = new CustomEvent('pialo:tools-home-escape', { cancelable: true });
     await act(async () => { window.dispatchEvent(secondEsc); });
     expect(secondEsc.defaultPrevented).toBe(false);
   });
@@ -131,7 +134,7 @@ describe('ToolsHomeView, QuickOpenFileDialog & useGuardedTabClose', () => {
       );
     });
     await act(async () => {
-      window.dispatchEvent(new dom.CustomEvent('pialo:quick-open-file'));
+      window.dispatchEvent(new CustomEvent('pialo:quick-open-file'));
     });
     const dialog = document.querySelector('[data-quick-open-dialog="true"]');
     expect(dialog).not.toBeNull();

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { createDeferredSafeJSONStorage, type DeferredPersistStorage } from '../utils/safeStorage';
+import { createDeferredSafeJSONStorage } from '../utils/safeStorage';
 import { settleZones } from '@/lib/workspace/zones';
 import { sanitizeWorkStatusItemOrder } from '@/components/chat/work-status/sections';
 import type { PersistOptions } from 'zustand/middleware';
@@ -13,27 +13,6 @@ import { migrateContextPanelByDirectoryV35, migrateUnifiedChangesStateV37, migra
 import { parseAttachmentSaveMode } from '@/lib/settings/attachmentSaveMode';
 import { selectionQuickRepliesFromApprovalText } from '@/lib/selectionQuickReplies';
 import type { UIStore } from './types';
-
-let adoptingDepth = 0;
-
-export const adoptWithoutSaving = (apply: () => void): void => {
-  adoptingDepth += 1;
-  try {
-    apply();
-  } finally {
-    adoptingDepth -= 1;
-  }
-};
-
-const skippingAdoptions = <S>(storage: DeferredPersistStorage<S> | undefined): DeferredPersistStorage<S> | undefined => (
-  storage && {
-    ...storage,
-    setItem: (name, value) => {
-      if (adoptingDepth > 0 && !storage.hasPendingWrite(name)) return;
-      return storage.setItem(name, value);
-    },
-  }
-);
 
 const uiStorePersistOptions = {
   name: 'pialo.ui-store',
@@ -410,5 +389,5 @@ const uiStorePersistOptions = {
 
 export const createUIStorePersistOptions = (): PersistOptions<UIStore, unknown> => ({
   ...uiStorePersistOptions,
-  storage: skippingAdoptions(createDeferredSafeJSONStorage()),
+  storage: createDeferredSafeJSONStorage(),
 });

@@ -1,6 +1,7 @@
 import React from 'react';
 import { cn } from '@/lib/utils';
 import { Icon } from '@/components/icon/Icon';
+import type { IconName } from '@/components/icon/icons';
 import { HoverTooltip } from '@/components/ui/row-tooltip';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useSettledHeightMorphRef } from '@/lib/motion/useSizeMorph';
@@ -211,28 +212,6 @@ export const WorkStatusRow: React.FC<RowProps> = ({
   );
 };
 
-
-type WorkStatusTone = 'default' | 'muted' | 'success' | 'error' | 'warning' | 'info';
-
-const TONE_COLOR: Record<Exclude<WorkStatusTone, 'default' | 'muted'>, string> = {
-  success: 'var(--status-success)',
-  error: 'var(--status-error)',
-  warning: 'var(--status-warning)',
-  info: 'var(--status-info)',
-};
-
-export const WorkStatusValue: React.FC<{
-  children: React.ReactNode;
-  tone?: WorkStatusTone;
-}> = ({ children, tone = 'default' }) => (
-  <span
-    dir="auto"
-    className={tone === 'muted' ? 'font-normal text-muted-foreground' : undefined}
-    style={tone === 'default' || tone === 'muted' ? undefined : { color: TONE_COLOR[tone] }}
-  >
-    {children}
-  </span>
-);
 
 export const WorkStatusReserveOverlay: React.FC<{
   reservePercent: number;

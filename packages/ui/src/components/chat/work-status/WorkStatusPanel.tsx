@@ -4,6 +4,7 @@ import { openMcpServerSettings } from '@/components/sections/shared/capabilityTr
 import { Button } from '@/components/ui/button';
 import { ScrollShadow, ScrollShadowBands } from '@/components/ui/ScrollShadow';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { isIMECompositionEvent } from '@/lib/ime';
 import { useLayoutAnimationMs } from '@/hooks/useLayoutAnimationMs';
 import { useLayoutAnimationOnChange } from '@/hooks/useLayoutAnimationOnChange';
 import { useMcpSettings } from '@/hooks/useMcpSettings';
@@ -88,11 +89,11 @@ export const WorkStatusPanel: React.FC<Props> = ({
 
   useLayoutAnimationOnChange(!overlay && visible && wantsColumn, panelTransitionMs);
 
-  const leaveWorkStatus = React.useCallback(() => {
+  const leaveWorkStatus = React.useCallback((target: 'tools' | 'chat' = 'tools') => {
     const ui = useUIStore.getState();
     ui.setWorkStatusOverlayOpen(false);
     if (ui.expandedContextZone) ui.setExpandedContextZone(null);
-    if (directory && typeof window !== 'undefined' && window.innerWidth <= NARROW_SINGLE_VIEW_MAX_WIDTH) {
+    if (target === 'chat' && directory && window.innerWidth <= NARROW_SINGLE_VIEW_MAX_WIDTH) {
       ui.closeContextPanel(normalizeContextPanelDirectoryKey(directory));
     }
   }, [directory]);
@@ -131,7 +132,10 @@ export const WorkStatusPanel: React.FC<Props> = ({
       setOverlayOpen(false);
     };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setOverlayOpen(false);
+      if (event.key !== 'Escape' || event.defaultPrevented || isIMECompositionEvent(event)) return;
+      if (document.querySelector('[role="dialog"]')) return;
+      if (event.target instanceof Element && event.target.closest('[role="dialog"]')) return;
+      setOverlayOpen(false);
     };
     document.addEventListener('pointerdown', onPointerDown, true);
     document.addEventListener('keydown', onKeyDown);
@@ -205,7 +209,7 @@ export const WorkStatusPanel: React.FC<Props> = ({
                 style={{ backgroundColor: 'var(--status-warning-background)', color: 'var(--status-warning-text)' }}
                 onClick={() => {
                   const first = mcpIssues[0];
-                  leaveWorkStatus();
+                  leaveWorkStatus('chat');
                   openMcpServerSettings({ scope: first.scope, name: first.name }, directory);
                 }}
               >

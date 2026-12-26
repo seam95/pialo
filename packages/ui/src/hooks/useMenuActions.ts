@@ -11,7 +11,6 @@ import { useUpdateStore } from '@/stores/useUpdateStore';
 import { useThemeSystem } from '@/contexts/useThemeSystem';
 import { sessionEvents } from '@/lib/sessionEvents';
 import { createWorktreeSession } from '@/lib/worktreeSessionCreator';
-import { useI18n } from '@/lib/i18n';
 import { addSelectionToChat } from '@/lib/addSelectionToChat';
 import { navigateSessionHistory } from '@/lib/sessionNavigationHistory';
 import { canUseElectronDesktopIPC, invokeDesktop } from '@/lib/desktop';
@@ -94,7 +93,6 @@ type MenuAction =
 export const useMenuActions = (
   onToggleMemoryDebug?: () => void
 ) => {
-  const { t } = useI18n();
   const openNewSessionDraft = useSessionUIStore((s) => s.openNewSessionDraft);
   const toggleCommandPalette = useUIStore((s) => s.toggleCommandPalette);
   const setCommandPaletteOpen = useUIStore((s) => s.setCommandPaletteOpen);
@@ -319,7 +317,6 @@ export const useMenuActions = (
       setCommandPaletteOpen,
       setSettingsDialogOpen,
       setThemeMode,
-      t,
       toggleCommandPalette,
       toggleHelpDialog,
       toggleSidebar,

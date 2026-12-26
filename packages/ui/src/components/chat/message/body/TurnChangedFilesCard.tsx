@@ -101,7 +101,7 @@ export const TurnChangedFilesCard = React.memo(({ files, directory, turnId = nul
                         <DiffCount added={totals.added} removed={totals.removed} className="typography-meta" />
                     ) : null}
                 </button>
-                {canOpen ? (
+                {canOpen && (!mobileActions || isGitRepo) ? (
                     <Button
                         type="button"
                         variant="ghost"

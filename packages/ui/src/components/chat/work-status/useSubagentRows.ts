@@ -1,7 +1,5 @@
 import React from 'react';
 
-import type { IconName } from '@/components/icon/icons';
-import type { I18nKey } from '@/lib/i18n';
 import type { Session } from '@/lib/pi/model';
 import { getProviderModelDisplayName } from '@/lib/modelDisplay';
 import type { SubagentRun } from '@/lib/chat/subagent-run';
@@ -37,23 +35,10 @@ export type SubagentRow = {
 };
 
 
-type SubagentRowLook = { icon: IconName; color: string | undefined; labelKey: I18nKey | null };
-
 const sessionTokenTotal = (child: Session): number => {
   const tokens: Session['tokens'] | undefined = child.tokens;
   if (!tokens) return 0;
   return tokens.input + tokens.output + (tokens.reasoning ?? 0) + (tokens.cache?.write ?? 0);
-};
-
-export const subagentElapsedMs = (child: Session): number => Math.max(0, (child.time.idle ?? child.time.updated) - child.time.created);
-
-export const subagentRowLook = (row: SubagentRow): SubagentRowLook => {
-  if (row.blocked) return { icon: 'alert', color: 'var(--status-warning)', labelKey: 'chat.workStatus.subagent.needsPermission' };
-  if (row.asked) return { icon: 'alert', color: 'var(--status-warning)', labelKey: 'chat.workStatus.subagent.askedQuestion' };
-  if (row.busy) return { icon: 'record-circle', color: 'var(--status-info)', labelKey: 'chat.workStatus.subagent.working' };
-  if (row.failed) return { icon: 'close-circle', color: 'var(--status-error)', labelKey: 'chat.workStatus.subagent.failed' };
-  if (row.done) return { icon: 'checkbox-circle', color: 'var(--status-success)', labelKey: 'chat.workStatus.subagent.done' };
-  return { icon: 'time', color: undefined, labelKey: null };
 };
 
 const EMPTY_CHILDREN: Session[] = [];

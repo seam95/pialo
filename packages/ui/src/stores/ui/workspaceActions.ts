@@ -18,6 +18,7 @@ export const createWorkspaceActions: UIStoreSlice<
   | 'closeContextPanel'
   | 'closeContextZone'
   | 'toggleContextPanelExpanded'
+  | 'setExpandedContextZone'
   | 'setContextZoneSize'
   | 'setContextZoneExpandedChatSize'
   | 'moveContextSurfaceToZone'
@@ -41,11 +42,15 @@ export const createWorkspaceActions: UIStoreSlice<
   | 'toggleToolsHomeGroupCollapsed'
 > = (set, get) => ({
   toggleSidebar: () => {
-    set((state) => ({ isSidebarOpen: !state.isSidebarOpen }));
+    set((state) => ({ isSidebarOpen: !state.isSidebarOpen, sidebarFoldedForExpandedZone: false }));
   },
 
   setSidebarOpen: (open) => {
-    set((state) => state.isSidebarOpen === open ? state : { isSidebarOpen: open });
+    set((state) => (
+      state.isSidebarOpen === open && !state.sidebarFoldedForExpandedZone
+        ? state
+        : { isSidebarOpen: open, sidebarFoldedForExpandedZone: false }
+    ));
   },
 
   setSidebarFoldedForExpandedZone: (folded) => {
@@ -103,7 +108,10 @@ export const createWorkspaceActions: UIStoreSlice<
         [normalizedDirectory]: withZoneView(touchContextPanelState(prev, state.contextSurfaceZones), zone, { isOpen: false }),
       };
 
-      return { contextPanelByDirectory: clampContextPanelRoots(byDirectory, 20) };
+      return {
+        contextPanelByDirectory: clampContextPanelRoots(byDirectory, 20),
+        expandedContextZone: state.expandedContextZone === zone ? null : state.expandedContextZone,
+      };
     });
   },
 
@@ -114,6 +122,10 @@ export const createWorkspaceActions: UIStoreSlice<
     }
 
     set((state) => ({ expandedContextZone: state.expandedContextZone === zone ? null : zone }));
+  },
+
+  setExpandedContextZone: (zone) => {
+    set((state) => (state.expandedContextZone === zone ? state : { expandedContextZone: zone }));
   },
 
   setContextZoneSize: (zone, size) => {

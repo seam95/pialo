@@ -579,7 +579,8 @@ describe('useUIStore closeContextPanelTab surface stability', () => {
     useUIStore.getState().openContextFile(directory, '/repo/b.ts');
 
     const stateBefore = useUIStore.getState().contextPanelByDirectory[directory];
-    const activeTabId = stateBefore?.activeTabId as string;
+    const activeTabId = stateBefore?.activeTabId;
+    if (!activeTabId) throw new Error('Expected active file tab');
     useUIStore.getState().closeContextPanelTab(directory, activeTabId);
 
     const state = useUIStore.getState().contextPanelByDirectory[directory];
@@ -640,7 +641,8 @@ describe('useUIStore closeContextPanelTab surface stability', () => {
 
     const state0 = useUIStore.getState().contextPanelByDirectory[directory];
     const fileTab = state0?.tabs.find((tab) => tab.mode === 'file');
-    useUIStore.getState().closeContextPanelTab(directory, fileTab?.id as string);
+    if (!fileTab) throw new Error('Expected file tab');
+    useUIStore.getState().closeContextPanelTab(directory, fileTab.id);
 
     const state = useUIStore.getState().contextPanelByDirectory[directory];
     expect(state?.activeTabId).toBe('diff');
@@ -998,10 +1000,9 @@ describe('useUIStore session-scoped context tabs', () => {
     expect(resolveVisibleZoneActiveTab(panel(), placement(), 'right', 'A')?.dedupeKey).toBe('subagents');
   });
 
-  test('a directory-level file panel in another zone stays visible across sessions', () => {
+  test('a directory-level file panel stays visible across sessions', () => {
     switchTo('A');
     openBtw('A');
-    useUIStore.getState().moveContextSurfaceToZone('file', 'left');
     useUIStore.getState().openContextFile(directory, '/repo/a.ts');
 
     switchTo('B');
@@ -1319,5 +1320,32 @@ describe('useUIStore fixed dual-zone tools home and restore stack', () => {
     } finally {
       useUIStore.persist.setOptions(originalPersistOptions);
     }
+  });
+
+  test('closing a maximized right panel or its last tab clears expandedContextZone', () => {
+    const store = useUIStore.getState();
+    store.openContextPanelTab(directory, { mode: 'diff', diffScope: 'working' });
+    store.setExpandedContextZone('right');
+    expect(useUIStore.getState().expandedContextZone).toBe('right');
+
+    store.closeContextPanelTabs(directory, ['diff']);
+    expect(useUIStore.getState().expandedContextZone).toBeNull();
+
+    store.openContextPanelTab(directory, { mode: 'diff', diffScope: 'working' });
+    store.setExpandedContextZone('right');
+    store.closeContextZone(directory, 'right');
+    expect(useUIStore.getState().expandedContextZone).toBeNull();
+  });
+
+  test('restoring a closed turn diff tab preserves its turnId', () => {
+    const store = useUIStore.getState();
+    store.openContextPanelTab(directory, { mode: 'diff', diffScope: 'turn', turnId: 'turn-abc' });
+    store.closeContextPanelTabs(directory, ['diff']);
+    expect(useUIStore.getState().contextPanelByDirectory[directory]?.tabs).toEqual([]);
+
+    store.restoreClosedRightTab(directory);
+    const restored = useUIStore.getState().contextPanelByDirectory[directory]?.tabs.find((tab) => tab.id === 'diff');
+    expect(restored?.diffScope).toBe('turn');
+    expect(restored?.turnId).toBe('turn-abc');
   });
 });

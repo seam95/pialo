@@ -3,7 +3,6 @@ import { Icon } from '@/components/icon/Icon';
 import type { IconName } from '@/components/icon/icons';
 import { FileTypeIcon } from '@/components/icons/FileTypeIcon';
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { getDropdownNavigationKey } from '@/components/ui/dropdown-navigation';
 import { Input } from '@/components/ui/input';
@@ -16,7 +15,8 @@ import { useFileSearchStore } from '@/stores/useFileSearchStore';
 import { useGitStore } from '@/stores/useGitStore';
 import { useGlobalSessionsStore } from '@/stores/useGlobalSessionsStore';
 import { useUIStore } from '@/stores/useUIStore';
-import { useBackgroundShellsStore } from '@/sync/background-shells';
+import { useBackgroundImagesStore } from '@/sync/background-images';
+import { sessionTreeBackgroundTasks, useBackgroundShellsStore } from '@/sync/background-shells';
 import { useSessionUIStore } from '@/sync/session-ui-store';
 import { getSyncChildStores } from '@/sync/sync-refs';
 import { buildToolsHomeSections, type ToolsHomeItem, type ToolsHomeTaskEntry, type ToolsHomeToolEntry } from './toolsHomeModel';
@@ -55,7 +55,7 @@ export const ToolsHomeView: React.FC<ToolsHomeViewProps> = ({
   const [query, setQuery] = React.useState('');
   const [activeIndex, setActiveIndex] = React.useState(0);
   const [fileHits, setFileHits] = React.useState<string[]>([]);
-  const [viewportTall, setViewportTall] = React.useState(() => (typeof window === 'undefined' ? true : window.innerHeight > 650));
+  const [viewportTall, setViewportTall] = React.useState(() => (globalThis.innerHeight ? globalThis.innerHeight > 650 : true));
 
   const currentSessionId = useSessionUIStore((state) => state.currentSessionId);
   const shortcutOverrides = useUIStore((state) => state.shortcutOverrides);
@@ -74,39 +74,52 @@ export const ToolsHomeView: React.FC<ToolsHomeViewProps> = ({
 
   const runningById = useBackgroundShellsStore((state) => state.byId);
   const endedById = useBackgroundShellsStore((state) => state.ended);
+  const imagesById = useBackgroundImagesStore((state) => state.byId);
+  const entityById = useGlobalSessionsStore((state) => state.entityById);
   const piSubagents = usePiSubagents(currentSessionId);
-  const hasChildSessions = useGlobalSessionsStore((state) => Boolean(
-    currentSessionId && [...state.entityById.values()].some((session) => session.parentID === currentSessionId),
-  ));
+  const hasChildSessions = React.useMemo(
+    () => Boolean(currentSessionId && [...entityById.values()].some((session) => session.parentID === currentSessionId)),
+    [currentSessionId, entityById],
+  );
 
-  const hasMessages = React.useMemo(() => {
-    if (!currentSessionId || !effectiveDirectory) return false;
-    try {
-      return (getSyncChildStores().getChild(effectiveDirectory)?.getState().message[currentSessionId]?.length ?? 0) > 0;
-    } catch {
-      return false;
-    }
-  }, [currentSessionId, effectiveDirectory]);
+  const hasMessages = React.useSyncExternalStore(
+    React.useCallback((onStoreChange: () => void) => {
+      if (!effectiveDirectory) return () => undefined;
+      try {
+        const store = getSyncChildStores().getChild(effectiveDirectory);
+        return store ? store.subscribe(onStoreChange) : () => undefined;
+      } catch {
+        return () => undefined;
+      }
+    }, [effectiveDirectory]),
+    React.useCallback(() => {
+      if (!currentSessionId || !effectiveDirectory) return false;
+      try {
+        return (getSyncChildStores().getChild(effectiveDirectory)?.getState().message[currentSessionId]?.length ?? 0) > 0;
+      } catch {
+        return false;
+      }
+    }, [currentSessionId, effectiveDirectory]),
+    () => false,
+  );
 
   const tasks = React.useMemo<ToolsHomeTaskEntry[]>(() => {
     if (!currentSessionId) return [];
-    const entries: ToolsHomeTaskEntry[] = [];
-    for (const shell of runningById.values()) {
-      if (shell.background) {
-        entries.push({ id: shell.id, command: shell.command, status: 'running', ownerSessionId: shell.sessionID, kind: shell.source });
-      }
-    }
-    for (const ended of endedById.values()) {
-      entries.push({
-        id: ended.id,
-        command: ended.command,
-        status: ended.status === 'failed' ? 'failed' : ended.status === 'stopped' || ended.status === 'killed' ? 'stopped' : 'completed',
-        ownerSessionId: ended.sessionID,
-        kind: ended.source,
-      });
-    }
-    return entries.slice(0, 12);
-  }, [currentSessionId, endedById, runningById]);
+    return sessionTreeBackgroundTasks(currentSessionId, {
+      shellsById: runningById,
+      endedShells: endedById,
+      imagesById,
+      entityById,
+    })
+      .slice(0, 12)
+      .map((entry) => ({
+        id: entry.id,
+        command: entry.command,
+        status: entry.status,
+        ownerSessionId: entry.ownerSessionId,
+        kind: entry.kind,
+      }));
+  }, [currentSessionId, endedById, entityById, imagesById, runningById]);
 
   const tools = React.useMemo<ToolsHomeToolEntry[]>(() => {
     const surfaces = visibleToolsHomeSurfaces(openTabs, {
@@ -146,7 +159,7 @@ export const ToolsHomeView: React.FC<ToolsHomeViewProps> = ({
     const onResize = () => setViewportTall(window.innerHeight > 650);
     const onFocus = () => { inputRef.current?.focus({ preventScroll: true }); };
     const onEscape = (event: Event) => {
-      if (query.trim().length > 0) {
+      if (query.length > 0) {
         event.preventDefault();
         setQuery('');
         setActiveIndex(0);
@@ -202,7 +215,12 @@ export const ToolsHomeView: React.FC<ToolsHomeViewProps> = ({
       return;
     }
     if (item.kind === 'task') {
-      openContextPanelTab(directoryKey, { mode: 'tasks', dedupeKey: `task:${item.task.id}`, label: item.task.command });
+      openContextPanelTab(directoryKey, {
+        mode: 'tasks',
+        dedupeKey: `task:${item.task.id}`,
+        label: item.task.command,
+        ownerSessionId: currentSessionId,
+      });
       return;
     }
     if (item.tool.target === 'bottom-terminal') {
@@ -213,6 +231,7 @@ export const ToolsHomeView: React.FC<ToolsHomeViewProps> = ({
       openSettingsAt('plugins');
       return;
     }
+    // SAFETY: tool entries come from visibleToolsHomeSurfaces where non-bottom/non-settings targets are valid ContextPanelModes.
     openContextSurface(directoryKey, item.tool.mode as never);
   };
 
@@ -258,11 +277,11 @@ export const ToolsHomeView: React.FC<ToolsHomeViewProps> = ({
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="min-w-48">
             <DropdownMenuItem onSelect={() => setToolsHomeSectionEnabled('tasks', !toolsHomeSections.tasks)}>
-              <Checkbox checked={toolsHomeSections.tasks} className="pointer-events-none me-2" />
+              <Icon name="check" className={cn('me-2 size-3.5 shrink-0', !toolsHomeSections.tasks && 'invisible')} />
               <span>{t('toolsHome.sections.showTasks')}</span>
             </DropdownMenuItem>
             <DropdownMenuItem onSelect={() => setToolsHomeSectionEnabled('recent', !toolsHomeSections.recent)}>
-              <Checkbox checked={toolsHomeSections.recent} className="pointer-events-none me-2" />
+              <Icon name="check" className={cn('me-2 size-3.5 shrink-0', !toolsHomeSections.recent && 'invisible')} />
               <span>{t('toolsHome.sections.showRecent')}</span>
             </DropdownMenuItem>
           </DropdownMenuContent>
@@ -281,13 +300,14 @@ export const ToolsHomeView: React.FC<ToolsHomeViewProps> = ({
           <div className="space-y-3">
             {sections.groups.map((group) => {
               const collapsible = sections.mode === 'empty' && (group.id === 'tasks' || group.id === 'recent');
-              const collapsed = collapsible && Boolean(toolsHomeCollapsedGroups[group.id as 'tasks' | 'recent']);
+              const groupKey = group.id === 'tasks' ? 'tasks' : 'recent';
+              const collapsed = collapsible && Boolean(toolsHomeCollapsedGroups[groupKey]);
               return (
                 <section key={group.id} data-tools-home-group={group.id}>
                   <button
                     type="button"
                     disabled={!collapsible}
-                    onClick={() => { if (collapsible) toggleToolsHomeGroupCollapsed(group.id as 'tasks' | 'recent'); }}
+                    onClick={() => { if (collapsible) toggleToolsHomeGroupCollapsed(groupKey); }}
                     className={cn(
                       'mb-1 flex w-full items-center gap-1 px-2 py-0.5 text-start typography-micro font-medium text-muted-foreground',
                       collapsible && 'hover:text-foreground',

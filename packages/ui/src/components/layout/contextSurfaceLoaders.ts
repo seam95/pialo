@@ -1,5 +1,3 @@
-import type { ContextPanelMode } from '@/stores/useUIStore';
-
 type DefaultComponent<T> = { default: T };
 type DiffComponent = typeof import('@/components/views/DiffView').DiffView;
 type FilesComponent = typeof import('@/components/views/FilesView').FilesView;
@@ -25,9 +23,4 @@ export const loadFilesView = (): Promise<DefaultComponent<FilesComponent>> => {
       throw error;
     });
   return filesPromise;
-};
-
-export const preloadContextSurface = (mode: ContextPanelMode): void => {
-  if (mode === 'diff') void loadDiffView().catch(() => undefined);
-  else if (mode === 'file') void loadFilesView().catch(() => undefined);
 };

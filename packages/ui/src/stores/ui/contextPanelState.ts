@@ -155,7 +155,7 @@ export const upsertContextPanelTab = (
   if (nextTab.mode === 'file' && nextTab.targetPath) {
     baseTabs = baseTabs.filter((tab) => !(tab.mode === 'file' && !tab.targetPath));
   }
-  if (!isToolsHomeTab(nextTab)) {
+  if (reveal && !isToolsHomeTab(nextTab)) {
     baseTabs = baseTabs.filter((tab) => !isToolsHomeTab(tab));
   }
   if (nextTab.mode === 'subagents') {
@@ -227,7 +227,7 @@ export const closeContextPanelTabs = (
   }));
   if (closed.size === 0) return current;
   const closedTabs = current.tabs.filter((tab) => closed.has(tab.id));
-  let nextTabs = current.tabs.filter((tab) => !closed.has(tab.id));
+  const nextTabs = current.tabs.filter((tab) => !closed.has(tab.id));
   if (nextTabs.length === current.tabs.length) {
     return current;
   }
@@ -448,41 +448,47 @@ export const collectLegacyZoneSizes = (value: unknown): LegacyZoneSizes[] => {
   return legacySizes;
 };
 
+const rawDirectoryMapSchema = z.record(z.string(), z.unknown());
+const rawDirectoryStateSchema = z.object({
+  isOpen: z.boolean().optional(),
+  expanded: z.boolean().optional(),
+  zones: z.unknown().optional(),
+  tabs: z.unknown().optional(),
+  activeTabId: z.string().nullable().optional(),
+  touchedAt: z.number().finite().optional(),
+  mode: z.string().optional(),
+  targetPath: z.string().nullable().optional(),
+  targetDirectory: z.string().nullable().optional(),
+  dedupeKey: z.string().nullable().optional(),
+  label: z.string().nullable().optional(),
+  ownerViews: z.unknown().optional(),
+  lastActiveRightTabId: z.string().nullable().optional(),
+  bottomTerminal: z.unknown().optional(),
+});
+
 export const sanitizeContextPanelByDirectory = (
   value: unknown,
 ): Record<string, ContextPanelDirectoryState> => {
-  if (!value || typeof value !== 'object') {
+  const parsedSource = rawDirectoryMapSchema.safeParse(value);
+  if (!parsedSource.success) {
     return {};
   }
 
-  const source = value as Record<string, unknown>;
   const next: Record<string, ContextPanelDirectoryState> = {};
 
-  for (const [rawDirectory, rawState] of Object.entries(source)) {
+  for (const [rawDirectory, rawState] of Object.entries(parsedSource.data)) {
     const directory = normalizeDirectoryPath(rawDirectory);
-    if (!directory || !rawState || typeof rawState !== 'object') {
+    if (!directory) {
       continue;
     }
-
-    const candidate = rawState as {
-      isOpen?: unknown;
-      expanded?: unknown;
-      zones?: unknown;
-      tabs?: unknown;
-      activeTabId?: unknown;
-      touchedAt?: unknown;
-      mode?: unknown;
-      targetPath?: unknown;
-      targetDirectory?: string | null;
-      dedupeKey?: unknown;
-      label?: unknown;
-      ownerViews?: unknown;
-      lastActiveRightTabId?: unknown;
-      bottomTerminal?: unknown;
-    };
+    const parsedState = rawDirectoryStateSchema.safeParse(rawState);
+    if (!parsedState.success) {
+      continue;
+    }
+    const candidate = parsedState.data;
 
     let tabs = sanitizeContextPanelTabs(candidate.tabs).filter((tab) => tab.mode !== 'terminal');
-    let activeTabId = typeof candidate.activeTabId === 'string' ? candidate.activeTabId : null;
+    let activeTabId = candidate.activeTabId ?? null;
     if (tabs.some((tab) => tab.mode === 'subagents' && !isContextPanelSummaryTab(tab))) {
       const detail = tabs.find((tab) => tab.mode === 'subagents' && !isContextPanelSummaryTab(tab));
       tabs = ensureSubagentsSummaryTab(tabs, detail?.ownerSessionId ?? null, detail?.ownerKey);
@@ -491,10 +497,10 @@ export const sanitizeContextPanelByDirectory = (
     if (tabs.length === 0 && (candidate.mode === 'home' || candidate.mode === 'diff' || candidate.mode === 'file' || candidate.mode === 'context' || candidate.mode === 'chat' || candidate.mode === 'tasks')) {
       tabs = [createContextPanelTab({
         mode: candidate.mode,
-        targetPath: typeof candidate.targetPath === 'string' ? candidate.targetPath : null,
+        targetPath: candidate.targetPath ?? null,
         targetDirectory: candidate.targetDirectory,
-        dedupeKey: typeof candidate.dedupeKey === 'string' ? candidate.dedupeKey : null,
-        label: typeof candidate.label === 'string' ? candidate.label : null,
+        dedupeKey: candidate.dedupeKey ?? null,
+        label: candidate.label ?? null,
       })];
       activeTabId = tabs[0]?.id ?? null;
     }
@@ -504,10 +510,8 @@ export const sanitizeContextPanelByDirectory = (
 
     const resolvedTabId = resolveActiveContextPanelTabID(clampedTabs, resolvedActiveTabId);
     const zones = keepZoneViewsOnTabs(zoneViewsSchema.parse(candidate.zones), new Set(clampedTabs.map((tab) => tab.id)));
-    const touchedAt = typeof candidate.touchedAt === 'number' && Number.isFinite(candidate.touchedAt)
-      ? candidate.touchedAt
-      : Date.now();
-    const lastActiveRightTabId = typeof candidate.lastActiveRightTabId === 'string'
+    const touchedAt = candidate.touchedAt ?? Date.now();
+    const lastActiveRightTabId = candidate.lastActiveRightTabId
       && clampedTabs.some((tab) => tab.id === candidate.lastActiveRightTabId && tab.mode !== 'home')
       ? candidate.lastActiveRightTabId
       : null;

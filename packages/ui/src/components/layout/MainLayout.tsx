@@ -4,6 +4,7 @@ import { Sidebar } from './Sidebar';
 import { SidebarTopBar } from './SidebarTopBar';
 import { useSidebarPeek } from './useSidebarPeek';
 import { useLayoutAnimationMs } from '@/hooks/useLayoutAnimationMs';
+import { useElementSize } from '@/hooks/useElementSize';
 import { useContextPanelSessionSync } from '@/hooks/useContextPanelSession';
 import { TitlebarLeftControls } from './TitlebarLeftControls';
 import { ContextPanel } from './ContextPanel';
@@ -17,6 +18,7 @@ import { DiffWorkerProvider } from '@/contexts/DiffWorkerProvider';
 import { ProjectActionsProvider } from './ProjectActionsProvider';
 import { useEffectiveDirectory } from '@/hooks/useEffectiveDirectory';
 import { normalizeContextPanelDirectoryKey, useUIStore } from '@/stores/useUIStore';
+import { computeWorkspaceLayoutMode } from '@/lib/workspace/layoutMode';
 import { NARROW_SINGLE_VIEW_MAX_WIDTH, WORKSPACE_DUAL_PANE_MIN_WIDTH } from '@/lib/workspace/zones';
 import { useSessionUIStore } from '@/sync/session-ui-store';
 import { useUpdatePolling } from '@/hooks/useUpdatePolling';
@@ -44,26 +46,6 @@ const loadWorktreesView = () => import('@/components/views/WorktreesView').then(
 const loadUsageStatsPage = () => import('@/components/views/usage/UsageStatsPage').then((m) => m.UsageStatsPage);
 
 const closeMainSurfaces = () => useUIStore.getState().closeMainSurfaces();
-
-export const computeWorkspaceLayoutMode = ({
-    viewportWidth,
-    workspaceWidth,
-    isSidebarOpen,
-    sidebarFoldedForExpandedZone,
-    rightToolsOpen,
-}: {
-    viewportWidth: number;
-    workspaceWidth: number;
-    isSidebarOpen: boolean;
-    sidebarFoldedForExpandedZone: boolean;
-    rightToolsOpen: boolean;
-}): { shouldFoldSidebar: boolean; narrowSingleView: boolean } => {
-    const narrowViewport = viewportWidth > 0 && viewportWidth <= NARROW_SINGLE_VIEW_MAX_WIDTH;
-    const tightWorkspace = workspaceWidth > 0 && workspaceWidth < WORKSPACE_DUAL_PANE_MIN_WIDTH;
-    const shouldFoldSidebar = !narrowViewport && rightToolsOpen && tightWorkspace && isSidebarOpen && !sidebarFoldedForExpandedZone;
-    const narrowSingleView = narrowViewport || (rightToolsOpen && tightWorkspace && (!isSidebarOpen || sidebarFoldedForExpandedZone));
-    return { shouldFoldSidebar, narrowSingleView };
-};
 
 const OnDemand: React.FC<{
     needed: boolean;
@@ -121,9 +103,10 @@ export const MainLayout: React.FC = () => {
     const sidebarFoldedForExpandedZone = useUIStore((state) => state.sidebarFoldedForExpandedZone);
     const sidebarWidth = useUIStore((state) => state.sidebarWidth);
 
-    const workspaceRootRef = React.useRef<HTMLDivElement | null>(null);
-    const [workspaceWidth, setWorkspaceWidth] = React.useState(0);
-    const [viewportWidth, setViewportWidth] = React.useState(() => (typeof window !== 'undefined' ? window.innerWidth : 1440));
+    const [workspaceRootRef, workspaceSize] = useElementSize<HTMLDivElement>();
+    const workspaceWidth = Math.round(workspaceSize?.width ?? 0);
+    const workspaceHeight = workspaceSize && workspaceSize.height > 0 ? Math.round(workspaceSize.height) : null;
+    const [viewportWidth, setViewportWidth] = React.useState(() => globalThis.innerWidth ?? 1440);
     const prevBottomOpenRef = React.useRef(bottomTerminalOpen);
 
     React.useEffect(() => {
@@ -131,18 +114,6 @@ export const MainLayout: React.FC = () => {
         updateViewport();
         window.addEventListener('resize', updateViewport);
         return () => window.removeEventListener('resize', updateViewport);
-    }, []);
-
-    React.useLayoutEffect(() => {
-        const node = workspaceRootRef.current;
-        if (!node || typeof ResizeObserver === 'undefined') return undefined;
-        setWorkspaceWidth(Math.round(node.getBoundingClientRect().width));
-        const observer = new ResizeObserver((entries) => {
-            const width = entries[0]?.contentRect.width;
-            if (width !== undefined) setWorkspaceWidth(Math.round(width));
-        });
-        observer.observe(node);
-        return () => observer.disconnect();
     }, []);
 
     const { shouldFoldSidebar, narrowSingleView } = React.useMemo(
@@ -189,8 +160,12 @@ export const MainLayout: React.FC = () => {
     React.useEffect(() => {
         const openedBottom = bottomTerminalOpen && !prevBottomOpenRef.current;
         prevBottomOpenRef.current = bottomTerminalOpen;
-        if (narrowSingleView && openedBottom && rightToolsOpen && directoryKey) {
-            useUIStore.getState().closeContextZone(directoryKey, 'right');
+        if (!narrowSingleView || !rightToolsOpen || !bottomTerminalOpen || !directoryKey) return;
+        const ui = useUIStore.getState();
+        if (openedBottom) {
+            ui.closeContextZone(directoryKey, 'right');
+        } else {
+            ui.toggleBottomTerminal(directoryKey, { open: false });
         }
     }, [bottomTerminalOpen, directoryKey, narrowSingleView, rightToolsOpen]);
 
@@ -256,6 +231,7 @@ export const MainLayout: React.FC = () => {
                             <div
                                 data-workspace-main="true"
                                 data-workspace-row="true"
+                                inert={narrowSingleView && rightToolsOpen}
                                 className={cn(
                                     'relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background',
                                     narrowSingleView && rightToolsOpen && 'invisible pointer-events-none',
@@ -286,7 +262,7 @@ export const MainLayout: React.FC = () => {
                                         )}
                                     />
                                 </div>
-                                {!isSurfacePageOpen ? <BottomTerminalDock narrowSingleView={narrowSingleView} /> : null}
+                                {!isSurfacePageOpen ? <BottomTerminalDock narrowSingleView={narrowSingleView} availableHeight={workspaceHeight} /> : null}
                             </div>
                             <ContextPanel zone="right" narrowSingleView={narrowSingleView} />
                             <ContextSurfacePanes />
@@ -300,7 +276,10 @@ export const MainLayout: React.FC = () => {
                             <div
                                 ref={setWorkStatusOverlayHost}
                                 data-work-status-overlay-host="true"
-                                className="pointer-events-none absolute inset-0 z-40 overflow-hidden"
+                                className={cn(
+                                    'pointer-events-none absolute inset-0 z-40 overflow-hidden',
+                                    isSurfacePageOpen && 'hidden',
+                                )}
                             />
                         </div>
                     </div>

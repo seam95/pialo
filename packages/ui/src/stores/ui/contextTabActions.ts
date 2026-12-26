@@ -48,7 +48,7 @@ const recordRecentFile = (
   current: Record<string, string[]>,
   directory: string,
   filePath: string,
-): Record<string, string[]> => {
+) => {
   const prev = current[directory] ?? [];
   const next = [filePath, ...prev.filter((item) => item !== filePath)].slice(0, RECENT_FILES_MAX);
   return { ...current, [directory]: next };
@@ -64,6 +64,7 @@ const toClosedTabDescriptor = (tab: ContextPanelTab) => ({
   readOnly: tab.readOnly,
   stagedDiff: tab.stagedDiff,
   diffScope: tab.diffScope,
+  turnId: tab.turnId,
   preview: false,
   ownerSessionId: tab.ownerSessionId,
   ownerKey: tab.ownerKey,
@@ -449,7 +450,7 @@ export const createContextTabActions: UIStoreSlice<
     const normalizedDirectory = normalizeDirectoryPath((directory || '').trim());
     const normalizedFilePath = normalizeContextTargetPath(filePath);
     const normalizedLine = Number.isFinite(line) ? Math.max(1, Math.trunc(line)) : 1;
-    const normalizedColumn = Number.isFinite(column) ? Math.max(1, Math.trunc(column as number)) : 1;
+    const normalizedColumn = column !== undefined && Number.isFinite(column) ? Math.max(1, Math.trunc(column)) : 1;
     if (!normalizedDirectory || !normalizedFilePath) {
       return;
     }
@@ -659,9 +660,12 @@ export const createContextTabActions: UIStoreSlice<
       const nextStack = closedEntries.length > 0
         ? [...existingStack, ...closedEntries].slice(-CLOSED_RIGHT_TABS_MAX)
         : existingStack;
+      const expandedZone = state.expandedContextZone;
+      const clearExpanded = expandedZone !== null && !getZoneView(next, expandedZone).isOpen;
 
       return {
         contextPanelByDirectory: clampContextPanelRoots(byDirectory, 20),
+        expandedContextZone: clearExpanded ? null : expandedZone,
         closedRightTabsByDirectory: closedEntries.length > 0
           ? { ...state.closedRightTabsByDirectory, [normalizedDirectory]: nextStack }
           : state.closedRightTabsByDirectory,

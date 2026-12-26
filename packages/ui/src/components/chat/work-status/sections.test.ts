@@ -29,7 +29,12 @@ describe('work status 11 flat item registry', () => {
   });
 
   test('expands legacy 9-section custom order losslessly into 11 flat items', () => {
-    const state: Record<string, unknown> = {
+    const state: {
+      workStatusSectionOrderExplicit: boolean;
+      workStatusSectionOrder: string[];
+      workStatusHiddenSections: string[];
+      mobileWorkStatusHiddenSections: string[];
+    } = {
       workStatusSectionOrderExplicit: true,
       workStatusSectionOrder: ['tasks', 'session', 'repository', 'telemetry', 'skills', 'mcp'],
       workStatusHiddenSections: ['tasks', 'skills', 'mcp'],

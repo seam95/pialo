@@ -16,8 +16,6 @@ export const BOTTOM_TERMINAL_MIN_HEIGHT = 165;
 export const UPPER_ROW_MIN_HEIGHT = 216;
 export const NARROW_SINGLE_VIEW_MAX_WIDTH = 780;
 
-export const CONTEXT_ZONE_DEFAULT_WIDTH = RIGHT_TOOLS_DEFAULT_WIDTH;
-
 export type ContextZonePlacement = Partial<Record<ContextPanelMode, ContextZone>> & { '*'?: 'bottom' };
 
 export type ContextZoneView = {

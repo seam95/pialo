@@ -75,14 +75,16 @@ export function extractTurnDiffSnapshot(
           continue;
         }
 
-        if (patch && existing.patchCount >= 1) {
+        if (existing.unverified) {
+          existing.patch = undefined;
+          existing.patchCount += patch ? 1 : 0;
+        } else if (patch && existing.patchCount >= 1) {
           existing.patch = undefined;
           existing.unverified = true;
           existing.patchCount += 1;
         } else if (patch) {
           existing.patch = patch;
           existing.patchCount = 1;
-          existing.unverified = false;
         } else {
           existing.unverified = true;
         }

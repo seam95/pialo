@@ -92,11 +92,12 @@ const { SyncRuntimeContext } = await import('@/sync/sync-runtime-context');
 const { ChildStoreManager } = await import('@/sync/child-store');
 const { isEditableEventTarget } = await import('@/hooks/keyboard-shortcut-dom');
 
-const syncRuntime = {
+// SAFETY: SidebarPagesNav and WorkStatusPanel only read childStores/runtimeKey in this test fixture.
+const syncRuntime: React.ComponentProps<typeof SyncRuntimeContext.Provider>['value'] = {
   childStores: new ChildStoreManager(),
   runtimeKey: 'test',
   currentDirectory: { get: () => '/workspace-toggle-test', subscribe: () => () => {} },
-} as unknown as React.ComponentProps<typeof SyncRuntimeContext.Provider>['value'];
+} as never;
 
 const runtimeAPIs = createWebAPIs();
 
@@ -318,7 +319,21 @@ describe('HeaderWorkspaceToggles', () => {
 
   test('shows work status entry and running dot in SidebarPagesNav when current session has background shells', async () => {
     useSessionUIStore.setState({ currentSessionId: 'session-running' });
-    useBackgroundShellsStore.setState({ sessionIds: new Set(['session-running']) });
+    useBackgroundShellsStore.setState({
+      sessionIds: new Set(['session-running']),
+      byId: new Map([
+        ['job-running', {
+          id: 'job-running',
+          sessionID: 'session-running',
+          directory: '/workspace-toggle-test',
+          command: 'bun test',
+          file: '',
+          startedAt: Date.now(),
+          background: true,
+          source: 'background_command',
+        }],
+      ]),
+    });
     await act(async () => {
       root.render(
         <I18nProvider>

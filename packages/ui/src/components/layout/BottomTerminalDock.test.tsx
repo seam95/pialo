@@ -38,11 +38,12 @@ const { useUIStore } = await import('@/stores/useUIStore');
 const { BottomTerminalDock } = await import('./BottomTerminalDock');
 
 const DIR = '/repo/term-dock';
-const syncRuntime = {
+// SAFETY: BottomTerminalDock only accesses runtimeKey and childStores via hooks in this unit test.
+const syncRuntime: React.ComponentProps<typeof SyncRuntimeContext.Provider>['value'] = {
   childStores: new ChildStoreManager(),
   runtimeKey: 'test',
   currentDirectory: { get: () => DIR, subscribe: () => () => {} },
-} as unknown as React.ComponentProps<typeof SyncRuntimeContext.Provider>['value'];
+} as never;
 
 describe('BottomTerminalDock', () => {
   let host: HTMLDivElement;

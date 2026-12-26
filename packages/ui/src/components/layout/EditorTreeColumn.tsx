@@ -1,4 +1,5 @@
 import React from 'react';
+import { isIMECompositionEvent } from '@/lib/ime';
 import { isRightToLeft, useI18n } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import { clampContextEditorTreeWidth, useUIStore } from '@/stores/useUIStore';
@@ -28,7 +29,7 @@ export const EditorTreeColumn: React.FC<{
 
   React.useLayoutEffect(() => {
     const parent = columnRef.current?.parentElement;
-    if (!parent || typeof ResizeObserver === 'undefined') return undefined;
+    if (!parent || !globalThis.ResizeObserver) return undefined;
     const measure = () => {
       if (parent.clientWidth > 0) setContainerWidth(parent.clientWidth);
     };
@@ -46,11 +47,11 @@ export const EditorTreeColumn: React.FC<{
   React.useEffect(() => {
     if (!overlayMode || !visible || !active) return undefined;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        event.stopPropagation();
-        toggleContextEditorTree();
-      }
+      if (event.key !== 'Escape' || event.defaultPrevented || isIMECompositionEvent(event)) return;
+      if (document.querySelector('[role="dialog"], [role="menu"]')) return;
+      event.preventDefault();
+      event.stopPropagation();
+      toggleContextEditorTree();
     };
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
@@ -133,7 +134,7 @@ export const EditorTreeColumn: React.FC<{
               )}
               style={{ width }}
               onClick={(event) => {
-                if ((event.target as Element | null)?.closest('[data-file-tree-row="file"]')) {
+                if (event.target instanceof Element && event.target.closest('[data-file-tree-row="file"]')) {
                   toggleContextEditorTree();
                 }
               }}
@@ -156,6 +157,7 @@ export const EditorTreeColumn: React.FC<{
       style={{
         width: `${isResizing ? (liveWidthRef.current ?? appliedWidth) : appliedWidth}px`,
         maxWidth: fill ? '100%' : undefined,
+        // SAFETY: CSS custom property is valid in React inline style objects.
         ['--tr-editor-tree-width' as string]: `${isResizing ? (liveWidthRef.current ?? width) : width}px`,
         overflowX: 'clip',
         transitionProperty: isResizing ? 'none' : 'width',

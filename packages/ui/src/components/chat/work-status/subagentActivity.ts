@@ -3,8 +3,6 @@ import { structuredErrorText } from '@/lib/pi/projection';
 import { isShellTool, toolDescription, type ToolDescription } from '@/lib/pi/tools';
 import { getToolMetadata } from '@/lib/toolHelpers';
 
-export const SUBAGENT_SILENCE_MS = 90_000;
-
 type ToolCall = { tool: string | null; detail: string | null };
 
 export type SubagentActivity =
@@ -49,8 +47,6 @@ const describeTool = (part: ToolPart): ToolCall => {
   callsByPart.set(part, call);
   return call;
 };
-
-export const toolCallText = (call: ToolCall): string => [call.tool, call.detail].filter(Boolean).join(' ');
 
 const partEnd = (part: Part): number | null => {
   if (part.type === 'tool') return part.state.status === 'completed' || part.state.status === 'error' ? part.state.time.end : null;

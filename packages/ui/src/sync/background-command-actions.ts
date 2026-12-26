@@ -57,11 +57,3 @@ export const stopBackgroundCommands = async (
 export const useBackgroundCommandStopping = (commandId: string): boolean => (
   useStoppingStore((state) => state.ids.has(commandId))
 );
-
-export const useBackgroundCommandStoppingIds = (): ReadonlySet<string> => (
-  useStoppingStore((state) => state.ids)
-);
-
-export const resetBackgroundCommandStopping = (): void => {
-  useStoppingStore.setState({ ids: new Set() });
-};

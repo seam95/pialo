@@ -8,7 +8,6 @@ import { parseSessionTabDedupeKey } from '@/stores/ui/contextTabs';
 import { getAllSyncSessionMap } from '@/sync/sync-refs';
 import {
   contextPanelSessionScope,
-  contextPanelSessionTabs,
   setContextPanelOwnerScope,
   type ContextPanelSessionScope,
 } from '@/stores/ui/contextPanelSession';
@@ -69,13 +68,4 @@ export const useContextPanelSessionSync = (): void => {
     });
     previousRef.current = { directory: directoryKey, ownerKey };
   }, [directoryKey, ownerKey, ownerSessionId, sessionsById]);
-};
-
-export const useContextPanelVisibleTabs = () => {
-  const { directoryKey, ownerKey, ownerSessionId } = useContextPanelSessionScope();
-  const panel = useUIStore((state) => (directoryKey ? state.contextPanelByDirectory[directoryKey] : undefined));
-  return React.useMemo(
-    () => contextPanelSessionTabs(panel, ownerSessionId, ownerKey),
-    [ownerKey, ownerSessionId, panel],
-  );
 };

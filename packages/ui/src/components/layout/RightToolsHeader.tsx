@@ -21,6 +21,7 @@ import { useI18n } from '@/lib/i18n';
 import { formatShortcutForDisplay, getEffectiveShortcutCombo } from '@/lib/shortcuts';
 import { getRevealLabelKey } from '@/lib/utils';
 import { useUIStore } from '@/stores/useUIStore';
+import { isProtectedContextPanelTab } from '@/stores/ui/contextTabs';
 import type { ContextPanelTab } from '@/stores/ui/types';
 import { getRelativePathLabel } from './contextPanelPaths';
 
@@ -69,7 +70,9 @@ export const RightToolsHeader: React.FC<RightToolsHeaderProps> = ({
     (args: { id: string; index: number; allIds: string[]; close: () => void }): React.ReactNode => {
       if (!directoryKey) return null;
       const { id, index, allIds } = args;
-      const filePath = visibleTabs.find((tab) => tab.id === id && tab.mode === 'file')?.targetPath;
+      const targetTab = visibleTabs.find((tab) => tab.id === id);
+      const isProtected = targetTab ? isProtectedContextPanelTab(targetTab) : false;
+      const filePath = targetTab?.mode === 'file' ? targetTab.targetPath : undefined;
       const copyPath = (value: string, relative: boolean) => {
         void copyTextToClipboard(value).then((result) => {
           if (result.ok) {
@@ -108,7 +111,7 @@ export const RightToolsHeader: React.FC<RightToolsHeaderProps> = ({
               <ContextMenuSeparator />
             </>
           ) : null}
-          <ContextMenuItem onClick={() => onCloseTabs([id])}>
+          <ContextMenuItem onClick={() => onCloseTabs([id])} disabled={isProtected}>
             <Icon name="close" className="me-2 size-4" />
             {t('contextPanel.tab.menu.close')}
           </ContextMenuItem>
