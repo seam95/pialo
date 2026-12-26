@@ -409,7 +409,10 @@ const ContextPanelContentInner: React.FC = () => {
           </div>
         </ContextPanelHeaderToolbar>
       ) : (
-        <div className="flex min-w-0 items-center gap-2 px-4 pt-4">
+        <div
+          data-subview-toolbar="context"
+          className="flex h-10 shrink-0 min-w-0 items-center gap-2 border-b border-edge-muted bg-background px-2"
+        >
           <SortableTabsStrip
             items={viewItems}
             activeId={view}
@@ -420,7 +423,7 @@ const ContextPanelContentInner: React.FC = () => {
             pillSize="toolbar"
             className="h-7 w-fit max-w-full"
           />
-          <h2 dir="auto" className="min-w-0 flex-1 truncate typography-ui-header font-semibold text-foreground tr-ui-start-align">
+          <h2 dir="auto" className="min-w-0 flex-1 truncate typography-ui-label font-medium text-foreground tr-ui-start-align">
             {title}
           </h2>
         </div>

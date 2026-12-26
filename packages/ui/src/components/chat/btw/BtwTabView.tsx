@@ -10,6 +10,7 @@ import { useSessionUIStore } from '@/sync/session-ui-store';
 import { Button } from '@/components/ui/button';
 
 import { BtwComposerOwnerContext } from './btwComposerScope';
+import { BtwTabPromoteButton } from './BtwTabPromoteButton';
 import { closeBtwTab } from './closeBtwTab';
 import { useBtwPanelState } from './useBtwPanelState';
 
@@ -73,13 +74,23 @@ export const BtwTabView: React.FC<{
 
   if (panel.btwSessionId && panel.btwDirectory) {
     return (
-      <BtwComposerOwnerContext.Provider value={{ owner: 'side', parentSessionId }}>
-        <ChatView
-          pinnedSession={{ sessionId: panel.btwSessionId, directory: panel.btwDirectory }}
-          btwBoundaryMessageID={panel.boundaryMessageID}
-          active
-        />
-      </BtwComposerOwnerContext.Provider>
+      <div className="flex h-full min-h-0 flex-col bg-background">
+        <div
+          data-subview-toolbar="btw"
+          className="flex h-10 shrink-0 items-center justify-end border-b border-edge-muted bg-background px-2"
+        >
+          <BtwTabPromoteButton parentSessionId={parentSessionId} directory={directory} />
+        </div>
+        <div className="min-h-0 flex-1 overflow-hidden">
+          <BtwComposerOwnerContext.Provider value={{ owner: 'side', parentSessionId }}>
+            <ChatView
+              pinnedSession={{ sessionId: panel.btwSessionId, directory: panel.btwDirectory }}
+              btwBoundaryMessageID={panel.boundaryMessageID}
+              active
+            />
+          </BtwComposerOwnerContext.Provider>
+        </div>
+      </div>
     );
   }
 

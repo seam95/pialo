@@ -198,26 +198,28 @@ export const ContextSurfacePanes: React.FC = () => {
           hidden={!rightSettledShown || !isFileTabActive}
           className={cn('absolute inset-0 flex', isFileTabActive ? 'flex' : 'hidden')}
         >
-          {hasOpenEditorFile || !contextEditorTreeVisible ? (
-            <div className={cn('h-full min-w-0 flex-1', hasOpenEditorFile && !showsEditor && 'hidden')}>
-              {hasOpenEditorFile ? (
-                <React.Suspense fallback={null}>
-                  <FilesView
-                    mode="editor-only"
-                    visible={rightSettledShown && isFileTabActive && showsEditor}
-                    onCloseFile={handleCloseEditorFile}
-                  />
-                </React.Suspense>
-              ) : (
-                <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
-                  <Icon name="file-code" className="h-12 w-12 text-muted-foreground/50" />
-                  <div className="typography-ui-header text-foreground">{t('contextPanel.editorEmpty.title')}</div>
-                  <div className="max-w-sm typography-micro text-muted-foreground">{t('contextPanel.editorEmpty.description')}</div>
-                </div>
-              )}
-            </div>
-          ) : null}
-          <EditorTreeColumn visible={contextEditorTreeVisible} active={isFileTabActive} fill={!showsEditor} side="right" />
+          <ContextPanelHeaderSlotProvider value={null}>
+            {hasOpenEditorFile || !contextEditorTreeVisible ? (
+              <div className={cn('h-full min-w-0 flex-1', hasOpenEditorFile && !showsEditor && 'hidden')}>
+                {hasOpenEditorFile ? (
+                  <React.Suspense fallback={null}>
+                    <FilesView
+                      mode="editor-only"
+                      visible={rightSettledShown && isFileTabActive && showsEditor}
+                      onCloseFile={handleCloseEditorFile}
+                    />
+                  </React.Suspense>
+                ) : (
+                  <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
+                    <Icon name="file-code" className="h-12 w-12 text-muted-foreground/50" />
+                    <div className="typography-ui-header text-foreground">{t('contextPanel.editorEmpty.title')}</div>
+                    <div className="max-w-sm typography-micro text-muted-foreground">{t('contextPanel.editorEmpty.description')}</div>
+                  </div>
+                )}
+              </div>
+            ) : null}
+            <EditorTreeColumn visible={contextEditorTreeVisible} active={isFileTabActive} fill={!showsEditor} side="right" />
+          </ContextPanelHeaderSlotProvider>
         </PortalPane>
       ) : null}
       {subagentsActiveTab && subagentsPiRef ? (

@@ -112,7 +112,7 @@ export function DiffViewToolbar({
     };
     return (
         <ContextPanelHeaderToolbar>
-            <div ref={toolbarRef} className={cn('flex min-w-0 items-center gap-1.5', inPanelHeader ? 'flex-1 py-1 pe-1' : 'px-3 py-2 bg-background')}>
+            <div ref={toolbarRef} className={cn('flex min-w-0 items-center gap-1.5', inPanelHeader ? 'flex-1 py-1 pe-1' : 'h-10 shrink-0 border-b border-edge-muted bg-background px-2')}>
                 {children}
                 {showSidebarToggle && !isMobileLayout && hasFiles ? (
                     <Tooltip>

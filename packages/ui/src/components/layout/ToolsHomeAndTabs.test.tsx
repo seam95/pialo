@@ -1,0 +1,183 @@
+import { afterAll, afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test';
+import { Window } from 'happy-dom';
+import React, { act } from 'react';
+import type { Root } from 'react-dom/client';
+
+const dom = new Window({ url: 'http://tools-home-tabs.test', width: 1280, height: 800 });
+const GLOBAL_NAMES = [
+  'window', 'document', 'location', 'navigator', 'localStorage', 'HTMLElement', 'HTMLButtonElement',
+  'HTMLInputElement', 'Element', 'Node', 'Text', 'SVGElement', 'Event', 'CustomEvent', 'MouseEvent',
+  'PointerEvent', 'KeyboardEvent', 'DOMRect', 'MutationObserver', 'ResizeObserver',
+  'getComputedStyle', 'requestAnimationFrame', 'cancelAnimationFrame', 'IS_REACT_ACT_ENVIRONMENT',
+] as const;
+
+const savedGlobals = new Map(GLOBAL_NAMES.map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)]));
+for (const [name, value] of Object.entries({
+  window: dom, document: dom.document, location: dom.location, navigator: dom.navigator,
+  localStorage: dom.localStorage, HTMLElement: dom.HTMLElement, HTMLButtonElement: dom.HTMLButtonElement,
+  HTMLInputElement: dom.HTMLInputElement, Element: dom.Element, Node: dom.Node, Text: dom.Text,
+  SVGElement: dom.SVGElement, Event: dom.Event, CustomEvent: dom.CustomEvent, MouseEvent: dom.MouseEvent,
+  PointerEvent: dom.PointerEvent ?? dom.MouseEvent, KeyboardEvent: dom.KeyboardEvent,
+  DOMRect: dom.DOMRect, MutationObserver: dom.MutationObserver, ResizeObserver: dom.ResizeObserver,
+  getComputedStyle: dom.getComputedStyle.bind(dom),
+  requestAnimationFrame: dom.requestAnimationFrame.bind(dom),
+  cancelAnimationFrame: dom.cancelAnimationFrame.bind(dom),
+  IS_REACT_ACT_ENVIRONMENT: true,
+})) {
+  Object.defineProperty(globalThis, name, { configurable: true, writable: true, value });
+}
+
+const { createRoot } = await import('react-dom/client');
+const { I18nProvider } = await import('@/lib/i18n');
+const { TooltipProvider } = await import('@/components/ui/tooltip');
+const { keepFileDraft, useFileDraftsStore } = await import('@/lib/fileDrafts');
+const { useBtwStore } = await import('@/stores/useBtwStore');
+const { useFileSearchStore } = await import('@/stores/useFileSearchStore');
+const { useUIStore } = await import('@/stores/useUIStore');
+const { useSessionUIStore } = await import('@/sync/session-ui-store');
+const { useGlobalSessionsStore } = await import('@/stores/useGlobalSessionsStore');
+const btwModule = await import('@/components/chat/btw/closeBtwTab');
+const { ToolsHomeView } = await import('./tools-home/ToolsHomeView');
+const { useGuardedTabClose } = await import('./useGuardedTabClose');
+const { QuickOpenFileDialog } = await import('./QuickOpenFileDialog');
+
+const DIR = '/repo/tools-test';
+
+const GuardHarness: React.FC<{ ids: string[] }> = ({ ids }) => {
+  const tabs = useUIStore((state) => state.contextPanelByDirectory[DIR]?.tabs ?? []);
+  const { requestCloseTabs, dialog } = useGuardedTabClose(DIR, tabs);
+  return (
+    <>
+      <button type="button" data-close-btn="true" onClick={() => requestCloseTabs(ids)}>Close</button>
+      {dialog}
+    </>
+  );
+};
+
+describe('ToolsHomeView, QuickOpenFileDialog & useGuardedTabClose', () => {
+  let host: HTMLDivElement;
+  let root: Root;
+
+  beforeEach(() => {
+    useUIStore.setState({
+      contextPanelByDirectory: {},
+      closedRightTabsByDirectory: {},
+      recentFilesByDirectory: { [DIR]: ['/repo/tools-test/a.ts', '/repo/tools-test/b.ts'] },
+      toolsHomeSections: { tasks: true, recent: true },
+      toolsHomeCollapsedGroups: {},
+    });
+    useSessionUIStore.setState({ currentSessionId: 'ses_1' });
+    useGlobalSessionsStore.setState({ entityById: new Map([['ses_1', { id: 'ses_1', directory: DIR, title: 'Main' } as never]]) });
+    useFileDraftsStore.setState({ drafts: {} } as never);
+    useBtwStore.setState({ byParent: {} });
+    useFileSearchStore.setState({
+      searchFiles: async () => [{ name: 'alpha.ts', path: `${DIR}/alpha.ts`, relativePath: 'alpha.ts', extension: 'ts' }],
+    } as never);
+    host = document.createElement('div');
+    document.body.append(host);
+    root = createRoot(host);
+  });
+
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    host.remove();
+  });
+
+  afterAll(async () => {
+    await dom.happyDOM.close();
+    for (const [name, descriptor] of savedGlobals) {
+      if (descriptor) Object.defineProperty(globalThis, name, descriptor);
+      else Reflect.deleteProperty(globalThis, name);
+    }
+  });
+
+  test('clears search query on first Esc event and shows keyboard hints on tall viewport', async () => {
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 800 });
+    await act(async () => {
+      root.render(
+        <I18nProvider>
+          <TooltipProvider>
+            <ToolsHomeView directoryKey={DIR} effectiveDirectory={DIR} visible openTabs={[]} tabLabels={new Map()} />
+          </TooltipProvider>
+        </I18nProvider>,
+      );
+    });
+
+    expect(host.querySelector('[data-tools-home-hints="true"]')).not.toBeNull();
+    const input = host.querySelector<HTMLInputElement>('input');
+    const setter = Object.getOwnPropertyDescriptor(dom.HTMLInputElement.prototype, 'value')?.set;
+    await act(async () => {
+      setter?.call(input, 'zzz-no-match');
+      input?.dispatchEvent(new dom.Event('input', { bubbles: true }));
+    });
+    expect(host.textContent).toContain('No matching items');
+
+    const escEvent = new dom.CustomEvent('pialo:tools-home-escape', { cancelable: true });
+    await act(async () => { window.dispatchEvent(escEvent); });
+    expect(escEvent.defaultPrevented).toBe(true);
+    expect(input?.value).toBe('');
+
+    const secondEsc = new dom.CustomEvent('pialo:tools-home-escape', { cancelable: true });
+    await act(async () => { window.dispatchEvent(secondEsc); });
+    expect(secondEsc.defaultPrevented).toBe(false);
+  });
+
+  test('opens QuickOpenFileDialog via pialo:quick-open-file event and opens selected file', async () => {
+    await act(async () => {
+      root.render(
+        <I18nProvider>
+          <QuickOpenFileDialog directory={DIR} />
+        </I18nProvider>,
+      );
+    });
+    await act(async () => {
+      window.dispatchEvent(new dom.CustomEvent('pialo:quick-open-file'));
+    });
+    const dialog = document.querySelector('[data-quick-open-dialog="true"]');
+    expect(dialog).not.toBeNull();
+    const fileBtn = [...dialog!.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.includes('a.ts'));
+    await act(async () => { fileBtn?.click(); });
+    expect(useUIStore.getState().contextPanelByDirectory[DIR]?.tabs.some((tab) => tab.targetPath === `${DIR}/a.ts`)).toBe(true);
+  });
+
+  test('batches unsaved file and active btw confirmation once, keeping btw tab when closeBtwTab fails', async () => {
+    const filePath = `${DIR}/dirty.ts`;
+    const fileTabId = `file:${filePath}`;
+    const btwTabId = 'chat:btw:ses_1';
+    useUIStore.getState().openContextFile(DIR, filePath);
+    useUIStore.getState().openContextPanelTab(DIR, { mode: 'chat', dedupeKey: 'btw:ses_1', ownerSessionId: 'ses_1' });
+    keepFileDraft(filePath, { draft: 'unsaved', lineEnding: '\n' });
+    useBtwStore.setState({ byParent: { ses_1: { creating: true } } });
+
+    const closeSpy = spyOn(btwModule, 'closeBtwTab').mockResolvedValue(false);
+    try {
+      await act(async () => {
+        root.render(
+          <I18nProvider>
+            <GuardHarness ids={[fileTabId, btwTabId]} />
+          </I18nProvider>,
+        );
+      });
+      await act(async () => {
+        host.querySelector<HTMLButtonElement>('[data-close-btn="true"]')?.click();
+      });
+      const dialogs = document.querySelectorAll('[data-guarded-close-dialog="true"]');
+      expect(dialogs).toHaveLength(1);
+      expect(dialogs[0]?.textContent).toContain('1 file');
+      expect(dialogs[0]?.textContent).toContain('1 side conversation');
+
+      const confirmBtn = [...dialogs[0]!.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.includes('Close anyway'));
+      await act(async () => {
+        confirmBtn?.click();
+        await Promise.resolve();
+      });
+
+      expect(closeSpy).toHaveBeenCalledTimes(1);
+      const remaining = useUIStore.getState().contextPanelByDirectory[DIR]?.tabs.map((t) => t.id) ?? [];
+      expect(remaining).not.toContain(fileTabId);
+      expect(remaining).toContain(btwTabId);
+    } finally {
+      closeSpy.mockRestore();
+    }
+  });
+});

@@ -1,10 +1,11 @@
 import React from 'react';
-
 import { isRightToLeft, useI18n } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import { clampContextEditorTreeWidth, useUIStore } from '@/stores/useUIStore';
 import { useWindowPointerRelease } from '@/hooks/useWindowPointerRelease';
 import { SidebarFilesTree } from './SidebarFilesTree';
+
+const NARROW_OVERLAY_THRESHOLD_PX = 560;
 
 export const EditorTreeColumn: React.FC<{
   visible: boolean;
@@ -15,13 +16,45 @@ export const EditorTreeColumn: React.FC<{
   const { t } = useI18n();
   const width = useUIStore((state) => state.contextEditorTreeWidth);
   const setWidth = useUIStore((state) => state.setContextEditorTreeWidth);
+  const toggleContextEditorTree = useUIStore((state) => state.toggleContextEditorTree);
   const [isResizing, setIsResizing] = React.useState(false);
   const [resizingPointerId, setResizingPointerId] = React.useState<number | null>(null);
+  const [containerWidth, setContainerWidth] = React.useState<number>(9999);
   const startXRef = React.useRef(0);
   const startWidthRef = React.useRef(width);
   const liveWidthRef = React.useRef<number | null>(null);
   const pointerIDRef = React.useRef<number | null>(null);
   const columnRef = React.useRef<HTMLDivElement | null>(null);
+
+  React.useLayoutEffect(() => {
+    const parent = columnRef.current?.parentElement;
+    if (!parent || typeof ResizeObserver === 'undefined') return undefined;
+    const measure = () => {
+      if (parent.clientWidth > 0) setContainerWidth(parent.clientWidth);
+    };
+    measure();
+    const observer = new ResizeObserver((entries) => {
+      const w = entries[entries.length - 1]?.contentRect.width;
+      if (w && w > 0) setContainerWidth(w);
+    });
+    observer.observe(parent);
+    return () => observer.disconnect();
+  }, []);
+
+  const overlayMode = !fill && containerWidth < NARROW_OVERLAY_THRESHOLD_PX;
+
+  React.useEffect(() => {
+    if (!overlayMode || !visible || !active) return undefined;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        toggleContextEditorTree();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [active, overlayMode, toggleContextEditorTree, visible]);
 
   const applyLiveTreeWidth = React.useCallback((nextWidth: number) => {
     const column = columnRef.current;
@@ -50,7 +83,7 @@ export const EditorTreeColumn: React.FC<{
   useWindowPointerRelease({ pointerId: resizingPointerId, onRelease: finishResize });
 
   const handlePointerDown = (event: React.PointerEvent) => {
-    if (!visible) return;
+    if (!visible || overlayMode) return;
     try {
       event.currentTarget.setPointerCapture(event.pointerId);
     } catch {
@@ -81,6 +114,37 @@ export const EditorTreeColumn: React.FC<{
   };
 
   const appliedWidth = visible ? width : 0;
+
+  if (overlayMode) {
+    return (
+      <div ref={columnRef} data-editor-tree-overlay={visible ? 'true' : 'false'} className={cn(!visible && 'pointer-events-none')}>
+        {visible ? (
+          <>
+            <button
+              type="button"
+              aria-label={t('contextRail.editorTree.toggle')}
+              className="absolute inset-0 z-30 bg-black/25"
+              onClick={toggleContextEditorTree}
+            />
+            <div
+              className={cn(
+                'absolute inset-y-0 z-40 max-w-[85%] overflow-hidden bg-background shadow-lg',
+                side === 'left' ? 'inset-s-0 border-e border-edge-muted' : 'inset-e-0 border-s border-edge-muted',
+              )}
+              style={{ width }}
+              onClick={(event) => {
+                if ((event.target as Element | null)?.closest('[data-file-tree-row="file"]')) {
+                  toggleContextEditorTree();
+                }
+              }}
+            >
+              <SidebarFilesTree visible={active} />
+            </div>
+          </>
+        ) : null}
+      </div>
+    );
+  }
 
   return (
     <div

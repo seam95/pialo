@@ -5,6 +5,9 @@ import { renderFileMarkdownPreview } from './files/view/renderFileMarkdownPrevie
 import { renderFileTabs } from './files/view/renderFileTabs';
 import { renderFileDiscardDialog } from './files/view/renderFileDiscardDialog';
 import React from 'react';
+import { Button } from '@/components/ui/button';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { useUIStore } from '@/stores/useUIStore';
 import { Icon } from '@/components/icon/Icon';
 import { useI18n } from '@/lib/i18n';
 import { useRuntimeAPIs } from '@/hooks/useRuntimeAPIs';
@@ -54,6 +57,8 @@ export const FilesView: React.FC<FilesViewProps> = ({ mode = 'full', visible = t
   const { t } = useI18n();
   const { files, runtime, git } = useRuntimeAPIs();
   const { isMobile, isTablet, screenWidth } = useDeviceInfo();
+  const contextEditorTreeVisible = useUIStore((state) => state.contextEditorTreeVisible);
+  const toggleContextEditorTree = useUIStore((state) => state.toggleContextEditorTree);
   const isBrowserClient = isBrowserClientRuntime(runtime.platform);
   const alwaysShowActions = isMobile || isTablet;
   const themes = useFileThemes();
@@ -161,7 +166,31 @@ export const FilesView: React.FC<FilesViewProps> = ({ mode = 'full', visible = t
     planBar: !isFullscreenActive ? planBarNode : null,
     planReviewDrawer: !isFullscreenActive ? planReviewDrawerNode : null,
     previewScroller: filePreviewRendering.setMainPreviewScroller, showTabs: layout.showEditorTabsRow, tabsRow,
-    toolbar: fileToolbar.renderFileToolbar({ layout: 'docked' }),
+    toolbar: mode === 'editor-only' ? (
+      <div data-subview-toolbar="files" className="flex h-10 shrink-0 items-center gap-1 border-b border-edge-muted bg-background px-2">
+        <div className="min-w-0 flex-1 overflow-hidden">
+          {fileToolbar.renderFileToolbar({ layout: 'docked' })}
+        </div>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-7 w-7 shrink-0 p-0"
+              aria-label={t('contextRail.editorTree.toggle')}
+              aria-pressed={contextEditorTreeVisible}
+              onClick={toggleContextEditorTree}
+            >
+              <Icon name="layout-right" className="h-3.5 w-3.5" />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="bottom" sideOffset={6}>
+            {t(contextEditorTreeVisible ? 'contextTooltips.panel.hideFileTree' : 'contextTooltips.panel.showFileTree')}
+          </TooltipContent>
+        </Tooltip>
+      </div>
+    ) : fileToolbar.renderFileToolbar({ layout: 'docked' }),
   });
   const fileTreePanel = renderFileTreePanel({
     fileDirectory, fileOpening, fileTreeRendering, operations, scope, search, tabs, uploads, isMobile, t,

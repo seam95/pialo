@@ -1,14 +1,17 @@
 import type { IconName } from '@/components/icon/icons';
 import type { I18nKey } from '@/lib/i18n';
 import type { ContextPanelMode } from '@/lib/surfaces/modes';
+import type { ShortcutActionId } from '@/lib/shortcuts';
 
 type BuiltInContextSurfaceId =
-  | 'editor'
   | 'diff'
-  | 'terminal'
+  | 'editor'
   | 'context'
+  | 'chat'
   | 'subagents'
-  | 'chat';
+  | 'tasks'
+  | 'plugins'
+  | 'terminal';
 
 export type ContextSurfaceId = BuiltInContextSurfaceId;
 
@@ -16,22 +19,15 @@ export type ContextSurfaceDescriptor = {
   id: ContextSurfaceId;
   mode: ContextPanelMode;
   icon: IconName;
-  iconSrc?: string;
-  label?: string;
   labelKey: I18nKey;
   availability: 'always' | 'has-content';
   descriptionKey: I18nKey;
+  keywords: readonly string[];
+  shortcutActionId?: ShortcutActionId;
+  target: 'right' | 'bottom-terminal' | 'settings-plugins';
 };
 
 export const CONTEXT_SURFACES: readonly ContextSurfaceDescriptor[] = [
-  {
-    id: 'context',
-    descriptionKey: 'contextRail.surface.context.description',
-    mode: 'context',
-    icon: 'pie-chart',
-    labelKey: 'contextPanel.mode.context',
-    availability: 'always',
-  },
   {
     id: 'diff',
     descriptionKey: 'contextRail.surface.diff.unifiedDescription',
@@ -39,6 +35,9 @@ export const CONTEXT_SURFACES: readonly ContextSurfaceDescriptor[] = [
     icon: 'git-branch',
     labelKey: 'contextPanel.mode.diff',
     availability: 'always',
+    keywords: ['diff', 'git', 'changes', 'review', 'stage', 'commit', '更改', '审查'],
+    shortcutActionId: 'open_git_panel',
+    target: 'right',
   },
   {
     id: 'editor',
@@ -47,22 +46,20 @@ export const CONTEXT_SURFACES: readonly ContextSurfaceDescriptor[] = [
     icon: 'file-edit',
     labelKey: 'contextPanel.mode.files',
     availability: 'always',
+    keywords: ['file', 'files', 'editor', 'code', 'tree', '文件', '代码'],
+    shortcutActionId: 'quick_open_file',
+    target: 'right',
   },
   {
-    id: 'terminal',
-    descriptionKey: 'contextRail.surface.terminal.description',
-    mode: 'terminal',
-    icon: 'terminal-box',
-    labelKey: 'layout.mainTab.terminal',
+    id: 'context',
+    descriptionKey: 'contextRail.surface.context.description',
+    mode: 'context',
+    icon: 'pie-chart',
+    labelKey: 'contextPanel.mode.context',
     availability: 'always',
-  },
-  {
-    id: 'subagents',
-    descriptionKey: 'contextRail.surface.subagents.description',
-    mode: 'subagents',
-    icon: 'ai-agent',
-    labelKey: 'contextPanel.mode.subagents',
-    availability: 'has-content',
+    keywords: ['context', 'tokens', 'trajectory', 'usage', 'stats', '上下文', '轨迹'],
+    shortcutActionId: 'show_context_usage',
+    target: 'right',
   },
   {
     id: 'chat',
@@ -71,44 +68,58 @@ export const CONTEXT_SURFACES: readonly ContextSurfaceDescriptor[] = [
     icon: 'chat-4',
     labelKey: 'contextPanel.mode.chat',
     availability: 'has-content',
+    keywords: ['btw', 'side', 'chat', 'fork', 'ask', '旁问', '对话'],
+    target: 'right',
+  },
+  {
+    id: 'subagents',
+    descriptionKey: 'contextRail.surface.subagents.description',
+    mode: 'subagents',
+    icon: 'ai-agent',
+    labelKey: 'contextPanel.mode.subagents',
+    availability: 'has-content',
+    keywords: ['subagent', 'agent', 'child', 'parallel', '子智能体'],
+    target: 'right',
+  },
+  {
+    id: 'tasks',
+    descriptionKey: 'toolsHome.tool.tasksDescription',
+    mode: 'tasks',
+    icon: 'terminal-box',
+    labelKey: 'contextPanel.mode.tasks',
+    availability: 'always',
+    keywords: ['tasks', 'jobs', 'background', 'logs', 'shell', '后台', '任务', '日志'],
+    target: 'right',
+  },
+  {
+    id: 'plugins',
+    descriptionKey: 'toolsHome.tool.pluginsDescription',
+    mode: 'home',
+    icon: 'plug-2',
+    labelKey: 'toolsHome.tool.plugins',
+    availability: 'always',
+    keywords: ['plugins', 'extensions', 'addons', 'manage', '插件', '扩展'],
+    target: 'settings-plugins',
+  },
+  {
+    id: 'terminal',
+    descriptionKey: 'contextRail.surface.terminal.description',
+    mode: 'terminal',
+    icon: 'terminal-box',
+    labelKey: 'layout.mainTab.terminal',
+    availability: 'always',
+    keywords: ['terminal', 'shell', 'cli', 'bash', 'zsh', '终端'],
+    shortcutActionId: 'toggle_terminal',
+    target: 'bottom-terminal',
   },
 ];
 
-type ContextSurfaceGroup = 'context' | 'changes' | 'tools' | 'workspace';
-
-const BUILT_IN_SURFACE_GROUPS = {
-  context: 'context',
-  diff: 'changes',
-  editor: 'tools',
-  terminal: 'tools',
-  subagents: 'workspace',
-  chat: 'workspace',
-} satisfies Record<BuiltInContextSurfaceId, ContextSurfaceGroup>;
-
-export const contextSurfaceGroup = (surface: Pick<ContextSurfaceDescriptor, 'id'>): ContextSurfaceGroup => BUILT_IN_SURFACE_GROUPS[surface.id];
-
-export const sortContextSurfaces = (
-  railOrder: readonly string[],
-  surfaces: readonly ContextSurfaceDescriptor[] = CONTEXT_SURFACES,
-): ContextSurfaceDescriptor[] => {
-  const rank = new Map(railOrder.map((id, index) => [id, index]));
-  const ordered = surfaces.slice().sort((left, right) => (
-    (rank.get(left.id) ?? Number.MAX_SAFE_INTEGER) - (rank.get(right.id) ?? Number.MAX_SAFE_INTEGER)
-  ));
-  const groups = new Map<ContextSurfaceGroup, ContextSurfaceDescriptor[]>();
-  for (const surface of ordered) {
-    const group = contextSurfaceGroup(surface);
-    const groupSurfaces = groups.get(group);
-    if (groupSurfaces) groupSurfaces.push(surface);
-    else groups.set(group, [surface]);
-  }
-  return [...groups.values()].flat();
-};
+export const CORE_RIGHT_TOOLS: readonly ContextSurfaceDescriptor[] = CONTEXT_SURFACES.filter(
+  (surface) => surface.target !== 'bottom-terminal',
+);
 
 export type ContextRailContentAvailability = {
-
   chat?: boolean;
-
   subagents?: boolean;
 };
 
@@ -127,12 +138,9 @@ const modeHasContent = (
   return tabs.some((tab) => tab.mode === mode);
 };
 
-export const visibleContextRailSurfaces = (
-  railOrder: readonly string[],
-  hiddenSurfaces: readonly string[],
+export const visibleToolsHomeSurfaces = (
   tabs: readonly { mode: ContextPanelMode; dedupeKey?: string }[],
   content: ContextRailContentAvailability = {},
-): ContextSurfaceDescriptor[] => sortContextSurfaces(railOrder, CONTEXT_SURFACES.filter((surface) => (
-  !hiddenSurfaces.includes(surface.id)
-  && (surface.availability === 'always' || modeHasContent(surface.mode, tabs, content))
-)));
+): ContextSurfaceDescriptor[] => CORE_RIGHT_TOOLS.filter((surface) => (
+  surface.availability === 'always' || modeHasContent(surface.mode, tabs, content)
+));

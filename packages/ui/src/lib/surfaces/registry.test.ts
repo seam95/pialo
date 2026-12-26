@@ -1,32 +1,49 @@
 import { describe, expect, test } from 'bun:test';
-import { visibleContextRailSurfaces } from './registry';
+import { CORE_RIGHT_TOOLS, CONTEXT_SURFACES, visibleToolsHomeSurfaces } from './registry';
 
-describe('visible context rail surfaces', () => {
-  test('keeps context surfaces grouped in the order of their first visible surface', () => {
-    const surfaces = visibleContextRailSurfaces(['diff', 'editor', 'browser', 'terminal', 'context'], [], []);
-    expect(surfaces.map((surface) => surface.id)).toEqual(['diff', 'editor', 'terminal', 'context']);
-  });
-
-  test('uses the saved order within a group and omits explicitly hidden surfaces', () => {
-    const surfaces = visibleContextRailSurfaces(['diff', 'context', 'editor'], ['terminal'], []);
-    expect(surfaces.map((surface) => surface.id)).toEqual(['diff', 'context', 'editor']);
-  });
-
-  test('a summary shell alone does not offer the subagents surface', () => {
-    const surfaces = visibleContextRailSurfaces([], [], [{ mode: 'subagents', dedupeKey: 'subagents' }]);
-    expect(surfaces.map((surface) => surface.id)).not.toContain('subagents');
-  });
-
-  test('shows the session surfaces for their tabs or for live content', () => {
-    expect(visibleContextRailSurfaces([], [], []).map((surface) => surface.id)).not.toContain('chat');
-
-    const fromTabs = visibleContextRailSurfaces([], [], [
-      { mode: 'chat', dedupeKey: 'session:child' },
-      { mode: 'subagents', dedupeKey: 'pi-subagent:parent:child' },
+describe('right tools surface registry', () => {
+  test('exposes the 7 honest core right tools and keeps terminal routed to bottom', () => {
+    expect(CORE_RIGHT_TOOLS.map((s) => s.id)).toEqual([
+      'diff',
+      'editor',
+      'context',
+      'chat',
+      'subagents',
+      'tasks',
+      'plugins',
     ]);
-    expect(fromTabs.map((surface) => surface.id).slice(-2)).toEqual(['subagents', 'chat']);
+    const terminal = CONTEXT_SURFACES.find((s) => s.id === 'terminal');
+    expect(terminal?.target).toBe('bottom-terminal');
+  });
 
-    const fromContent = visibleContextRailSurfaces([], [], [], { chat: true, subagents: true });
-    expect(fromContent.map((surface) => surface.id).slice(-2)).toEqual(['subagents', 'chat']);
+  test('hides side chat and subagents when the session has no messages or subagents', () => {
+    expect(visibleToolsHomeSurfaces([], {}).map((s) => s.id)).toEqual([
+      'diff',
+      'editor',
+      'context',
+      'tasks',
+      'plugins',
+    ]);
+  });
+
+  test('shows side chat and subagents when content exists or tabs are open', () => {
+    expect(visibleToolsHomeSurfaces([], { chat: true, subagents: true }).map((s) => s.id)).toEqual([
+      'diff',
+      'editor',
+      'context',
+      'chat',
+      'subagents',
+      'tasks',
+      'plugins',
+    ]);
+
+    expect(visibleToolsHomeSurfaces([
+      { mode: 'subagents', dedupeKey: 'subagents' },
+    ], {}).map((s) => s.id)).not.toContain('subagents');
+
+    expect(visibleToolsHomeSurfaces([
+      { mode: 'chat', dedupeKey: 'btw:parent' },
+      { mode: 'subagents', dedupeKey: 'pi-subagent:parent:child' },
+    ], {}).map((s) => s.id)).toContain('subagents');
   });
 });
