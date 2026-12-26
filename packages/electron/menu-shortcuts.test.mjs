@@ -44,6 +44,9 @@ test('every key Settings accepts for a menu item converts to an accelerator', ()
 });
 
 test('the renderer map keeps only known ids', () => {
-  assert.deepEqual(normalizeMenuShortcuts({ zoom_in: 'mod+=', other: 'mod+x' }), { zoom_in: 'mod+=' });
+  assert.deepEqual(
+    normalizeMenuShortcuts({ zoom_in: 'mod+=', toggle_sidebar: 'mod+b', toggle_tools_panel: 'mod+shift+b', other: 'mod+x' }),
+    { zoom_in: 'mod+=', toggle_sidebar: 'mod+b', toggle_tools_panel: 'mod+shift+b' },
+  );
   assert.deepEqual(normalizeMenuShortcuts(null), {});
 });

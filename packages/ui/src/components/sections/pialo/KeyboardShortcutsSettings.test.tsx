@@ -86,7 +86,6 @@ const findByKeyCases: Array<[string, KeyOptions[], string]> = [
   ['a modified Backspace', [{ ...backspace, ...mod }], 'sessions_bulk_delete'],
   ['an Alt Backspace', [{ ...backspace, altKey: true }], 'permission_deny'],
   ['a session tab digit', [{ ...digit('3'), ...mod }], 'switch_session_tab'],
-  ['a context surface digit', [{ ...digit('3'), ...mod, altKey: true }], 'switch_context_surface'],
   ['a one-chord binding', [{ ...letter('v'), ...mod, altKey: true }], 'toggle_dictation'],
   ['a two-chord binding', [{ ...letter('k'), ...mod }, letter('n')], 'toggle_prompt_navigator'],
 ];

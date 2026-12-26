@@ -79,9 +79,10 @@ describe('shortcut schema', () => {
       .toBe('settings.pialo.keyboardShortcuts.action.search_prompt_history.label');
   });
 
-  test('splits the held digit prefixes between session tabs and surfaces', () => {
+  test('keeps the session tab digit prefix', () => {
     expect(getShortcutAction('switch_session_tab')?.defaultBinding).toBe('mod');
-    expect(getShortcutAction('switch_context_surface')?.defaultBinding).toBe('mod+alt');
+    expect(getShortcutAction('switch_context_surface')).toBeUndefined();
+    expect(getShortcutAction('background_session_work')).toBeUndefined();
   });
 
   test('lists every keyboard action in Settings except the double Escape stop', () => {
@@ -115,15 +116,12 @@ describe('shortcut schema', () => {
 
   test('a digit prefix answers to the prefix plus the digits it accepts', () => {
     const sessionTab = getShortcutAction('switch_session_tab');
-    const contextSurface = getShortcutAction('switch_context_surface');
-    if (!sessionTab || !contextSurface) throw new Error('Digit-prefix actions missing');
+    if (!sessionTab) throw new Error('Digit-prefix action missing');
 
     expect(shortcutMatchesRecordedCombo(sessionTab, 'mod+1')).toBe(true);
     expect(shortcutMatchesRecordedCombo(sessionTab, 'mod+0')).toBe(false);
     expect(shortcutMatchesRecordedCombo(sessionTab, 'mod+alt+1')).toBe(false);
     expect(shortcutMatchesRecordedCombo(sessionTab, 'mod+a')).toBe(false);
-    expect(shortcutMatchesRecordedCombo(contextSurface, 'mod+alt+0')).toBe(true);
-    expect(shortcutMatchesRecordedCombo(contextSurface, 'mod+1')).toBe(false);
     expect(shortcutMatchesRecordedCombo(sessionTab, 'alt+1', { switch_session_tab: 'alt' })).toBe(true);
     expect(shortcutMatchesRecordedCombo(sessionTab, 'mod+1', { switch_session_tab: UNASSIGNED_SHORTCUT })).toBe(false);
   });

@@ -8,21 +8,21 @@ import {
 } from './shortcuts';
 
 describe('getEffectiveShortcutPrefix', () => {
-  test('falls back to the action default (bare mod+alt) when unset', () => {
-    expect(getEffectiveShortcutPrefix('switch_context_surface', {})).toBe('mod+alt');
+  test('falls back to the action default (bare mod) when unset', () => {
+    expect(getEffectiveShortcutPrefix('switch_session_tab', {})).toBe('mod');
   });
 
   test('honors modifier + key overrides', () => {
-    expect(getEffectiveShortcutPrefix('switch_context_surface', { switch_context_surface: 'mod+p' })).toBe('mod+p');
+    expect(getEffectiveShortcutPrefix('switch_session_tab', { switch_session_tab: 'mod+p' })).toBe('mod+p');
   });
 
   test('honors modifier-only overrides', () => {
-    expect(getEffectiveShortcutPrefix('switch_context_surface', { switch_context_surface: 'shift' })).toBe('shift');
+    expect(getEffectiveShortcutPrefix('switch_session_tab', { switch_session_tab: 'shift' })).toBe('shift');
   });
 
   test('returns UNASSIGNED for an explicit unassignment', () => {
     expect(
-      getEffectiveShortcutPrefix('switch_context_surface', { switch_context_surface: UNASSIGNED_SHORTCUT }),
+      getEffectiveShortcutPrefix('switch_session_tab', { switch_session_tab: UNASSIGNED_SHORTCUT }),
     ).toBe(UNASSIGNED_SHORTCUT);
   });
 

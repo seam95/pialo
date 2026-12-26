@@ -32,7 +32,7 @@ import { SessionMenuItemHint } from '@/components/session/SessionMenuItemHint';
 import { HeaderSessionActionsMenuItems } from './HeaderSessionActionsMenuItems';
 import { dropdownSessionMenuSlots } from '@/components/session/sidebar/sessions/sessionMenuSlots';
 import { useSessionMarkdownExport } from '@/components/session/sidebar/sessions/useSessionMarkdownExport';
-import { HeaderContextUsage } from './HeaderContextUsage'; import { HeaderProjectControls } from './HeaderProjectControls'; import { HeaderSearchButton } from './HeaderSearchButton'; import { HeaderWorkStatusToggle } from './HeaderWorkStatusToggle'; import { HeaderWorkspaceIndicator } from './HeaderWorkspaceIndicator';
+import { HeaderProjectControls } from './HeaderProjectControls'; import { HeaderSearchButton } from './HeaderSearchButton'; import { HeaderWorkspaceIndicator } from './HeaderWorkspaceIndicator'; import { HeaderWorkspaceToggles } from './HeaderWorkspaceToggles';
 import { invokeDesktop, isDesktopShell, startDesktopWindowDrag } from '@/lib/desktop';
 import { Icon } from "@/components/icon/Icon";
 import { getInlineStartSide, useI18n } from '@/lib/i18n';
@@ -165,7 +165,6 @@ export const Header: React.FC = () => {
 
   const shortcutOverrides = useUIStore((state) => state.shortcutOverrides);
   const workStatusPanelVisible = useUIStore((state) => state.workStatusPanelVisible);
-  const sessionStarted = Boolean(currentSessionId) && !isNewSessionDraftOpen;
 
   const currentSessionSnapshot = currentSessionId
     ? currentGlobalSession ?? null
@@ -628,7 +627,7 @@ export const Header: React.FC = () => {
     <div
       onMouseDown={handleDragStart}
       className={cn(
-        'app-region-drag relative flex h-12 select-none items-center',
+        'app-region-drag relative flex h-[46px] select-none items-center',
         endEdgeOwnedByInWindowControls ? 'pe-0' : 'pe-2.5',
         macosHeaderSizeClass
       )}
@@ -857,12 +856,12 @@ export const Header: React.FC = () => {
         <div className="flex shrink-0 items-center gap-2">
           {!activeSurfaceHeader ? (
             <>
-              <HeaderWorkspaceIndicator /><HeaderContextUsage buttonClassName={DESKTOP_HEADER_ICON_BUTTON_CLASS} /><HeaderProjectControls buttonClassName={DESKTOP_HEADER_ICON_BUTTON_CLASS} />
+              <HeaderWorkspaceIndicator /><HeaderProjectControls buttonClassName={DESKTOP_HEADER_ICON_BUTTON_CLASS} />
             </>
           ) : null}
           <HeaderSearchButton className={DESKTOP_HEADER_ICON_BUTTON_CLASS} />
-          {!activeSurfaceHeader && !isMobile && sessionStarted ? (
-            <HeaderWorkStatusToggle className={DESKTOP_HEADER_ICON_BUTTON_CLASS} />
+          {!activeSurfaceHeader && !isMobile ? (
+            <HeaderWorkspaceToggles buttonClassName={DESKTOP_HEADER_ICON_BUTTON_CLASS} />
           ) : null}
 
           <WindowsWindowControls visible={endEdgeOwnedByInWindowControls} position={windowControlsSide} />

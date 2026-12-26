@@ -81,6 +81,8 @@ export function convertShortcutComboToAccelerator(combo) {
 const MENU_SHORTCUT_IDS = new Set([
   'new_window',
   'open_git_panel',
+  'toggle_sidebar',
+  'toggle_tools_panel',
   'previous_project',
   'next_project',
   'show_diagnostics',

@@ -167,11 +167,6 @@ export const HelpDialog: React.FC = () => {
           keys: '',
         },
         {
-          id: 'background_session_work',
-          icon: 'arrow-up-double',
-          keys: '',
-        },
-        {
           id: 'toggle_selection_mode',
           icon: 'checkbox-multiple',
           keys: '',
@@ -208,9 +203,49 @@ export const HelpDialog: React.FC = () => {
       column: 'right',
       items: [
         {
+          id: 'toggle_work_status',
+          icon: 'panel-card',
+          keys: '',
+        },
+        {
+          id: 'toggle_tools_panel',
+          icon: 'layout-right',
+          keys: '',
+        },
+        {
           id: 'toggle_terminal',
           descriptionKey: 'helpDialog.item.toggleTerminalDock',
-          icon: "window",
+          icon: "terminal-box",
+          keys: '',
+        },
+        {
+          id: 'open_tools_home',
+          icon: 'tools',
+          keys: '',
+        },
+        {
+          id: 'focus_tools_search',
+          icon: 'search',
+          keys: '',
+        },
+        {
+          id: 'quick_open_file',
+          icon: 'file-text',
+          keys: '',
+        },
+        {
+          id: 'switch_panel_tab_previous',
+          icon: 'arrow-left',
+          keys: '',
+        },
+        {
+          id: 'switch_panel_tab_next',
+          icon: 'arrow-right',
+          keys: '',
+        },
+        {
+          id: 'restore_closed_panel_tab',
+          icon: 'history',
           keys: '',
         },
         {
@@ -233,11 +268,6 @@ export const HelpDialog: React.FC = () => {
           id: 'show_context_usage',
           icon: 'pie-chart',
           keys: '',
-        },
-        {
-          keys: [`${formatShortcutForDisplay(getEffectiveShortcutPrefix('switch_context_surface', shortcutOverrides))} + 1...0`],
-          descriptionKey: "helpDialog.item.switchContextSurface",
-          icon: "layout-right",
         },
         {
           keys: [`${formatShortcutForDisplay(getEffectiveShortcutPrefix('switch_session_tab', shortcutOverrides))} + 1...9`],

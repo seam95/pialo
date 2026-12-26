@@ -108,10 +108,10 @@ export const KeyboardShortcutsSettings: React.FC = () => {
       t('settings.pialo.keyboardShortcuts.unassigned'),
     );
     if (!isPrefixStyle || !combo || combo === UNASSIGNED_SHORTCUT) return formatted;
-    const suffix = action.id === 'switch_session_tab'
-      ? t('settings.pialo.keyboardShortcuts.action.switch_session_tab.suffix')
-      : t('settings.pialo.keyboardShortcuts.action.switch_context_surface.suffix');
-    return `${formatted}${suffix}`;
+    if (action.id === 'switch_session_tab') {
+      return `${formatted}${t('settings.pialo.keyboardShortcuts.action.switch_session_tab.suffix')}`;
+    }
+    return formatted;
   };
 
   const recorderOverrides = { ...shortcutOverrides };

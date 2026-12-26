@@ -28,13 +28,19 @@ const handleUse = (event: Event): void => {
   }
 };
 
-const handleCloseTab = (): void => {
+export const invokeCloseTabTarget = (): boolean => {
   let latest: Target | undefined;
   for (const target of targets) {
     if (!latest || target.priority > latest.priority) { latest = target; continue; }
     if (target.priority === latest.priority && target.usedAt > latest.usedAt) latest = target;
   }
-  latest?.close();
+  if (!latest) return false;
+  latest.close();
+  return true;
+};
+
+const handleCloseTab = (): void => {
+  invokeCloseTabTarget();
 };
 
 export const registerCloseTabTarget = (

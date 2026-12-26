@@ -83,7 +83,20 @@ const { TooltipProvider } = await import('@/components/ui/tooltip');
 const { useUIStore } = await import('@/stores/useUIStore');
 const { WORK_STATUS_SECTION_IDS } = await import('@/components/chat/work-status/sections');
 const { WorkStatusPanel } = await import('@/components/chat/work-status/WorkStatusPanel');
-const { HeaderWorkStatusToggle } = await import('./HeaderWorkStatusToggle');
+const { HeaderWorkspaceToggles } = await import('./HeaderWorkspaceToggles');
+const { SidebarPagesNav } = await import('@/components/session/sidebar/shell/SidebarPagesNav');
+const { useBackgroundShellsStore } = await import('@/sync/background-shells');
+const { useSessionUIStore } = await import('@/sync/session-ui-store');
+const { useDirectoryStore } = await import('@/stores/useDirectoryStore');
+const { SyncRuntimeContext } = await import('@/sync/sync-runtime-context');
+const { ChildStoreManager } = await import('@/sync/child-store');
+const { isEditableEventTarget } = await import('@/hooks/keyboard-shortcut-dom');
+
+const syncRuntime = {
+  childStores: new ChildStoreManager(),
+  runtimeKey: 'test',
+  currentDirectory: { get: () => '/workspace-toggle-test', subscribe: () => () => {} },
+} as unknown as React.ComponentProps<typeof SyncRuntimeContext.Provider>['value'];
 
 const runtimeAPIs = createWebAPIs();
 
@@ -101,26 +114,28 @@ const OverlayHarness: React.FC = () => {
   const overlayOpen = useUIStore((state) => state.workStatusOverlayOpen);
   return (
     <RuntimeAPIContext.Provider value={runtimeAPIs}>
-      <I18nProvider>
-        <TooltipProvider>
-          <div>
-            <HeaderWorkStatusToggle className="h-6 w-6" />
-            <button type="button" data-outside="true">Outside</button>
-            <WorkStatusPanel
-              overlay
-              visible={overlayOpen}
-              sessionId={null}
-              directory={null}
-              repositoryEnabled={false}
-            />
-          </div>
-        </TooltipProvider>
-      </I18nProvider>
+      <SyncRuntimeContext.Provider value={syncRuntime}>
+        <I18nProvider>
+          <TooltipProvider>
+            <div>
+              <HeaderWorkspaceToggles buttonClassName="h-6 w-6" />
+              <button type="button" data-outside="true">Outside</button>
+              <WorkStatusPanel
+                overlay
+                visible={overlayOpen}
+                sessionId={null}
+                directory={null}
+                repositoryEnabled={false}
+              />
+            </div>
+          </TooltipProvider>
+        </I18nProvider>
+      </SyncRuntimeContext.Provider>
     </RuntimeAPIContext.Provider>
   );
 };
 
-describe('HeaderWorkStatusToggle', () => {
+describe('HeaderWorkspaceToggles', () => {
   let host: HTMLDivElement;
   let root: Root;
   let previousState: Pick<
@@ -184,11 +199,13 @@ describe('HeaderWorkStatusToggle', () => {
   test('toggles the docked panel preference when the viewport fits it', async () => {
     await act(async () => {
       root.render(
-        <I18nProvider>
-          <TooltipProvider>
-            <HeaderWorkStatusToggle className="h-6 w-6" />
-          </TooltipProvider>
-        </I18nProvider>,
+        <SyncRuntimeContext.Provider value={syncRuntime}>
+          <I18nProvider>
+            <TooltipProvider>
+              <HeaderWorkspaceToggles buttonClassName="h-6 w-6" />
+            </TooltipProvider>
+          </I18nProvider>
+        </SyncRuntimeContext.Provider>,
       );
     });
 
@@ -218,11 +235,13 @@ describe('HeaderWorkStatusToggle', () => {
 
     await act(async () => {
       root.render(
-        <I18nProvider>
-          <TooltipProvider>
-            <HeaderWorkStatusToggle className="h-6 w-6" />
-          </TooltipProvider>
-        </I18nProvider>,
+        <SyncRuntimeContext.Provider value={syncRuntime}>
+          <I18nProvider>
+            <TooltipProvider>
+              <HeaderWorkspaceToggles buttonClassName="h-6 w-6" />
+            </TooltipProvider>
+          </I18nProvider>
+        </SyncRuntimeContext.Provider>,
       );
     });
 
@@ -267,6 +286,67 @@ describe('HeaderWorkStatusToggle', () => {
       outside?.dispatchEvent(new PointerCtor('pointerdown', { bubbles: true }));
     });
     expect(useUIStore.getState().workStatusOverlayOpen).toBe(false);
+  });
+
+  test('renders three workspace toggle buttons in order and updates aria-pressed for terminal and tools', async () => {
+    const dir = '/workspace-toggle-test';
+    useDirectoryStore.setState({ currentDirectory: dir });
+    useUIStore.setState({ contextPanelByDirectory: {} });
+    await act(async () => {
+      root.render(
+        <SyncRuntimeContext.Provider value={syncRuntime}>
+          <I18nProvider>
+            <TooltipProvider>
+              <HeaderWorkspaceToggles buttonClassName="h-6 w-6" />
+            </TooltipProvider>
+          </I18nProvider>
+        </SyncRuntimeContext.Provider>,
+      );
+    });
+    const group = host.querySelector('[data-header-workspace-toggles="true"]');
+    const buttons = [...(group?.querySelectorAll('button') ?? [])];
+    expect(buttons.map((b) => b.dataset.workStatusToggle ? 'status' : b.dataset.terminalToggle ? 'terminal' : b.dataset.toolsToggle ? 'tools' : 'other')).toEqual([
+      'status',
+      'terminal',
+      'tools',
+    ]);
+    await act(async () => { buttons[1].click(); });
+    expect(buttons[1].getAttribute('aria-pressed')).toBe('true');
+    await act(async () => { buttons[2].click(); });
+    expect(buttons[2].getAttribute('aria-pressed')).toBe('true');
+  });
+
+  test('shows work status entry and running dot in SidebarPagesNav when current session has background shells', async () => {
+    useSessionUIStore.setState({ currentSessionId: 'session-running' });
+    useBackgroundShellsStore.setState({ sessionIds: new Set(['session-running']) });
+    await act(async () => {
+      root.render(
+        <I18nProvider>
+          <TooltipProvider>
+            <SidebarPagesNav />
+          </TooltipProvider>
+        </I18nProvider>,
+      );
+    });
+    expect(host.querySelector('[data-sidebar-page="workStatus"]')).not.toBeNull();
+    expect(host.querySelector('[data-sidebar-running-dot="true"]')).not.toBeNull();
+  });
+
+  test('recognizes input, CodeMirror, and xterm targets as editable for Alt shortcut protection', () => {
+    const input = document.createElement('input');
+    const cm = document.createElement('div');
+    cm.className = 'cm-editor';
+    const cmChild = document.createElement('span');
+    cm.append(cmChild);
+    const xterm = document.createElement('div');
+    xterm.className = 'xterm';
+    const xtermChild = document.createElement('textarea');
+    xterm.append(xtermChild);
+    const plain = document.createElement('div');
+    expect(isEditableEventTarget(input)).toBe(true);
+    expect(isEditableEventTarget(cmChild)).toBe(true);
+    expect(isEditableEventTarget(xtermChild)).toBe(true);
+    expect(isEditableEventTarget(plain)).toBe(false);
   });
 
   test('responds to the registered toggle_work_status shortcut handler', async () => {

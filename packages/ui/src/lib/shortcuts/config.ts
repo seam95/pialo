@@ -187,13 +187,6 @@ const SHORTCUT_GROUPS = {
       settingsLabelKey: 'settings.pialo.keyboardShortcuts.action.permission_deny.label',
     },
     { id: 'abort_run', defaultBinding: 'escape', customizable: false },
-    {
-      id: 'background_session_work',
-      defaultBinding: 'mod+shift+b',
-      customizable: true,
-      settingsLabelKey:
-        'settings.pialo.keyboardShortcuts.action.background_session_work.label',
-    },
   ],
   models: [
     {
@@ -251,6 +244,48 @@ const SHORTCUT_GROUPS = {
       settingsLabelKey: 'settings.pialo.keyboardShortcuts.action.toggle_work_status.label',
     },
     {
+      id: 'toggle_tools_panel',
+      defaultBinding: 'mod+shift+b',
+      customizable: true,
+      settingsLabelKey: 'settings.pialo.keyboardShortcuts.action.toggle_tools_panel.label',
+    },
+    {
+      id: 'open_tools_home',
+      defaultBinding: 'alt+t',
+      customizable: true,
+      settingsLabelKey: 'settings.pialo.keyboardShortcuts.action.open_tools_home.label',
+    },
+    {
+      id: 'focus_tools_search',
+      defaultBinding: 'mod+/',
+      customizable: true,
+      settingsLabelKey: 'settings.pialo.keyboardShortcuts.action.focus_tools_search.label',
+    },
+    {
+      id: 'quick_open_file',
+      defaultBinding: 'alt+p',
+      customizable: true,
+      settingsLabelKey: 'settings.pialo.keyboardShortcuts.action.quick_open_file.label',
+    },
+    {
+      id: 'switch_panel_tab_previous',
+      defaultBinding: 'alt+arrowleft',
+      customizable: true,
+      settingsLabelKey: 'settings.pialo.keyboardShortcuts.action.switch_panel_tab_previous.label',
+    },
+    {
+      id: 'switch_panel_tab_next',
+      defaultBinding: 'alt+arrowright',
+      customizable: true,
+      settingsLabelKey: 'settings.pialo.keyboardShortcuts.action.switch_panel_tab_next.label',
+    },
+    {
+      id: 'restore_closed_panel_tab',
+      defaultBinding: 'alt+shift+t',
+      customizable: true,
+      settingsLabelKey: 'settings.pialo.keyboardShortcuts.action.restore_closed_panel_tab.label',
+    },
+    {
       id: 'toggle_prompt_navigator',
       defaultBinding: 'mod+k n',
       customizable: true,
@@ -264,14 +299,6 @@ const SHORTCUT_GROUPS = {
       customizable: true,
       settingsLabelKey:
         'settings.pialo.keyboardShortcuts.action.switch_session_tab.label',
-    },
-    {
-      id: 'switch_context_surface',
-      defaultBinding: 'mod+alt',
-      prefixStyle: true,
-      customizable: true,
-      settingsLabelKey:
-        'settings.pialo.keyboardShortcuts.action.switch_context_surface.label',
     },
     {
       id: 'open_git_panel',

@@ -4,11 +4,8 @@ import { isTerminalAltGraphText } from '@/lib/ghostty/keyboardOwnership';
 import { getTerminalFocusOwner, isTerminalEventTarget } from '@/lib/terminalFocus';
 import { isMobileSurfaceRuntime } from '@/lib/runtimeSurface';
 import { useSessionUIStore } from '@/sync/session-ui-store';
-import { usePiSubagentsStore } from '@/stores/usePiSubagentsStore';
-import { useGlobalSessionsStore } from '@/stores/useGlobalSessionsStore';
-import { buildSubagentList } from '@/lib/chat/subagentList';
-import { getSyncChildStores } from '@/sync/sync-refs';
 import { activateAdjacentSessionTab, activateSessionTabByIndex, closeSessionTabAndActivateNeighbour } from '@/lib/sessionTabs';
+import { invokeCloseTabTarget } from '@/lib/closeTabTarget';
 import { navigateSessionHistory } from '@/lib/sessionNavigationHistory';
 import { useSelectionStore } from '@/sync/selection-store';
 import * as sessionActions from '@/sync/session-actions';
@@ -35,10 +32,10 @@ import {
   type ShortcutActionId,
 } from '@/lib/shortcuts';
 import { ShortcutRegistry } from '@/lib/shortcuts/registry';
-import { visibleContextRailSurfaces } from '@/lib/surfaces/registry';
 import { filterContextPanelTabsForOwner } from '@/stores/ui/contextTabs';
 import { contextPanelSessionScope } from '@/stores/ui/contextPanelSession';
 import { getRuntimeKey } from '@/lib/runtime-switch';
+import { getZoneView, resolveZoneActiveTabId, zoneOfMode } from '@/lib/workspace/zones';
 import { useDirectoryStore } from '@/stores/useDirectoryStore';
 import { useEffectiveDirectory } from '@/hooks/useEffectiveDirectory';
 import { focusChatInput } from '@/components/chat/composer/editor/dom';
@@ -129,8 +126,27 @@ export const useKeyboardShortcuts = () => {
   React.useEffect(() => { themeModeRef.current = themeMode; }, [themeMode]);
 
   const toggleTerminalSurface = () => {
-    if (!currentDirectory) return;
-    useUIStore.getState().openContextSurface(normalizeContextPanelDirectoryKey(currentDirectory), 'terminal');
+    const directory = effectiveDirectory || currentDirectory;
+    if (!directory) return false;
+    useUIStore.getState().toggleBottomTerminal(normalizeContextPanelDirectoryKey(directory));
+  };
+
+  const cycleRightPanelTab = (delta: -1 | 1): boolean | void => {
+    const state = useUIStore.getState();
+    const directory = effectiveDirectory || currentDirectory;
+    if (state.isMobile || !directory) return false;
+    const directoryKey = normalizeContextPanelDirectoryKey(directory);
+    const panel = state.contextPanelByDirectory[directoryKey];
+    if (!panel?.isOpen) return false;
+    const activeSessionId = useSessionUIStore.getState().currentSessionId ?? null;
+    const ownerScope = contextPanelSessionScope(getRuntimeKey(), activeSessionId);
+    const rightTabs = filterContextPanelTabsForOwner(panel.tabs, activeSessionId, ownerScope.ownerKey)
+      .filter((tab) => zoneOfMode(tab.mode) === 'right');
+    if (rightTabs.length < 2) return false;
+    const currentId = resolveZoneActiveTabId(rightTabs, state.contextSurfaceZones, 'right', panel.activeTabId);
+    const currentIndex = rightTabs.findIndex((tab) => tab.id === currentId);
+    const nextIndex = (Math.max(0, currentIndex) + delta + rightTabs.length) % rightTabs.length;
+    state.setActiveContextPanelTab(directoryKey, rightTabs[nextIndex].id);
   };
 
   useKeybinds({
@@ -189,6 +205,7 @@ export const useKeyboardShortcuts = () => {
     session_history_back: (event) => navigateSessionHistoryByShortcut(event, -1),
     session_history_forward: (event) => navigateSessionHistoryByShortcut(event, 1),
     close_session_tab: () => {
+      if (invokeCloseTabTarget()) return;
       if (!useUIStore.getState().sessionTabsEnabled) return false;
       if (currentSessionId) {
         closeSessionTabAndActivateNeighbour(currentSessionId);
@@ -231,6 +248,34 @@ export const useKeyboardShortcuts = () => {
     toggle_terminal: () => {
       if (useUIStore.getState().isMobile) return false;
       return toggleTerminalSurface();
+    },
+    toggle_tools_panel: () => {
+      const directory = effectiveDirectory || currentDirectory;
+      if (useUIStore.getState().isMobile || !directory) return false;
+      useUIStore.getState().toggleRightToolsPanel(normalizeContextPanelDirectoryKey(directory));
+    },
+    open_tools_home: () => {
+      const directory = effectiveDirectory || currentDirectory;
+      if (useUIStore.getState().isMobile || !directory) return false;
+      useUIStore.getState().openToolsHome(normalizeContextPanelDirectoryKey(directory));
+    },
+    focus_tools_search: () => {
+      const directory = effectiveDirectory || currentDirectory;
+      if (useUIStore.getState().isMobile || !directory) return false;
+      useUIStore.getState().openToolsHome(normalizeContextPanelDirectoryKey(directory));
+      window.dispatchEvent(new CustomEvent('pialo:tools-home-focus'));
+    },
+    quick_open_file: () => {
+      const directory = effectiveDirectory || currentDirectory;
+      if (useUIStore.getState().isMobile || !directory) return false;
+      window.dispatchEvent(new CustomEvent('pialo:quick-open-file'));
+    },
+    switch_panel_tab_previous: () => cycleRightPanelTab(-1),
+    switch_panel_tab_next: () => cycleRightPanelTab(1),
+    restore_closed_panel_tab: () => {
+      const directory = effectiveDirectory || currentDirectory;
+      if (useUIStore.getState().isMobile || !directory) return false;
+      return useUIStore.getState().restoreClosedRightTab(normalizeContextPanelDirectoryKey(directory)) ? undefined : false;
     },
     toggle_context_panel_expanded: () => {
       if (useUIStore.getState().isMobile || !currentDirectory) return false;
@@ -356,8 +401,17 @@ export const useKeyboardShortcuts = () => {
         terminalSelectionDispatcher.clear();
       }
       if (!owner) return;
-      const actionId = eventMatchesShortcut(event, getBinding('toggle_terminal')) ? 'toggle_terminal'
-        : eventMatchesShortcut(event, getBinding('toggle_context_panel_expanded')) ? 'toggle_context_panel_expanded' : null;
+      const terminalCaptureActions: readonly ShortcutActionId[] = [
+        'toggle_tools_panel',
+        'toggle_work_status',
+        'toggle_terminal',
+        'toggle_context_panel_expanded',
+        'focus_tools_search',
+      ];
+      const actionId = terminalCaptureActions.find((id) => {
+        const combo = getBinding(id);
+        return Boolean(combo) && /\bmod\b/.test(combo) && eventMatchesShortcut(event, combo);
+      }) ?? null;
       if (actionId && invokeRegistered(actionId, event)) {
         event.preventDefault();
         event.stopPropagation();
@@ -444,6 +498,36 @@ export const useKeyboardShortcuts = () => {
       ) {
         return;
       }
+      if (state.workStatusOverlayOpen) {
+        event.preventDefault();
+        state.setWorkStatusOverlayOpen(false);
+        return;
+      }
+      if (state.expandedContextZone) {
+        event.preventDefault();
+        state.setExpandedContextZone(null);
+        return;
+      }
+      if (!state.isMobile && effectiveDirectory) {
+        const directoryKey = normalizeContextPanelDirectoryKey(effectiveDirectory);
+        const panel = state.contextPanelByDirectory[directoryKey];
+        if (panel && getZoneView(panel, 'right').isOpen) {
+          const activeSessionId = useSessionUIStore.getState().currentSessionId ?? null;
+          const ownerScope = contextPanelSessionScope(getRuntimeKey(), activeSessionId);
+          const visibleTabs = filterContextPanelTabsForOwner(panel.tabs, activeSessionId, ownerScope.ownerKey);
+          const activeRightId = resolveZoneActiveTabId(visibleTabs, state.contextSurfaceZones, 'right', panel.activeTabId);
+          const activeRightTab = visibleTabs.find((tab) => tab.id === activeRightId);
+          if (activeRightTab?.mode === 'home') {
+            event.preventDefault();
+            const escapeEvent = new CustomEvent('pialo:tools-home-escape', { cancelable: true });
+            window.dispatchEvent(escapeEvent);
+            if (!escapeEvent.defaultPrevented) {
+              state.dismissToolsHome(directoryKey);
+            }
+            return;
+          }
+        }
+      }
       if (state.isPromptNavigatorPanelOpen) {
         event.preventDefault();
         state.setPromptNavigatorPanelOpen(false);
@@ -473,53 +557,11 @@ export const useKeyboardShortcuts = () => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (dispatcher.consumeCapturedPrefixEvent(event)) return;
       if (event.key === 'Escape' || isTerminalEventTarget(event.target)) return;
+      if (isIMECompositionEvent(event)) return;
       if (shortcutRegistry.isSuspended() || hasActiveSelectionToolbar()) return;
+      if (event.altKey && !event.ctrlKey && !event.metaKey && isEditableEventTarget(event.target)) return;
 
       const rawDigit = resolveShortcutEventDigit(event);
-      const switchSurfaceDigit = rawDigit !== null
-        ? (rawDigit === '0' ? 10 : Number(rawDigit))
-        : null;
-      const switchSurfacePrefix = getEffectiveShortcutPrefix(
-        'switch_context_surface',
-        useUIStore.getState().shortcutOverrides,
-      );
-      if (
-        switchSurfaceDigit !== null
-        && !event.repeat
-        && eventMatchesShortcutPrefix(event, switchSurfacePrefix, heldKeysRef.current)
-      ) {
-        if (!canUseDigitShortcut(event)) return;
-        const state = useUIStore.getState();
-        if (!state.isMobile && effectiveDirectory) {
-          const directory = normalizeContextPanelDirectoryKey(effectiveDirectory);
-          const panel = state.contextPanelByDirectory[directory];
-          const currentSessionId = useSessionUIStore.getState().currentSessionId ?? null;
-          const ownerScope = contextPanelSessionScope(getRuntimeKey(), currentSessionId);
-          const visibleTabs = filterContextPanelTabsForOwner(panel?.tabs ?? [], currentSessionId, ownerScope.ownerKey);
-          const subagentsPresent = currentSessionId
-            ? buildSubagentList({
-                parentSessionId: currentSessionId,
-                piSubagents: usePiSubagentsStore.getState().bySession[currentSessionId]?.subagents ?? [],
-                childSessions: [...useGlobalSessionsStore.getState().entityById.values()]
-                  .filter((session) => session.parentID === currentSessionId),
-              }).count > 0
-            : false;
-          const messageCount = currentSessionId
-            ? (getSyncChildStores().getChild(directory)?.getState().message[currentSessionId]?.length ?? 0)
-            : 0;
-          const visibleSurfaces = visibleContextRailSurfaces(state.contextRailOrder, state.contextRailHiddenSurfaces, visibleTabs, {
-            chat: messageCount > 0,
-            subagents: subagentsPresent,
-          });
-          const target = visibleSurfaces[switchSurfaceDigit - 1];
-          if (target) {
-            event.preventDefault();
-            state.openContextSurface(directory, target.mode);
-            return;
-          }
-        }
-      }
-
       const sessionTabDigit = rawDigit !== null && rawDigit !== '0' ? Number(rawDigit) : null;
       if (
         sessionTabDigit !== null

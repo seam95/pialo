@@ -6,7 +6,6 @@ import { resolveGlobalSessionDirectory } from '@/stores/useGlobalSessionsStore';
 import { useDirectoryStore } from '@/stores/useDirectoryStore';
 import { useProjectsStore } from '@/stores/useProjectsStore';
 import { normalizeContextPanelDirectoryKey, useUIStore } from '@/stores/useUIStore';
-import { getZoneView, resolveZoneActiveTabId } from '@/lib/workspace/zones';
 import { toggleExpandedContextZone } from '@/lib/workspace/toggleExpandedZone';
 import { useUpdateStore } from '@/stores/useUpdateStore';
 import { useThemeSystem } from '@/contexts/useThemeSystem';
@@ -16,7 +15,7 @@ import { useI18n } from '@/lib/i18n';
 import { addSelectionToChat } from '@/lib/addSelectionToChat';
 import { navigateSessionHistory } from '@/lib/sessionNavigationHistory';
 import { canUseElectronDesktopIPC, invokeDesktop } from '@/lib/desktop';
-import { getNativeMenuShortcutCombos } from '@/lib/shortcuts';
+import { getEffectiveShortcutCombo, getNativeMenuShortcutCombos } from '@/lib/shortcuts';
 
 const getActiveElementSelectedText = (): string => {
   if (typeof document === 'undefined') {
@@ -111,7 +110,12 @@ export const useMenuActions = (
 
   React.useEffect(() => {
     if (!canUseElectronDesktopIPC()) return;
-    invokeDesktop('desktop_set_menu_shortcuts', { shortcuts: getNativeMenuShortcutCombos(shortcutOverrides) }).catch((error) => {
+    const shortcuts = {
+      ...getNativeMenuShortcutCombos(shortcutOverrides),
+      toggle_sidebar: getEffectiveShortcutCombo('toggle_sidebar', shortcutOverrides),
+      toggle_tools_panel: getEffectiveShortcutCombo('toggle_tools_panel', shortcutOverrides),
+    };
+    invokeDesktop('desktop_set_menu_shortcuts', { shortcuts }).catch((error) => {
       console.warn('[menu-actions] failed to update menu shortcuts', error);
     });
   }, [shortcutOverrides]);
@@ -212,19 +216,7 @@ export const useMenuActions = (
         case 'toggle-right-sidebar': {
           const directory = useDirectoryStore.getState().currentDirectory;
           if (!directory) break;
-          const uiState = useUIStore.getState();
-          const directoryKey = normalizeContextPanelDirectoryKey(directory);
-          const panelState = uiState.contextPanelByDirectory[directoryKey];
-          const rightTabId = panelState
-            ? resolveZoneActiveTabId(panelState.tabs, uiState.contextSurfaceZones, 'right', getZoneView(panelState, 'right').activeTabId)
-            : null;
-          if (panelState?.isOpen) {
-            uiState.closeContextPanel(directoryKey);
-          } else if (rightTabId) {
-            uiState.setActiveContextPanelTab(directoryKey, rightTabId);
-          } else {
-            uiState.openContextSurface(directoryKey, 'diff');
-          }
+          useUIStore.getState().toggleRightToolsPanel(normalizeContextPanelDirectoryKey(directory));
           break;
         }
 
@@ -245,7 +237,7 @@ export const useMenuActions = (
         case 'toggle-terminal': {
           const directory = useDirectoryStore.getState().currentDirectory;
           if (!directory) break;
-          useUIStore.getState().openContextSurface(normalizeContextPanelDirectoryKey(directory), 'terminal');
+          useUIStore.getState().toggleBottomTerminal(normalizeContextPanelDirectoryKey(directory));
           break;
         }
 
