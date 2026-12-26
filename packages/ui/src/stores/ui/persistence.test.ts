@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 
 import { createUIStorePersistOptions } from './persistence';
 
-type MigratedPanelShape = {
+type MigratedPanel = {
   isOpen: boolean;
   activeTabId: string | null;
   tabs: Array<{ id: string; mode: string; targetPath: string | null }>;
@@ -10,14 +10,14 @@ type MigratedPanelShape = {
   zones: { left: { isOpen: boolean; expanded: boolean; activeTabId: string | null } };
 };
 
-type MigratedStateShape = {
+type MigratedState = {
   workStatusExpandedSections?: unknown;
   contextSurfaceZones?: object;
   contextZoneExpandedChatSizes?: unknown;
   contextZoneSizes?: { right?: number; bottom?: number };
   workStatusSectionOrder?: string[];
   workStatusHiddenSections?: string[];
-  contextPanelByDirectory?: Record<string, MigratedPanelShape>;
+  contextPanelByDirectory?: Record<string, MigratedPanel>;
 };
 
 describe('UI store persistence migration v43', () => {
@@ -29,7 +29,7 @@ describe('UI store persistence migration v43', () => {
     // SAFETY: persist migrate returns the updated persisted UIState object shape.
     const result = migrate({
       workStatusExpandedSections: { telemetry: true, subagents: true, tasks: false },
-    }, 42) as MigratedStateShape;
+    }, 42) as MigratedState;
 
     expect(result.workStatusExpandedSections).toBeUndefined();
   });
@@ -65,7 +65,7 @@ describe('UI store persistence migration v43', () => {
           },
         },
       },
-    }, 42) as MigratedStateShape;
+    }, 42) as MigratedState;
 
     expect(result.contextSurfaceZones).toEqual({});
     expect(result.contextZoneExpandedChatSizes).toBeUndefined();
@@ -92,7 +92,7 @@ describe('UI store persistence migration v43', () => {
     const result = migrate({
       contextZoneSizes: { left: 400, right: 777, bottom: 260 },
       contextPanelByDirectory: {},
-    }, 42) as MigratedStateShape;
+    }, 42) as MigratedState;
 
     expect(result.contextZoneSizes).toEqual({ right: 777, bottom: 260 });
   });

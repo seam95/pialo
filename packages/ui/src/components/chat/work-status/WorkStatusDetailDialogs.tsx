@@ -287,7 +287,7 @@ export const WorkStatusPlanDialog: React.FC<{
                   <Icon
                     name={icon.name}
                     className="mt-0.5 size-3.5 shrink-0"
-                    style={icon.color ? { color: icon.color } : undefined}
+                    style={'color' in icon && icon.color ? { color: icon.color } : undefined}
                   />
                   {filePath && directory ? (
                     <button

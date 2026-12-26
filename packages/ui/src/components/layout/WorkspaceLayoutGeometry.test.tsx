@@ -227,12 +227,15 @@ describe('MaximizedQuickComposer', () => {
     const origAddToQueue = useMessageQueueStore.getState().addToQueue;
     const origSend = useSessionUIStore.getState().sendMessage;
     const origStatuses = useGlobalSessionStatusStore.getState().statusById;
-    const addToQueue = mock(async () => undefined);
+    const queued: Array<{ sessionId: string; directory: string; text: string }> = [];
+    const addToQueue = mock(async (target: { sessionId: string; directory: string }, payload: { text?: string }) => {
+      queued.push({ sessionId: target.sessionId, directory: target.directory, text: payload.text ?? '' });
+    });
     const sendMessage = mock(async () => undefined);
     useMessageQueueStore.setState({ followUpBehavior: 'queue', addToQueue });
     // SAFETY: test stub replaces sendMessage to assert queueing skips direct send.
     useSessionUIStore.setState({ sendMessage: sendMessage as never });
-    useGlobalSessionStatusStore.setState({ statusById: new Map([['ses-busy', { type: 'busy' }]]) });
+    useGlobalSessionStatusStore.setState({ statusById: new Map([['ses-busy', { status: { type: 'busy' }, directory: '/repo' }]]) });
     let sent = 0;
 
     try {
@@ -250,11 +253,7 @@ describe('MaximizedQuickComposer', () => {
       });
       expect(addToQueue).toHaveBeenCalledTimes(1);
       expect(sendMessage).not.toHaveBeenCalled();
-      const firstCall = addToQueue.mock.calls[0];
-      expect(firstCall).toBeDefined();
-      expect(firstCall?.[0]?.sessionId).toBe('ses-busy');
-      expect(firstCall?.[0]?.directory).toBe('/repo');
-      expect(firstCall?.[1]?.text).toBe('hello world');
+      expect(queued).toEqual([{ sessionId: 'ses-busy', directory: '/repo', text: 'hello world' }]);
       expect(sent).toBe(1);
     } finally {
       useMessageQueueStore.setState({ addToQueue: origAddToQueue });

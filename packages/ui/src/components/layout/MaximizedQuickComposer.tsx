@@ -75,7 +75,7 @@ export const MaximizedQuickComposer: React.FC<MaximizedQuickComposerProps> = ({
           ? createMessageQueueTarget(targetSessionId, targetDirectory, getRuntimeKey())
           : null;
         if (!target) {
-          toast.error(t('common.error'));
+          toast.error(t('chat.chatInput.toast.messageSendFailed'));
           return;
         }
         await addToQueue(target, {
@@ -103,7 +103,7 @@ export const MaximizedQuickComposer: React.FC<MaximizedQuickComposerProps> = ({
       clearAttachedFiles();
       onSent();
     } catch (error) {
-      toast.error(error instanceof Error && error.message ? error.message : t('common.error'));
+      toast.error(error instanceof Error && error.message ? error.message : t('chat.chatInput.toast.messageSendFailed'));
     } finally {
       setSubmitting(false);
     }

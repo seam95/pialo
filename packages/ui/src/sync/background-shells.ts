@@ -322,7 +322,7 @@ export type BackgroundTaskSnapshots = {
   endedShells?: ReadonlyMap<string, EndedShell>;
   imagesById?: ReadonlyMap<string, { id: string; sessionID: string; path: string; model?: string; startedAt: number }>;
   imageSessionIds?: ReadonlySet<string>;
-  entityById?: ReadonlyMap<string, { id: string; parentID?: string | null; kind?: string | null }>;
+  entityById?: ReadonlyMap<string, Parameters<typeof isSubagentChildSession>[0]>;
 };
 
 export const sessionTreeBackgroundTasks = (

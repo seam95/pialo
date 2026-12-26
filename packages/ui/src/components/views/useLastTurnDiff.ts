@@ -17,10 +17,12 @@ const selectTranscriptKey = (messages: Message[]) => {
     return `${last.id}:${completed}`;
 };
 
+type SelectedTurn = { messages: ChatMessageEntry[]; isLatestTurn: boolean; resolvedTurnId: string | null };
+
 const pickTurnMessages = (
     records: readonly ChatMessageEntry[],
     requestedTurnId: string | null | undefined,
-): { messages: ChatMessageEntry[]; isLatestTurn: boolean; resolvedTurnId: string | null } => {
+): SelectedTurn => {
     const turns: Array<{ turnId: string; assistantMessages: ChatMessageEntry[] }> = [];
     let current: { turnId: string; assistantMessages: ChatMessageEntry[] } | null = null;
     for (const record of records) {

@@ -221,18 +221,18 @@ export const migrateUnifiedChangesStateV37 = (state: PersistedUIStateV37Input): 
 
   const parsedPanels = rawRecordV37Schema.safeParse(state.contextPanelByDirectory);
   if (parsedPanels.success) {
-    const nextByDirectory: Record<string, object> = {};
+    const nextByDirectory = new Map<string, unknown>();
     for (const [directory, rawEntry] of Object.entries(parsedPanels.data)) {
       const parsedPanel = rawPanelV37Schema.safeParse(rawEntry);
       if (!parsedPanel.success) {
-        if (isPlainRecord(rawEntry)) nextByDirectory[directory] = rawEntry;
+        nextByDirectory.set(directory, rawEntry);
         continue;
       }
 
       const rawPanel = parsedPanel.data;
       if (!rawPanel.tabs) {
         if (rawPanel.mode === 'git') {
-          nextByDirectory[directory] = {
+          nextByDirectory.set(directory, {
             ...rawPanel,
             mode: 'diff',
             activeTabId: 'diff',
@@ -247,9 +247,9 @@ export const migrateUnifiedChangesStateV37 = (state: PersistedUIStateV37Input): 
               diffScope: 'working',
               touchedAt: rawPanel.touchedAt ?? Date.now(),
             }],
-          };
+          });
         } else {
-          nextByDirectory[directory] = rawEntry;
+          nextByDirectory.set(directory, rawEntry);
         }
         continue;
       }
@@ -268,7 +268,7 @@ export const migrateUnifiedChangesStateV37 = (state: PersistedUIStateV37Input): 
       }
 
       if (gitTabIds.size === 0) {
-        nextByDirectory[directory] = rawEntry;
+        nextByDirectory.set(directory, rawEntry);
         continue;
       }
 
@@ -333,13 +333,13 @@ export const migrateUnifiedChangesStateV37 = (state: PersistedUIStateV37Input): 
           })()
         : undefined;
 
-      nextByDirectory[directory] = {
+      nextByDirectory.set(directory, {
         ...updatedRight,
         tabs: migratedTabs,
         zones: nextZones,
-      };
+      });
     }
-    state.contextPanelByDirectory = nextByDirectory;
+    state.contextPanelByDirectory = Object.fromEntries(nextByDirectory);
   }
 
   state.diffFileListMode = 'tree';
@@ -350,8 +350,7 @@ const zoneSizesSchema = z.object({
   bottom: z.number().finite().optional(),
 });
 
-const isPlainRecord = (value: unknown): value is object =>
-  z.record(z.string(), z.unknown()).safeParse(value).success;
+const plainRecordSchema = z.record(z.string(), z.unknown());
 
 export const migrateWorkspaceV43 = (state: Record<string, unknown>): void => {
   const sizesRecord = zoneSizesSchema.safeParse(state.contextZoneSizes);
@@ -453,16 +452,16 @@ export const migrateWorkspaceV43 = (state: Record<string, unknown>): void => {
   }
 
   migrateWorkStatusItemsV43(state);
-  if (!isPlainRecord(state.toolsHomeSections)) {
+  if (!plainRecordSchema.safeParse(state.toolsHomeSections).success) {
     state.toolsHomeSections = { tasks: true, recent: true };
   }
-  if (!isPlainRecord(state.toolsHomeCollapsedGroups)) {
+  if (!plainRecordSchema.safeParse(state.toolsHomeCollapsedGroups).success) {
     state.toolsHomeCollapsedGroups = { tasks: false, recent: false };
   }
-  if (!isPlainRecord(state.closedRightTabsByDirectory)) {
+  if (!plainRecordSchema.safeParse(state.closedRightTabsByDirectory).success) {
     state.closedRightTabsByDirectory = {};
   }
-  if (!isPlainRecord(state.recentFilesByDirectory)) {
+  if (!plainRecordSchema.safeParse(state.recentFilesByDirectory).success) {
     state.recentFilesByDirectory = {};
   }
 };

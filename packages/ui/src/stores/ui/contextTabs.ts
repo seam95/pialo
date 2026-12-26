@@ -25,28 +25,27 @@ export const RECENT_FILES_MAX = 5;
 export const CONTEXT_HOME_TAB_KEY = 'home';
 
 const optionalStringSchema = z.string();
+const nullableStringField = z.unknown().transform((val) => {
+  const parsed = optionalStringSchema.safeParse(val);
+  return parsed.success ? parsed.data : null;
+});
 const finiteNumberSchema = z.number().finite();
 const rawTabEntrySchema = z.object({
   mode: z.string(),
-  targetPath: z.unknown().optional(),
-  targetDirectory: z.unknown().optional(),
-  dedupeKey: z.unknown().optional(),
-  label: z.unknown().optional(),
-  sessionTitleFallback: z.unknown().optional(),
+  targetPath: nullableStringField.optional(),
+  targetDirectory: nullableStringField.optional(),
+  dedupeKey: nullableStringField.optional(),
+  label: nullableStringField.optional(),
+  sessionTitleFallback: nullableStringField.optional(),
   readOnly: z.unknown().optional(),
   stagedDiff: z.unknown().optional(),
   diffScope: z.unknown().optional(),
-  turnId: z.unknown().optional(),
+  turnId: nullableStringField.optional(),
   preview: z.unknown().optional(),
   ownerSessionId: z.unknown().optional(),
   ownerKey: z.unknown().optional(),
   touchedAt: z.unknown().optional(),
 });
-
-const asString = (value: unknown): string | null => {
-  const parsed = optionalStringSchema.safeParse(value);
-  return parsed.success ? parsed.data : null;
-};
 
 const ownerSessionIdSchema = z.string().trim().min(1);
 
@@ -212,17 +211,16 @@ export const clampContextZoneSize = (zone: ContextZone, pixels: number): number 
 );
 
 export const normalizeContextTargetPath = (value: string | null | undefined): string | null => {
-  const raw = asString(value);
-  if (raw === null) {
+  if (value == null) {
     return null;
   }
 
-  const trimmed = raw.trim();
+  const trimmed = value.trim();
   if (!trimmed) {
     return null;
   }
 
-  const path = /^(?:[\\/]|[A-Za-z]:[\\/])/.test(raw) ? raw : trimmed;
+  const path = /^(?:[\\/]|[A-Za-z]:[\\/])/.test(value) ? value : trimmed;
   return path.replace(/\\/g, '/');
 };
 
@@ -240,12 +238,11 @@ export const contextPanelModeKeepsTargetDirectory = (mode: ContextPanelMode): bo
 };
 
 const normalizeContextTabLabel = (value: string | null | undefined): string | null => {
-  const raw = asString(value);
-  if (raw === null) {
+  if (value == null) {
     return null;
   }
 
-  const trimmed = raw.trim();
+  const trimmed = value.trim();
   if (!trimmed) {
     return null;
   }
@@ -278,9 +275,8 @@ const normalizeContextPanelTabDedupeKey = (
 
   if (mode === 'file' && dedupeKey === targetPath && targetPath) return targetPath;
 
-  const rawDedupe = asString(dedupeKey);
-  if (rawDedupe !== null) {
-    const trimmed = rawDedupe.trim();
+  if (dedupeKey != null) {
+    const trimmed = dedupeKey.trim();
     if (trimmed) {
       return trimmed;
     }
@@ -318,10 +314,7 @@ export const createContextPanelTab = (descriptor: ContextPanelTabDescriptor): Co
     readOnly: descriptor.readOnly === true,
     stagedDiff: descriptor.stagedDiff === true,
     diffScope: normalizePendingDiffScope(descriptor.diffScope) ?? (descriptor.stagedDiff === true ? 'staged' : null),
-    turnId: (() => {
-      const raw = asString(descriptor.turnId);
-      return raw && raw.trim() ? raw.trim() : null;
-    })(),
+    turnId: descriptor.turnId && descriptor.turnId.trim() ? descriptor.turnId.trim() : null,
     preview: descriptor.mode === 'file' && descriptor.preview === true,
     touchedAt: Date.now(),
   };
@@ -374,14 +367,14 @@ export const sanitizeContextPanelTabs = (tabs: unknown): ContextPanelTab[] => {
       continue;
     }
 
-    const targetPath = normalizeContextTargetPath(asString(candidate.targetPath));
+    const targetPath = normalizeContextTargetPath(candidate.targetPath);
     const targetDirectory = contextPanelModeKeepsTargetDirectory(candidate.mode)
-      ? normalizeContextTargetDirectory(asString(candidate.targetDirectory))
+      ? normalizeContextTargetDirectory(candidate.targetDirectory)
       : null;
     const dedupeKey = normalizeContextPanelTabDedupeKey(
       candidate.mode,
       targetPath,
-      asString(candidate.dedupeKey),
+      candidate.dedupeKey,
     );
     const id = buildContextPanelTabID(candidate.mode, dedupeKey);
     if (!id || seen.has(id)) {
@@ -391,8 +384,7 @@ export const sanitizeContextPanelTabs = (tabs: unknown): ContextPanelTab[] => {
     seen.add(id);
     const ownerSessionId = ownerSessionIdSchema.safeParse(candidate.ownerSessionId).data
       ?? contextTabKeyOwnerSessionId(dedupeKey);
-    const rawTurn = asString(candidate.turnId);
-    const rawTurnId = rawTurn ? rawTurn.trim() : '';
+    const rawTurnId = candidate.turnId ? candidate.turnId.trim() : '';
     const parsedTouchedAt = finiteNumberSchema.safeParse(candidate.touchedAt);
     result.push({
       id,
@@ -400,8 +392,8 @@ export const sanitizeContextPanelTabs = (tabs: unknown): ContextPanelTab[] => {
       targetPath,
       targetDirectory,
       dedupeKey,
-      label: normalizeContextTabLabel(asString(candidate.label)),
-      sessionTitleFallback: normalizeContextTabLabel(asString(candidate.sessionTitleFallback)),
+      label: normalizeContextTabLabel(candidate.label),
+      sessionTitleFallback: normalizeContextTabLabel(candidate.sessionTitleFallback),
       readOnly: candidate.readOnly === true,
       stagedDiff: candidate.stagedDiff === true,
       diffScope: normalizePendingDiffScope(candidate.diffScope) ?? (candidate.stagedDiff === true ? 'staged' : null),
