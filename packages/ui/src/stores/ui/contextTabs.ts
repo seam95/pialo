@@ -292,6 +292,7 @@ export const createContextPanelTab = (descriptor: ContextPanelTabDescriptor): Co
     readOnly: descriptor.readOnly === true,
     stagedDiff: descriptor.stagedDiff === true,
     diffScope: normalizePendingDiffScope(descriptor.diffScope) ?? (descriptor.stagedDiff === true ? 'staged' : null),
+    turnId: typeof descriptor.turnId === 'string' && descriptor.turnId.trim() ? descriptor.turnId.trim() : null,
     preview: descriptor.mode === 'file' && descriptor.preview === true,
     touchedAt: Date.now(),
   };
@@ -349,6 +350,7 @@ export const sanitizeContextPanelTabs = (tabs: unknown): ContextPanelTab[] => {
       readOnly?: unknown;
       stagedDiff?: unknown;
       diffScope?: unknown;
+      turnId?: unknown;
       preview?: unknown;
       ownerSessionId?: unknown;
       ownerKey?: unknown;
@@ -387,6 +389,7 @@ export const sanitizeContextPanelTabs = (tabs: unknown): ContextPanelTab[] => {
       readOnly: candidate.readOnly === true,
       stagedDiff: candidate.stagedDiff === true,
       diffScope: normalizePendingDiffScope(candidate.diffScope) ?? (candidate.stagedDiff === true ? 'staged' : null),
+      turnId: typeof candidate.turnId === 'string' && candidate.turnId.trim() ? candidate.turnId.trim() : null,
       preview: candidate.mode === 'file' && candidate.preview === true,
       ownerSessionId,
       ownerKey: ownerKeySchema.safeParse(candidate.ownerKey).data

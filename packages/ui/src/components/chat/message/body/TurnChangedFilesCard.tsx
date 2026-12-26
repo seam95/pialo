@@ -30,7 +30,7 @@ const repoRelativePath = (directory: string, file: string): string => (
     getRelativeFilePath(toAbsoluteFilePath(directory, file), directory) || file
 );
 
-export const TurnChangedFilesCard = React.memo(({ files, directory }: { files?: TurnChangedFile[]; directory: string | undefined }) => {
+export const TurnChangedFilesCard = React.memo(({ files, directory, turnId = null }: { files?: TurnChangedFile[]; directory: string | undefined; turnId?: string | null }) => {
     const { t } = useI18n();
     const mobileActions = useMobileAppActions();
     const isGitRepo = useIsGitRepo(directory || null) !== false;
@@ -73,8 +73,8 @@ export const TurnChangedFilesCard = React.memo(({ files, directory }: { files?: 
             mobileActions.openChanges({});
             return;
         }
-        ui.openContextPanelTab(directory, { mode: 'diff', diffScope: 'working' });
-    }, [directory, mobileActions]);
+        ui.openContextPanelTab(directory, { mode: 'diff', diffScope: 'turn', turnId: turnId ?? null });
+    }, [directory, mobileActions, turnId]);
 
     if (!files || files.length === 0) return null;
 
@@ -101,7 +101,7 @@ export const TurnChangedFilesCard = React.memo(({ files, directory }: { files?: 
                         <DiffCount added={totals.added} removed={totals.removed} className="typography-meta" />
                     ) : null}
                 </button>
-                {canOpen && isGitRepo ? (
+                {canOpen ? (
                     <Button
                         type="button"
                         variant="ghost"

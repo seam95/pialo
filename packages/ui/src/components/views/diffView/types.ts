@@ -40,6 +40,7 @@ export interface DiffViewProps {
     pinSelectedFileHeaderToTopOnNavigate?: boolean;
     showOpenInEditorAction?: boolean;
     diffScope?: DiffScope | null;
+    turnId?: string | null;
     onDiffScopeChange?: (scope: PendingDiffScope) => void;
     targetFilePath?: string | null;
     flushContent?: boolean;

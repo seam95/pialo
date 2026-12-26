@@ -77,7 +77,11 @@ export interface SummarizeLiveActivityOptions {
     includePiExploration?: boolean;
 }
 
-function countPatch(patch: string | undefined): { additions: number; deletions: number } | undefined {
+export const filePatchSchema = fileSchema;
+export const toolMetadataPatchSchema = metadataSchema;
+export const toolInputPathSchema = inputSchema;
+
+export function countPatch(patch: string | undefined): { additions: number; deletions: number } | undefined {
     if (!patch) return undefined;
     let additions = 0;
     let deletions = 0;

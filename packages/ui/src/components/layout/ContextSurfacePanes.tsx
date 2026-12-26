@@ -189,6 +189,7 @@ export const ContextSurfacePanes: React.FC = () => {
       targetDirectory: diffActiveTab.targetDirectory,
       stagedDiff: nextScope === 'staged',
       diffScope: nextScope,
+      turnId: nextScope === 'turn' ? diffActiveTab.turnId ?? null : null,
     });
   }, [diffActiveTab, directoryKey, openContextPanelTab]);
 
@@ -283,6 +284,7 @@ export const ContextSurfacePanes: React.FC = () => {
                   pinSelectedFileHeaderToTopOnNavigate
                   showOpenInEditorAction
                   diffScope={tab.diffScope ?? (tab.stagedDiff ? 'staged' : null)}
+                  turnId={tab.turnId ?? null}
                   onDiffScopeChange={handleDiffScopeChange}
                   targetFilePath={tab.targetPath}
                   flushContent

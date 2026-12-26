@@ -56,7 +56,7 @@ beforeEach(async () => {
     await act(async () => {
         root.render(
             <I18nProvider>
-                <TurnChangedFilesCard files={files} directory="/workspace/app" />
+                <TurnChangedFilesCard files={files} directory="/workspace/app" turnId="turn-42" />
             </I18nProvider>,
         );
     });
@@ -117,7 +117,10 @@ test('opens the changes list from the header and the file itself when it is no l
 
         const headerButton = buttonsOf(host).find((button) => button.getAttribute('aria-label') === 'Open changes');
         await click(headerButton!);
-        expect(contextTabs()?.find((tab) => tab.mode === 'diff')?.targetPath).toBeNull();
+        const diffTab = contextTabs()?.find((tab) => tab.mode === 'diff');
+        expect(diffTab?.targetPath).toBeNull();
+        expect(diffTab?.diffScope).toBe('turn');
+        expect(diffTab?.turnId).toBe('turn-42');
     } finally {
         useUIStore.setState(originalState);
     }

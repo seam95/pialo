@@ -25,9 +25,9 @@ import type { RenderRow, ToggleTurnActivity, TurnEntry } from './types';
 import { useTurnMessageRenderer, type TurnRendererInput } from './useTurnMessageRenderer';
 import { isSameTurnMessageRow, turnMessageState } from './turnMessageRows';
 
-const SyncEffectiveChangedFilesCard = ({ files }: { files: TurnChangedFile[] }) => {
+const SyncEffectiveChangedFilesCard = ({ files, turnId }: { files: TurnChangedFile[]; turnId: string }) => {
     const effectiveDirectory = useEffectiveDirectory();
-    return <TurnChangedFilesCard files={files} directory={effectiveDirectory} />;
+    return <TurnChangedFilesCard files={files} directory={effectiveDirectory} turnId={turnId} />;
 };
 
 const resolveLiveGroupMessages = (
@@ -54,7 +54,7 @@ const resolveLiveGroupMessages = (
     return groupMembersToMessages(members, infoById);
 };
 
-const TurnChangedFilesRow = React.memo(({ files }: { files: TurnChangedFile[] }) => {
+const TurnChangedFilesRow = React.memo(({ files, turnId }: { files: TurnChangedFile[]; turnId: string }) => {
     const chatSurfaceMode = useChatSurfaceMode();
     const transcriptDirectory = useChatTranscriptDirectory();
     const hasSyncRuntime = React.useContext(SyncRuntimeContext) !== null;
@@ -62,9 +62,9 @@ const TurnChangedFilesRow = React.memo(({ files }: { files: TurnChangedFile[] })
     return (
         <div className="chat-message-column mt-2 mb-1">
             {transcriptDirectory || !hasSyncRuntime ? (
-                <TurnChangedFilesCard files={files} directory={transcriptDirectory ?? undefined} />
+                <TurnChangedFilesCard files={files} directory={transcriptDirectory ?? undefined} turnId={turnId} />
             ) : (
-                <SyncEffectiveChangedFilesCard files={files} />
+                <SyncEffectiveChangedFilesCard files={files} turnId={turnId} />
             )}
         </div>
     );
@@ -161,7 +161,7 @@ const TurnRowView = ({
             </div>
         );
     } else if (row.kind === 'turn-changed-files') {
-        content = <TurnChangedFilesRow files={row.files} />;
+        content = <TurnChangedFilesRow files={row.files} turnId={turn.turnId} />;
     } else {
         const message = turnMessageState(turn, rendererInput.activeStreamingMessageId).assistantById.get(row.messageId);
         if (message) {

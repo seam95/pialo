@@ -122,6 +122,7 @@ export const AssistantTurnFooter = ({
                             <TurnChangedFilesCard
                                 files={turnGroupingContext?.changedFiles}
                                 directory={directory}
+                                turnId={turnGroupingContext?.turnId ?? null}
                             />
                         ) : null}
                         <MobileOverlayPanel

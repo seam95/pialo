@@ -1,11 +1,14 @@
 import React from 'react';
+import { extractTurnDiffSnapshot } from '@/components/chat/lib/turns/turnDiffSnapshot';
+import type { ChatMessageEntry } from '@/components/chat/lib/turns/types';
 import { useI18n } from '@/lib/i18n';
 import { piClient } from '@/lib/pi/client';
 import type { Message } from '@/lib/pi/model';
-import { useSessionMessagesSelector, useSessionStatus } from '@/sync/sync-context';
+import { useSessionMessageRecords, useSessionMessagesSelector, useSessionStatus } from '@/sync/sync-context';
 import type { TurnSnapshotDiff } from './turnSnapshotDiff';
 
 const EMPTY_DIFFS: TurnSnapshotDiff[] = [];
+const EMPTY_FILES: string[] = [];
 
 const selectTranscriptKey = (messages: Message[]): string => {
     const last = messages[messages.length - 1];
@@ -14,8 +17,48 @@ const selectTranscriptKey = (messages: Message[]): string => {
     return `${last.id}:${completed}`;
 };
 
+const pickTurnMessages = (
+    records: readonly ChatMessageEntry[],
+    requestedTurnId: string | null | undefined,
+): { messages: ChatMessageEntry[]; isLatestTurn: boolean; resolvedTurnId: string | null } => {
+    const turns: Array<{ turnId: string; assistantMessages: ChatMessageEntry[] }> = [];
+    let current: { turnId: string; assistantMessages: ChatMessageEntry[] } | null = null;
+    for (const record of records) {
+        if (record.info.role === 'user') {
+            current = { turnId: record.info.id, assistantMessages: [] };
+            turns.push(current);
+            continue;
+        }
+        if (record.info.role === 'assistant') {
+            if (!current) {
+                current = { turnId: record.info.id, assistantMessages: [] };
+                turns.push(current);
+            }
+            current.assistantMessages.push(record);
+        }
+    }
+    if (turns.length === 0) return { messages: [], isLatestTurn: true, resolvedTurnId: requestedTurnId ?? null };
+    if (requestedTurnId) {
+        const index = turns.findIndex((turn) => (
+            turn.turnId === requestedTurnId
+            || turn.assistantMessages.some((msg) => msg.info.id === requestedTurnId)
+        ));
+        if (index !== -1) {
+            return {
+                messages: turns[index].assistantMessages,
+                isLatestTurn: index === turns.length - 1,
+                resolvedTurnId: turns[index].turnId,
+            };
+        }
+        return { messages: [], isLatestTurn: false, resolvedTurnId: requestedTurnId };
+    }
+    const latest = turns[turns.length - 1];
+    return { messages: latest.assistantMessages, isLatestTurn: true, resolvedTurnId: latest.turnId };
+};
+
 type LastTurnDiff = {
     diffs: TurnSnapshotDiff[];
+    unverifiedFiles: string[];
     count: number | null;
     loaded: boolean;
     settled: boolean;
@@ -26,12 +69,24 @@ type LastTurnDiff = {
 export function useLastTurnDiff(
     sessionId: string | null,
     directory: string | undefined,
-    { enabled, live }: { enabled: boolean; live: boolean },
+    { enabled, live, turnId = null }: { enabled: boolean; live: boolean; turnId?: string | null },
 ): LastTurnDiff {
     const { t } = useI18n();
     const transcriptKey = useSessionMessagesSelector(enabled ? sessionId ?? '' : '', directory, selectTranscriptKey);
+    const records = useSessionMessageRecords(enabled ? sessionId ?? '' : '', directory, { enabled: Boolean(enabled && sessionId) });
     const statusType = useSessionStatus(enabled ? sessionId ?? '' : '', directory)?.type;
     const running = statusType !== undefined && statusType !== 'idle';
+
+    const selectedTurn = React.useMemo(
+        () => pickTurnMessages(records as readonly ChatMessageEntry[], turnId),
+        [records, turnId],
+    );
+    const fallbackExtraction = React.useMemo(
+        () => (directory ? extractTurnDiffSnapshot(selectedTurn.messages, directory, selectedTurn.resolvedTurnId) : { diffs: EMPTY_DIFFS, unverifiedFiles: EMPTY_FILES, turnId: selectedTurn.resolvedTurnId }),
+        [directory, selectedTurn.messages, selectedTurn.resolvedTurnId],
+    );
+
+    const shouldQueryHostLatest = Boolean(enabled && sessionId && selectedTurn.isLatestTurn && (!running || live));
     const [result, setResult] = React.useState<{ sessionId: string; readKey: string; diffs: TurnSnapshotDiff[] } | null>(null);
     const [failure, setFailure] = React.useState<{ sessionId: string; message: string } | null>(null);
     const [attempt, nextAttempt] = React.useReducer((value: number) => value + 1, 0);
@@ -43,7 +98,7 @@ export function useLastTurnDiff(
     const readKey = JSON.stringify([attempt, running, transcriptKey]);
 
     React.useEffect(() => {
-        if (!enabled || !sessionId || waiting) return;
+        if (!shouldQueryHostLatest || !sessionId) return;
         let cancelled = false;
         void piClient.getSessionTurnDiff(sessionId, { directory })
             .then((files) => {
@@ -69,16 +124,32 @@ export function useLastTurnDiff(
         return () => {
             cancelled = true;
         };
-    }, [directory, enabled, readKey, sessionId, t, waiting]);
+    }, [directory, readKey, sessionId, shouldQueryHostLatest, t]);
+
+    if (!selectedTurn.isLatestTurn) {
+        return {
+            diffs: fallbackExtraction.diffs,
+            unverifiedFiles: fallbackExtraction.unverifiedFiles,
+            count: fallbackExtraction.diffs.length,
+            loaded: true,
+            settled: true,
+            error: null,
+            retry,
+        };
+    }
 
     const own = result && result.sessionId === sessionId ? result : null;
-    const diffs = own?.diffs ?? EMPTY_DIFFS;
-    const error = failure && failure.sessionId === sessionId ? failure.message : null;
+    const hostDiffs = own?.diffs ?? EMPTY_DIFFS;
+    const useFallback = hostDiffs.length === 0 && (fallbackExtraction.diffs.length > 0 || fallbackExtraction.unverifiedFiles.length > 0);
+    const diffs = useFallback ? fallbackExtraction.diffs : hostDiffs;
+    const unverifiedFiles = useFallback ? fallbackExtraction.unverifiedFiles : EMPTY_FILES;
+    const error = !useFallback && failure && failure.sessionId === sessionId ? failure.message : null;
     return {
         diffs,
-        count: own && !waiting ? diffs.length : null,
-        loaded: own !== null,
-        settled: own !== null && own.readKey === readKey,
+        unverifiedFiles,
+        count: (own && !waiting) || useFallback ? diffs.length : null,
+        loaded: own !== null || useFallback,
+        settled: (own !== null && own.readKey === readKey) || useFallback,
         error,
         retry,
     };

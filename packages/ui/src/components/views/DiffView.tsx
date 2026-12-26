@@ -10,6 +10,7 @@ import { findDiffScrollAnchor, type DiffScrollAnchor } from './diffScrollAnchor'
 import { useI18n } from '@/lib/i18n';
 import { useSessionUIStore } from '@/sync/session-ui-store';
 import { useDiffViewComparisons } from './diffView/useDiffViewComparisons';
+import { TurnDiffEvidenceBanner } from './diffView/TurnDiffEvidenceBanner';
 import { useDiffViewStackedViewport } from './diffView/useDiffViewStackedViewport';
 import { useDiffViewRefresh } from './diffView/useDiffViewRefresh';
 import { useDiffViewNavigation } from './diffView/useDiffViewNavigation';
@@ -62,6 +63,7 @@ export const DiffView: React.FC<DiffViewProps> = ({
     pinSelectedFileHeaderToTopOnNavigate = false,
     showOpenInEditorAction = false,
     diffScope = 'all',
+    turnId = null,
     onDiffScopeChange,
     targetFilePath = null,
     flushContent = false,
@@ -197,7 +199,7 @@ export const DiffView: React.FC<DiffViewProps> = ({
     }, []);
 
     const {
-        lastTurnDiffs, turnFileCount, turnDiffLoaded, turnDiffSettled, turnDiffError, retryTurnDiff, lastTurnDiffData,
+        lastTurnDiffs, turnUnverifiedFiles, turnFileCount, turnDiffLoaded, turnDiffSettled, turnDiffError, retryTurnDiff, lastTurnDiffData,
         workspaceFileCount, workingFileCount, stagedFileCount, stagedFileEntries, unstagedFileEntries,
         currentBranch, commitComparison, selectedCommitHash, branches,
         setBaseOverride, clearBaseOverride, qualifiedBranchBase, branchBaseSource, isBranchBaseResolved,
@@ -207,7 +209,7 @@ export const DiffView: React.FC<DiffViewProps> = ({
     } = useDiffViewComparisons({
         currentSessionId, rootDirectory: rootDirectory ?? undefined, visible, activeDiffScope, status,
         effectiveDirectory: effectiveDirectory ?? undefined, setActiveDiffScope, onDiffScopeChange,
-        fetchBranches, git, isGitRepo, diffScope, expandedFiles, t,
+        fetchBranches, git, isGitRepo, diffScope, turnId, expandedFiles, t,
     });
 
     const isWorkspaceGroupedStacked = workspaceModeActive && isGitRepo === true && !isTreeMode;
@@ -569,7 +571,7 @@ export const DiffView: React.FC<DiffViewProps> = ({
             <div ref={fileTreeLayoutRef} className={cn('flex min-w-0 flex-1 min-h-0 h-full', flushContent ? 'gap-0' : 'gap-3 px-3 pb-3 pt-2')}>
                 {isTreeMode && (
                     <>
-                        <section className="flex max-w-[50%] flex-shrink-0 flex-col min-h-0" style={{ width: `${fileTreeWidth}px` }}>
+                        <section className="flex max-w-[50%] flex-shrink-0 flex-col min-h-0 @max-[559px]/diff-view:hidden" style={{ width: `${fileTreeWidth}px` }}>
                             {workspaceModeActive && isGitRepo === true ? (
                                 <WorkspaceChangesSidebar
                                     controller={gitController}
@@ -589,7 +591,7 @@ export const DiffView: React.FC<DiffViewProps> = ({
                             onPointerDown={handleFileTreeResizeStart}
                             onKeyDown={handleFileTreeResizeKey}
                             className={cn(
-                                'relative w-px shrink-0 cursor-col-resize bg-[var(--interactive-border)]/40',
+                                'relative w-px shrink-0 cursor-col-resize bg-[var(--interactive-border)]/40 @max-[559px]/diff-view:hidden',
                                 'before:absolute before:inset-y-0 before:-inset-s-1 before:-inset-e-1 before:content-[\'\']',
                                 'hover:bg-interactive-selection focus-visible:bg-interactive-selection focus-visible:outline-none',
                                 draggingFileTree && 'bg-interactive-selection'
@@ -789,7 +791,7 @@ export const DiffView: React.FC<DiffViewProps> = ({
     );
 
     return (
-        <div ref={diffRootRef} data-find-surface="" className="flex h-full flex-col overflow-hidden bg-background">
+        <div ref={diffRootRef} data-find-surface="" className="@container/diff-view flex h-full flex-col overflow-hidden bg-background">
             <DiffViewToolbar
                 hasFiles={changedFiles.length > 0}
                 isMobileLayout={isMobileLayout}
@@ -928,6 +930,17 @@ export const DiffView: React.FC<DiffViewProps> = ({
                     onResolveWithAI={gitController.handleResolveWithAIFromBanner}
                     conflictCount={gitController.conflictCount}
                     isLoading={gitController.isLoading}
+                />
+            ) : null}
+            {activeDiffScope === 'turn' ? (
+                <TurnDiffEvidenceBanner
+                    unverifiedFiles={turnUnverifiedFiles}
+                    empty={turnDiffLoaded && changedFiles.length === 0}
+                    isGitRepo={isGitRepo === true}
+                    onSwitchToWorking={isGitRepo === true ? () => {
+                        setActiveDiffScope('working');
+                        onDiffScopeChange?.('working');
+                    } : undefined}
                 />
             ) : null}
             {renderContent()}

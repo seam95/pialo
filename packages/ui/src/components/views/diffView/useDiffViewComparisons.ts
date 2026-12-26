@@ -37,20 +37,22 @@ interface DiffViewComparisonsOptions {
     visible: boolean;
     onDiffScopeChange: DiffViewProps['onDiffScopeChange'];
     diffScope: DiffScope | null;
+    turnId?: string | null;
 }
 
 export function useDiffViewComparisons({
     currentSessionId, rootDirectory, visible, activeDiffScope, status, effectiveDirectory, setActiveDiffScope,
-    onDiffScopeChange, fetchBranches, git, isGitRepo, diffScope, expandedFiles, t,
+    onDiffScopeChange, fetchBranches, git, isGitRepo, diffScope, turnId = null, expandedFiles, t,
 }: DiffViewComparisonsOptions) {
     const {
         diffs: lastTurnDiffs,
+        unverifiedFiles: turnUnverifiedFiles,
         count: turnFileCount,
         loaded: turnDiffLoaded,
         settled: turnDiffSettled,
         error: turnDiffError,
         retry: retryTurnDiff,
-    } = useLastTurnDiff(currentSessionId, rootDirectory ?? undefined, { enabled: visible, live: activeDiffScope === 'turn' });
+    } = useLastTurnDiff(currentSessionId, rootDirectory ?? undefined, { enabled: visible, live: activeDiffScope === 'turn', turnId });
 
     const lastTurnDiffData = React.useMemo(() => {
         const map = new Map<string, DiffData>();
@@ -299,7 +301,7 @@ export function useDiffViewComparisons({
     );
 
     return {
-        lastTurnDiffs, turnFileCount, turnDiffLoaded, turnDiffSettled, turnDiffError, retryTurnDiff, lastTurnDiffData,
+        lastTurnDiffs, turnUnverifiedFiles, turnFileCount, turnDiffLoaded, turnDiffSettled, turnDiffError, retryTurnDiff, lastTurnDiffData,
         workspaceFileCount, workingFileCount, stagedFileCount, stagedFileEntries, unstagedFileEntries,
         currentBranch, commitComparison, selectedCommitHash, branches,
         setBaseOverride, clearBaseOverride, qualifiedBranchBase, branchBaseSource, isBranchBaseResolved,

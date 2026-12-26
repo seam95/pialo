@@ -42,6 +42,7 @@ export type ContextPanelTab = {
   readOnly: boolean;
   stagedDiff: boolean;
   diffScope: PendingDiffScope | null;
+  turnId?: string | null;
   preview: boolean;
   ownerSessionId: string | null;
   ownerKey: string | null;
@@ -58,6 +59,7 @@ export type ContextPanelTabDescriptor = {
   readOnly?: boolean;
   stagedDiff?: boolean;
   diffScope?: PendingDiffScope | null;
+  turnId?: string | null;
   preview?: boolean;
   ownerSessionId?: string | null;
   ownerKey?: string | null;
