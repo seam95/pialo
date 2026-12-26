@@ -243,6 +243,10 @@ CodeMirror's measurement phase reads gutter and visible widths for unwrapped wid
 
 React owns stable thumb elements while the binding owns their attributes and styles, avoiding React renders during scrolling. Cached conversions keep the scroll path to offset reads and transform writes; a read-before-write pass coalesces signals, resize callbacks measure immediately while layout is current, and writes skip unchanged values because `:has()` gutter styles invalidate even on redundant hidden writes. 滑块位移按设备像素取整，并以数值缓存上一次写入位置（因为浏览器回读 `style.transform` 会重新序列化字符串），只有当位移跨过至少一个设备像素时才写入 `transform`，减少长会话滚动时不必要的重排与分层。
 
+### 为什么滚动条视觉胶囊画在 `::before` 里，颜色由 `--foreground` 混出
+
+外层滑块元素固定保持 10px 透明点击热区并接收 `translate3d` 位移，视觉胶囊放到禁用指针事件的 `::before` 伪元素上，静止时以 `scaleX(0.6667)` / `scaleY(0.6667)` 显示 4px 细全圆角条，悬停或拖拽时通过 `transform` 平滑展开到 6px。此前直接切换 `border-width` 没有动画，悬停那一帧会突然变粗；且额外叠的 `opacity: 0.8` 和 `index.css` 深色模式下覆盖的硬编码暖灰会与 `design-system.css` 打架。现在 `--tr-scrollbar-thumb`、`-hover` 和 `-active` 统一在 `design-system.css` 由 `--foreground` 混出并覆盖覆盖式、原生兜底与终端三套滚动条；终端外层轨道保留 `top: 4px; bottom: 4px;` 以对齐 `CONTENT_PADDING` 的行程计算。
+
 ### Why scroll shadows have a hook outside their wrapper
 
 The virtualized chat list owns its scroll element, so it cannot hand that element to a `ScrollShadow` wrapper. The shared hook keeps that path and the wrapper's fades consistent.

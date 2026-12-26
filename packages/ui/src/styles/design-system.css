@@ -14,10 +14,9 @@
     --tr-wco-right-inset: 0px;
     --tr-wco-titlebar-height: 0px;
     --ui-regular-font-weight: 400;
-    /* Quiet at rest so a long scroll track does not read as a divider; the
-       hover state still gives a grab target clear contrast. */
-    --tr-scrollbar-thumb: rgb(22 22 22 / 0.16);
-    --tr-scrollbar-thumb-hover: rgb(22 22 22 / 0.32);
+    --tr-scrollbar-thumb: color-mix(in srgb, var(--foreground) 15%, transparent);
+    --tr-scrollbar-thumb-hover: color-mix(in srgb, var(--foreground) 30%, transparent);
+    --tr-scrollbar-thumb-active: color-mix(in srgb, var(--foreground) 44%, transparent);
     --padding-scale: 1;
     /* Solid high-contrast floating surfaces (no heavy backdrop blur). */
     --tr-glass-blur: 0px;
@@ -122,8 +121,9 @@
   }
 
   .dark {
-    --tr-scrollbar-thumb: rgb(255 255 255 / 0.16);
-    --tr-scrollbar-thumb-hover: rgb(255 255 255 / 0.32);
+    --tr-scrollbar-thumb: color-mix(in srgb, var(--foreground) 18%, transparent);
+    --tr-scrollbar-thumb-hover: color-mix(in srgb, var(--foreground) 34%, transparent);
+    --tr-scrollbar-thumb-active: color-mix(in srgb, var(--foreground) 48%, transparent);
     --tr-tile-tone: 3.5%;
     --tr-tile-inset-tone: 5.5%;
     --tr-edge-strong: color-mix(in srgb, var(--foreground) 18%, transparent);

@@ -962,25 +962,25 @@ svg.animate-spin {
 
 *::-webkit-scrollbar-thumb {
   background: var(--tr-scrollbar-thumb);
-  border-radius: 6px;
-  border: 2px solid transparent;
+  border-radius: 9999px;
+  border: 3px solid transparent;
   background-clip: padding-box;
 }
 
 *::-webkit-scrollbar-thumb:hover {
   background: var(--tr-scrollbar-thumb-hover);
+  border-width: 2px;
+  background-clip: padding-box;
+}
+
+*::-webkit-scrollbar-thumb:active {
+  background: var(--tr-scrollbar-thumb-active);
+  border-width: 2px;
   background-clip: padding-box;
 }
 
 .dark {
   color-scheme: dark;
-  --tr-scrollbar-thumb: oklch(0.6 0.02 80 / 0.18);
-  --tr-scrollbar-thumb-hover: oklch(0.6 0.02 80 / 0.36);
-}
-
-[data-scrollbar="chat"]::-webkit-scrollbar-thumb {
-  border: 2px solid transparent;
-  background-clip: padding-box;
 }
 
 *::-webkit-scrollbar-corner {
@@ -1015,64 +1015,8 @@ svg.animate-spin {
   scrollbar-gutter: stable both-edges;
 }
 
-html:not(.dark) .chat-scroll {
-  color-scheme: dark;
-}
-
 .chat-scroll[data-scroll-paused] > * {
   pointer-events: none;
-}
-
-[data-scrollbar="chat"]::-webkit-scrollbar {
-  width: 10px !important;
-  height: 10px !important;
-  background: transparent !important;
-  -webkit-appearance: none;
-}
-
-[data-scrollbar="chat"].chat-scroll::-webkit-scrollbar,
-.chat-scroll::-webkit-scrollbar {
-  width: 10px !important;
-  height: 10px !important;
-}
-
-[data-scrollbar="chat"]::-webkit-scrollbar-track {
-  background: transparent !important;
-}
-
-[data-scrollbar="chat"].chat-scroll::-webkit-scrollbar-track,
-.chat-scroll::-webkit-scrollbar-track {
-  background: transparent !important;
-}
-
-[data-scrollbar="chat"]::-webkit-scrollbar-thumb {
-  background: var(--tr-scrollbar-thumb) !important;
-  border-radius: 6px;
-  border: 2px solid transparent;
-  background-clip: padding-box;
-}
-
-[data-scrollbar="chat"].chat-scroll::-webkit-scrollbar-thumb,
-.chat-scroll::-webkit-scrollbar-thumb {
-  background: var(--tr-scrollbar-thumb) !important;
-  border-radius: 6px;
-  border: 2px solid transparent;
-  background-clip: padding-box;
-}
-
-[data-scrollbar="chat"]::-webkit-scrollbar-thumb:hover {
-  background: var(--tr-scrollbar-thumb-hover) !important;
-  background-clip: padding-box;
-}
-
-[data-scrollbar="chat"].chat-scroll::-webkit-scrollbar-thumb:hover,
-.chat-scroll::-webkit-scrollbar-thumb:hover {
-  background: var(--tr-scrollbar-thumb-hover) !important;
-  background-clip: padding-box;
-}
-
-[data-scrollbar="chat"]::-webkit-scrollbar-corner {
-  background: transparent !important;
 }
 
 /* While the user drags a column beside the chat to a new width
@@ -1131,10 +1075,6 @@ html:not(.dark) .chat-scroll {
   height: 0 !important;
 }
 
-.dark * {
-  scrollbar-color: oklch(0.6 0.02 80 / 0.3) transparent;
-}
-
 /* Overlay scrollbar styling (custom thumb) */
 /* Every overlay scroller reserves the thumb's room up front, whether or not
    its content overflows now: a list that crosses the threshold (projects
@@ -1155,7 +1095,7 @@ html:not(.dark) .chat-scroll {
   inset: 0;
   pointer-events: none;
   opacity: 0;
-  transition: opacity 0.2s ease;
+  transition: opacity 220ms cubic-bezier(0.22, 1, 0.36, 1);
   /* Above sticky zone headers (z-20) — the thumb must never dive under
      a stuck sidebar header while scrolling. */
   z-index: 30;
@@ -1163,53 +1103,72 @@ html:not(.dark) .chat-scroll {
 
 .overlay-scrollbar[data-visible="true"] {
   opacity: 1;
+  transition: opacity 120ms ease-out;
 }
 
-/* The thumb is drawn 4px thick (6px under the pointer) inside a 10px hit
-   area: transparent borders on its long sides take the grab, and the fill
-   stops at the padding box. */
 .overlay-scrollbar__thumb {
   pointer-events: none;
   position: absolute;
   box-sizing: border-box;
-  width: 10px;
-  border: 0 solid transparent;
-  border-inline-width: 3px;
-  background: var(--tr-scrollbar-thumb);
-  background-clip: padding-box;
-  border-radius: 9999px;
-  opacity: 0.8;
-  transition: background-color 0.15s ease, opacity 0.15s ease;
+  margin: 0;
+  background: transparent;
   will-change: transform;
+}
+
+.overlay-scrollbar__thumb::before {
+  content: "";
+  position: absolute;
+  border-radius: 9999px;
+  background: var(--tr-scrollbar-thumb);
+  transform-origin: center;
+  pointer-events: none;
+  transition:
+    transform 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 160ms ease;
 }
 
 .overlay-scrollbar[data-visible="true"] .overlay-scrollbar__thumb {
   pointer-events: auto;
 }
 
-.overlay-scrollbar__thumb:hover,
-.overlay-scrollbar__thumb:active {
+.overlay-scrollbar__thumb:hover::before {
   background: var(--tr-scrollbar-thumb-hover);
-  background-clip: padding-box;
-  border-inline-width: 2px;
-  opacity: 1;
+}
+
+.overlay-scrollbar__thumb:active::before {
+  background: var(--tr-scrollbar-thumb-active);
+}
+
+.overlay-scrollbar__thumb--vertical {
+  width: 10px;
+}
+
+.overlay-scrollbar__thumb--vertical::before {
+  inset-block: 0;
+  right: 2px;
+  width: 6px;
+  transform: scaleX(0.6667);
+}
+
+.overlay-scrollbar__thumb--vertical:hover::before,
+.overlay-scrollbar__thumb--vertical:active::before {
+  transform: scaleX(1);
 }
 
 .overlay-scrollbar__thumb--horizontal {
   height: 10px;
-  border-inline-width: 0;
-  border-block-width: 3px;
-  margin: 0;
 }
 
-.overlay-scrollbar__thumb--horizontal:hover,
-.overlay-scrollbar__thumb--horizontal:active {
-  border-inline-width: 0;
-  border-block-width: 2px;
+.overlay-scrollbar__thumb--horizontal::before {
+  inset-inline: 0;
+  bottom: 2px;
+  height: 6px;
+  transform: scaleY(0.6667);
 }
 
-.overlay-scrollbar__thumb--vertical {
-  margin: 0;
+.overlay-scrollbar__thumb--horizontal:hover::before,
+.overlay-scrollbar__thumb--horizontal:active::before {
+  transform: scaleY(1);
 }
 
 /* The collapsed session sidebar sliding out over the chat on hover
@@ -2948,26 +2907,55 @@ textarea[data-terminal-hidden-input="true"]::placeholder {
 .terminal-viewport-container .tr-terminal-scrollbar {
   position: absolute;
   top: 4px;
-  right: 1px;
+  right: 0;
   bottom: 4px;
   z-index: 1;
-  width: 8px;
+  width: 10px;
   cursor: default;
   touch-action: none;
 }
 
 .terminal-viewport-container .tr-terminal-scrollbar-thumb {
   position: absolute;
-  left: 1px;
-  right: 1px;
+  left: 0;
+  right: 0;
   top: 0;
-  border-radius: 3px;
-  background: var(--tr-scrollbar-thumb);
-  transition: background-color 120ms ease-out;
+  background: transparent;
 }
 
-.terminal-viewport-container .tr-terminal-scrollbar:hover .tr-terminal-scrollbar-thumb {
+.terminal-viewport-container .tr-terminal-scrollbar-thumb::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  right: 2px;
+  width: 6px;
+  border-radius: 9999px;
+  background: var(--tr-scrollbar-thumb);
+  transform: scaleX(0.6667);
+  transform-origin: center;
+  pointer-events: none;
+  transition:
+    transform 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 160ms ease;
+}
+
+.terminal-viewport-container .tr-terminal-scrollbar:hover .tr-terminal-scrollbar-thumb::before {
   background: var(--tr-scrollbar-thumb-hover);
+  transform: scaleX(1);
+}
+
+.terminal-viewport-container .tr-terminal-scrollbar:active .tr-terminal-scrollbar-thumb::before {
+  background: var(--tr-scrollbar-thumb-active);
+  transform: scaleX(1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .overlay-scrollbar,
+  .overlay-scrollbar[data-visible="true"],
+  .overlay-scrollbar__thumb::before,
+  .terminal-viewport-container .tr-terminal-scrollbar-thumb::before {
+    transition: none;
+  }
 }
 
 /* Mobile Terminal Optimizations */
