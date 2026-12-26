@@ -4,7 +4,9 @@ import { readBackgroundShellIDFromMetadata, readShellCancellation, type RunningS
 import type { SessionResourcesSnapshot, SessionStateRecord, WireBackgroundCommand } from '@pialo/contracts';
 import type { SyncEvent } from '@/lib/pi/events';
 import { normalizeProjectPath } from '@/lib/projectResolution';
+import { isSubagentChildSession } from '@/lib/chat/subagentList';
 import { useGlobalSessionsStore } from '@/stores/useGlobalSessionsStore';
+import { useBackgroundImagesStore } from './background-images';
 import { runBackgroundNetworkTask } from '@/lib/background-network';
 import {
   applyBackgroundSubagentResources,
@@ -300,6 +302,79 @@ export const backgroundShellsOfSessions = (
     if (shell.background && sessionIds.has(shell.sessionID)) shells.push(shell);
   }
   return shells.sort((left, right) => left.startedAt - right.startedAt || left.id.localeCompare(right.id));
+};
+
+export type BackgroundTaskEntry = {
+  id: string;
+  kind: 'background_command' | 'shell' | 'image';
+  ownerSessionId: string;
+  command: string;
+  description?: string;
+  status: 'running' | 'completed' | 'failed' | 'stopped';
+  startedAt: number;
+  endedAt?: number;
+  directory?: string;
+};
+
+export const sessionTreeBackgroundTasks = (rootSessionId: string): BackgroundTaskEntry[] => {
+  if (!rootSessionId) return [];
+  const entityById = useGlobalSessionsStore.getState().entityById;
+  const parentOf = (id: string): string | undefined => {
+    const session = entityById.get(id);
+    return isSubagentChildSession(session) ? session?.parentID ?? undefined : undefined;
+  };
+  const shellState = useBackgroundShellsStore.getState();
+  const imageState = useBackgroundImagesStore.getState();
+  const candidateSessionIds = new Set<string>();
+  for (const id of shellState.sessionIds) candidateSessionIds.add(id);
+  for (const ended of shellState.ended.values()) candidateSessionIds.add(ended.sessionID);
+  for (const id of imageState.sessionIds) candidateSessionIds.add(id);
+  const treeIds = new Set(sessionsInTree(candidateSessionIds, rootSessionId, parentOf));
+  if (treeIds.size === 0) return [];
+
+  const entries: BackgroundTaskEntry[] = [];
+  for (const shell of shellState.byId.values()) {
+    if (!shell.background || !treeIds.has(shell.sessionID)) continue;
+    entries.push({
+      id: shell.id,
+      kind: shell.source,
+      ownerSessionId: shell.sessionID,
+      command: shell.command,
+      status: 'running',
+      startedAt: shell.startedAt,
+      directory: shell.directory,
+    });
+  }
+  for (const ended of shellState.ended.values()) {
+    if (!treeIds.has(ended.sessionID)) continue;
+    entries.push({
+      id: ended.id,
+      kind: ended.source,
+      ownerSessionId: ended.sessionID,
+      command: ended.command,
+      status: ended.status === 'failed'
+        ? 'failed'
+        : ended.status === 'stopped' || ended.status === 'killed'
+          ? 'stopped'
+          : 'completed',
+      startedAt: ended.startedAt,
+      endedAt: ended.endedAt,
+      directory: ended.directory,
+    });
+  }
+  for (const image of imageState.byId.values()) {
+    if (!treeIds.has(image.sessionID)) continue;
+    entries.push({
+      id: image.id,
+      kind: 'image',
+      ownerSessionId: image.sessionID,
+      command: image.path,
+      description: image.model,
+      status: 'running',
+      startedAt: image.startedAt,
+    });
+  }
+  return entries.sort((left, right) => right.startedAt - left.startedAt || left.id.localeCompare(right.id));
 };
 
 export const useRunningShell = (shellID: string | undefined): TrackedShell | undefined => (

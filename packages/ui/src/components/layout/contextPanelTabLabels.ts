@@ -78,5 +78,9 @@ export const getTabLabel = (
     return t('contextPanel.mode.diff');
   }
 
+  if (tab.mode === 'tasks') {
+    return tab.label || t('contextPanel.mode.tasks');
+  }
+
   return getModeLabel(tab.mode, t);
 };

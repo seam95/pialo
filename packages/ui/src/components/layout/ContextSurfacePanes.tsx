@@ -1,6 +1,8 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
 import { TerminalView } from '@/components/views/TerminalView';
+import { TasksSurfaceView } from '@/components/views/tasks/TasksSurfaceView';
+import { useSessionUIStore } from '@/sync/session-ui-store';
 import { lazyWithChunkRecovery } from '@/lib/chunkLoadRecovery';
 import { loadDiffView, loadFilesView } from './contextSurfaceLoaders';
 import { ChatView } from '@/components/views/ChatView';
@@ -176,6 +178,8 @@ export const ContextSurfacePanes: React.FC = () => {
   }, [activeChatDirectory, activeChatSessionID]);
 
   const diffTabs = React.useMemo(() => visibleTabs.filter((tab) => tab.mode === 'diff'), [visibleTabs]);
+  const tasksTabs = React.useMemo(() => visibleTabs.filter((tab) => tab.mode === 'tasks'), [visibleTabs]);
+  const currentSessionId = useSessionUIStore((state) => state.currentSessionId);
   const diffActiveTab = rightActiveTab?.mode === 'diff' ? rightActiveTab : null;
   const handleDiffScopeChange = React.useCallback((nextScope: PendingDiffScope) => {
     if (!directoryKey || diffActiveTab?.mode !== 'diff') return;
@@ -285,6 +289,28 @@ export const ContextSurfacePanes: React.FC = () => {
                 />
               </ContextPanelHeaderSlotProvider>
             </React.Suspense>
+          </PortalPane>
+        );
+      }) : null}
+      {opened.right ? tasksTabs.map((tab) => {
+        const active = rightOpen && rightActiveTab?.id === tab.id;
+        const commandId = tab.dedupeKey.startsWith('task:') ? tab.dedupeKey.slice('task:'.length) : null;
+        return (
+          <PortalPane
+            key={tab.id}
+            host={bodyHosts.right}
+            active={active}
+            interactive={rightInteractive}
+            isOpen={rightOpen}
+            hidden={!rightSettledShown || !active}
+            className={cn('absolute inset-0', !active && 'hidden')}
+          >
+            <TasksSurfaceView
+              sessionId={currentSessionId}
+              directory={directoryKey || null}
+              commandId={commandId}
+              visible={active}
+            />
           </PortalPane>
         );
       }) : null}
