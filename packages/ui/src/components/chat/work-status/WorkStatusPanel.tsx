@@ -124,7 +124,7 @@ export const WorkStatusPanel: React.FC<Props> = ({ sessionId, directory, visible
         'relative my-4 ms-2 me-4 flex shrink-0 flex-col self-start overflow-hidden',
         'max-h-[calc(100%-2rem)]',
         overlay && [
-          'absolute inset-e-3 top-3 z-30 mx-0 my-0',
+          'pointer-events-auto absolute inset-e-3 top-3 z-40 mx-0 my-0',
           'max-h-[calc(100%-1.5rem)]',
         ],
         'motion-reduce:transition-none',

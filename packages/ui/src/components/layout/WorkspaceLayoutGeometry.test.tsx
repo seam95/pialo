@@ -1,0 +1,221 @@
+import React, { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { Window } from 'happy-dom';
+import { afterEach, beforeEach, describe, expect, mock, test } from 'bun:test';
+import { computeWorkspaceLayoutMode } from './MainLayout';
+import { WorkspacePaneSizer } from './WorkspacePaneSizer';
+import { MaximizedQuickComposer } from './MaximizedQuickComposer';
+import { useConfigStore } from '@/stores/useConfigStore';
+import { useInputStore } from '@/sync/input-store';
+import { useMessageQueueStore } from '@/stores/messageQueueStore';
+import { useSessionUIStore } from '@/sync/session-ui-store';
+import { I18nProvider } from '@/lib/i18n';
+
+function installHappyDom() {
+  const dom = new Window();
+  const keys = ['window', 'document', 'navigator', 'HTMLElement', 'HTMLDivElement', 'HTMLFormElement', 'HTMLInputElement', 'Element', 'Event', 'KeyboardEvent', 'MouseEvent', 'PointerEvent', 'Node', 'getComputedStyle', 'requestAnimationFrame', 'cancelAnimationFrame', 'IS_REACT_ACT_ENVIRONMENT'] as const;
+  const saved = new Map<string, PropertyDescriptor | undefined>();
+  for (const key of keys) {
+    saved.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
+  }
+  Object.defineProperty(globalThis, 'window', { configurable: true, writable: true, value: dom });
+  Object.defineProperty(globalThis, 'document', { configurable: true, writable: true, value: dom.document });
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, writable: true, value: dom.navigator });
+  Object.defineProperty(globalThis, 'HTMLElement', { configurable: true, writable: true, value: dom.HTMLElement });
+  Object.defineProperty(globalThis, 'HTMLDivElement', { configurable: true, writable: true, value: dom.HTMLDivElement });
+  Object.defineProperty(globalThis, 'HTMLFormElement', { configurable: true, writable: true, value: dom.HTMLFormElement });
+  Object.defineProperty(globalThis, 'HTMLInputElement', { configurable: true, writable: true, value: dom.HTMLInputElement });
+  Object.defineProperty(globalThis, 'Element', { configurable: true, writable: true, value: dom.Element });
+  Object.defineProperty(globalThis, 'Event', { configurable: true, writable: true, value: dom.Event });
+  Object.defineProperty(globalThis, 'KeyboardEvent', { configurable: true, writable: true, value: dom.KeyboardEvent });
+  Object.defineProperty(globalThis, 'MouseEvent', { configurable: true, writable: true, value: dom.MouseEvent });
+  Object.defineProperty(globalThis, 'PointerEvent', { configurable: true, writable: true, value: dom.PointerEvent ?? dom.MouseEvent });
+  Object.defineProperty(globalThis, 'Node', { configurable: true, writable: true, value: dom.Node });
+  Object.defineProperty(globalThis, 'getComputedStyle', { configurable: true, writable: true, value: dom.getComputedStyle.bind(dom) });
+  Object.defineProperty(globalThis, 'requestAnimationFrame', { configurable: true, writable: true, value: (cb: FrameRequestCallback) => setTimeout(() => cb(Date.now()), 0) });
+  Object.defineProperty(globalThis, 'cancelAnimationFrame', { configurable: true, writable: true, value: (id: ReturnType<typeof setTimeout>) => clearTimeout(id) });
+  Object.defineProperty(globalThis, 'IS_REACT_ACT_ENVIRONMENT', { configurable: true, writable: true, value: true });
+  return {
+    dom,
+    restore: () => {
+      for (const [key, descriptor] of saved) {
+        if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+        else Reflect.deleteProperty(globalThis, key);
+      }
+      void dom.happyDOM.abort();
+    },
+  };
+}
+
+describe('workspace narrow window protection', () => {
+  test('folds left sidebar before entering single-view at 800 px Electron minimum width', () => {
+    expect(computeWorkspaceLayoutMode({
+      viewportWidth: 800,
+      workspaceWidth: 520,
+      isSidebarOpen: true,
+      sidebarFoldedForExpandedZone: false,
+      rightToolsOpen: true,
+    })).toEqual({ shouldFoldSidebar: true, narrowSingleView: false });
+
+    expect(computeWorkspaceLayoutMode({
+      viewportWidth: 800,
+      workspaceWidth: 650,
+      isSidebarOpen: false,
+      sidebarFoldedForExpandedZone: true,
+      rightToolsOpen: true,
+    })).toEqual({ shouldFoldSidebar: false, narrowSingleView: true });
+  });
+
+  test('switches to single-view when viewport width is <= 780 px', () => {
+    expect(computeWorkspaceLayoutMode({
+      viewportWidth: 780,
+      workspaceWidth: 780,
+      isSidebarOpen: false,
+      sidebarFoldedForExpandedZone: false,
+      rightToolsOpen: false,
+    })).toEqual({ shouldFoldSidebar: false, narrowSingleView: true });
+
+    expect(computeWorkspaceLayoutMode({
+      viewportWidth: 1440,
+      workspaceWidth: 1160,
+      isSidebarOpen: true,
+      sidebarFoldedForExpandedZone: false,
+      rightToolsOpen: true,
+    })).toEqual({ shouldFoldSidebar: false, narrowSingleView: false });
+  });
+});
+
+describe('WorkspacePaneSizer', () => {
+  let env: ReturnType<typeof installHappyDom>;
+  let host: HTMLDivElement;
+  let root: Root;
+
+  beforeEach(() => {
+    env = installHappyDom();
+    host = document.createElement('div');
+    document.body.appendChild(host);
+    root = createRoot(host);
+  });
+
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    host.remove();
+    env.restore();
+  });
+
+  test('steps 20 px with arrow keys, mirrors RTL, resets on double click, and shows badge only while dragging', async () => {
+    const resized: number[] = [];
+    let resets = 0;
+
+    await act(async () => {
+      root.render(
+        <I18nProvider>
+          <div dir="ltr">
+            <WorkspacePaneSizer
+              zone="right"
+              currentSize={684}
+              minSize={330}
+              maxSize={900}
+              defaultSize={684}
+              onResize={(size) => resized.push(size)}
+              onReset={() => { resets += 1; }}
+            />
+          </div>
+        </I18nProvider>,
+      );
+    });
+
+    const sizer = host.querySelector('[data-workspace-sizer="right"]') as HTMLDivElement;
+    expect(sizer).not.toBeNull();
+    expect(host.querySelector('[data-workspace-sizer-badge]')).toBeNull();
+
+    await act(async () => {
+      sizer.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+    });
+    expect(resized.at(-1)).toBe(704);
+
+    await act(async () => {
+      sizer.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    });
+    expect(resized.at(-1)).toBe(664);
+
+    await act(async () => {
+      sizer.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    });
+    expect(resets).toBe(1);
+
+    await act(async () => {
+      root.render(
+        <I18nProvider>
+          <div dir="rtl">
+            <WorkspacePaneSizer
+              zone="right"
+              currentSize={684}
+              minSize={330}
+              maxSize={900}
+              defaultSize={684}
+              onResize={(size) => resized.push(size)}
+              onReset={() => { resets += 1; }}
+            />
+          </div>
+        </I18nProvider>,
+      );
+    });
+    const rtlSizer = host.querySelector('[data-workspace-sizer="right"]') as HTMLDivElement;
+    await act(async () => {
+      rtlSizer.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+    });
+    expect(resized.at(-1)).toBe(664);
+  });
+});
+
+describe('MaximizedQuickComposer', () => {
+  let env: ReturnType<typeof installHappyDom>;
+  let host: HTMLDivElement;
+  let root: Root;
+
+  beforeEach(() => {
+    env = installHappyDom();
+    host = document.createElement('div');
+    document.body.appendChild(host);
+    root = createRoot(host);
+    useInputStore.setState({ pendingInputText: 'hello world', attachedFiles: [] });
+    useConfigStore.setState({ currentProviderId: 'anthropic', currentModelId: 'claude-sonnet', currentVariant: '' });
+    useMessageQueueStore.setState({ followUpBehavior: 'queue' });
+  });
+
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    host.remove();
+    env.restore();
+  });
+
+  test('creates a session when draft is empty, sends message, clears draft, and calls onSent', async () => {
+    const createSession = mock(async () => ({ id: 'ses-new', directory: '/repo' }));
+    const sendMessage = mock(async () => undefined);
+    const origCreate = useSessionUIStore.getState().createSession;
+    const origSend = useSessionUIStore.getState().sendMessage;
+    useSessionUIStore.setState({ createSession: createSession as never, sendMessage: sendMessage as never });
+    let sent = 0;
+
+    try {
+      await act(async () => {
+        root.render(
+          <I18nProvider>
+            <MaximizedQuickComposer sessionId={null} directory="/repo" onSent={() => { sent += 1; }} />
+          </I18nProvider>,
+        );
+      });
+      const form = host.querySelector('[data-maximized-quick-composer="true"]') as HTMLFormElement;
+      await act(async () => {
+        form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      });
+      expect(createSession).toHaveBeenCalledTimes(1);
+      expect(sendMessage).toHaveBeenCalledTimes(1);
+      expect(sent).toBe(1);
+      expect(useInputStore.getState().pendingInputText).toBeNull();
+    } finally {
+      useSessionUIStore.setState({ createSession: origCreate, sendMessage: origSend });
+    }
+  });
+});

@@ -150,6 +150,7 @@ const SessionChatContainer: React.FC<Omit<ChatContainerProps, 'externalTranscrip
         workStatusPanelMountable,
         showWorkStatusPanel,
         workStatusHost,
+        workStatusOverlayHost,
         workStatusOverlayMountable,
         showWorkStatusOverlay,
         workStatusReserved,
@@ -501,16 +502,6 @@ const SessionChatContainer: React.FC<Omit<ChatContainerProps, 'externalTranscrip
                     />
                     </FormDockModeContext.Provider>
 
-                    {workStatusOverlayMountable ? (
-                        <WorkStatusPanel
-                            overlay
-                            visible={showWorkStatusOverlay}
-                            sessionId={currentSessionId ?? null}
-                            directory={effectiveSessionDirectory ?? null}
-                            repositoryEnabled={!isManagedChatContext}
-                        />
-                    ) : null}
-
                     <ExtUiPromptDialog sessionId={currentSessionId} />
                     <TimelineDialog
                         open={isTimelineDialogOpen}
@@ -525,6 +516,16 @@ const SessionChatContainer: React.FC<Omit<ChatContainerProps, 'externalTranscrip
                 </div>
                 </ConversationProvider>
             </ChatColumnProviders>
+            {workStatusOverlayMountable && workStatusOverlayHost ? createPortal(
+                <WorkStatusPanel
+                    overlay
+                    visible={showWorkStatusOverlay}
+                    sessionId={currentSessionId ?? null}
+                    directory={effectiveSessionDirectory ?? null}
+                    repositoryEnabled={!isManagedChatContext}
+                />,
+                workStatusOverlayHost,
+            ) : null}
             {workStatusPanelMountable && workStatusHost ? createPortal(
                 <WorkStatusPanel
                     visible={showWorkStatusPanel}

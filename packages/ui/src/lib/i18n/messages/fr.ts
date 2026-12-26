@@ -88,6 +88,7 @@ import { workStepsI18n } from './work-steps.i18n';
 import { contextInspectorI18n } from './context-inspector.i18n';
 import { unifiedChangesI18n } from './unified-changes.i18n';
 import { workStatusLayoutI18n } from './work-status-layout.i18n';
+import { workspaceRedesignI18n } from './workspace-redesign.i18n';
 import { approvalDenyReasonI18n } from './approval-deny-reason.i18n';
 import { desktopServerServiceI18n } from './desktop-server-service.i18n';
 
@@ -290,6 +291,7 @@ export const dict = {
   ...contextInspectorI18n['fr'],
   ...unifiedChangesI18n['fr'],
   ...workStatusLayoutI18n['fr'],
+  ...workspaceRedesignI18n['fr'],
   ...approvalDenyReasonI18n['fr'],
   ...desktopServerServiceI18n['fr'],
   'terminalView.actions.attachSelection': 'Joindre la sortie sélectionnée',

@@ -92,7 +92,7 @@ export const migrateContextPanelDirectoryV35 = (
     const migrated = view.activeTabId ? replacements.get(view.activeTabId) : undefined;
     if (!migrated) continue;
 
-    const targetZone = zoneOfMode(placement, migrated.mode);
+    const targetZone = zoneOfMode(migrated.mode);
     if (targetZone === zone) {
       next = withZoneView(next, zone, { activeTabId: migrated.id, isOpen: view.isOpen });
       continue;

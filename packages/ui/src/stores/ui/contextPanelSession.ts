@@ -88,7 +88,7 @@ const isSessionTab = (tab: ContextPanelTab | null): boolean => tab !== null
   && (tab.mode === 'chat' || tab.mode === 'subagents' || tab.mode === 'tasks');
 
 const readModeView = (current: ContextPanelDirectoryState, placement: ContextZonePlacement, mode: 'chat' | 'subagents') => {
-  const view = getZoneView(current, zoneOfMode(placement, mode));
+  const view = getZoneView(current, zoneOfMode(mode));
   const activeTab = view.activeTabId
     ? current.tabs.find((tab) => tab.id === view.activeTabId) ?? null
     : null;
@@ -129,14 +129,14 @@ export const restoreContextPanelOwnerView = (
   modes: readonly ContextPanelSessionMode[] = ['chat', 'subagents', 'tasks'],
 ): ContextPanelDirectoryState => {
   const remembered = current.ownerViews[ownerKey];
-  const zones = [...new Set(modes.map((mode) => zoneOfMode(placement, mode)))];
+  const zones = [...new Set(modes.map((mode) => zoneOfMode(mode)))];
   let next = current;
   for (const zone of zones) {
     const currentView = getZoneView(next, zone);
     const currentTab = currentView.activeTabId
       ? next.tabs.find((tab) => tab.id === currentView.activeTabId) ?? null
       : null;
-    const zoneTabs = visibleTabs.filter((tab) => zoneOfMode(placement, tab.mode) === zone);
+    const zoneTabs = visibleTabs.filter((tab) => zoneOfMode(tab.mode) === zone);
     const sessionTabs = zoneTabs.filter(isSessionTab);
 
     if (zone === 'right' && remembered?.right) {
@@ -160,7 +160,7 @@ export const restoreContextPanelOwnerView = (
     }
 
     const rememberedViews = (['chat', 'subagents'] as const)
-      .filter((mode) => zoneOfMode(placement, mode) === zone)
+      .filter((mode) => zoneOfMode(mode) === zone)
       .map((mode) => remembered?.[mode])
       .filter((view): view is NonNullable<typeof view> => Boolean(view));
     const savedViews = rememberedViews.filter((view) => {

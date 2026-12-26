@@ -24,7 +24,6 @@ import { useDeviceInfo } from '@/lib/device';
 import { useI18n } from '@/lib/i18n';
 import { subscribeRuntimeEndpointChanged } from '@/lib/runtime-switch';
 import { isTerminalShell } from '@/lib/terminalShell';
-import { railDockOf } from '@/lib/workspace/zones';
 import { useUIStore } from '@/stores/useUIStore';
 import { PiRuntimeTerminalFields } from './PiRuntimeTerminalFields';
 import { MobileWorkspaceTabsSettings } from './MobileWorkspaceTabsSettings';
@@ -210,39 +209,21 @@ const PanelsAndLinksSection: React.FC = () => {
   const { isMobile } = useDeviceInfo();
   const sessionTabsEnabled = useUIStore((state) => state.sessionTabsEnabled);
   const setSessionTabsEnabled = useUIStore((state) => state.setSessionTabsEnabled);
-  const panelRailPosition = useUIStore((state) => railDockOf(state.contextSurfaceZones));
-  const setContextRailDock = useUIStore((state) => state.setContextRailDock);
+
+  if (isMobile) return null;
 
   return (
     <SettingsSection title={t('settings.layout.general.panels.title')} contentClassName="space-y-4">
-      {!isMobile ? (
-        <>
-          <SettingsFieldRow
-            label={t('settings.pialo.visual.field.panelRailPosition')}
-            settingsItem="appearance.panel-rail-position"
-          >
-            <SettingsChipGroup
-              value={panelRailPosition}
-              onChange={setContextRailDock}
-              aria-label={t('settings.pialo.visual.field.panelRailPosition')}
-              options={[
-                { value: 'right', label: t('settings.pialo.visual.option.panelRailPosition.right') },
-                { value: 'bottom', label: t('settings.pialo.visual.option.panelRailPosition.bottom') },
-              ]}
-            />
-          </SettingsFieldRow>
-          <div className={SETTINGS_OPTION_STACK_CLASS}>
-            <SettingsCheckboxRow
-              checked={sessionTabsEnabled}
-              onChange={setSessionTabsEnabled}
-              label={t('settings.pialo.visual.field.sessionTabs')}
-              ariaLabel={t('settings.pialo.visual.field.sessionTabsAria')}
-              info={t('settings.pialo.visual.field.sessionTabsInfo')}
-              settingsItem="appearance.session-tabs"
-            />
-          </div>
-        </>
-      ) : null}
+      <div className={SETTINGS_OPTION_STACK_CLASS}>
+        <SettingsCheckboxRow
+          checked={sessionTabsEnabled}
+          onChange={setSessionTabsEnabled}
+          label={t('settings.pialo.visual.field.sessionTabs')}
+          ariaLabel={t('settings.pialo.visual.field.sessionTabsAria')}
+          info={t('settings.pialo.visual.field.sessionTabsInfo')}
+          settingsItem="appearance.session-tabs"
+        />
+      </div>
     </SettingsSection>
   );
 };

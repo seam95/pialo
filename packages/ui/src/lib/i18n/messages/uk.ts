@@ -89,6 +89,7 @@ import { workStepsI18n } from './work-steps.i18n';
 import { contextInspectorI18n } from './context-inspector.i18n';
 import { unifiedChangesI18n } from './unified-changes.i18n';
 import { workStatusLayoutI18n } from './work-status-layout.i18n';
+import { workspaceRedesignI18n } from './workspace-redesign.i18n';
 import { approvalDenyReasonI18n } from './approval-deny-reason.i18n';
 import { desktopServerServiceI18n } from './desktop-server-service.i18n';
 
@@ -301,6 +302,7 @@ export const dict: Record<I18nKey, string> = {
   ...contextInspectorI18n['uk'],
   ...unifiedChangesI18n['uk'],
   ...workStatusLayoutI18n['uk'],
+  ...workspaceRedesignI18n['uk'],
   ...approvalDenyReasonI18n['uk'],
   ...desktopServerServiceI18n['uk'],
   'terminalView.actions.attachSelection': 'Прикріпити вибраний вивід',

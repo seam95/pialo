@@ -1,10 +1,8 @@
 import { normalizeContextPanelDirectoryKey, useUIStore } from '@/stores/useUIStore';
-import { canZoneExpand, getZoneView, railDockOf, resolveZoneActiveTabId, zoneOfMode, type ContextZone } from './zones';
+import type { WorkspaceZone } from './zones';
 
-const ZONE_PREFERENCE: readonly ContextZone[] = ['right', 'left', 'bottom'];
-
-const isContextZone = (value: string | null | undefined): value is ContextZone => (
-  value === 'left' || value === 'right' || value === 'bottom'
+const isWorkspaceZone = (value: string | null | undefined): value is WorkspaceZone => (
+  value === 'right' || value === 'bottom'
 );
 
 export const toggleExpandedContextZone = (directory: string | null): void => {
@@ -12,33 +10,42 @@ export const toggleExpandedContextZone = (directory: string | null): void => {
   const key = normalizeContextPanelDirectoryKey(directory);
   const state = useUIStore.getState();
   const panel = state.contextPanelByDirectory[key];
-  const expandable = (zone: ContextZone): boolean => canZoneExpand(panel, state, zone);
+  const rightOpen = Boolean(panel?.isOpen && panel.activeTabId);
+  const bottomOpen = Boolean(panel?.bottomTerminal?.isOpen);
 
-  const expanded = state.expandedContextZone && expandable(state.expandedContextZone)
-    ? state.expandedContextZone
-    : undefined;
-  if (expanded) {
-    state.toggleContextPanelExpanded(key, expanded);
+  if (state.expandedContextZone === 'right' && rightOpen) {
+    state.toggleContextPanelExpanded(key, 'right');
+    return;
+  }
+  if (state.expandedContextZone === 'bottom' && bottomOpen) {
+    state.toggleContextPanelExpanded(key, 'bottom');
     return;
   }
 
   const focusedZone = globalThis.document?.activeElement?.closest('[data-context-zone]')?.getAttribute('data-context-zone');
-  const target = (isContextZone(focusedZone) && expandable(focusedZone) ? focusedZone : null) ?? ZONE_PREFERENCE.find(expandable);
-  if (target) {
-    state.toggleContextPanelExpanded(key, target);
+  if (isWorkspaceZone(focusedZone)) {
+    if (focusedZone === 'right' && rightOpen) {
+      state.toggleContextPanelExpanded(key, 'right');
+      return;
+    }
+    if (focusedZone === 'bottom' && bottomOpen) {
+      state.toggleContextPanelExpanded(key, 'bottom');
+      return;
+    }
+  }
+
+  if (rightOpen) {
+    state.toggleContextPanelExpanded(key, 'right');
+    return;
+  }
+  if (bottomOpen) {
+    state.toggleContextPanelExpanded(key, 'bottom');
     return;
   }
 
-  const railZone = railDockOf(state.contextSurfaceZones);
-  const railTabId = panel
-    ? resolveZoneActiveTabId(panel.tabs, state.contextSurfaceZones, railZone, getZoneView(panel, railZone).activeTabId)
-    : null;
-  if (railTabId) state.setActiveContextPanelTab(key, railTabId);
-  else state.openContextSurface(key, 'diff');
-  const zone = railTabId ? railZone : zoneOfMode(state.contextSurfaceZones, 'diff');
+  state.toggleRightToolsPanel(key);
   const opened = useUIStore.getState();
-  const openedPanel = opened.contextPanelByDirectory[key];
-  if (openedPanel && canZoneExpand(openedPanel, opened, zone) && opened.expandedContextZone !== zone) {
-    opened.toggleContextPanelExpanded(key, zone);
+  if (opened.contextPanelByDirectory[key]?.isOpen && opened.expandedContextZone !== 'right') {
+    opened.toggleContextPanelExpanded(key, 'right');
   }
 };

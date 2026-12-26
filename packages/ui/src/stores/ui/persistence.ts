@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { createDeferredSafeJSONStorage, type DeferredPersistStorage } from '../utils/safeStorage';
-import { settleZones, zonePlacementSchema } from '@/lib/workspace/zones';
+import { settleZones } from '@/lib/workspace/zones';
 import { sanitizeWorkStatusSectionOrder } from '@/components/chat/work-status/sections';
 import type { PersistOptions } from 'zustand/middleware';
 import {
@@ -269,7 +269,7 @@ const uiStorePersistOptions = {
       state[key] = Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string') : [];
     }
 
-    const parsedPlacement = zonePlacementSchema.parse(state.contextSurfaceZones);
+    const parsedPlacement = {};
     state.contextSurfaceZones = parsedPlacement;
 
     if (version < 35) {

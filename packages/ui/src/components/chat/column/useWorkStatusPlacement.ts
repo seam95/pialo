@@ -44,28 +44,27 @@ export const useWorkStatusPlacement = ({
     const workStatusPanelMountable = isWorkStatusPanelMountable({ isMobile, pinned, sessionStarted });
     const showWorkStatusPanel = workStatusPanelMountable && workStatusVisible;
     const workStatusHost = useRightSlotStore((state) => state.workStatusHost);
+    const workStatusOverlayHost = useRightSlotStore((state) => state.workStatusOverlayHost);
+    const narrowSingleView = useRightSlotStore((state) => state.narrowSingleView);
+    const expandedContextZone = useUIStore((state) => state.expandedContextZone);
 
     const workStatusPanelEnabled = useUIStore((state) => state.workStatusPanelEnabled);
     const workStatusOverlayOpen = useUIStore((state) => state.workStatusOverlayOpen);
     const setWorkStatusPanelFits = useUIStore((state) => state.setWorkStatusPanelFits);
     const setWorkStatusOverlayOpen = useUIStore((state) => state.setWorkStatusOverlayOpen);
     const setWorkStatusScrollTop = useUIStore((state) => state.setWorkStatusScrollTop);
-    const workStatusOverlayMountable = workStatusPanelMountable
-        && workStatusPanelEnabled
-        && !workStatusFits;
+    const overlayAllowed = !isMobile && !pinned && (
+        !sessionStarted || !workStatusFits || narrowSingleView || expandedContextZone !== null
+    );
+    const workStatusOverlayMountable = overlayAllowed;
     const workStatusReserved = workStatusPanelMountable && workStatusPanelEnabled && workStatusRoomy;
     const showWorkStatusOverlay = workStatusOverlayMountable && workStatusOverlayOpen;
 
     React.useEffect(() => {
         if (pinned) return;
-        setWorkStatusPanelFits(workStatusPanelMountable && workStatusFits);
+        setWorkStatusPanelFits(workStatusPanelMountable && workStatusFits && !narrowSingleView && expandedContextZone === null);
         return () => setWorkStatusPanelFits(false);
-    }, [pinned, setWorkStatusPanelFits, workStatusFits, workStatusPanelMountable]);
-
-    React.useEffect(() => {
-        if (pinned || sessionStarted) return;
-        setWorkStatusOverlayOpen(false);
-    }, [pinned, sessionStarted, setWorkStatusOverlayOpen]);
+    }, [expandedContextZone, narrowSingleView, pinned, setWorkStatusPanelFits, workStatusFits, workStatusPanelMountable]);
 
     React.useEffect(() => {
         if (pinned || sessionStarted) return;
@@ -85,9 +84,11 @@ export const useWorkStatusPlacement = ({
         workStatusPanelMountable,
         showWorkStatusPanel,
         workStatusHost,
+        workStatusOverlayHost,
         workStatusOverlayMountable,
         showWorkStatusOverlay,
         workStatusReserved,
         workStatusRoomyBesidePanel,
+        setWorkStatusOverlayOpen,
     };
 };

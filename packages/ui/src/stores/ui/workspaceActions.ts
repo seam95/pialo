@@ -1,9 +1,8 @@
 import { shownMobileWorkspaceTabs, storedMobileWorkspaceTabOrder } from '@/lib/mobileWorkspaceTabs';
-import { carryShownSurfaces, carrySurfaceToZone, getZoneView, railDockOf, withRailDock, withZoneView, zoneOfMode } from '@/lib/workspace/zones';
-import type { ContextZonePlacement } from '@/lib/workspace/zones';
+import { getZoneView, withZoneView, zoneOfMode } from '@/lib/workspace/zones';
 import { sanitizeWorkStatusSectionOrder } from '@/components/chat/work-status/sections';
 import { clampContextEditorTreeWidth } from './preferences';
-import type { ContextPanelDirectoryState, UIStoreSlice } from './types';
+import type { UIStoreSlice } from './types';
 import { normalizeDirectoryPath, clampContextZoneSize } from './contextTabs';
 import { touchContextPanelState, clampContextPanelRoots } from './contextPanelState';
 
@@ -128,48 +127,10 @@ export const createWorkspaceActions: UIStoreSlice<
   },
 
   moveContextSurfaceToZone: (mode, zone) => {
-    if (zoneOfMode(get().contextSurfaceZones, mode) === zone) {
-      return;
-    }
-    set((state) => {
-      const from = zoneOfMode(state.contextSurfaceZones, mode);
-      if (from === zone) {
-        return state;
-      }
-
-      const placement: ContextZonePlacement = { ...state.contextSurfaceZones };
-      if (zone === railDockOf(placement)) {
-        delete placement[mode];
-      } else {
-        placement[mode] = zone;
-      }
-
-      const byDirectory: Record<string, ContextPanelDirectoryState> = {};
-      for (const [directory, panel] of Object.entries(state.contextPanelByDirectory)) {
-        byDirectory[directory] = carrySurfaceToZone(panel, mode, from, zone, placement);
-      }
-
-      return {
-        contextSurfaceZones: placement,
-        contextPanelByDirectory: byDirectory,
-        expandedContextZone: state.expandedContextZone === from ? null : state.expandedContextZone,
-      };
-    });
+    if (zoneOfMode(mode) === zone) return;
   },
 
-  setContextRailDock: (dock) => {
-    set((state) => {
-      if (railDockOf(state.contextSurfaceZones) === dock) {
-        return state;
-      }
-      const placement = withRailDock(state.contextSurfaceZones, dock);
-      return {
-        contextSurfaceZones: placement,
-        contextPanelByDirectory: carryShownSurfaces(state.contextPanelByDirectory, state.contextSurfaceZones, placement),
-        expandedContextZone: null,
-      };
-    });
-  },
+  setContextRailDock: () => undefined,
 
   setWorkStatusSectionExpanded: (sectionId, expanded) => {
     set((state) => (

@@ -1,5 +1,5 @@
 import React from 'react';
-
+import { createPortal } from 'react-dom';
 import { TerminalView } from '@/components/views/TerminalView';
 import { lazyWithChunkRecovery } from '@/lib/chunkLoadRecovery';
 import { loadDiffView, loadFilesView } from './contextSurfaceLoaders';
@@ -7,16 +7,10 @@ import { ChatView } from '@/components/views/ChatView';
 import { Icon } from '@/components/icon/Icon';
 import { useEffectiveDirectory } from '@/hooks/useEffectiveDirectory';
 import { useContextPanelSessionScope } from '@/hooks/useContextPanelSession';
-import { filterContextPanelTabsForOwner } from '@/stores/ui/contextTabs';
-import { resolveVisibleZoneActiveTab } from '@/stores/ui/contextPanelSession';
+import { filterContextPanelTabsForOwner, isContextPanelSummaryTab, parseBtwTabDedupeKey, parseSubagentSessionTabDedupeKey } from '@/stores/ui/contextTabs';
 import { useI18n } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import { subscribePialoEvents } from '@/lib/pialoEvents';
-import {
-  getZoneView,
-  zoneOfMode,
-  type ContextZone,
-} from '@/lib/workspace/zones';
 import { useFilesViewTabsStore } from '@/stores/useFilesViewTabsStore';
 import { normalizeContextPanelDirectoryKey, useUIStore, type PendingDiffScope } from '@/stores/useUIStore';
 import { markSessionViewed } from '@/sync/notification-store';
@@ -25,16 +19,11 @@ import { ContextPanelHeaderSlotProvider } from './contextPanelHeaderSlot';
 import { getSessionIDFromDedupeKey } from './contextPanelSessionTitles';
 import { parsePiSubagentTabDedupeKey } from '@/components/chat/subagents/panel';
 import { PiSubagentChatPane } from '@/components/chat/subagents/PiSubagentChatPane';
-import { isContextPanelSummaryTab, parseBtwTabDedupeKey, parseSubagentSessionTabDedupeKey } from '@/stores/ui/contextTabs';
 import { BtwTabView } from '@/components/chat/btw/BtwTabView';
-import { MovablePane } from './MovablePane';
 import { EditorTreeColumn } from './EditorTreeColumn';
-import { startZoneDragGesture } from './zoneDrag';
-import { ZoneSurfaceDragContext } from './zoneSurfaceDragContext';
 import { useZoneHostsStore } from './zoneHosts';
 import { useRightSlotStore } from './rightSlot';
 import { useOpenUntilSettled, useOpenWhenSettled } from './useOpenUntilSettled';
-import { useClosingZoneTab } from './useClosingZoneTab';
 import { isZoneExposed, ZoneClosingContext, ZoneInteractiveContext } from './zoneInteractiveContext';
 import { PauseClock } from '@/components/ui/pause-clock';
 import { DockedPanelSurfaceContext } from '@/hooks/usePageColors';
@@ -42,8 +31,8 @@ import { DockedPanelSurfaceContext } from '@/hooks/usePageColors';
 const DiffView = lazyWithChunkRecovery(loadDiffView);
 const FilesView = lazyWithChunkRecovery(loadFilesView);
 
-const ZonePane = React.memo(function ZonePane({
-  zone,
+const PortalPane = React.memo(function PortalPane({
+  host,
   isOpen,
   interactive,
   hidden,
@@ -51,7 +40,7 @@ const ZonePane = React.memo(function ZonePane({
   className,
   children,
 }: {
-  zone: ContextZone;
+  host: HTMLElement | null;
   isOpen: boolean;
   interactive: boolean;
   hidden: boolean;
@@ -59,18 +48,18 @@ const ZonePane = React.memo(function ZonePane({
   className?: string;
   children: React.ReactNode;
 }) {
-  return (
-    <MovablePane zone={zone}>
-      <div className={className}>
-        <DockedPanelSurfaceContext.Provider value>
-          <ZoneInteractiveContext.Provider value={interactive}>
-            <ZoneClosingContext.Provider value={active && !isOpen && !hidden}>
-              <PauseClock paused={!isOpen || hidden}>{children}</PauseClock>
-            </ZoneClosingContext.Provider>
-          </ZoneInteractiveContext.Provider>
-        </DockedPanelSurfaceContext.Provider>
-      </div>
-    </MovablePane>
+  if (!host) return null;
+  return createPortal(
+    <div className={className}>
+      <DockedPanelSurfaceContext.Provider value>
+        <ZoneInteractiveContext.Provider value={interactive}>
+          <ZoneClosingContext.Provider value={active && !isOpen && !hidden}>
+            <PauseClock paused={!isOpen || hidden}>{children}</PauseClock>
+          </ZoneClosingContext.Provider>
+        </ZoneInteractiveContext.Provider>
+      </DockedPanelSurfaceContext.Provider>
+    </div>,
+    host,
   );
 });
 
@@ -82,82 +71,42 @@ export const ContextSurfacePanes: React.FC = () => {
     [effectiveDirectory],
   );
   const panelState = useUIStore((state) => (directoryKey ? state.contextPanelByDirectory[directoryKey] : undefined));
-  const contentDirectory = effectiveDirectory;
-  const placement = useUIStore((state) => state.contextSurfaceZones);
   const { ownerKey, ownerSessionId } = useContextPanelSessionScope();
-  const closeContextPanelTab = useUIStore((state) => state.closeContextPanelTab);
+  const toggleBottomTerminal = useUIStore((state) => state.toggleBottomTerminal);
   const closeContextFile = useUIStore((state) => state.closeContextFile);
   const openContextPanelTab = useUIStore((state) => state.openContextPanelTab);
   const openContextFile = useUIStore((state) => state.openContextFile);
   const contextEditorTreeVisible = useUIStore((state) => state.contextEditorTreeVisible);
   const contextEditorVisible = useUIStore((state) => state.contextEditorVisible);
   const setSelectedFilePath = useFilesViewTabsStore((state) => state.setSelectedPath);
+  const bodyHosts = useZoneHostsStore((state) => state.body);
   const headerSlots = useZoneHostsStore((state) => state.headerSlot);
-
-  const tabs = React.useMemo(() => panelState?.tabs ?? [], [panelState?.tabs]);
-  const visibleTabs = React.useMemo(
-    () => filterContextPanelTabsForOwner(tabs, ownerSessionId, ownerKey),
-    [ownerKey, ownerSessionId, tabs],
-  );
-
   const chatCovered = useRightSlotStore((state) => state.chatCovered);
 
-  const storedZones = React.useMemo(() => {
-    const viewOf = (zone: ContextZone) => {
-      const activeTab = panelState ? resolveVisibleZoneActiveTab(panelState, placement, zone, ownerSessionId, ownerKey) : null;
-      const covered = zone === 'bottom' && chatCovered;
-      return { activeTab, isOpen: Boolean(panelState && getZoneView(panelState, zone).isOpen && activeTab) && !covered };
-    };
-    return { left: viewOf('left'), right: viewOf('right'), bottom: viewOf('bottom') };
-  }, [chatCovered, ownerKey, ownerSessionId, panelState, placement]);
-  const [openedZones, setOpenedZones] = React.useState<{ left: boolean; right: boolean; bottom: boolean }>(() => ({
-    left: storedZones.left.isOpen,
-    right: storedZones.right.isOpen,
-    bottom: storedZones.bottom.isOpen,
-  }));
-  if (
-    (storedZones.left.isOpen && !openedZones.left)
-    || (storedZones.right.isOpen && !openedZones.right)
-    || (storedZones.bottom.isOpen && !openedZones.bottom)
-  ) {
-    setOpenedZones({
-      left: openedZones.left || storedZones.left.isOpen,
-      right: openedZones.right || storedZones.right.isOpen,
-      bottom: openedZones.bottom || storedZones.bottom.isOpen,
-    });
+  const visibleTabs = React.useMemo(
+    () => filterContextPanelTabsForOwner(panelState?.tabs ?? [], ownerSessionId, ownerKey).filter((tab) => tab.mode !== 'terminal'),
+    [ownerKey, ownerSessionId, panelState?.tabs],
+  );
+
+  const rightActiveTab = React.useMemo(() => {
+    if (!panelState?.activeTabId) return null;
+    return visibleTabs.find((tab) => tab.id === panelState.activeTabId) ?? visibleTabs.at(-1) ?? null;
+  }, [panelState?.activeTabId, visibleTabs]);
+  const rightOpen = Boolean(panelState?.isOpen && rightActiveTab);
+  const bottomTerminal = panelState?.bottomTerminal;
+  const bottomOpen = Boolean(bottomTerminal?.isOpen) && !chatCovered;
+
+  const [opened, setOpened] = React.useState({ right: rightOpen, bottom: bottomOpen });
+  if ((rightOpen && !opened.right) || (bottomOpen && !opened.bottom)) {
+    setOpened({ right: opened.right || rightOpen, bottom: opened.bottom || bottomOpen });
   }
-  const zones = {
-    left: { ...storedZones.left, activeTab: useClosingZoneTab(storedZones.left.activeTab, storedZones.left.isOpen) },
-    right: { ...storedZones.right, activeTab: useClosingZoneTab(storedZones.right.activeTab, storedZones.right.isOpen) },
-    bottom: { ...storedZones.bottom, activeTab: useClosingZoneTab(storedZones.bottom.activeTab, storedZones.bottom.isOpen) },
-  };
 
-  const settledShown = {
-    left: useOpenUntilSettled(zones.left.isOpen),
-    right: useOpenUntilSettled(zones.right.isOpen),
-    bottom: useOpenUntilSettled(zones.bottom.isOpen),
-  };
-  const contentHidden = (zone: ContextZone): boolean => !settledShown[zone];
-  const settledOpen = {
-    left: useOpenWhenSettled(zones.left.isOpen),
-    right: useOpenWhenSettled(zones.right.isOpen),
-    bottom: useOpenWhenSettled(zones.bottom.isOpen),
-  };
-  const interactive = {
-    left: isZoneExposed(zones.left.isOpen, settledOpen.left, zones.left.activeTab?.mode),
-    right: isZoneExposed(zones.right.isOpen, settledOpen.right, zones.right.activeTab?.mode),
-    bottom: isZoneExposed(zones.bottom.isOpen, settledOpen.bottom, zones.bottom.activeTab?.mode),
-  };
-
-  const zoneFor = (mode: Parameters<typeof zoneOfMode>[1]) => {
-    const zone = zoneOfMode(placement, mode);
-    return { zone, ...zones[zone] };
-  };
-  const fileZone = zoneFor('file');
-  const chatZone = zoneFor('chat');
-  const diffZone = zoneFor('diff');
-  const terminalZone = zoneFor('terminal');
-  const subagentsZone = zoneFor('subagents');
+  const rightSettledShown = useOpenUntilSettled(rightOpen);
+  const bottomSettledShown = useOpenUntilSettled(bottomOpen);
+  const rightSettledOpen = useOpenWhenSettled(rightOpen);
+  const bottomSettledOpen = useOpenWhenSettled(bottomOpen);
+  const rightInteractive = isZoneExposed(rightOpen, rightSettledOpen, rightActiveTab?.mode);
+  const bottomInteractive = isZoneExposed(bottomOpen, bottomSettledOpen, 'terminal');
 
   React.useEffect(() => subscribePialoEvents((event) => {
     if (event.type !== 'file-open-request') return;
@@ -166,36 +115,30 @@ export const ContextSurfacePanes: React.FC = () => {
     openContextFile(directory, event.path);
   }), [effectiveDirectory, openContextFile]);
 
-  const fileActiveTab = storedZones[fileZone.zone].activeTab;
   React.useEffect(() => {
-    if (!contentDirectory || fileActiveTab?.mode !== 'file' || !fileActiveTab.targetPath) {
-      return;
-    }
-    setSelectedFilePath(normalizeContextPanelDirectoryKey(contentDirectory), fileActiveTab.targetPath, { allowOutsideRoot: true });
-  }, [contentDirectory, fileActiveTab, setSelectedFilePath]);
+    if (!effectiveDirectory || rightActiveTab?.mode !== 'file' || !rightActiveTab.targetPath) return;
+    setSelectedFilePath(normalizeContextPanelDirectoryKey(effectiveDirectory), rightActiveTab.targetPath, { allowOutsideRoot: true });
+  }, [effectiveDirectory, rightActiveTab, setSelectedFilePath]);
 
-  const hasOpenEditorFile = React.useMemo(
-    () => visibleTabs.some((tab) => tab.mode === 'file' && tab.targetPath),
-    [visibleTabs],
-  );
+  const hasOpenEditorFile = React.useMemo(() => visibleTabs.some((tab) => tab.mode === 'file' && tab.targetPath), [visibleTabs]);
   const hasFileTabs = React.useMemo(() => visibleTabs.some((tab) => tab.mode === 'file'), [visibleTabs]);
   const showsEditor = hasOpenEditorFile && (contextEditorVisible || !contextEditorTreeVisible);
-  const isFileTabActive = fileZone.activeTab?.mode === 'file';
+  const isFileTabActive = rightOpen && rightActiveTab?.mode === 'file';
 
   const handleCloseEditorFile = React.useCallback((filePath: string) => {
     if (directoryKey) closeContextFile(directoryKey, filePath);
   }, [closeContextFile, directoryKey]);
 
-  const subagentsActiveTab = subagentsZone.isOpen
-    && subagentsZone.activeTab?.mode === 'subagents'
-    && !isContextPanelSummaryTab(subagentsZone.activeTab)
-    ? subagentsZone.activeTab
+  const subagentsActiveTab = rightOpen
+    && rightActiveTab?.mode === 'subagents'
+    && !isContextPanelSummaryTab(rightActiveTab)
+    ? rightActiveTab
     : null;
   const subagentsPiRef = subagentsActiveTab ? parsePiSubagentTabDedupeKey(subagentsActiveTab.dedupeKey) : null;
   const subagentsSessionId = subagentsActiveTab ? parseSubagentSessionTabDedupeKey(subagentsActiveTab.dedupeKey) : null;
   const subagentsDirectory = subagentsActiveTab?.targetDirectory ?? directoryKey ?? null;
 
-  const chatActiveTab = chatZone.isOpen && chatZone.activeTab?.mode === 'chat' ? chatZone.activeTab : null;
+  const chatActiveTab = rightOpen && rightActiveTab?.mode === 'chat' ? rightActiveTab : null;
   const activeChatSessionID = chatActiveTab ? getSessionIDFromDedupeKey(chatActiveTab.dedupeKey) : null;
   const activePiSubagentRef = chatActiveTab ? parsePiSubagentTabDedupeKey(chatActiveTab.dedupeKey) : null;
   const activeBtwParentId = chatActiveTab ? parseBtwTabDedupeKey(chatActiveTab.dedupeKey) : null;
@@ -209,26 +152,20 @@ export const ContextSurfacePanes: React.FC = () => {
   );
 
   React.useEffect(() => {
-    if (!activeChatDirectory || !activeChatSessionID || typeof window === 'undefined') {
-      return;
-    }
-
+    if (!activeChatDirectory || !activeChatSessionID || typeof window === 'undefined') return undefined;
     const markActiveChatViewed = () => {
       if (document.visibilityState === 'hidden' || !document.hasFocus()) {
         setExternallyViewedSession(activeChatDirectory, activeChatSessionID, false);
         return;
       }
-
       markSessionViewed(activeChatSessionID);
       setExternallyViewedSession(activeChatDirectory, activeChatSessionID, true);
     };
-
     markActiveChatViewed();
     const interval = window.setInterval(markActiveChatViewed, 10_000);
     window.addEventListener('focus', markActiveChatViewed);
     window.addEventListener('blur', markActiveChatViewed);
     document.addEventListener('visibilitychange', markActiveChatViewed);
-
     return () => {
       window.clearInterval(interval);
       window.removeEventListener('focus', markActiveChatViewed);
@@ -238,12 +175,10 @@ export const ContextSurfacePanes: React.FC = () => {
     };
   }, [activeChatDirectory, activeChatSessionID]);
 
-  const diffActiveTab = diffZone.activeTab;
+  const diffTabs = React.useMemo(() => visibleTabs.filter((tab) => tab.mode === 'diff'), [visibleTabs]);
+  const diffActiveTab = rightActiveTab?.mode === 'diff' ? rightActiveTab : null;
   const handleDiffScopeChange = React.useCallback((nextScope: PendingDiffScope) => {
-    if (!directoryKey || diffActiveTab?.mode !== 'diff') {
-      return;
-    }
-
+    if (!directoryKey || diffActiveTab?.mode !== 'diff') return;
     openContextPanelTab(directoryKey, {
       mode: 'diff',
       targetPath: diffActiveTab.targetPath,
@@ -253,34 +188,26 @@ export const ContextSurfacePanes: React.FC = () => {
     });
   }, [diffActiveTab, directoryKey, openContextPanelTab]);
 
-  const diffTabs = React.useMemo(() => visibleTabs.filter((tab) => tab.mode === 'diff'), [visibleTabs]);
-  const terminalTab = React.useMemo(
-    () => visibleTabs.find((tab) => tab.mode === 'terminal') ?? null,
-    [visibleTabs],
-  );
-
-  const terminalZoneOfPlacement = terminalZone.zone;
-  const terminalDragOut = React.useCallback((isOutside: (point: { x: number; y: number }) => boolean) => {
-    const gesture = startZoneDragGesture({ mode: 'terminal', label: t('layout.mainTab.terminal'), from: terminalZoneOfPlacement }, isOutside);
-    return { finish: () => gesture.finish(directoryKey), cancel: gesture.cancel };
-  }, [directoryKey, t, terminalZoneOfPlacement]);
-
-  const headerSlotFor = (zone: ContextZone, active: boolean): HTMLElement | null => (active ? headerSlots[zone] : null);
-
   return (
     <>
-      {hasFileTabs && (openedZones[fileZone.zone] || fileZone.isOpen) ? (
-        <ZonePane
-          zone={fileZone.zone}
-          interactive={interactive[fileZone.zone]}
-          isOpen={fileZone.isOpen}
-          hidden={contentHidden(fileZone.zone)}
+      {hasFileTabs && opened.right ? (
+        <PortalPane
+          host={bodyHosts.right}
+          interactive={rightInteractive}
+          isOpen={rightOpen}
+          hidden={!rightSettledShown || !isFileTabActive}
           className={cn('absolute inset-0 flex', isFileTabActive ? 'flex' : 'hidden')}
         >
           {hasOpenEditorFile || !contextEditorTreeVisible ? (
             <div className={cn('h-full min-w-0 flex-1', hasOpenEditorFile && !showsEditor && 'hidden')}>
               {hasOpenEditorFile ? (
-                <React.Suspense fallback={null}><FilesView mode="editor-only" visible={!contentHidden(fileZone.zone) && isFileTabActive && showsEditor} onCloseFile={handleCloseEditorFile} /></React.Suspense>
+                <React.Suspense fallback={null}>
+                  <FilesView
+                    mode="editor-only"
+                    visible={rightSettledShown && isFileTabActive && showsEditor}
+                    onCloseFile={handleCloseEditorFile}
+                  />
+                </React.Suspense>
               ) : (
                 <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
                   <Icon name="file-code" className="h-12 w-12 text-muted-foreground/50" />
@@ -290,87 +217,61 @@ export const ContextSurfacePanes: React.FC = () => {
               )}
             </div>
           ) : null}
-          <EditorTreeColumn visible={contextEditorTreeVisible} active={fileZone.isOpen && isFileTabActive} fill={!showsEditor} side="right" />
-        </ZonePane>
+          <EditorTreeColumn visible={contextEditorTreeVisible} active={isFileTabActive} fill={!showsEditor} side="right" />
+        </PortalPane>
       ) : null}
       {subagentsActiveTab && subagentsPiRef ? (
-        <ZonePane key={subagentsActiveTab.id} zone={subagentsZone.zone} interactive={interactive[subagentsZone.zone]} isOpen={subagentsZone.isOpen} hidden={contentHidden(subagentsZone.zone)} className="absolute inset-0 bg-background">
-          <section
-            aria-label={subagentsActiveTab.sessionTitleFallback ?? subagentsActiveTab.label ?? t('contextPanel.mode.subagents')}
-            className="h-full"
-          >
-            <PiSubagentChatPane
-              parentSessionId={subagentsPiRef.sessionId}
-              childSessionId={subagentsPiRef.childSessionId}
-              directory={subagentsDirectory}
-            />
+        <PortalPane key={subagentsActiveTab.id} host={bodyHosts.right} interactive={rightInteractive} isOpen={rightOpen} hidden={!rightSettledShown} className="absolute inset-0 bg-background">
+          <section aria-label={subagentsActiveTab.sessionTitleFallback ?? subagentsActiveTab.label ?? t('contextPanel.mode.subagents')} className="h-full">
+            <PiSubagentChatPane parentSessionId={subagentsPiRef.sessionId} childSessionId={subagentsPiRef.childSessionId} directory={subagentsDirectory} />
           </section>
-        </ZonePane>
+        </PortalPane>
       ) : null}
       {subagentsActiveTab && subagentsSessionId ? (
-        <ZonePane key={subagentsActiveTab.id} zone={subagentsZone.zone} interactive={interactive[subagentsZone.zone]} isOpen={subagentsZone.isOpen} hidden={contentHidden(subagentsZone.zone)} className="absolute inset-0 bg-background">
-          <section
-            aria-label={subagentsActiveTab.sessionTitleFallback ?? subagentsActiveTab.label ?? t('contextPanel.mode.subagents')}
-            className="h-full"
-          >
-            <ChatView
-              pinnedSession={{ sessionId: subagentsSessionId, directory: subagentsDirectory }}
-              readOnly
-            />
+        <PortalPane key={subagentsActiveTab.id} host={bodyHosts.right} interactive={rightInteractive} isOpen={rightOpen} hidden={!rightSettledShown} className="absolute inset-0 bg-background">
+          <section aria-label={subagentsActiveTab.sessionTitleFallback ?? subagentsActiveTab.label ?? t('contextPanel.mode.subagents')} className="h-full">
+            <ChatView pinnedSession={{ sessionId: subagentsSessionId, directory: subagentsDirectory }} readOnly />
           </section>
-        </ZonePane>
+        </PortalPane>
       ) : null}
       {chatActiveTab && activeBtwParentId && activeChatDirectory ? (
-        <ZonePane key={chatActiveTab.id} zone={chatZone.zone} interactive={interactive[chatZone.zone]} isOpen={chatZone.isOpen} hidden={contentHidden(chatZone.zone)} className="absolute inset-0 bg-background">
+        <PortalPane key={chatActiveTab.id} host={bodyHosts.right} interactive={rightInteractive} isOpen={rightOpen} hidden={!rightSettledShown} className="absolute inset-0 bg-background">
           <section aria-label="btw" className="h-full">
             <BtwTabView parentSessionId={activeBtwParentId} directory={activeChatDirectory} />
           </section>
-        </ZonePane>
+        </PortalPane>
       ) : null}
       {chatActiveTab && activeChatSessionID && activeChatPinnedSession ? (
-        <ZonePane key={chatActiveTab.id} zone={chatZone.zone} interactive={interactive[chatZone.zone]} isOpen={chatZone.isOpen} hidden={contentHidden(chatZone.zone)} className="absolute inset-0 bg-background">
-          <section
-            aria-label={t('contextPanel.iframe.sessionChatTitle', { sessionID: activeChatSessionID })}
-            className="h-full"
-          >
-            <ChatView
-              pinnedSession={activeChatPinnedSession}
-              readOnly={chatActiveTab.readOnly}
-            />
+        <PortalPane key={chatActiveTab.id} host={bodyHosts.right} interactive={rightInteractive} isOpen={rightOpen} hidden={!rightSettledShown} className="absolute inset-0 bg-background">
+          <section aria-label={t('contextPanel.iframe.sessionChatTitle', { sessionID: activeChatSessionID })} className="h-full">
+            <ChatView pinnedSession={activeChatPinnedSession} readOnly={chatActiveTab.readOnly} />
           </section>
-        </ZonePane>
+        </PortalPane>
       ) : null}
       {chatActiveTab && activePiSubagentRef ? (
-        <ZonePane key={chatActiveTab.id} zone={chatZone.zone} interactive={interactive[chatZone.zone]} isOpen={chatZone.isOpen} hidden={contentHidden(chatZone.zone)} className="absolute inset-0 bg-background">
-          <section
-            aria-label={chatActiveTab.sessionTitleFallback ?? chatActiveTab.label ?? t('contextPanel.mode.chat')}
-            className="h-full"
-          >
-            <PiSubagentChatPane
-              parentSessionId={activePiSubagentRef.sessionId}
-              childSessionId={activePiSubagentRef.childSessionId}
-              directory={activeChatDirectory}
-            />
+        <PortalPane key={chatActiveTab.id} host={bodyHosts.right} interactive={rightInteractive} isOpen={rightOpen} hidden={!rightSettledShown} className="absolute inset-0 bg-background">
+          <section aria-label={chatActiveTab.sessionTitleFallback ?? chatActiveTab.label ?? t('contextPanel.mode.chat')} className="h-full">
+            <PiSubagentChatPane parentSessionId={activePiSubagentRef.sessionId} childSessionId={activePiSubagentRef.childSessionId} directory={activeChatDirectory} />
           </section>
-        </ZonePane>
+        </PortalPane>
       ) : null}
-      {openedZones[diffZone.zone] || diffZone.isOpen ? diffTabs.map((tab) => {
-        const active = diffZone.activeTab?.id === tab.id;
+      {opened.right ? diffTabs.map((tab) => {
+        const active = rightOpen && rightActiveTab?.id === tab.id;
         return (
-          <ZonePane
+          <PortalPane
             key={tab.id}
-            zone={diffZone.zone}
+            host={bodyHosts.right}
             active={active}
-            interactive={interactive[diffZone.zone]}
-            isOpen={diffZone.isOpen}
-            hidden={contentHidden(diffZone.zone)}
+            interactive={rightInteractive}
+            isOpen={rightOpen}
+            hidden={!rightSettledShown || !active}
             className={cn('absolute inset-0', !active && 'hidden')}
           >
             <React.Suspense fallback={null}>
-              <ContextPanelHeaderSlotProvider value={headerSlotFor(diffZone.zone, active)}>
+              <ContextPanelHeaderSlotProvider value={null}>
                 <DiffView
                   directory={tab.targetDirectory}
-                  visible={diffZone.isOpen && active}
+                  visible={active}
                   hideStackedFileSidebar
                   stackedDefaultCollapsedAll
                   pinSelectedFileHeaderToTopOnNavigate
@@ -382,27 +283,27 @@ export const ContextSurfacePanes: React.FC = () => {
                 />
               </ContextPanelHeaderSlotProvider>
             </React.Suspense>
-          </ZonePane>
+          </PortalPane>
         );
       }) : null}
-      {terminalTab && (openedZones[terminalZone.zone] || terminalZone.isOpen) ? (
-        <ZonePane
-          zone={terminalZone.zone}
-          interactive={interactive[terminalZone.zone]}
-          isOpen={terminalZone.isOpen}
-          hidden={contentHidden(terminalZone.zone)}
-          className={cn('absolute inset-0', terminalZone.activeTab?.mode === 'terminal' ? 'block' : 'hidden')}
+      {opened.bottom ? (
+        <PortalPane
+          host={bodyHosts.bottom}
+          interactive={bottomInteractive}
+          isOpen={bottomOpen}
+          hidden={!bottomSettledShown}
+          className={cn('absolute inset-0', bottomOpen ? 'block' : 'hidden')}
         >
-          <ContextPanelHeaderSlotProvider value={headerSlotFor(terminalZone.zone, terminalZone.activeTab?.mode === 'terminal')}>
-            <ZoneSurfaceDragContext.Provider value={terminalDragOut}>
-              <TerminalView
-                visible={terminalZone.isOpen && terminalZone.activeTab?.mode === 'terminal'}
-                directory={terminalTab.targetDirectory}
-                onLastTabClosed={() => { if (directoryKey) closeContextPanelTab(directoryKey, terminalTab.id); }}
-              />
-            </ZoneSurfaceDragContext.Provider>
+          <ContextPanelHeaderSlotProvider value={bottomOpen ? headerSlots.bottom : null}>
+            <TerminalView
+              visible={bottomOpen}
+              directory={bottomTerminal?.targetDirectory ?? null}
+              onLastTabClosed={() => {
+                if (directoryKey) toggleBottomTerminal(directoryKey, { open: false });
+              }}
+            />
           </ContextPanelHeaderSlotProvider>
-        </ZonePane>
+        </PortalPane>
       ) : null}
     </>
   );

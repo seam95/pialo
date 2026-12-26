@@ -8,18 +8,15 @@ import { useContextPanelSessionSync } from '@/hooks/useContextPanelSession';
 import { TitlebarLeftControls } from './TitlebarLeftControls';
 import { ContextPanel } from './ContextPanel';
 import { ContextSurfacePanes } from './ContextSurfacePanes';
-import { ZoneDropOverlay } from './ZoneDropOverlay';
-import { ZoneFitArbiter } from './ZoneFitArbiter';
-import { followZonePlacementOfOtherWindows } from './zoneSync';
-import { ContextPanelRail } from './ContextPanelRail';
+import { MaximizedQuickComposer } from './MaximizedQuickComposer';
 import { ErrorBoundary } from '../ui/ErrorBoundary';
 import { SessionSidebar } from '@/components/session/SessionSidebar';
 import { SessionDialogs } from '@/components/session/SessionDialogs';
 import { DiffWorkerProvider } from '@/contexts/DiffWorkerProvider';
 import { ProjectActionsProvider } from './ProjectActionsProvider';
-
-import { useUIStore } from '@/stores/useUIStore';
-import { railDockOf } from '@/lib/workspace/zones';
+import { useEffectiveDirectory } from '@/hooks/useEffectiveDirectory';
+import { normalizeContextPanelDirectoryKey, useUIStore } from '@/stores/useUIStore';
+import { NARROW_SINGLE_VIEW_MAX_WIDTH, WORKSPACE_DUAL_PANE_MIN_WIDTH } from '@/lib/workspace/zones';
 import { useSessionUIStore } from '@/sync/session-ui-store';
 import { useUpdatePolling } from '@/hooks/useUpdatePolling';
 import { useTerminalSessionKeepalive } from '@/hooks/useTerminalSessionKeepalive';
@@ -28,8 +25,7 @@ import { cn } from '@/lib/utils';
 import { useOnDemandComponent } from '@/hooks/useOnDemandComponent';
 import { usePaletteShortcuts } from '@/hooks/usePaletteShortcuts';
 import { useSessionListSync } from '@/components/session/sidebar/list/useSessionListSync';
-import { setChatCovered } from './rightSlot';
-
+import { setChatCovered, setNarrowSingleView, setWorkStatusHost, setWorkStatusOverlayHost } from './rightSlot';
 import { ChatView } from '@/components/views/ChatView';
 import { DiagnosticDialogAvailableContext } from '@/lib/diagnostics/dialog-availability';
 import { registerCloseTabTarget } from '@/lib/closeTabTarget';
@@ -47,6 +43,26 @@ const loadWorktreesView = () => import('@/components/views/WorktreesView').then(
 const loadUsageStatsPage = () => import('@/components/views/usage/UsageStatsPage').then((m) => m.UsageStatsPage);
 
 const closeMainSurfaces = () => useUIStore.getState().closeMainSurfaces();
+
+export const computeWorkspaceLayoutMode = ({
+    viewportWidth,
+    workspaceWidth,
+    isSidebarOpen,
+    sidebarFoldedForExpandedZone,
+    rightToolsOpen,
+}: {
+    viewportWidth: number;
+    workspaceWidth: number;
+    isSidebarOpen: boolean;
+    sidebarFoldedForExpandedZone: boolean;
+    rightToolsOpen: boolean;
+}): { shouldFoldSidebar: boolean; narrowSingleView: boolean } => {
+    const narrowViewport = viewportWidth > 0 && viewportWidth <= NARROW_SINGLE_VIEW_MAX_WIDTH;
+    const tightWorkspace = workspaceWidth > 0 && workspaceWidth < WORKSPACE_DUAL_PANE_MIN_WIDTH;
+    const shouldFoldSidebar = !narrowViewport && rightToolsOpen && tightWorkspace && isSidebarOpen && !sidebarFoldedForExpandedZone;
+    const narrowSingleView = narrowViewport || (rightToolsOpen && tightWorkspace && (!isSidebarOpen || sidebarFoldedForExpandedZone));
+    return { shouldFoldSidebar, narrowSingleView };
+};
 
 const OnDemand: React.FC<{
     needed: boolean;
@@ -80,9 +96,14 @@ export const MainLayout: React.FC = () => {
     useSessionListSync();
     usePaletteShortcuts();
     useTerminalSessionKeepalive();
+    const effectiveDirectory = useEffectiveDirectory() ?? '';
+    const directoryKey = React.useMemo(
+        () => (effectiveDirectory ? normalizeContextPanelDirectoryKey(effectiveDirectory) : ''),
+        [effectiveDirectory],
+    );
+    const currentSessionId = useSessionUIStore((state) => state.currentSessionId ?? null);
     const setIsMobile = useUIStore((state) => state.setIsMobile);
     const isSettingsDialogOpen = useUIStore((state) => state.isSettingsDialogOpen);
-    const railAtBottom = useUIStore((state) => railDockOf(state.contextSurfaceZones) === 'bottom');
     const setSettingsDialogOpen = useUIStore((state) => state.setSettingsDialogOpen);
     const SettingsWindow = useOnDemandComponent(isSettingsDialogOpen, loadSettingsWindow, () => setSettingsDialogOpen(false));
     const isScheduledTasksPageOpen = useUIStore((state) => state.isScheduledTasksDialogOpen);
@@ -92,7 +113,86 @@ export const MainLayout: React.FC = () => {
     const isCommandPaletteOpen = useUIStore((state) => state.isCommandPaletteOpen);
     const isHelpDialogOpen = useUIStore((state) => state.isHelpDialogOpen);
     const isProjectActionsDialogOpen = useUIStore((state) => state.isProjectActionsDialogOpen);
-    React.useEffect(() => followZonePlacementOfOtherWindows(), []);
+    const expandedContextZone = useUIStore((state) => state.expandedContextZone);
+    const rightToolsOpen = useUIStore((state) => Boolean(directoryKey && state.contextPanelByDirectory[directoryKey]?.isOpen));
+    const bottomTerminalOpen = useUIStore((state) => Boolean(directoryKey && state.contextPanelByDirectory[directoryKey]?.bottomTerminal?.isOpen));
+    const isSidebarOpen = useUIStore((state) => state.isSidebarOpen);
+    const sidebarFoldedForExpandedZone = useUIStore((state) => state.sidebarFoldedForExpandedZone);
+    const sidebarWidth = useUIStore((state) => state.sidebarWidth);
+
+    const workspaceRootRef = React.useRef<HTMLDivElement | null>(null);
+    const [workspaceWidth, setWorkspaceWidth] = React.useState(0);
+    const [viewportWidth, setViewportWidth] = React.useState(() => (typeof window !== 'undefined' ? window.innerWidth : 1440));
+    const prevBottomOpenRef = React.useRef(bottomTerminalOpen);
+
+    React.useEffect(() => {
+        const updateViewport = () => setViewportWidth(window.innerWidth);
+        updateViewport();
+        window.addEventListener('resize', updateViewport);
+        return () => window.removeEventListener('resize', updateViewport);
+    }, []);
+
+    React.useLayoutEffect(() => {
+        const node = workspaceRootRef.current;
+        if (!node || typeof ResizeObserver === 'undefined') return undefined;
+        setWorkspaceWidth(Math.round(node.getBoundingClientRect().width));
+        const observer = new ResizeObserver((entries) => {
+            const width = entries[0]?.contentRect.width;
+            if (width !== undefined) setWorkspaceWidth(Math.round(width));
+        });
+        observer.observe(node);
+        return () => observer.disconnect();
+    }, []);
+
+    const { shouldFoldSidebar, narrowSingleView } = React.useMemo(
+        () => computeWorkspaceLayoutMode({
+            viewportWidth,
+            workspaceWidth,
+            isSidebarOpen,
+            sidebarFoldedForExpandedZone,
+            rightToolsOpen,
+        }),
+        [isSidebarOpen, rightToolsOpen, sidebarFoldedForExpandedZone, viewportWidth, workspaceWidth],
+    );
+
+    React.useEffect(() => {
+        setNarrowSingleView(narrowSingleView);
+    }, [narrowSingleView]);
+
+    React.useEffect(() => () => setNarrowSingleView(false), []);
+
+    React.useEffect(() => {
+        const ui = useUIStore.getState();
+        if (shouldFoldSidebar) {
+            ui.setSidebarOpen(false);
+            ui.setSidebarFoldedForExpandedZone(true);
+            return;
+        }
+        if (
+            sidebarFoldedForExpandedZone
+            && expandedContextZone === null
+            && viewportWidth > NARROW_SINGLE_VIEW_MAX_WIDTH
+            && workspaceWidth >= WORKSPACE_DUAL_PANE_MIN_WIDTH + sidebarWidth
+        ) {
+            ui.setSidebarOpen(true);
+            ui.setSidebarFoldedForExpandedZone(false);
+        }
+    }, [expandedContextZone, shouldFoldSidebar, sidebarFoldedForExpandedZone, sidebarWidth, viewportWidth, workspaceWidth]);
+
+    React.useEffect(() => {
+        if (narrowSingleView && expandedContextZone !== null) {
+            useUIStore.setState({ expandedContextZone: null });
+        }
+    }, [expandedContextZone, narrowSingleView]);
+
+    React.useEffect(() => {
+        const openedBottom = bottomTerminalOpen && !prevBottomOpenRef.current;
+        prevBottomOpenRef.current = bottomTerminalOpen;
+        if (narrowSingleView && openedBottom && rightToolsOpen && directoryKey) {
+            useUIStore.getState().closeContextZone(directoryKey, 'right');
+        }
+    }, [bottomTerminalOpen, directoryKey, narrowSingleView, rightToolsOpen]);
+
     const isSurfacePageOpen = isScheduledTasksPageOpen || isArchivePageOpen || isUsageStatsPageOpen || Boolean(worktreesPageProjectId);
     const mainRef = React.useRef<HTMLElement | null>(null);
     React.useEffect(() => {
@@ -126,6 +226,8 @@ export const MainLayout: React.FC = () => {
         }
     }, [isMobile, setIsMobile]);
 
+    const showQuickComposer = !isSurfacePageOpen && !narrowSingleView && expandedContextZone === 'right' && rightToolsOpen;
+
     return (
         <DiagnosticDialogAvailableContext.Provider value><DiffWorkerProvider>
             <ProjectActionsProvider>
@@ -143,33 +245,62 @@ export const MainLayout: React.FC = () => {
                     <LeftSidebar isMobile={isMobile} />
                     <div className="relative flex flex-1 min-w-0 flex-col overflow-hidden bg-background" data-page-scroll-lock="true">
                         <Header />
-                        <div className={cn('relative flex flex-1 min-h-0 overflow-hidden bg-background', railAtBottom && 'flex-col')} data-page-scroll-lock="true">
-                            <div className="relative flex flex-1 min-h-0 min-w-0 flex-col overflow-hidden bg-background" data-page-scroll-lock="true">
-                                <div className="relative flex flex-1 min-h-0 overflow-hidden" data-page-scroll-lock="true" data-workspace-row="true">
-                                    <ContextPanel zone="left" />
-                                    <div className="relative flex flex-1 min-h-0 min-w-0 overflow-hidden" data-page-scroll-lock="true" data-chat-area="true">
-                                        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden" data-workspace-chat="true">
-                                        <main ref={mainRef} className="min-h-0 flex-1 overflow-hidden bg-background relative" data-page-scroll-lock="true">
-                                            <div className={cn('absolute inset-0', isSurfacePageOpen && 'invisible')}>
-                                                <ErrorBoundary><ChatView active={!isSettingsDialogOpen && !isSurfacePageOpen} /></ErrorBoundary>
-                                            </div>
-                                            <ErrorBoundary><OnDemand needed={isScheduledTasksPageOpen} load={loadScheduledTasksDialog} onFailure={closeMainSurfaces} /></ErrorBoundary>
-                                            <ErrorBoundary><OnDemand needed={isArchivePageOpen} load={loadArchiveView} onFailure={closeMainSurfaces} /></ErrorBoundary>
-                                            <ErrorBoundary><OnDemand needed={Boolean(worktreesPageProjectId)} load={loadWorktreesView} onFailure={closeMainSurfaces} /></ErrorBoundary>
-                                            <ErrorBoundary><OnDemand needed={isUsageStatsPageOpen} load={loadUsageStatsPage} onFailure={closeMainSurfaces} /></ErrorBoundary>
-                                        </main>
-                                        <ContextPanel zone="bottom" />
+                        <div
+                            ref={workspaceRootRef}
+                            data-workspace-root="true"
+                            data-narrow-single-view={narrowSingleView ? 'true' : undefined}
+                            data-page-scroll-lock="true"
+                            className="relative flex flex-1 min-h-0 overflow-hidden bg-background"
+                        >
+                            <div
+                                data-workspace-main="true"
+                                data-workspace-row="true"
+                                className={cn(
+                                    'relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background',
+                                    narrowSingleView && rightToolsOpen && 'invisible pointer-events-none',
+                                )}
+                                data-page-scroll-lock="true"
+                            >
+                                <div
+                                    data-workspace-upper="true"
+                                    data-chat-area="true"
+                                    className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden"
+                                    data-page-scroll-lock="true"
+                                >
+                                    <main ref={mainRef} className="relative min-h-0 min-w-0 flex-1 overflow-hidden bg-background" data-page-scroll-lock="true">
+                                        <div className={cn('absolute inset-0', isSurfacePageOpen && 'invisible')}>
+                                            <ErrorBoundary><ChatView active={!isSettingsDialogOpen && !isSurfacePageOpen} /></ErrorBoundary>
                                         </div>
-                                        <ContextPanel zone="right" />
-                                        <ContextSurfacePanes />
-                                        <ZoneDropOverlay />
-                                        <ZoneFitArbiter />
-                                    </div>
+                                        <ErrorBoundary><OnDemand needed={isScheduledTasksPageOpen} load={loadScheduledTasksDialog} onFailure={closeMainSurfaces} /></ErrorBoundary>
+                                        <ErrorBoundary><OnDemand needed={isArchivePageOpen} load={loadArchiveView} onFailure={closeMainSurfaces} /></ErrorBoundary>
+                                        <ErrorBoundary><OnDemand needed={Boolean(worktreesPageProjectId)} load={loadWorktreesView} onFailure={closeMainSurfaces} /></ErrorBoundary>
+                                        <ErrorBoundary><OnDemand needed={isUsageStatsPageOpen} load={loadUsageStatsPage} onFailure={closeMainSurfaces} /></ErrorBoundary>
+                                    </main>
+                                    <div
+                                        ref={setWorkStatusHost}
+                                        data-work-status-inline-host="true"
+                                        className={cn(
+                                            'relative flex min-h-0 shrink-0 overflow-hidden',
+                                            isSurfacePageOpen && 'hidden',
+                                        )}
+                                    />
                                 </div>
+                                {!isSurfacePageOpen ? <ContextPanel zone="bottom" narrowSingleView={narrowSingleView} /> : null}
                             </div>
-                            <div data-page-scroll-lock="true">
-                                <ErrorBoundary><ContextPanelRail /></ErrorBoundary>
-                            </div>
+                            <ContextPanel zone="right" narrowSingleView={narrowSingleView} />
+                            <ContextSurfacePanes />
+                            {showQuickComposer ? (
+                                <MaximizedQuickComposer
+                                    sessionId={currentSessionId}
+                                    directory={effectiveDirectory || null}
+                                    onSent={() => useUIStore.setState({ expandedContextZone: null })}
+                                />
+                            ) : null}
+                            <div
+                                ref={setWorkStatusOverlayHost}
+                                data-work-status-overlay-host="true"
+                                className="pointer-events-none absolute inset-0 z-40 overflow-hidden"
+                            />
                         </div>
                     </div>
                 </div>

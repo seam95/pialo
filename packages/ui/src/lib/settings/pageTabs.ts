@@ -36,7 +36,6 @@ const TAB_ANCHORS = {
       'general.keep-screen-awake',
       'layout.mobile-workspace-tabs',
       'appearance.session-tabs',
-      'appearance.panel-rail-position',
       'notifications.delivery',
       'notifications.events',
       'notifications.subagentErrors',

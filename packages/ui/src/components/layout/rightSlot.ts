@@ -3,24 +3,36 @@ import { create } from 'zustand';
 
 type RightSlotState = {
   workStatusHost: HTMLElement | null;
+  workStatusOverlayHost: HTMLElement | null;
   workStatusReserved: boolean;
   workStatusBesidePanel: boolean;
   chatCovered: boolean;
+  narrowSingleView: boolean;
 };
 
 export const useRightSlotStore = create<RightSlotState>(() => ({
   workStatusHost: null,
+  workStatusOverlayHost: null,
   workStatusReserved: false,
   workStatusBesidePanel: false,
   chatCovered: false,
+  narrowSingleView: false,
 }));
 
 export const setWorkStatusHost = (node: HTMLElement | null): void => {
   if (useRightSlotStore.getState().workStatusHost !== node) useRightSlotStore.setState({ workStatusHost: node });
 };
 
+export const setWorkStatusOverlayHost = (node: HTMLElement | null): void => {
+  if (useRightSlotStore.getState().workStatusOverlayHost !== node) useRightSlotStore.setState({ workStatusOverlayHost: node });
+};
+
 export const setChatCovered = (covered: boolean): void => {
   if (useRightSlotStore.getState().chatCovered !== covered) useRightSlotStore.setState({ chatCovered: covered });
+};
+
+export const setNarrowSingleView = (narrow: boolean): void => {
+  if (useRightSlotStore.getState().narrowSingleView !== narrow) useRightSlotStore.setState({ narrowSingleView: narrow });
 };
 
 export const setWorkStatusColumn = (reserved: boolean, besidePanel: boolean): void => {

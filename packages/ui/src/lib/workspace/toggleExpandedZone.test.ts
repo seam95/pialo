@@ -2,20 +2,15 @@ import { beforeEach, describe, expect, test } from 'bun:test';
 import { useUIStore } from '@/stores/useUIStore';
 import { toggleExpandedContextZone } from './toggleExpandedZone';
 
-const panel = () => useUIStore.getState().contextPanelByDirectory['/repo'];
-
 beforeEach(() => {
   useUIStore.setState({
     contextPanelByDirectory: {},
     expandedContextZone: null,
-    contextSurfaceZones: {},
-    contextEditorVisible: true,
-    contextEditorTreeVisible: true,
   });
 });
 
 describe('toggleExpandedContextZone', () => {
-  test('expands the zone on screen, then collapses it', () => {
+  test('expands and collapses the open right tools panel', () => {
     useUIStore.getState().openContextSurface('/repo', 'diff');
     toggleExpandedContextZone('/repo');
     expect(useUIStore.getState().expandedContextZone).toBe('right');
@@ -23,40 +18,18 @@ describe('toggleExpandedContextZone', () => {
     expect(useUIStore.getState().expandedContextZone).toBeNull();
   });
 
-  test('skips a zone showing only the file tree and expands another one', () => {
-    const store = useUIStore.getState();
-    store.moveContextSurfaceToZone('terminal', 'left');
-    store.openContextSurface('/repo', 'file');
-    store.toggleContextPanelExpanded('/repo', 'right');
-    store.openContextSurface('/repo', 'terminal');
-
+  test('expands bottom terminal when right tools are closed', () => {
+    useUIStore.getState().toggleBottomTerminal('/repo', { open: true });
     toggleExpandedContextZone('/repo');
-
-    expect(useUIStore.getState().expandedContextZone).toBe('left');
-  });
-
-  test('with nothing open, opens Changes where it is placed, expanded', () => {
-    useUIStore.getState().moveContextSurfaceToZone('diff', 'left');
-
-    toggleExpandedContextZone('/repo');
-
-    expect(panel()?.zones.left.isOpen).toBe(true);
-    expect(useUIStore.getState().expandedContextZone).toBe('left');
-  });
-
-  test('with nothing open and the rail at the bottom, reopens the zone at the rail, expanded', () => {
-    const store = useUIStore.getState();
-    store.setContextRailDock('bottom');
-    store.moveContextSurfaceToZone('diff', 'right');
-    store.openContextSurface('/repo', 'diff');
-    store.openContextSurface('/repo', 'terminal');
-    store.closeContextZone('/repo', 'right');
-    store.closeContextZone('/repo', 'bottom');
-
-    toggleExpandedContextZone('/repo');
-
-    expect(panel()?.zones.bottom).toMatchObject({ isOpen: true, activeTabId: 'terminal' });
-    expect(panel()?.isOpen).toBe(false);
     expect(useUIStore.getState().expandedContextZone).toBe('bottom');
+    toggleExpandedContextZone('/repo');
+    expect(useUIStore.getState().expandedContextZone).toBeNull();
+  });
+
+  test('opens right tools home expanded when both zones are closed', () => {
+    toggleExpandedContextZone('/repo');
+    expect(useUIStore.getState().contextPanelByDirectory['/repo']?.isOpen).toBe(true);
+    expect(useUIStore.getState().contextPanelByDirectory['/repo']?.activeTabId).toBe('home');
+    expect(useUIStore.getState().expandedContextZone).toBe('right');
   });
 });

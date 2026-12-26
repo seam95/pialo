@@ -1,13 +1,11 @@
 import { z } from 'zod';
-import { isContextPanelMode, type ContextPanelMode } from '@/lib/surfaces/modes';
+import type { ContextPanelMode } from '@/lib/surfaces/modes';
 
 export type WorkspaceZone = 'right' | 'bottom';
-export type ContextZone = WorkspaceZone | 'left';
+export type ContextZone = WorkspaceZone;
 export type RailDock = 'right' | 'bottom';
 
-const RAIL_DOCK_KEY = '*';
-
-export const CONTEXT_ZONES: readonly ContextZone[] = ['left', 'right', 'bottom'];
+export const CONTEXT_ZONES: readonly ContextZone[] = ['right', 'bottom'];
 
 export const RIGHT_TOOLS_DEFAULT_WIDTH = 684;
 export const RIGHT_TOOLS_MIN_WIDTH = 330;
@@ -20,7 +18,7 @@ export const NARROW_SINGLE_VIEW_MAX_WIDTH = 780;
 
 export const CONTEXT_ZONE_DEFAULT_WIDTH = RIGHT_TOOLS_DEFAULT_WIDTH;
 
-export type ContextZonePlacement = Partial<Record<ContextPanelMode, ContextZone>> & { [RAIL_DOCK_KEY]?: 'bottom' };
+export type ContextZonePlacement = Partial<Record<ContextPanelMode, ContextZone>> & { '*'?: 'bottom' };
 
 export type ContextZoneView = {
   isOpen: boolean;
@@ -39,47 +37,33 @@ export type ZonedPanel<T extends ZonedTab = ZonedTab> = ContextZoneView & {
   zones: MovedZoneViews;
 };
 
-export const railDockOf = (placement: ContextZonePlacement): RailDock => placement[RAIL_DOCK_KEY] ?? 'right';
-
-export function zoneOfMode(mode: ContextPanelMode): WorkspaceZone;
-export function zoneOfMode(placement: ContextZonePlacement, mode: ContextPanelMode): WorkspaceZone;
-export function zoneOfMode(
-  placementOrMode: ContextZonePlacement | ContextPanelMode,
-  maybeMode?: ContextPanelMode,
-): WorkspaceZone {
-  const mode = typeof placementOrMode === 'string' ? placementOrMode : maybeMode;
-  return mode === 'terminal' ? 'bottom' : 'right';
-}
-
-export const withRailDock = (placement: ContextZonePlacement, dock: RailDock): ContextZonePlacement => {
-  const next: ContextZonePlacement = { ...placement };
-  if (dock === 'bottom') next[RAIL_DOCK_KEY] = 'bottom';
-  else delete next[RAIL_DOCK_KEY];
-  return next;
-};
+export const zoneOfMode = (mode: ContextPanelMode): WorkspaceZone => (
+  mode === 'terminal' ? 'bottom' : 'right'
+);
 
 export const getZoneView = (panel: ZonedPanel, zone: ContextZone): ContextZoneView => (
   zone === 'right'
     ? { isOpen: panel.isOpen, expanded: panel.expanded, activeTabId: panel.activeTabId }
-    : panel.zones[zone]
+    : panel.zones.bottom
 );
 
 export const withZoneView = <P extends ZonedPanel>(panel: P, zone: ContextZone, patch: Partial<ContextZoneView>): P => (
   zone === 'right'
     ? { ...panel, ...patch }
-    : { ...panel, zones: { ...panel.zones, [zone]: { ...panel.zones[zone], ...patch } } }
+    : { ...panel, zones: { ...panel.zones, bottom: { ...panel.zones.bottom, ...patch } } }
 );
 
-const tabsInZone = <T extends ZonedTab>(tabs: readonly T[], placement: ContextZonePlacement, zone: ContextZone): T[] =>
-  tabs.filter((tab) => zoneOfMode(placement, tab.mode) === zone);
+const tabsInZone = <T extends ZonedTab>(tabs: readonly T[], zone: ContextZone): T[] => (
+  tabs.filter((tab) => zoneOfMode(tab.mode) === zone)
+);
 
 export const resolveZoneActiveTabId = (
   tabs: readonly ZonedTab[],
-  placement: ContextZonePlacement,
+  _placement: ContextZonePlacement,
   zone: ContextZone,
   activeTabId: string | null,
 ): string | null => {
-  const zoneTabs = tabsInZone(tabs, placement, zone);
+  const zoneTabs = tabsInZone(tabs, zone);
   if (activeTabId && zoneTabs.some((tab) => tab.id === activeTabId)) return activeTabId;
   return zoneTabs.at(-1)?.id ?? null;
 };
@@ -93,57 +77,11 @@ export const resolveZoneActiveTab = <T extends ZonedTab>(
   return id ? panel.tabs.find((tab) => tab.id === id) ?? null : null;
 };
 
-export const isZoneShown = (panel: ZonedPanel | undefined, placement: ContextZonePlacement, zone: ContextZone): boolean => (
-  Boolean(panel && getZoneView(panel, zone).isOpen && resolveZoneActiveTab(panel, placement, zone))
-);
-
-export const canZoneExpand = (
-  panel: ZonedPanel<ZonedTab & { targetPath?: string | null }> | undefined,
-  view: { contextSurfaceZones: ContextZonePlacement; contextEditorVisible: boolean; contextEditorTreeVisible: boolean },
-  zone: ContextZone,
-): boolean => {
-  const tab = panel && isZoneShown(panel, view.contextSurfaceZones, zone)
-    ? resolveZoneActiveTab(panel, view.contextSurfaceZones, zone)
-    : null;
-  if (!panel || !tab) return false;
-  if (zone === 'bottom' || tab.mode !== 'file') return true;
-  return panel.tabs.some((entry) => entry.mode === 'file' && entry.targetPath)
-    && (view.contextEditorVisible || !view.contextEditorTreeVisible);
-};
-
-type SideZoneSizing = {
-  contextZoneSizes: Partial<Record<ContextZone, number>>;
-  contextEditorVisible: boolean;
-  contextEditorTreeVisible: boolean;
-  contextEditorTreeWidth: number;
-};
-
-type SizedTab = ZonedTab & { targetPath?: string | null };
-
-export const showsFileTreeOnly = (panel: ZonedPanel<SizedTab>, tab: SizedTab, sizing: SideZoneSizing): boolean => {
-  if (tab.mode !== 'file') return false;
-  const editorShown = panel.tabs.some((entry) => entry.mode === 'file' && entry.targetPath)
-    && (sizing.contextEditorVisible || !sizing.contextEditorTreeVisible);
-  return !editorShown;
-};
-
-export const sideZoneWidth = (
-  panel: ZonedPanel<SizedTab>,
-  tab: SizedTab,
-  side: Exclude<ContextZone, 'bottom'>,
-  sizing: SideZoneSizing,
-): number => (
-  showsFileTreeOnly(panel, tab, sizing)
-    ? sizing.contextEditorTreeWidth
-    : sizing.contextZoneSizes[side] ?? CONTEXT_ZONE_DEFAULT_WIDTH
-);
-
 export const shownContextModes = (panel: ZonedPanel | undefined, placement: ContextZonePlacement): Set<ContextPanelMode> => {
   const modes = new Set<ContextPanelMode>();
   if (!panel) return modes;
-  for (const zone of CONTEXT_ZONES) {
-    if (!getZoneView(panel, zone).isOpen) continue;
-    const tab = resolveZoneActiveTab(panel, placement, zone);
+  if (getZoneView(panel, 'right').isOpen) {
+    const tab = resolveZoneActiveTab(panel, placement, 'right');
     if (tab) modes.add(tab.mode);
   }
   return modes;
@@ -162,65 +100,6 @@ export const settleZones = <P extends ZonedPanel>(panel: P, placement: ContextZo
   }
   return next;
 };
-
-export const carrySurfaceToZone = <P extends ZonedPanel>(
-  panel: P,
-  mode: ContextPanelMode,
-  from: ContextZone,
-  to: ContextZone,
-  placementAfter: ContextZonePlacement,
-): P => {
-  if (from === to) return panel;
-  const source = getZoneView(panel, from);
-  const sourceTab = source.activeTabId ? panel.tabs.find((tab) => tab.id === source.activeTabId) : undefined;
-  const surfaceWasShown = source.isOpen && sourceTab?.mode === mode;
-  let next = panel;
-  if (surfaceWasShown && sourceTab) {
-    next = withZoneView(next, from, { isOpen: false, expanded: false });
-    next = withZoneView(next, to, { isOpen: true, expanded: false, activeTabId: sourceTab.id });
-  }
-  return settleZones(next, placementAfter);
-};
-
-export const carryShownSurfaces = <P extends ZonedPanel>(
-  byDirectory: Record<string, P>,
-  from: ContextZonePlacement,
-  to: ContextZonePlacement,
-): Record<string, P> => (
-  Object.fromEntries(Object.entries(byDirectory).map(([directory, panel]) => {
-    const shown = CONTEXT_ZONES.flatMap((zone) => {
-      if (!getZoneView(panel, zone).isOpen) return [];
-      const tab = resolveZoneActiveTab(panel, from, zone);
-      return tab ? [tab] : [];
-    });
-    let next: P = {
-      ...panel,
-      isOpen: false,
-      expanded: false,
-      activeTabId: null,
-      zones: { left: CLOSED_ZONE_VIEW, bottom: CLOSED_ZONE_VIEW },
-    };
-    const filled = new Set<ContextZone>();
-    for (const tab of shown) {
-      const zone = zoneOfMode(to, tab.mode);
-      if (filled.has(zone)) continue;
-      filled.add(zone);
-      next = withZoneView(next, zone, { isOpen: true, expanded: false, activeTabId: tab.id });
-    }
-    return [directory, settleZones(next, to)];
-  }))
-);
-
-const zoneSchema = z.enum(['left', 'right', 'bottom']);
-
-export const zonePlacementSchema = z.record(z.string(), z.unknown()).catch({}).transform((record) => {
-  const placement: ContextZonePlacement = record[RAIL_DOCK_KEY] === 'bottom' ? { [RAIL_DOCK_KEY]: 'bottom' } : {};
-  for (const [mode, zone] of Object.entries(record)) {
-    const parsed = zoneSchema.safeParse(zone);
-    if (isContextPanelMode(mode) && parsed.success) placement[mode] = parsed.data;
-  }
-  return placement;
-});
 
 const zoneViewSchema = z.object({
   isOpen: z.boolean().catch(false),

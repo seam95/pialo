@@ -224,13 +224,6 @@ const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
     isAvailable: (ctx) => !ctx.isMobile,
   },
   {
-    id: 'appearance.panel-rail-position',
-    page: 'general',
-    titleKey: 'settings.pialo.visual.field.panelRailPosition',
-    keywords: ['panel', 'panels', 'rail', 'dock', 'bottom', 'right', 'position', 'portrait', 'layout'],
-    isAvailable: (ctx) => !ctx.isMobile,
-  },
-  {
     id: 'general.app-links',
     page: 'general',
     titleKey: 'settings.pialo.appLinks.title',

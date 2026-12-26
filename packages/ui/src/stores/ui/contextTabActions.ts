@@ -266,7 +266,7 @@ export const createContextTabActions: UIStoreSlice<
     const ownerScope = contextPanelOwnerSessionScope();
     const ownerSessionId = ownerScope.ownerSessionId;
     const tabs = filterContextPanelTabsForOwner(allTabs, ownerSessionId, ownerScope.ownerKey);
-    const zone = zoneOfMode(placement, mode);
+    const zone = zoneOfMode(mode);
     const zoneView = panelState ? getZoneView(panelState, zone) : null;
     const activeTabId = resolveZoneActiveTabId(tabs, placement, zone, zoneView?.activeTabId ?? null);
     const activeTab = tabs.find((tab) => tab.id === activeTabId) ?? null;
@@ -437,7 +437,7 @@ export const createContextTabActions: UIStoreSlice<
       get().setPendingMarkdownPreviewPath(normalizedFilePath);
     }
     if (options?.expanded) {
-      const zone = zoneOfMode(get().contextSurfaceZones, 'file');
+      const zone = zoneOfMode('file');
       const panel = get().contextPanelByDirectory[normalizedDirectory];
       if (panel && get().expandedContextZone !== zone) {
         get().toggleContextPanelExpanded(normalizedDirectory, zone);
@@ -527,7 +527,7 @@ export const createContextTabActions: UIStoreSlice<
       }
 
       const showsFile = targetTab.mode === 'file' && Boolean(targetTab.targetPath);
-      const zone = zoneOfMode(state.contextSurfaceZones, targetTab.mode);
+      const zone = zoneOfMode(targetTab.mode);
       const view = getZoneView(current, zone);
 
       if (view.activeTabId === normalizedTabID && view.isOpen) {

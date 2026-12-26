@@ -89,6 +89,7 @@ import { workStepsI18n } from './work-steps.i18n';
 import { contextInspectorI18n } from './context-inspector.i18n';
 import { unifiedChangesI18n } from './unified-changes.i18n';
 import { workStatusLayoutI18n } from './work-status-layout.i18n';
+import { workspaceRedesignI18n } from './workspace-redesign.i18n';
 import { approvalDenyReasonI18n } from './approval-deny-reason.i18n';
 import { desktopServerServiceI18n } from './desktop-server-service.i18n';
 
@@ -291,6 +292,7 @@ export const dict: Record<I18nKey, string> = {
   ...contextInspectorI18n['pl'],
   ...unifiedChangesI18n['pl'],
   ...workStatusLayoutI18n['pl'],
+  ...workspaceRedesignI18n['pl'],
   ...approvalDenyReasonI18n['pl'],
   ...desktopServerServiceI18n['pl'],
   'terminalView.actions.attachSelection': 'Dołącz zaznaczone dane wyjściowe',

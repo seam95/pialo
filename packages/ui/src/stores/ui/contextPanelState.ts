@@ -188,7 +188,7 @@ export const upsertContextPanelTab = (
         }
       : tab));
 
-  const zone = zoneOfMode(placement, nextTab.mode);
+  const zone = zoneOfMode(nextTab.mode);
   const view = getZoneView(current, zone);
   const activeTabId = reveal
     ? nextTab.id

@@ -19,9 +19,7 @@ describe('workspace zones', () => {
     expect(zoneOfMode('terminal')).toBe('bottom');
     for (const mode of ['home', 'diff', 'file', 'context', 'chat', 'subagents', 'tasks'] as const) {
       expect(zoneOfMode(mode)).toBe('right');
-      expect(zoneOfMode({ terminal: 'right', file: 'bottom', '*': 'bottom' }, mode)).toBe('right');
     }
-    expect(zoneOfMode({ terminal: 'right' }, 'terminal')).toBe('bottom');
   });
 
   test('exports V8 layout dimension constants', () => {
