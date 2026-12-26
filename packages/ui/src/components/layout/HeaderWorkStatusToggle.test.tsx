@@ -81,7 +81,7 @@ const { createWebAPIs } = await import('../../../../web/src/api/index');
 const { I18nProvider } = await import('@/lib/i18n');
 const { TooltipProvider } = await import('@/components/ui/tooltip');
 const { useUIStore } = await import('@/stores/useUIStore');
-const { WORK_STATUS_SECTION_IDS } = await import('@/components/chat/work-status/sections');
+const { WORK_STATUS_ITEM_IDS } = await import('@/components/chat/work-status/sections');
 const { WorkStatusPanel } = await import('@/components/chat/work-status/WorkStatusPanel');
 const { HeaderWorkspaceToggles } = await import('./HeaderWorkspaceToggles');
 const { SidebarPagesNav } = await import('@/components/session/sidebar/shell/SidebarPagesNav');
@@ -155,7 +155,7 @@ describe('HeaderWorkspaceToggles', () => {
       workStatusPanelEnabled: true,
       workStatusPanelFits: true,
       workStatusOverlayOpen: false,
-      workStatusHiddenSections: [...WORK_STATUS_SECTION_IDS],
+      workStatusHiddenSections: [...WORK_STATUS_ITEM_IDS],
     });
     host = document.createElement('div');
     document.body.append(host);

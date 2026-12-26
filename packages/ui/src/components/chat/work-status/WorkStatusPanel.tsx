@@ -1,23 +1,27 @@
 import React from 'react';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { useI18n } from '@/lib/i18n';
-import { cn } from '@/lib/utils';
-import { DockedPanelSurfaceContext } from '@/hooks/usePageColors';
-import { ScrollShadow, ScrollShadowBands } from '@/components/ui/ScrollShadow';
+import { Icon } from '@/components/icon/Icon';
+import { openMcpServerSettings } from '@/components/sections/shared/capabilityTrustNavigation';
 import { Button } from '@/components/ui/button';
-import { useUIStore } from '@/stores/useUIStore';
-import { WORK_STATUS_PANEL_WIDTH } from './useWorkStatusVisibility';
-import { setWorkStatusColumn } from '@/components/layout/rightSlot';
-import { LAYOUT_ANIMATION_EASING } from '@/lib/layoutAnimation';
+import { ScrollShadow, ScrollShadowBands } from '@/components/ui/ScrollShadow';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useLayoutAnimationMs } from '@/hooks/useLayoutAnimationMs';
 import { useLayoutAnimationOnChange } from '@/hooks/useLayoutAnimationOnChange';
-import { WorkStatusSectionsDialog } from './WorkStatusSectionsDialog';
-import { WorkStatusSectionList } from './WorkStatusSectionList';
-import { WorkStatusPanelCard } from './WorkStatusPrimitives';
+import { useMcpSettings } from '@/hooks/useMcpSettings';
+import { DockedPanelSurfaceContext } from '@/hooks/usePageColors';
+import { useI18n } from '@/lib/i18n';
+import { LAYOUT_ANIMATION_EASING } from '@/lib/layoutAnimation';
+import { cn } from '@/lib/utils';
+import { NARROW_SINGLE_VIEW_MAX_WIDTH } from '@/lib/workspace/zones';
+import { normalizeContextPanelDirectoryKey, useUIStore } from '@/stores/useUIStore';
+import { setWorkStatusColumn } from '@/components/layout/rightSlot';
+import { LeaveWorkStatusContext } from './leaveWorkStatus';
+import { WorkStatusPresenceProvider } from './presence';
 import { getWorkStatusPanelPresentation } from './sections';
 import { useWorkStatusSectionLayout } from './useWorkStatusSectionLayout';
-import { WorkStatusPresenceProvider } from './presence';
-import { Icon } from '@/components/icon/Icon';
+import { WORK_STATUS_PANEL_WIDTH } from './useWorkStatusVisibility';
+import { WorkStatusFlatRows } from './WorkStatusFlatRows';
+import { WorkStatusPanelCard } from './WorkStatusPrimitives';
+import { WorkStatusSectionsDialog } from './WorkStatusSectionsDialog';
 
 type Props = {
   sessionId: string | null;
@@ -31,24 +35,38 @@ type Props = {
 
 const PANEL_TRANSITION_EASING = LAYOUT_ANIMATION_EASING;
 
-export const WorkStatusPanel: React.FC<Props> = ({ sessionId, directory, visible, reserved = false, besidePanel = false, repositoryEnabled = true, overlay = false }) => {
+export const WorkStatusPanel: React.FC<Props> = ({
+  sessionId,
+  directory,
+  visible,
+  reserved = false,
+  besidePanel = false,
+  repositoryEnabled = true,
+  overlay = false,
+}) => {
   const { t, direction } = useI18n();
   const panelTransitionMs = useLayoutAnimationMs();
   const setScrollTop = useUIStore((state) => state.setWorkStatusScrollTop);
   const setOverlayOpen = useUIStore((state) => state.setWorkStatusOverlayOpen);
   const sectionLayout = useWorkStatusSectionLayout();
-  const { allSectionsHidden } = sectionLayout;
+  const { allSectionsHidden, sectionOrder, hiddenSections } = sectionLayout;
+  const { status: mcpStatus } = useMcpSettings(directory);
+  const mcpIssues = React.useMemo(
+    () => (mcpStatus?.servers ?? []).filter((server) => server.state === 'failed' || server.state === 'needs-auth'),
+    [mcpStatus?.servers],
+  );
   const [sectionsDialogOpen, setSectionsDialogOpen] = React.useState(false);
   const [renderedSections, setRenderedSections] = React.useState(1);
   const frameRef = React.useRef<number | null>(null);
-
   const [contentMounted, setContentMounted] = React.useState(visible);
+
   const { interactive, showEmptyState } = getWorkStatusPanelPresentation({
     visible,
     contentMounted,
     renderedSections,
     allSectionsHidden,
   });
+
   React.useEffect(() => {
     if (visible) {
       setContentMounted(true);
@@ -59,7 +77,7 @@ export const WorkStatusPanel: React.FC<Props> = ({ sessionId, directory, visible
     return () => window.clearTimeout(timer);
   }, [panelTransitionMs, visible]);
 
-  const empty = contentMounted && renderedSections === 0 && !allSectionsHidden;
+  const empty = contentMounted && renderedSections === 0 && !allSectionsHidden && mcpIssues.length === 0;
   const wantsColumn = !overlay && reserved && !empty;
   const wantsColumnBesidePanel = wantsColumn && besidePanel;
   React.useLayoutEffect(() => {
@@ -69,6 +87,15 @@ export const WorkStatusPanel: React.FC<Props> = ({ sessionId, directory, visible
   }, [overlay, wantsColumn, wantsColumnBesidePanel]);
 
   useLayoutAnimationOnChange(!overlay && visible && wantsColumn, panelTransitionMs);
+
+  const leaveWorkStatus = React.useCallback(() => {
+    const ui = useUIStore.getState();
+    ui.setWorkStatusOverlayOpen(false);
+    if (ui.expandedContextZone) ui.setExpandedContextZone(null);
+    if (directory && typeof window !== 'undefined' && window.innerWidth <= NARROW_SINGLE_VIEW_MAX_WIDTH) {
+      ui.closeContextPanel(normalizeContextPanelDirectoryKey(directory));
+    }
+  }, [directory]);
 
   const restore = React.useCallback((node: HTMLElement | null) => {
     if (!node) return;
@@ -123,17 +150,14 @@ export const WorkStatusPanel: React.FC<Props> = ({ sessionId, directory, visible
       className={cn(
         'relative my-4 ms-2 me-4 flex shrink-0 flex-col self-start overflow-hidden',
         'max-h-[calc(100%-2rem)]',
-        overlay && [
-          'pointer-events-auto absolute inset-e-3 top-3 z-40 mx-0 my-0',
-          'max-h-[calc(100%-1.5rem)]',
-        ],
+        overlay && ['pointer-events-auto absolute inset-e-3 top-3 z-40 mx-0 my-0', 'max-h-[calc(100%-1.5rem)]'],
         'motion-reduce:transition-none',
-        overlay ? 'tr-panel-edge rounded-xl' : 'rounded-xl',
+        'rounded-xl',
+        overlay && 'tr-panel-edge',
       )}
       data-edge-hidden={overlay && !interactive ? '' : undefined}
       data-edge-floating={overlay ? '' : undefined}
       style={{
-        // external: https://drafts.csswg.org/filter-effects-2/#BackdropRoot Ancestor opacity below 1 blocks the glass from sampling the transcript.
         width: WORK_STATUS_PANEL_WIDTH,
         maxWidth: overlay ? 'calc(100% - 1.5rem)' : undefined,
         opacity: overlay || interactive ? 1 : 0,
@@ -146,64 +170,77 @@ export const WorkStatusPanel: React.FC<Props> = ({ sessionId, directory, visible
       }}
     >
       <DockedPanelSurfaceContext.Provider value={!overlay}>
-      <div
-        className={cn('relative flex min-h-0 flex-1 flex-col', overlay && 'tr-glass-panel rounded-[inherit]')}
-        style={overlay ? {
-          opacity: interactive ? 1 : 0,
-          transitionProperty: 'opacity',
-          transitionDuration: `${panelTransitionMs}ms`,
-          transitionTimingFunction: PANEL_TRANSITION_EASING,
-        } : undefined}
-      >
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <button
-            type="button"
-            aria-label={t('chat.workStatus.sections.open')}
-            onClick={() => setSectionsDialogOpen(true)}
-            className="absolute inset-e-3.5 top-4 z-10 inline-flex h-6 items-center rounded px-1 text-muted-foreground transition-colors hover:text-foreground"
+        <LeaveWorkStatusContext.Provider value={leaveWorkStatus}>
+          <div
+            className={cn('relative flex min-h-0 flex-1 flex-col', overlay && 'tr-glass-panel rounded-[inherit]')}
+            style={overlay ? {
+              opacity: interactive ? 1 : 0,
+              transitionProperty: 'opacity',
+              transitionDuration: `${panelTransitionMs}ms`,
+              transitionTimingFunction: PANEL_TRANSITION_EASING,
+            } : undefined}
           >
-            <Icon name="list-settings" className="size-[13px]" />
-          </button>
-        </TooltipTrigger>
-        <TooltipContent side="bottom" sideOffset={6}>{t('chat.workStatus.sections.open')}</TooltipContent>
-      </Tooltip>
+            <div className="flex h-9 shrink-0 items-center justify-between border-b border-border/50 px-3" data-work-status-header="true">
+              <span className="truncate text-[0.8125rem] font-medium text-foreground">{t('chat.workStatus.title')}</span>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button
+                    type="button"
+                    aria-label={t('chat.workStatus.sections.open')}
+                    onClick={() => setSectionsDialogOpen(true)}
+                    className="inline-flex h-6 w-6 items-center justify-center rounded text-muted-foreground transition-colors hover:text-foreground"
+                  >
+                    <Icon name="list-settings" className="size-[13px]" />
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent side="bottom" sideOffset={6}>{t('chat.workStatus.sections.open')}</TooltipContent>
+              </Tooltip>
+            </div>
 
-      {contentMounted ? (
-      <WorkStatusPresenceProvider onChange={setRenderedSections}>
-      <ScrollShadow
-        ref={restore}
-        onScroll={handleScroll}
-        size={24}
-        className="tr-hide-scrollbar min-h-0 flex-1 overflow-y-auto overflow-x-hidden p-2 [&_.tr-work-status-card>:first-child>:first-child]:pe-7"
-      >
-        <WorkStatusPanelCard settleKey={visible ? sessionId ?? '' : null}>
-          <WorkStatusSectionList
-            sessionId={sessionId}
-            directory={directory}
-            repositoryEnabled={repositoryEnabled}
-            layout={sectionLayout}
-          />
-        </WorkStatusPanelCard>
-      </ScrollShadow>
-      {overlay ? null : <ScrollShadowBands surface="var(--tr-chat-background, var(--background))" size={24} />}
-      </WorkStatusPresenceProvider>
-      ) : null}
+            {mcpIssues.length > 0 ? (
+              <button
+                type="button"
+                data-work-status-mcp-alert="true"
+                className="mx-2 mt-2 flex items-center gap-2 rounded-md px-2 py-1.5 text-start text-[0.75rem] font-medium"
+                style={{ backgroundColor: 'var(--status-warning-background)', color: 'var(--status-warning-text)' }}
+                onClick={() => {
+                  const first = mcpIssues[0];
+                  leaveWorkStatus();
+                  openMcpServerSettings({ scope: first.scope, name: first.name }, directory);
+                }}
+              >
+                <Icon name="alert" className="size-3.5 shrink-0" />
+                <span className="truncate">{t('chat.workStatus.mcpAlert', { count: mcpIssues.length })}</span>
+              </button>
+            ) : null}
 
-      {showEmptyState ? (
-        <div className="flex flex-col items-center justify-center px-4 py-8 text-center">
-          <span className="text-sm text-muted-foreground">{t('chat.workStatus.sections.allHidden')}</span>
-          <Button
-            variant="link"
-            size="xs"
-            onClick={() => setSectionsDialogOpen(true)}
-            className="mt-2 normal-case text-muted-foreground hover:text-foreground"
-          >
-            {t('chat.workStatus.sections.open')}
-          </Button>
-        </div>
-      ) : null}
-      </div>
+            {contentMounted ? (
+              <WorkStatusPresenceProvider onChange={setRenderedSections}>
+                <ScrollShadow ref={restore} onScroll={handleScroll} size={24} className="tr-hide-scrollbar min-h-0 flex-1 overflow-y-auto overflow-x-hidden p-2">
+                  <WorkStatusPanelCard settleKey={visible ? sessionId ?? '' : null}>
+                    <WorkStatusFlatRows
+                      sessionId={sessionId}
+                      directory={directory}
+                      repositoryEnabled={repositoryEnabled}
+                      itemOrder={sectionOrder}
+                      hiddenItems={hiddenSections}
+                    />
+                  </WorkStatusPanelCard>
+                </ScrollShadow>
+                {overlay ? null : <ScrollShadowBands surface="var(--tr-chat-background, var(--background))" size={24} />}
+              </WorkStatusPresenceProvider>
+            ) : null}
+
+            {showEmptyState ? (
+              <div className="flex flex-col items-center justify-center px-4 py-8 text-center">
+                <span className="text-sm text-muted-foreground">{t('chat.workStatus.sections.allHidden')}</span>
+                <Button variant="link" size="xs" onClick={() => setSectionsDialogOpen(true)} className="mt-2 normal-case text-muted-foreground hover:text-foreground">
+                  {t('chat.workStatus.sections.open')}
+                </Button>
+              </div>
+            ) : null}
+          </div>
+        </LeaveWorkStatusContext.Provider>
       </DockedPanelSurfaceContext.Provider>
 
       <WorkStatusSectionsDialog open={sectionsDialogOpen} onOpenChange={setSectionsDialogOpen} />

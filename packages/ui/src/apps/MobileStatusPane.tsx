@@ -1,7 +1,7 @@
 import React from 'react';
 
 import { Button } from '@/components/ui/button';
-import { WorkStatusSectionList } from '@/components/chat/work-status/WorkStatusSectionList';
+import { WorkStatusFlatRows } from '@/components/chat/work-status/WorkStatusFlatRows';
 import { WorkStatusSectionsDialog } from '@/components/chat/work-status/WorkStatusSectionsDialog';
 import { WorkStatusTouchContext } from '@/components/chat/work-status/touchContext';
 import { LeaveWorkStatusContext } from '@/components/chat/work-status/leaveWorkStatus';
@@ -42,11 +42,12 @@ export const MobileStatusPane: React.FC<{
                 className="px-3 pb-4 pt-2"
                 disableHorizontal
               >
-                <WorkStatusSectionList
+                <WorkStatusFlatRows
                   sessionId={sessionId}
                   directory={directory}
                   repositoryEnabled={!isChatDirectoryPath(directory)}
-                  layout={layout}
+                  itemOrder={layout.sectionOrder}
+                  hiddenItems={layout.hiddenSections}
                 />
               </ScrollableOverlay>
             </WorkStatusPresenceProvider>

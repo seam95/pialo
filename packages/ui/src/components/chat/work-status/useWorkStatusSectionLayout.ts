@@ -2,9 +2,9 @@ import React from 'react';
 
 import { useUIStore } from '@/stores/useUIStore';
 import {
-  areAllWorkStatusSectionsHidden,
-  sanitizeWorkStatusSectionOrder,
-  type WorkStatusSectionId,
+  areAllWorkStatusItemsHidden,
+  sanitizeWorkStatusItemOrder,
+  type WorkStatusItemId,
 } from './sections';
 
 export const useWorkStatusHiddenSections = () => {
@@ -16,7 +16,7 @@ export const useWorkStatusHiddenSections = () => {
 };
 
 export type WorkStatusSectionLayout = {
-  sectionOrder: WorkStatusSectionId[];
+  sectionOrder: WorkStatusItemId[];
   hiddenSections: readonly string[];
   allSectionsHidden: boolean;
 };
@@ -26,12 +26,12 @@ export const useWorkStatusSectionLayout = (): WorkStatusSectionLayout => {
   const storedOrder = useUIStore((state) => state.workStatusSectionOrder);
   const explicitOrder = useUIStore((state) => state.workStatusSectionOrderExplicit);
   const sectionOrder = React.useMemo(
-    () => sanitizeWorkStatusSectionOrder(storedOrder, explicitOrder),
+    () => sanitizeWorkStatusItemOrder(storedOrder, explicitOrder),
     [storedOrder, explicitOrder],
   );
   return {
     sectionOrder,
     hiddenSections: hidden,
-    allSectionsHidden: areAllWorkStatusSectionsHidden(hidden),
+    allSectionsHidden: areAllWorkStatusItemsHidden(hidden),
   };
 };

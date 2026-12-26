@@ -441,7 +441,6 @@ const findTextButton = (label: string): HTMLButtonElement | undefined => (
 beforeEach(async () => {
   observedWidth = 900;
   harness = createHarness();
-  const previousExpanded = useUIStore.getState().workStatusExpandedSections;
   currentBreakdown = breakdownOf();
   currentStats = statsOf();
   currentRequest = requestOf();
@@ -477,7 +476,6 @@ beforeEach(async () => {
     currentModelId: 'claude-sonnet-4-6',
   });
   usePiSettingsStore.setState({ settings, status: 'ready', saving: false, error: null });
-  useUIStore.setState({ workStatusExpandedSections: previousExpanded });
 
   pushHandlers = [];
   usePiSubagentsStore.setState({ bySession: {}, order: [] });

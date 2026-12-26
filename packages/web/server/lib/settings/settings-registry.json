@@ -678,10 +678,6 @@
       "scope": "device",
       "local": true
     },
-    "workStatusExpandedSections": {
-      "scope": "device",
-      "local": true
-    },
     "messageQueueExpanded": {
       "scope": "device",
       "local": true

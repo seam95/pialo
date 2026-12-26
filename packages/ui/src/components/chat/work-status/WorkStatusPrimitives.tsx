@@ -3,12 +3,7 @@ import { cn } from '@/lib/utils';
 import { Icon } from '@/components/icon/Icon';
 import { HoverTooltip } from '@/components/ui/row-tooltip';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { useUIStore } from '@/stores/useUIStore';
-import type { IconName } from '@/components/icon/icons';
 import { useSettledHeightMorphRef } from '@/lib/motion/useSizeMorph';
-import { useI18n } from '@/lib/i18n';
-import { shouldFoldRows, useListFold } from './listFold';
-import { WORK_STATUS_SECTION_CATEGORY, type WorkStatusCategory, type WorkStatusSectionId } from './sections';
 import { WorkStatusTouchContext } from './touchContext';
 
 
@@ -38,79 +33,23 @@ export const WorkStatusPanelCard: React.FC<{
   );
 };
 
-const SECTION_CATEGORY_MAP = new Map<string, WorkStatusCategory>(Object.entries(WORK_STATUS_SECTION_CATEGORY));
-
 export const WorkStatusCard: React.FC<{
   label: string;
   sectionId?: string;
   children: React.ReactNode;
-}> = ({ label, sectionId, children }) => {
-  const resolvedCategory = sectionId ? SECTION_CATEGORY_MAP.get(sectionId) : undefined;
-  return (
-    <section
-      aria-label={label}
-      data-work-status-section={sectionId}
-      data-work-status-category={resolvedCategory}
-      className={DESKTOP_SECTION_CLASS}
-    >
-      {children}
-    </section>
-  );
-};
-
-const HOVER_TOGGLE_CLASSES = {
-  section: {
-    iconHide: 'group-hover/section:opacity-0 group-focus-visible/section:opacity-0',
-    chevronShow: 'group-hover/section:text-foreground group-hover/section:opacity-100 group-focus-visible/section:text-foreground group-focus-visible/section:opacity-100',
-    chevronHoverText: 'group-hover/section:text-foreground group-focus-visible/section:text-foreground',
-  },
-  row: {
-    iconHide: 'group-hover/row:opacity-0 group-has-[:focus-visible]/row:opacity-0',
-    chevronShow: 'group-hover/row:text-foreground group-hover/row:opacity-100 group-has-[:focus-visible]/row:text-foreground group-has-[:focus-visible]/row:opacity-100',
-    chevronHoverText: 'group-hover/row:text-foreground group-has-[:focus-visible]/row:text-foreground',
-  },
-} as const;
-
-export const WorkStatusHoverToggleIcon: React.FC<{
-  icon?: IconName;
-  iconNode?: React.ReactNode;
-  iconColor?: string;
-  expanded: boolean;
-  trigger: 'section' | 'row';
-}> = ({ icon, iconNode, iconColor, expanded, trigger }) => {
-  const classes = HOVER_TOGGLE_CLASSES[trigger];
-  const chevronName = expanded ? 'arrow-down-s' : 'arrow-right-s';
-  if (!iconNode && !icon) {
-    return (
-      <Icon
-        name={chevronName}
-        aria-hidden
-        className={cn('size-[13px] shrink-0 text-muted-foreground transition-colors', classes.chevronHoverText)}
-      />
-    );
-  }
-  return (
-    <span className="relative inline-flex size-[13px] shrink-0 items-center justify-center" aria-hidden="true">
-      <span className={cn('inline-flex items-center justify-center transition-opacity', classes.iconHide)}>
-        {iconNode ?? (icon ? (
-          <Icon
-            name={icon}
-            className={cn('size-[13px] shrink-0', !iconColor && 'text-muted-foreground')}
-            style={iconColor ? { color: iconColor } : undefined}
-          />
-        ) : null)}
-      </span>
-      <Icon
-        name={chevronName}
-        className={cn('absolute inset-0 size-[13px] text-muted-foreground opacity-0 transition-opacity', classes.chevronShow)}
-      />
-    </span>
-  );
-};
+}> = ({ label, sectionId, children }) => (
+  <section
+    aria-label={label}
+    data-work-status-section={sectionId}
+    className={DESKTOP_SECTION_CLASS}
+  >
+    {children}
+  </section>
+);
 
 export const WorkStatusSection: React.FC<{
   title: string;
-  sectionId?: WorkStatusSectionId;
+  sectionId?: string;
   icon?: IconName;
   subject?: React.ReactNode;
   summary?: React.ReactNode;
@@ -158,95 +97,6 @@ export const WorkStatusSection: React.FC<{
         {action}
       </div>
       <TouchCard>{children}</TouchCard>
-    </section>
-  );
-};
-
-export const WorkStatusCollapsibleSection: React.FC<{
-  id: string;
-  title: string;
-  icon?: IconName;
-  iconNode?: React.ReactNode;
-  iconColor?: string;
-  summary?: React.ReactNode;
-  action?: React.ReactNode;
-  actionLayout?: 'inline' | 'below';
-  defaultExpanded?: boolean;
-  collapsedContent?: React.ReactNode;
-  children: React.ReactNode;
-}> = ({ id, title, icon, iconNode, iconColor, summary, action, actionLayout = 'inline', defaultExpanded = false, collapsedContent, children }) => {
-  const stored = useUIStore(
-    React.useCallback((state) => state.workStatusExpandedSections[id], [id]),
-  );
-  const setExpandedInStore = useUIStore((state) => state.setWorkStatusSectionExpanded);
-  const touch = React.useContext(WorkStatusTouchContext);
-  const expanded = stored ?? defaultExpanded;
-  const hasInlineAction = actionLayout === 'inline' && action !== undefined && action !== null && action !== false;
-  if (!touch) {
-    return (
-      <WorkStatusCard label={title} sectionId={id}>
-        <div data-work-status-heading className={cn('flex items-center gap-1', actionLayout === 'inline' && 'h-7')}>
-          <button
-            type="button"
-            aria-expanded={expanded}
-            onClick={() => setExpandedInStore(id, !expanded)}
-            className={cn(
-              'group/section flex h-7 min-w-0 flex-1 items-center gap-2 rounded-md text-start transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--interactive-focus-ring)]',
-              hasInlineAction ? 'ps-1.5 pe-0.5' : 'px-1.5',
-            )}
-          >
-            <WorkStatusHoverToggleIcon
-              icon={icon}
-              iconNode={iconNode}
-              iconColor={iconColor}
-              expanded={expanded}
-              trigger="section"
-            />
-            <span className={cn(HEADING_CLASS, 'min-w-0 truncate transition-colors group-hover/section:text-foreground')}>{title}</span>
-            <span className="flex-1" />
-            {summary !== undefined && summary !== null ? (
-              <span dir="auto" className={cn(SUMMARY_CLASS, SUMMARY_DESKTOP_CLASS)}>{summary}</span>
-            ) : null}
-          </button>
-          {actionLayout === 'inline' ? action : null}
-        </div>
-        {actionLayout === 'below' ? action : null}
-        {expanded ? children : collapsedContent}
-      </WorkStatusCard>
-    );
-  }
-  return (
-    <section data-work-status-section={id} className={TOUCH_SECTION_CLASS}>
-      <div data-work-status-heading className="mb-1.5 flex min-h-9 items-center gap-1 ps-2.5">
-        <button
-          type="button"
-          aria-expanded={expanded}
-          onClick={() => setExpandedInStore(id, !expanded)}
-          className="group/section flex min-h-9 min-w-0 flex-1 items-center gap-2 rounded-md text-start transition-colors hover:text-foreground"
-        >
-          {iconNode ?? (icon ? (
-            <Icon
-              name={icon}
-              className={cn('size-3.5 shrink-0', !iconColor && 'text-muted-foreground')}
-              style={iconColor ? { color: iconColor } : undefined}
-            />
-          ) : null)}
-          <span className={cn(TOUCH_HEADING_CLASS, 'min-w-0 truncate transition-colors group-hover/section:text-foreground')}>{title}</span>
-          <span className="flex-1" />
-          {summary !== undefined && summary !== null ? (
-            <span dir="auto" className={cn(SUMMARY_CLASS, SUMMARY_TOUCH_CLASS)}>{summary}</span>
-          ) : null}
-          <Icon
-            name={expanded ? 'arrow-down-s' : 'arrow-right-s'}
-            className="me-2.5 size-3.5 shrink-0 text-muted-foreground"
-          />
-        </button>
-        {actionLayout === 'inline' ? action : null}
-      </div>
-      {actionLayout === 'below' ? action : null}
-      {expanded
-        ? (children != null && children !== false ? <TouchCard>{children}</TouchCard> : null)
-        : (collapsedContent != null && collapsedContent !== false ? <TouchCard>{collapsedContent}</TouchCard> : null)}
     </section>
   );
 };
@@ -384,22 +234,6 @@ export const WorkStatusValue: React.FC<{
   </span>
 );
 
-export const WorkStatusCallout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const touch = React.useContext(WorkStatusTouchContext);
-  return (
-    <div
-      className={cn(
-        'flex items-center gap-2 font-medium',
-        touch ? 'mx-1.5 my-1 rounded-lg px-2.5 py-2 typography-ui-label' : 'mx-1.5 mb-1 rounded-md px-2 py-1.5 text-[0.8125rem]',
-      )}
-      style={{ backgroundColor: 'var(--status-warning-background)', color: 'var(--status-warning-text)' }}
-    >
-      <Icon name="alert" className={cn('shrink-0', touch ? 'size-4' : 'size-[13px]')} />
-      <span className="min-w-0 truncate">{children}</span>
-    </div>
-  );
-};
-
 export const WorkStatusReserveOverlay: React.FC<{
   reservePercent: number;
   tooltip?: React.ReactNode;
@@ -484,77 +318,5 @@ export const ContextRing: React.FC<{ percent: number; arcColor?: string; classNa
         />
       ) : null}
     </svg>
-  );
-};
-
-export const WorkStatusFoldRow: React.FC<{
-  open: boolean;
-  onToggle: () => void;
-  label: string;
-}> = ({ open, onToggle, label }) => {
-  const { t } = useI18n();
-  return (
-    <WorkStatusRow
-      leading={(
-        <Icon
-          name={open ? 'arrow-up-s' : 'arrow-down-s'}
-          className="size-[13px] shrink-0 text-muted-foreground"
-        />
-      )}
-      muted
-      label={open ? t('chat.workStatus.list.showLess') : label}
-      onClick={onToggle}
-      expanded={open}
-    />
-  );
-};
-
-export const WorkStatusRowFold: React.FC<{
-  rows: React.ReactNode[];
-  limit: number;
-  resetKey: string | null;
-  label?: (hidden: number) => string;
-}> = ({ rows, limit, resetKey, label }) => {
-  const { t } = useI18n();
-  const [open, toggle] = useListFold(resetKey);
-  const hidden = rows.length - limit;
-  if (!shouldFoldRows(rows.length, limit)) return <>{rows}</>;
-  return (
-    <>
-      {rows.slice(0, limit)}
-      {open ? <div className="tr-status-reveal flex flex-col">{rows.slice(limit)}</div> : null}
-      <WorkStatusFoldRow
-        open={open}
-        onToggle={toggle}
-        label={label ? label(hidden) : t('chat.workStatus.list.showMore', { count: hidden })}
-      />
-    </>
-  );
-};
-
-export const WorkStatusNote: React.FC<{ children: React.ReactNode; truncate?: boolean; tooltip?: string }> = ({ children, truncate, tooltip }) => {
-  const touch = React.useContext(WorkStatusTouchContext);
-  const note = (
-    <p
-      className={cn(
-        'text-muted-foreground tabular-nums',
-        touch ? 'mb-2 ms-[2.625rem] me-2.5 typography-meta' : 'mx-1.5 mb-1 text-[0.6875rem] leading-4',
-        (truncate || tooltip) && 'truncate',
-      )}
-      tabIndex={tooltip ? 0 : undefined}
-    >
-      {children}
-    </p>
-  );
-  if (!tooltip) return note;
-  return (
-    <HoverTooltip
-      side="top"
-      sideOffset={4}
-      contentClassName="max-w-[min(320px,calc(100vw-24px))] whitespace-normal break-words text-start"
-      label={tooltip}
-    >
-      {note}
-    </HoverTooltip>
   );
 };

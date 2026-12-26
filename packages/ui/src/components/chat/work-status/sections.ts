@@ -32,48 +32,6 @@ export const WORK_STATUS_ITEM_LABEL_KEYS = {
   pins: 'chat.workStatus.item.pins',
 } as const satisfies Record<WorkStatusItemId, I18nKey>;
 
-export const WORK_STATUS_SECTION_IDS = [
-  'repository',
-  'session',
-  'tasks',
-  'subagents',
-  'backgroundCommands',
-  'pinned',
-  'telemetry',
-  'skills',
-  'mcp',
-] as const;
-
-export type WorkStatusSectionId = (typeof WORK_STATUS_SECTION_IDS)[number];
-
-export type WorkStatusCategory = 'context' | 'execution' | 'info';
-
-export const WORK_STATUS_SECTION_CATEGORY = {
-  repository: 'context',
-  session: 'context',
-  tasks: 'execution',
-  subagents: 'execution',
-  backgroundCommands: 'execution',
-  pinned: 'execution',
-  telemetry: 'info',
-  skills: 'info',
-  mcp: 'info',
-} as const satisfies Record<WorkStatusSectionId, WorkStatusCategory>;
-
-export const WORK_STATUS_SECTION_LABEL_KEYS = {
-  repository: 'chat.workStatus.section.project',
-  session: 'chat.workStatus.section.session',
-  tasks: 'chat.workStatus.section.tasks',
-  telemetry: 'chat.workStatus.section.telemetry',
-  subagents: 'chat.workStatus.section.subagents',
-  backgroundCommands: 'chat.workStatus.section.backgroundCommands',
-  pinned: 'chat.workStatus.section.pinned',
-  skills: 'chat.workStatus.section.skills',
-  mcp: 'chat.workStatus.section.mcp',
-} as const satisfies Record<WorkStatusSectionId, I18nKey>;
-
-export type WorkStatusPanelSectionId = WorkStatusItemId | WorkStatusSectionId;
-
 const LEGACY_WORK_STATUS_EXPANSION: Readonly<Record<string, readonly WorkStatusItemId[]>> = {
   repository: ['project', 'branch', 'diff'],
   session: ['context', 'cost', 'images'],
@@ -137,19 +95,9 @@ export const migrateWorkStatusItemsV43 = (state: Record<string, unknown>): void 
   }
 };
 
-export const sanitizeWorkStatusSectionOrder = (
-  value: readonly string[] | null | undefined,
-  arranged = true,
-): WorkStatusItemId[] => sanitizeWorkStatusItemOrder(value, arranged);
-
 export const isWorkStatusItemVisible = (
   hidden: readonly string[] | null | undefined,
   id: WorkStatusItemId,
-): boolean => !hidden?.includes(id);
-
-export const isWorkStatusSectionVisible = (
-  hidden: readonly string[] | null | undefined,
-  id: WorkStatusPanelSectionId,
 ): boolean => !hidden?.includes(id);
 
 export const areAllWorkStatusItemsHidden = (
@@ -157,10 +105,6 @@ export const areAllWorkStatusItemsHidden = (
 ): boolean =>
   hidden != null
   && WORK_STATUS_ITEM_IDS.every((id) => hidden.includes(id));
-
-export const areAllWorkStatusSectionsHidden = (
-  hidden: readonly string[] | null | undefined,
-): boolean => areAllWorkStatusItemsHidden(hidden);
 
 export const getWorkStatusPanelPresentation = ({
   visible,
@@ -176,6 +120,3 @@ export const getWorkStatusPanelPresentation = ({
   interactive: visible && (renderedSections > 0 || allSectionsHidden),
   showEmptyState: contentMounted && allSectionsHidden,
 });
-
-export const sanitizeWorkStatusHiddenSections = (value: unknown, _explicit = true): WorkStatusItemId[] =>
-  sanitizeWorkStatusHiddenItems(value);

@@ -10,7 +10,7 @@ import type { SubsessionNewTaskPrompt } from '@pialo/contracts';
 import type { ContextPanelMode } from '@/lib/surfaces/modes';
 import type { MobileWorkspaceTab } from '@/lib/mobileWorkspaceTabs';
 import type { ContextZone, ContextZonePlacement, MovedZoneViews, RailDock } from '@/lib/workspace/zones';
-import type { WorkStatusPanelSectionId } from '@/components/chat/work-status/sections';
+import type { WorkStatusItemId } from '@/components/chat/work-status/sections';
 import type { SelectionQuickReply } from '@/lib/selectionQuickReplies';
 import type { StateCreator } from 'zustand';
 
@@ -152,7 +152,6 @@ export interface UIStore {
   contextZoneSizes: Partial<Record<ContextZone, number>>;
   expandedContextZone: ContextZone | null;
   contextZoneExpandedChatSizes: Partial<Record<ContextZone, number>>;
-  workStatusExpandedSections: Record<string, boolean>;
   messageQueueExpanded: boolean;
   workStatusScrollTop: number;
   workStatusPanelEnabled: boolean;
@@ -160,7 +159,7 @@ export interface UIStore {
   workStatusPanelFits: boolean;
   workStatusOverlayOpen: boolean;
   workStatusHiddenSections: string[];
-  workStatusSectionOrder: WorkStatusPanelSectionId[];
+  workStatusSectionOrder: WorkStatusItemId[];
   workStatusSectionOrderExplicit: boolean;
   workStatusHiddenSectionsExplicit: boolean;
   isSessionSwitcherOpen: boolean;
@@ -335,7 +334,6 @@ export interface UIStore {
   setContextZoneExpandedChatSize: (zone: ContextZone, size: number) => void;
   moveContextSurfaceToZone: (mode: ContextPanelMode, zone: ContextZone) => void;
   setContextRailDock: (dock: RailDock) => void;
-  setWorkStatusSectionExpanded: (sectionId: string, expanded: boolean) => void;
   setMessageQueueExpanded: (expanded: boolean) => void;
   setWorkStatusScrollTop: (scrollTop: number) => void;
   setWorkStatusPanelEnabled: (enabled: boolean) => void;

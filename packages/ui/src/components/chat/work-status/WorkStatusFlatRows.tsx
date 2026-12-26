@@ -1,0 +1,614 @@
+import React from 'react';
+import type { SessionTodoScope } from '@pialo/contracts';
+import { toast } from 'sonner';
+import { useShallow } from 'zustand/react/shallow';
+import { Icon } from '@/components/icon/Icon';
+import { Button } from '@/components/ui/button';
+import { DiffCount } from '@/components/ui/diff-count';
+import { Spinner } from '@/components/ui/spinner';
+import { useContextWindowLimits } from '@/hooks/useContextWindowLimits';
+import { useDurationTickerNow } from '@/hooks/useDurationTicker';
+import { useNestedGitDirectory } from '@/hooks/useNestedGitDirectory';
+import { useObserveSessionTodos } from '@/hooks/useObserveSessionTodos';
+import { usePiSettingsLoad } from '@/hooks/usePiSettingsLoad';
+import { usePiSubagents } from '@/hooks/usePiSubagents';
+import { useRuntimeAPIs } from '@/hooks/useRuntimeAPIs';
+import { useSessionContextBreakdown } from '@/hooks/useSessionContextBreakdown';
+import { useWorktreeBootstrapPending } from '@/hooks/useWorktreeBootstrapPending';
+import { runBackgroundNetworkTask } from '@/lib/background-network';
+import { isSubagentChildSession } from '@/lib/chat/subagentList';
+import { getContextObligatoryMessages } from '@/lib/contextObligatoryMessages';
+import { useI18n } from '@/lib/i18n';
+import { normalizePath } from '@/lib/pathNormalization';
+import { piClient } from '@/lib/pi/client';
+import type { Message, Part } from '@/lib/pi/model';
+import { resolveProjectForSessionDirectory } from '@/lib/projectResolution';
+import { sessionEvents } from '@/lib/sessionEvents';
+import { cn } from '@/lib/utils';
+import { useGitStore } from '@/stores/useGitStore';
+import { useGlobalSessionsStore } from '@/stores/useGlobalSessionsStore';
+import { usePiSettingsStore } from '@/stores/usePiSettingsStore';
+import { useProjectsStore } from '@/stores/useProjectsStore';
+import { useSessionTodosEntry } from '@/stores/useSessionTodosStore';
+import { useUIStore } from '@/stores/useUIStore';
+import { backgroundImagesOfSessions, useBackgroundImagesStore } from '@/sync/background-images';
+import { backgroundShellsOfSessions, sessionsInTree, useBackgroundShellsStore } from '@/sync/background-shells';
+import { compactSession } from '@/sync/session-actions';
+import { useSessionActivityStartedAt } from '@/sync/session-activity-timing';
+import { useSessionUIStore } from '@/sync/session-ui-store';
+import { useDirectorySync, useSession, useSessionMessageRecords, useSessionMessagesSelector } from '@/sync/sync-context';
+import type { State } from '@/sync/types';
+import { openSubagentsPanel } from '@/components/chat/subagents/panel';
+import { buildContextBreakdownView, formatPercentNumber } from './contextBreakdownView';
+import { computeContextUsage, computeLastReplyCacheHit, formatContextTokens } from './contextUsage';
+import { useLeaveWorkStatus } from './leaveWorkStatus';
+import { useReportWorkStatusPresence } from './presenceContext';
+import { isWorkStatusItemVisible, type WorkStatusItemId } from './sections';
+import { collectSessionImages, isSameSessionImageList } from './sessionImages';
+import { formatCost } from './subagentCost';
+import {
+  formatTelemetryDuration,
+  formatThroughputRate,
+  getLatestCompletedTurnStats,
+  getRunningTurnTelemetry,
+  isSameRunningTurnTelemetry,
+  type RunningTurnTelemetry,
+} from './telemetry';
+import { WorkStatusTouchContext } from './touchContext';
+import { useSubagentCostRollup } from './useSubagentCostRollup';
+import { useSubagentRows } from './useSubagentRows';
+import {
+  WorkStatusCostDialog,
+  WorkStatusImagesDialog,
+  WorkStatusPinnedDialog,
+  WorkStatusPlanDialog,
+  WorkStatusStatsDialog,
+} from './WorkStatusDetailDialogs';
+import { ContextRing, WorkStatusRow } from './WorkStatusPrimitives';
+
+type Props = {
+  sessionId: string | null;
+  directory: string | null;
+  repositoryEnabled: boolean;
+  itemOrder: readonly WorkStatusItemId[];
+  hiddenItems: readonly string[];
+};
+
+const BREATHING_TOP_ITEMS = new Set<WorkStatusItemId>(['context', 'plan', 'pins']);
+const UNKNOWN_VALUE = '\u2014';
+
+const resolveUsageTone = (percent: number): 'safe' | 'warn' | 'critical' => (
+  percent >= 90 ? 'critical' : percent >= 80 ? 'warn' : 'safe'
+);
+
+const firstText = (parts: readonly Part[] | undefined, sessionID?: string, messageID?: string): string | null => {
+  const text = (parts ?? []).find(
+    (part): part is Extract<Part, { type: 'text' }> => part.type === 'text'
+      && (!sessionID || part.sessionID === sessionID)
+      && (!messageID || part.messageID === messageID),
+  )?.text;
+  if (!text) return null;
+  const plain = text.replace(/^\s*(`{3,}|~{3,})[^\n]*$/gm, '').replace(/^\s*(>\s*)+/gm, '').replace(/^\s*#{1,6}\s+/gm, '').replace(/(\*\*|__|`)/g, '').replace(/\s+/g, ' ').trim();
+  return plain || null;
+};
+
+const selectRunningTurnTelemetry = (messages: Message[], state: State): RunningTurnTelemetry | null =>
+  getRunningTurnTelemetry(messages, (id) => state.part[id]);
+
+const isSameContextSummary = (
+  left: { contextUsage: ReturnType<typeof computeContextUsage>; hasAssistant: boolean; hasRunningCompaction: boolean },
+  right: { contextUsage: ReturnType<typeof computeContextUsage>; hasAssistant: boolean; hasRunningCompaction: boolean },
+): boolean => {
+  if (left.hasAssistant !== right.hasAssistant || left.hasRunningCompaction !== right.hasRunningCompaction) return false;
+  if (left.contextUsage === right.contextUsage) return true;
+  if (!left.contextUsage || !right.contextUsage) return false;
+  if (left.contextUsage.state !== right.contextUsage.state || left.contextUsage.limit !== right.contextUsage.limit) return false;
+  if (left.contextUsage.state === 'measured' && right.contextUsage.state === 'measured') {
+    return left.contextUsage.totalTokens === right.contextUsage.totalTokens && left.contextUsage.percent === right.contextUsage.percent;
+  }
+  return true;
+};
+
+const LiveElapsedSummary: React.FC<{ startedAt: number }> = ({ startedAt }) => {
+  const now = useDurationTickerNow(true);
+  return <span dir="ltr">{formatTelemetryDuration(Math.max(0, now - startedAt))}</span>;
+};
+
+const RowChevron: React.FC = () => (
+  <Icon name="arrow-right-s" aria-hidden className="size-3.5 shrink-0 text-muted-foreground/70 rtl:-scale-x-100" />
+);
+
+const useTreeIds = (sessionId: string, workingSessionIds: ReadonlySet<string>): ReadonlySet<string> => {
+  const treeKey = useGlobalSessionsStore(React.useCallback((state) => (
+    workingSessionIds.size === 0
+      ? ''
+      : sessionsInTree(workingSessionIds, sessionId, (id) => {
+        const session = state.entityById.get(id);
+        return isSubagentChildSession(session) ? session?.parentID ?? undefined : undefined;
+      }).join('\n')
+  ), [sessionId, workingSessionIds]));
+  return React.useMemo(() => new Set(treeKey ? treeKey.split('\n') : []), [treeKey]);
+};
+
+export const WorkStatusFlatRows: React.FC<Props> = ({
+  sessionId,
+  directory,
+  repositoryEnabled,
+  itemOrder,
+  hiddenItems,
+}) => {
+  const { t } = useI18n();
+  const touch = React.useContext(WorkStatusTouchContext);
+  const leaveWorkStatus = useLeaveWorkStatus();
+  const { git } = useRuntimeAPIs();
+  const openContextOverview = useUIStore((state) => state.openContextOverview);
+  const openContextSurface = useUIStore((state) => state.openContextSurface);
+  const openContextPanelTab = useUIStore((state) => state.openContextPanelTab);
+  const isMobile = useUIStore((state) => state.isMobile);
+  const piSettings = usePiSettingsStore((state) => state.settings);
+  usePiSettingsLoad();
+
+  const [openDialog, setOpenDialog] = React.useState<'cost' | 'images' | 'stats' | 'plan' | 'pins' | null>(null);
+  const [compactingScope, setCompactingScope] = React.useState<string | null>(null);
+
+  const isVisible = (id: WorkStatusItemId) => isWorkStatusItemVisible(hiddenItems, id);
+
+  const ensureStatus = useGitStore((state) => state.ensureStatus);
+  const fetchStatus = useGitStore((state) => state.fetchStatus);
+  const clearDiffCache = useGitStore((state) => state.clearDiffCache);
+  const showRepo = repositoryEnabled && (isVisible('branch') || isVisible('diff'));
+  const { gitDirectory } = useNestedGitDirectory(directory, { enabled: showRepo });
+  const gitStatus = useGitStore(React.useCallback(
+    (state) => (gitDirectory ? state.directories.get(gitDirectory)?.status ?? null : null),
+    [gitDirectory],
+  ));
+  const worktreeCreationPending = useWorktreeBootstrapPending(gitDirectory);
+  const [postBootstrapDir, setPostBootstrapDir] = React.useState<string | null>(null);
+  const awaitingPostBootstrap = postBootstrapDir !== null && postBootstrapDir === gitDirectory;
+
+  React.useEffect(() => {
+    if (!showRepo || !gitDirectory || !git) return;
+    if (worktreeCreationPending) {
+      setPostBootstrapDir(gitDirectory);
+      return;
+    }
+    if (awaitingPostBootstrap) {
+      let cancelled = false;
+      void runBackgroundNetworkTask(() => fetchStatus(gitDirectory, git, { force: true, silent: true, throwOnError: true }))
+        .then(() => { if (!cancelled) setPostBootstrapDir((current) => (current === gitDirectory ? null : current)); })
+        .catch(() => undefined);
+      return () => { cancelled = true; };
+    }
+    void runBackgroundNetworkTask(() => ensureStatus(gitDirectory, git));
+  }, [awaitingPostBootstrap, ensureStatus, fetchStatus, git, gitDirectory, showRepo, worktreeCreationPending]);
+
+  React.useEffect(() => {
+    if (!showRepo || !gitDirectory || !git) return;
+    return sessionEvents.onGitRefreshHint((hint) => {
+      if (normalizePath(hint.directory) !== normalizePath(gitDirectory)) return;
+      if (hint.paths?.length) clearDiffCache(gitDirectory, hint.paths);
+      void fetchStatus(gitDirectory, git, { silent: true });
+    });
+  }, [clearDiffCache, fetchStatus, git, gitDirectory, showRepo]);
+
+  const availableWorktreesByProject = useSessionUIStore((state) => state.availableWorktreesByProject);
+  const projectLabel = useProjectsStore(React.useCallback((state) => {
+    const project = resolveProjectForSessionDirectory(state.projects, availableWorktreesByProject, directory);
+    if (!project) return null;
+    return project.label?.trim() || project.path.split('/').filter(Boolean).pop() || project.path;
+  }, [availableWorktreesByProject, directory]));
+
+  const branch = gitStatus?.current?.trim() || null;
+  const changed = React.useMemo(() => {
+    if (worktreeCreationPending || awaitingPostBootstrap) return null;
+    const files = gitStatus?.files ?? [];
+    if (files.length === 0) return null;
+    const stats = gitStatus?.diffStats;
+    let additions = 0;
+    let deletions = 0;
+    if (stats) {
+      for (const entry of [...Object.values(stats.staged ?? {}), ...Object.values(stats.working ?? {})]) {
+        additions += entry?.insertions ?? 0;
+        deletions += entry?.deletions ?? 0;
+      }
+    }
+    return { files: files.length, additions, deletions, hasStats: Boolean(stats) };
+  }, [awaitingPostBootstrap, gitStatus?.diffStats, gitStatus?.files, worktreeCreationPending]);
+
+  const { context: contextLimit } = useContextWindowLimits(sessionId, directory ?? undefined);
+  const contextSummary = useSessionMessagesSelector(
+    sessionId ?? '',
+    directory ?? undefined,
+    React.useCallback((messages: Message[]) => ({
+      contextUsage: computeContextUsage(messages, contextLimit),
+      hasAssistant: messages.some((message) => message.role === 'assistant'),
+      hasRunningCompaction: messages.some((message) => message.role === 'compaction' && message.status === 'running'),
+    }), [contextLimit]),
+    isSameContextSummary,
+    false,
+  );
+  const sessionStatus = useDirectorySync(
+    React.useCallback((state: State) => sessionId
+      ? state.session_status[sessionId]?.type ?? (state.sessionStatusReady && !state.sessionStatusInvalidated?.[sessionId] ? 'idle' : 'unknown')
+      : 'unknown', [sessionId]),
+    directory ?? undefined,
+  );
+  const sessionBusy = sessionStatus === 'busy' || sessionStatus === 'retry';
+  const settled = Boolean(sessionId) && sessionStatus === 'idle';
+  const ownBreakdown = useSessionContextBreakdown(sessionId, directory, { enabled: isVisible('context') });
+  const liveTotalTokens = contextSummary.contextUsage?.state === 'measured' ? contextSummary.contextUsage.totalTokens : null;
+  const breakdownView = React.useMemo(
+    () => (ownBreakdown.breakdown ? buildContextBreakdownView(ownBreakdown.breakdown, liveTotalTokens) : null),
+    [liveTotalTokens, ownBreakdown.breakdown],
+  );
+  const isCompacted = contextSummary.contextUsage?.state === 'compacted' || ownBreakdown.breakdown?.compacted === true;
+  const effectivePercent = isCompacted
+    ? null
+    : (breakdownView?.percentUsed ?? (contextSummary.contextUsage?.state === 'measured' ? contextSummary.contextUsage.percent : null));
+  const effectiveUsed = isCompacted
+    ? null
+    : (breakdownView ? breakdownView.totalTokens : (contextSummary.contextUsage?.state === 'measured' ? contextSummary.contextUsage.totalTokens : null));
+  const effectiveLimit = (breakdownView && breakdownView.contextWindow > 0 ? breakdownView.contextWindow : null)
+    ?? contextSummary.contextUsage?.limit
+    ?? null;
+  const usageTone = effectivePercent === null ? null : resolveUsageTone(Math.round(effectivePercent));
+  const reserveTokens = piSettings?.compaction.enabled ? piSettings.compaction.reserveTokens : null;
+  const autoCompactRemaining = reserveTokens !== null && effectiveUsed !== null && effectiveLimit !== null
+    ? Math.max(0, effectiveLimit - effectiveUsed - reserveTokens)
+    : null;
+  const freeRemaining = effectiveUsed !== null && effectiveLimit !== null
+    ? Math.max(0, effectiveLimit - effectiveUsed)
+    : null;
+  const scopeKey = `${directory ?? ''}\0${sessionId ?? ''}`;
+  const compacting = compactingScope === scopeKey;
+  const compactDisabled = !sessionId || !contextSummary.hasAssistant || isCompacted || sessionBusy || contextSummary.hasRunningCompaction || compacting;
+
+  const costRollup = useSubagentCostRollup(sessionId);
+  const cost = costRollup.totalCost !== null && costRollup.totalCost > 0 ? costRollup.totalCost : null;
+
+  const sessionImages = useSessionMessagesSelector(
+    sessionId ?? '',
+    directory ?? undefined,
+    React.useCallback((messages: Message[], state: State) => collectSessionImages(messages, state.part, directory), [directory]),
+    isSameSessionImageList,
+    true,
+  );
+
+  const liveTelemetry = useSessionMessagesSelector(
+    sessionBusy ? sessionId ?? '' : '',
+    directory ?? undefined,
+    selectRunningTurnTelemetry,
+    isSameRunningTurnTelemetry,
+    false,
+  );
+  const liveLastReplyCacheHit = useSessionMessagesSelector(
+    sessionBusy ? sessionId ?? '' : '',
+    directory ?? undefined,
+    computeLastReplyCacheHit,
+    Object.is,
+    false,
+  );
+  const records = useSessionMessageRecords(sessionId ?? '', directory ?? undefined, { enabled: settled });
+  const settledStats = React.useMemo(() => (settled ? getLatestCompletedTurnStats(records) : null), [records, settled]);
+  const lastReplyCacheHit = React.useMemo(
+    () => (settled ? computeLastReplyCacheHit(records.map((record) => record.info)) : liveLastReplyCacheHit),
+    [liveLastReplyCacheHit, records, settled],
+  );
+  const activityStartedAt = useSessionActivityStartedAt(sessionId ?? '');
+  const shownStats = sessionBusy ? liveTelemetry?.completed ?? null : settledStats;
+  const elapsedMs = sessionBusy ? null : settledStats?.elapsedDurationMs ?? null;
+
+  const creationPending = useSessionUIStore((state) => (
+    sessionId !== null && state.pendingDraftSends.get(sessionId)?.sessionCreated === false
+  ));
+  const todoScope = React.useMemo<SessionTodoScope | null>(
+    () => (sessionId && directory && !creationPending ? { sessionId, directory } : null),
+    [creationPending, directory, sessionId],
+  );
+  const todoEntry = useSessionTodosEntry(todoScope);
+  useObserveSessionTodos(todoScope);
+  const todos = todoEntry.snapshot?.todos ?? [];
+  const todoDone = todos.filter((todo) => todo.status === 'completed').length;
+
+  const subagentRows = useSubagentRows(sessionId, directory);
+  const piSubagents = usePiSubagents(sessionId);
+  const totalAgents = subagentRows.length + piSubagents.subagents.length;
+  const busyAgents = subagentRows.filter((row) => row.busy).length
+    + piSubagents.subagents.filter((item) => item.status === 'running' || item.status === 'queued').length;
+
+  const rootId = sessionId ?? '';
+  const shellTreeIds = useTreeIds(rootId, useBackgroundShellsStore((state) => state.sessionIds));
+  const imageTreeIds = useTreeIds(rootId, useBackgroundImagesStore((state) => state.sessionIds));
+  const runningShells = useBackgroundShellsStore(useShallow(React.useCallback(
+    (state) => (shellTreeIds.size === 0 ? [] : backgroundShellsOfSessions(state.byId, shellTreeIds)),
+    [shellTreeIds],
+  )));
+  const runningImages = useBackgroundImagesStore(useShallow(React.useCallback(
+    (state) => (imageTreeIds.size === 0 ? [] : backgroundImagesOfSessions(state.byId, imageTreeIds)),
+    [imageTreeIds],
+  )));
+  const runningJobsCount = sessionId ? runningShells.length + runningImages.length : 0;
+
+  const directorySession = useSession(sessionId ?? '', directory ?? undefined);
+  const globalSession = useGlobalSessionsStore(React.useCallback(
+    (state) => (sessionId ? state.entityById.get(sessionId) : undefined),
+    [sessionId],
+  ));
+  const pinnedEntries = React.useMemo(() => getContextObligatoryMessages(directorySession ?? globalSession), [directorySession, globalSession]);
+  const loadedTexts = useDirectorySync(
+    useShallow((state: State) => pinnedEntries.map((entry) => firstText(state.part[entry.id], sessionId ?? undefined, entry.id))),
+    directory ?? undefined,
+  );
+  const [fetched, setFetched] = React.useState<{ key: string; texts: ReadonlyMap<string, string | null> }>(() => ({ key: '', texts: new Map() }));
+  const fetchKey = `${sessionId ?? ''}\u0000${directory ?? ''}`;
+  const fetchedTexts = fetched.key === fetchKey ? fetched.texts : null;
+  const unresolvedKey = pinnedEntries.filter((entry, index) => loadedTexts[index] === null && !fetchedTexts?.has(entry.id)).map((entry) => entry.id).join(' ');
+  React.useEffect(() => {
+    if (!sessionId || !unresolvedKey) return;
+    let cancelled = false;
+    const ids = unresolvedKey.split(' ');
+    void Promise.all(ids.map((id) => piClient.getSessionMessage(sessionId, id, directory).then((message) => firstText(message.parts, sessionId, id)).catch(() => null)))
+      .then((texts) => {
+        if (cancelled) return;
+        setFetched((current) => {
+          const next = new Map(current.key === fetchKey ? current.texts : []);
+          ids.forEach((id, index) => next.set(id, texts[index]));
+          return { key: fetchKey, texts: next };
+        });
+      });
+    return () => { cancelled = true; };
+  }, [directory, fetchKey, sessionId, unresolvedKey]);
+  const pinned = React.useMemo(
+    () => pinnedEntries.map((entry, index) => ({ id: entry.id, text: loadedTexts[index] ?? fetchedTexts?.get(entry.id) ?? null })),
+    [fetchedTexts, loadedTexts, pinnedEntries],
+  );
+
+  const handleCompact = async () => {
+    if (!sessionId || compactDisabled) return;
+    setCompactingScope(scopeKey);
+    try {
+      await compactSession(sessionId, null, directory);
+    } catch (error) {
+      toast.error(t('contextInspector.compact.error.failed', { reason: error instanceof Error ? error.message : String(error) }));
+    } finally {
+      setCompactingScope((current) => (current === scopeKey ? null : current));
+    }
+  };
+
+  const renderers: Record<WorkStatusItemId, () => React.ReactNode> = {
+    project: () => projectLabel ? (
+      <WorkStatusRow
+        icon="folder"
+        label={t('chat.workStatus.item.project')}
+        value={<span dir="auto" className="truncate font-normal text-muted-foreground">{projectLabel}</span>}
+        className="pe-[19px]"
+      />
+    ) : null,
+    branch: () => repositoryEnabled && branch ? (
+      <WorkStatusRow
+        icon="git-branch"
+        label={t('chat.workStatus.item.branch')}
+        value={(
+          <>
+            <span dir="ltr" className="truncate font-normal text-foreground">{branch}</span>
+            <RowChevron />
+          </>
+        )}
+        onClick={directory ? () => { openContextSurface(directory, 'diff'); leaveWorkStatus?.(); } : undefined}
+        ariaLabel={t('chat.workStatus.action.openGit')}
+      />
+    ) : null,
+    diff: () => repositoryEnabled && changed ? (
+      <WorkStatusRow
+        icon="file-edit"
+        label={t('chat.workStatus.item.diff')}
+        value={(
+          <>
+            {changed.hasStats && (changed.additions > 0 || changed.deletions > 0)
+              ? <DiffCount added={changed.additions} removed={changed.deletions} />
+              : <span>{changed.files}</span>}
+            <RowChevron />
+          </>
+        )}
+        onClick={directory ? () => { openContextPanelTab(directory, { mode: 'diff', diffScope: 'working' }); leaveWorkStatus?.(); } : undefined}
+        ariaLabel={t('chat.workStatus.action.openChanges')}
+      />
+    ) : null,
+    context: () => {
+      if (!sessionId && effectivePercent === null && ownBreakdown.status !== 'error') return null;
+      const ringColor = usageTone === 'critical' ? 'var(--status-error)' : usageTone === 'warn' ? 'var(--status-warning)' : 'var(--foreground)';
+      const showHighWater = Boolean(sessionId) && !isCompacted && (usageTone === 'warn' || usageTone === 'critical');
+      return (
+        <div data-work-status-item="context">
+          <WorkStatusRow
+            leading={<ContextRing percent={isCompacted ? 0 : (effectivePercent ?? 0)} arcColor={ringColor} className="size-3.5 text-muted-foreground" />}
+            label={t('chat.workStatus.item.context')}
+            value={(
+              <>
+                <span className={cn(usageTone === 'critical' && 'text-[var(--status-error-text)]', usageTone === 'warn' && 'text-[var(--status-warning-text)]')}>
+                  {effectivePercent !== null ? `${formatPercentNumber(effectivePercent)}%` : UNKNOWN_VALUE}
+                </span>
+                <RowChevron />
+              </>
+            )}
+            onClick={directory ? () => { openContextOverview(directory); leaveWorkStatus?.(); } : undefined}
+            ariaLabel={t('chat.workStatus.action.openContext')}
+          />
+          {showHighWater ? (
+            <div
+              data-high-water-compact=""
+              className="mx-1.5 my-1 flex items-center justify-between gap-2 rounded-md px-2 py-1"
+              style={usageTone === 'critical'
+                ? { backgroundColor: 'var(--status-error-background)', color: 'var(--status-error-text)' }
+                : { backgroundColor: 'var(--status-warning-background)', color: 'var(--status-warning-text)' }}
+            >
+              <span className="truncate text-[0.75rem] tabular-nums">
+                {autoCompactRemaining !== null
+                  ? t('contextInspector.window.toAutoCompact', { tokens: formatContextTokens(autoCompactRemaining) })
+                  : t('contextInspector.window.free', { tokens: formatContextTokens(freeRemaining ?? 0) })}
+              </span>
+              <Button variant="outline" size="xs" disabled={compactDisabled} onClick={() => void handleCompact()}>
+                {compacting || contextSummary.hasRunningCompaction ? <Spinner className="size-3" /> : <Icon name="fullscreen-exit" className="size-3" />}
+                <span>{compacting || contextSummary.hasRunningCompaction ? t('contextInspector.action.compacting') : t('contextInspector.action.compact')}</span>
+              </Button>
+            </div>
+          ) : null}
+        </div>
+      );
+    },
+    cost: () => cost !== null ? (
+      <WorkStatusRow
+        icon="sparkling-2"
+        label={t('chat.workStatus.item.cost')}
+        value={<><span>{formatCost(cost)}</span><RowChevron /></>}
+        onClick={() => setOpenDialog('cost')}
+      />
+    ) : null,
+    images: () => sessionId && sessionImages.length > 0 ? (
+      <WorkStatusRow
+        icon="image"
+        label={t('chat.workStatus.item.images')}
+        value={<><span>{sessionImages.length}</span><RowChevron /></>}
+        onClick={() => setOpenDialog('images')}
+      />
+    ) : null,
+    stats: () => {
+      if (!sessionId || (!sessionBusy && !settledStats && lastReplyCacheHit === null)) return null;
+      const summary = sessionBusy
+        ? (activityStartedAt !== undefined ? <LiveElapsedSummary startedAt={activityStartedAt} /> : t('chat.workStatus.telemetry.generating'))
+        : (shownStats?.generationTokensPerSecond !== null && shownStats?.generationTokensPerSecond !== undefined
+          ? <span dir="ltr">{formatThroughputRate(shownStats.generationTokensPerSecond)}</span>
+          : elapsedMs !== null
+            ? <span dir="ltr">{formatTelemetryDuration(elapsedMs)}</span>
+            : lastReplyCacheHit !== null
+              ? `${lastReplyCacheHit.toFixed(1)}%`
+              : UNKNOWN_VALUE);
+      return (
+        <WorkStatusRow
+          icon="bar-chart-2"
+          label={t('chat.workStatus.item.stats')}
+          value={<>{summary}<RowChevron /></>}
+          onClick={() => setOpenDialog('stats')}
+        />
+      );
+    },
+    plan: () => {
+      if (!todoScope || (todos.length === 0 && todoEntry.status !== 'error')) return null;
+      return (
+        <WorkStatusRow
+          icon="list-check-2"
+          label={t('chat.workStatus.item.plan')}
+          value={(
+            <>
+              <span className={cn(todoEntry.status === 'error' && 'text-[var(--status-error-text)]')}>
+                {todoEntry.status === 'error' ? t('chat.workStatus.tasks.loadFailed') : `${todoDone}/${todos.length}`}
+              </span>
+              <RowChevron />
+            </>
+          )}
+          onClick={() => setOpenDialog('plan')}
+        />
+      );
+    },
+    agents: () => totalAgents > 0 ? (
+      <WorkStatusRow
+        icon="ai-agent"
+        label={t('chat.workStatus.item.agents')}
+        value={(
+          <>
+            <span dir="ltr">{busyAgents > 0 ? `${busyAgents}/${totalAgents}` : totalAgents}</span>
+            <RowChevron />
+          </>
+        )}
+        onClick={() => {
+          if (!isMobile && directory) openSubagentsPanel(directory, sessionId);
+          leaveWorkStatus?.();
+        }}
+      />
+    ) : null,
+    jobs: () => runningJobsCount > 0 ? (
+      <WorkStatusRow
+        icon="terminal-box"
+        label={t('chat.workStatus.item.jobs')}
+        value={<><span>{runningJobsCount}</span><RowChevron /></>}
+        onClick={directory ? () => { openContextSurface(directory, 'tasks'); leaveWorkStatus?.(); } : undefined}
+      />
+    ) : null,
+    pins: () => pinned.length > 0 ? (
+      <WorkStatusRow
+        icon="pushpin"
+        label={t('chat.workStatus.item.pins')}
+        value={<><span>{pinned.length}</span><RowChevron /></>}
+        onClick={() => setOpenDialog('pins')}
+      />
+    ) : null,
+  };
+
+  const renderedItems = itemOrder
+    .filter((id) => isVisible(id))
+    .map((id) => {
+      const node = renderers[id]();
+      if (!node) return null;
+      return (
+        <div
+          key={id}
+          data-work-status-section={id}
+          className={cn(BREATHING_TOP_ITEMS.has(id) && 'mt-[7px]')}
+        >
+          {node}
+        </div>
+      );
+    })
+    .filter((entry): entry is React.ReactElement => entry !== null);
+
+  useReportWorkStatusPresence('flat', renderedItems.length > 0);
+
+  return (
+    <>
+      <div className="flex flex-col" data-work-status-flat-rows="true">
+        {renderedItems}
+        {!sessionId ? (
+          <p className="px-2 py-2 typography-meta text-muted-foreground" data-work-status-empty-session="true">
+            {t('chat.workStatus.emptySessionHint')}
+          </p>
+        ) : null}
+      </div>
+
+      <WorkStatusCostDialog open={openDialog === 'cost'} onOpenChange={(open) => { if (!open) setOpenDialog(null); }} rollup={costRollup} />
+      <WorkStatusStatsDialog
+        open={openDialog === 'stats'}
+        onOpenChange={(open) => { if (!open) setOpenDialog(null); }}
+        shown={shownStats}
+        elapsedMs={elapsedMs}
+        lastReplyCacheHit={lastReplyCacheHit}
+      />
+      <WorkStatusPlanDialog
+        open={openDialog === 'plan'}
+        onOpenChange={(open) => { if (!open) setOpenDialog(null); }}
+        scope={todoScope}
+        entry={todoEntry}
+        directory={directory}
+        onLeave={leaveWorkStatus}
+      />
+      <WorkStatusPinnedDialog
+        open={openDialog === 'pins'}
+        onOpenChange={(open) => { if (!open) setOpenDialog(null); }}
+        sessionId={sessionId}
+        directory={directory}
+        pinned={pinned}
+        onLeave={leaveWorkStatus}
+      />
+      {sessionId ? (
+        <WorkStatusImagesDialog
+          open={openDialog === 'images'}
+          onOpenChange={(open) => { if (!open) setOpenDialog(null); }}
+          items={sessionImages}
+          sessionId={sessionId}
+          directory={directory}
+          touch={touch}
+          onLeave={leaveWorkStatus}
+        />
+      ) : null}
+    </>
+  );
+};

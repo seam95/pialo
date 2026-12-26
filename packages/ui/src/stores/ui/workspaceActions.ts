@@ -1,6 +1,6 @@
 import { shownMobileWorkspaceTabs, storedMobileWorkspaceTabOrder } from '@/lib/mobileWorkspaceTabs';
 import { getZoneView, withZoneView, zoneOfMode } from '@/lib/workspace/zones';
-import { sanitizeWorkStatusSectionOrder } from '@/components/chat/work-status/sections';
+import { sanitizeWorkStatusItemOrder } from '@/components/chat/work-status/sections';
 import { clampContextEditorTreeWidth } from './preferences';
 import type { UIStoreSlice } from './types';
 import { normalizeDirectoryPath, clampContextZoneSize } from './contextTabs';
@@ -22,7 +22,6 @@ export const createWorkspaceActions: UIStoreSlice<
   | 'setContextZoneExpandedChatSize'
   | 'moveContextSurfaceToZone'
   | 'setContextRailDock'
-  | 'setWorkStatusSectionExpanded'
   | 'setMessageQueueExpanded'
   | 'setWorkStatusScrollTop'
   | 'setWorkStatusPanelEnabled'
@@ -132,19 +131,6 @@ export const createWorkspaceActions: UIStoreSlice<
 
   setContextRailDock: () => undefined,
 
-  setWorkStatusSectionExpanded: (sectionId, expanded) => {
-    set((state) => (
-      state.workStatusExpandedSections[sectionId] === expanded
-        ? state
-        : {
-          workStatusExpandedSections: {
-            ...state.workStatusExpandedSections,
-            [sectionId]: expanded,
-          },
-        }
-    ));
-  },
-
   setMessageQueueExpanded: (expanded) => {
     set((state) => (state.messageQueueExpanded === expanded ? state : { messageQueueExpanded: expanded }));
   },
@@ -209,7 +195,7 @@ export const createWorkspaceActions: UIStoreSlice<
   },
 
   setWorkStatusSectionOrder: (sectionIds) => {
-    set({ workStatusSectionOrder: sanitizeWorkStatusSectionOrder(sectionIds), workStatusSectionOrderExplicit: true });
+    set({ workStatusSectionOrder: sanitizeWorkStatusItemOrder(sectionIds), workStatusSectionOrderExplicit: true });
   },
 
   setContextRailSurfaceVisible: (surfaceId, visible) => {

@@ -3,45 +3,54 @@ import { DndContext, KeyboardSensor, MouseSensor, TouchSensor, closestCenter, us
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { Icon } from '@/components/icon/Icon';
-import { cn } from '@/lib/utils';
-import { useI18n } from '@/lib/i18n';
-import { useUIStore } from '@/stores/useUIStore';
 import { SettingsCheckboxRow } from '@/components/sections/shared/SettingsSection';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { useI18n } from '@/lib/i18n';
+import { cn } from '@/lib/utils';
+import { useUIStore } from '@/stores/useUIStore';
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import {
-  WORK_STATUS_SECTION_LABEL_KEYS,
-  areAllWorkStatusSectionsHidden,
-  isWorkStatusSectionVisible,
-  sanitizeWorkStatusSectionOrder,
-  type WorkStatusSectionId,
+  WORK_STATUS_ITEM_IDS,
+  WORK_STATUS_ITEM_LABEL_KEYS,
+  areAllWorkStatusItemsHidden,
+  isWorkStatusItemVisible,
+  sanitizeWorkStatusItemOrder,
+  type WorkStatusItemId,
 } from './sections';
 import { useWorkStatusHiddenSections } from './useWorkStatusSectionLayout';
 
-const useSectionLabel = () => {
+const useItemLabel = () => {
   const { t } = useI18n();
-  return React.useCallback((sectionId: WorkStatusSectionId): string => t(WORK_STATUS_SECTION_LABEL_KEYS[sectionId]), [t]);
+  return React.useCallback((itemId: WorkStatusItemId): string => t(WORK_STATUS_ITEM_LABEL_KEYS[itemId]), [t]);
 };
 
-const SortableSectionRow: React.FC<{
-  sectionId: WorkStatusSectionId;
+const SortableItemRow: React.FC<{
+  itemId: WorkStatusItemId;
   label: string;
   checked: boolean;
+  canMoveUp: boolean;
+  canMoveDown: boolean;
   onChange: (checked: boolean) => void;
-}> = ({ sectionId, label, checked, onChange }) => {
+  onMove: (delta: -1 | 1) => void;
+}> = ({ itemId, label, checked, canMoveUp, canMoveDown, onChange, onMove }) => {
   const { t } = useI18n();
-  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: sectionId });
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: itemId });
+
   return (
     <div
       ref={setNodeRef}
       style={{ transform: CSS.Translate.toString(transform), transition }}
-      className={cn('relative flex items-center gap-2', isDragging && 'z-10 opacity-60')}
+      data-work-status-dialog-row={itemId}
+      className={cn('relative flex items-center gap-1', isDragging && 'z-10 opacity-60')}
+      onKeyDown={(event) => {
+        if (event.key === 'ArrowUp' && canMoveUp && !(event.target instanceof HTMLInputElement)) {
+          event.preventDefault();
+          onMove(-1);
+        } else if (event.key === 'ArrowDown' && canMoveDown && !(event.target instanceof HTMLInputElement)) {
+          event.preventDefault();
+          onMove(1);
+        }
+      }}
     >
       <Button
         ref={setActivatorNodeRef}
@@ -50,18 +59,42 @@ const SortableSectionRow: React.FC<{
         {...attributes}
         {...listeners}
         aria-label={t('chat.workStatus.sections.reorder', { label })}
-        className="shrink-0 touch-none select-none cursor-grab text-muted-foreground hover:bg-transparent active:cursor-grabbing"
+        className="size-7 shrink-0 touch-none select-none cursor-grab text-muted-foreground hover:bg-transparent active:cursor-grabbing"
       >
         <Icon name="draggable" className="size-4" />
       </Button>
       <SettingsCheckboxRow
-        settingsItem={`chat.work-status.section.${sectionId}`}
+        settingsItem={`chat.work-status.section.${itemId}`}
         checked={checked}
         onChange={onChange}
         label={label}
         ariaLabel={label}
         className="min-w-0 flex-1"
       />
+      <div className="flex shrink-0 items-center">
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          disabled={!canMoveUp}
+          aria-label={t('chat.workStatus.moveUp')}
+          className="size-6 text-muted-foreground"
+          onClick={() => onMove(-1)}
+        >
+          <Icon name="arrow-up" className="size-3.5" />
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          disabled={!canMoveDown}
+          aria-label={t('chat.workStatus.moveDown')}
+          className="size-6 text-muted-foreground"
+          onClick={() => onMove(1)}
+        >
+          <Icon name="arrow-down" className="size-3.5" />
+        </Button>
+      </div>
     </div>
   );
 };
@@ -75,9 +108,9 @@ export const WorkStatusSectionsDialog: React.FC<{
   const storedOrder = useUIStore((state) => state.workStatusSectionOrder);
   const explicitOrder = useUIStore((state) => state.workStatusSectionOrderExplicit);
   const setSectionOrder = useUIStore((state) => state.setWorkStatusSectionOrder);
-  const sectionLabel = useSectionLabel();
-  const sectionOrder = React.useMemo(
-    () => sanitizeWorkStatusSectionOrder(storedOrder, explicitOrder),
+  const itemLabel = useItemLabel();
+  const itemOrder = React.useMemo(
+    () => sanitizeWorkStatusItemOrder(storedOrder, explicitOrder),
     [storedOrder, explicitOrder],
   );
   const dragging = React.useRef(false);
@@ -86,42 +119,47 @@ export const WorkStatusSectionsDialog: React.FC<{
     useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 6 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
+
+  const moveItem = (from: number, to: number) => {
+    if (from < 0 || to < 0 || to >= itemOrder.length || from === to) return;
+    setSectionOrder(arrayMove(itemOrder, from, to));
+  };
+
   const handleDragEnd = ({ active, over }: DragEndEvent) => {
     dragging.current = false;
     if (!over || active.id === over.id) return;
-    const from = sectionOrder.findIndex((id) => id === active.id);
-    const to = sectionOrder.findIndex((id) => id === over.id);
-    if (from < 0 || to < 0) return;
-    const next = arrayMove(sectionOrder, from, to);
-    const shown = new Set<string>(next);
-    setSectionOrder([...next, ...storedOrder.filter((id) => !shown.has(id))]);
+    const from = itemOrder.findIndex((id) => id === active.id);
+    const to = itemOrder.findIndex((id) => id === over.id);
+    moveItem(from, to);
   };
+
   const accessibility = React.useMemo(() => {
     const position = (activeId: string | number, overId: string | number = activeId) => {
-      const section = sectionOrder.find((id) => id === activeId);
-      if (!section) return undefined;
+      const item = itemOrder.find((id) => id === activeId);
+      if (!item) return undefined;
       return t('chat.workStatus.sections.position', {
-        label: sectionLabel(section),
-        position: sectionOrder.findIndex((id) => id === overId) + 1,
-        count: sectionOrder.length,
+        label: itemLabel(item),
+        position: itemOrder.findIndex((id) => id === overId) + 1,
+        count: itemOrder.length,
       });
     };
     const announcements: Announcements = {
       onDragStart: ({ active }) => position(active.id),
-      onDragOver: ({ active, over }) => over ? position(active.id, over.id) : undefined,
-      onDragEnd: ({ active, over }) => over ? position(active.id, over.id) : t('chat.workStatus.sections.dragCancelled'),
+      onDragOver: ({ active, over }) => (over ? position(active.id, over.id) : undefined),
+      onDragEnd: ({ active, over }) => (over ? position(active.id, over.id) : t('chat.workStatus.sections.dragCancelled')),
       onDragCancel: () => t('chat.workStatus.sections.dragCancelled'),
     };
     return {
       screenReaderInstructions: { draggable: t('chat.workStatus.sections.dragInstructions') },
       announcements,
     };
-  }, [sectionLabel, sectionOrder, t]);
+  }, [itemLabel, itemOrder, t]);
 
-  const allVisible = sectionOrder.every((id) => isWorkStatusSectionVisible(hidden, id));
-  const noneVisible = areAllWorkStatusSectionsHidden(hidden);
-
-  const handleShowAll = () => setHiddenSections([]);
+  const noneVisible = areAllWorkStatusItemsHidden(hidden);
+  const handleResetDefault = () => {
+    setSectionOrder([...WORK_STATUS_ITEM_IDS]);
+    setHiddenSections([]);
+  };
 
   return (
     <Dialog open={open} onOpenChange={(nextOpen, details) => {
@@ -132,7 +170,7 @@ export const WorkStatusSectionsDialog: React.FC<{
       dragging.current = false;
       onOpenChange(nextOpen);
     }}>
-      <DialogContent className="max-w-md">
+      <DialogContent className="max-w-md" data-work-status-popup>
         <DialogHeader>
           <DialogTitle>{t('chat.workStatus.sections.dialogTitle')}</DialogTitle>
           <DialogDescription>{t('chat.workStatus.sections.dialogDescription')}</DialogDescription>
@@ -146,36 +184,38 @@ export const WorkStatusSectionsDialog: React.FC<{
           onDragEnd={handleDragEnd}
           accessibility={accessibility}
         >
-          <SortableContext items={sectionOrder} strategy={verticalListSortingStrategy}>
+          <SortableContext items={itemOrder} strategy={verticalListSortingStrategy}>
             <div className="flex flex-col">
-              {sectionOrder.map((sectionId) => (
-                <SortableSectionRow
-                  key={sectionId}
-                  sectionId={sectionId}
-                  label={sectionLabel(sectionId)}
-                  checked={isWorkStatusSectionVisible(hidden, sectionId)}
-                  onChange={(checked) => setSectionVisible(sectionId, checked)}
+              {itemOrder.map((itemId, index) => (
+                <SortableItemRow
+                  key={itemId}
+                  itemId={itemId}
+                  label={itemLabel(itemId)}
+                  checked={isWorkStatusItemVisible(hidden, itemId)}
+                  canMoveUp={index > 0}
+                  canMoveDown={index < itemOrder.length - 1}
+                  onChange={(checked) => setSectionVisible(itemId, checked)}
+                  onMove={(delta) => moveItem(index, index + delta)}
                 />
               ))}
             </div>
           </SortableContext>
         </DndContext>
 
-        {!allVisible ? (
-          <div className="flex items-center justify-between border-t pt-3">
-            {noneVisible ? (
-              <span className="text-xs text-destructive">{t('chat.workStatus.sections.noneWarning')}</span>
-            ) : <span />}
-            <Button
-              variant="link"
-              size="xs"
-              onClick={handleShowAll}
-              className="normal-case text-muted-foreground hover:text-foreground"
-            >
-              {t('chat.workStatus.sections.showAll')}
-            </Button>
-          </div>
-        ) : null}
+        <div className="flex items-center justify-between border-t pt-3">
+          {noneVisible ? (
+            <span className="text-xs text-destructive">{t('chat.workStatus.sections.noneWarning')}</span>
+          ) : <span />}
+          <Button
+            type="button"
+            variant="link"
+            size="xs"
+            onClick={handleResetDefault}
+            className="normal-case text-muted-foreground hover:text-foreground"
+          >
+            {t('chat.workStatus.resetOrder')}
+          </Button>
+        </div>
       </DialogContent>
     </Dialog>
   );

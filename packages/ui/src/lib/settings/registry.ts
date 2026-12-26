@@ -11,7 +11,7 @@ import { isInputHistoryLimit, isInputHistoryScope, type InputHistoryScope } from
 import { useInputHistoryStore } from '@/stores/useInputHistoryStore';
 import { normalizeMobileKeyboardMode } from '@/lib/mobileKeyboardMode';
 import { isTerminalShell } from '@/lib/terminalShell';
-import { sanitizeWorkStatusHiddenSections, sanitizeWorkStatusSectionOrder } from '@/components/chat/work-status/sections';
+import { sanitizeWorkStatusHiddenItems, sanitizeWorkStatusItemOrder } from '@/components/chat/work-status/sections';
 import { useMessageQueueStore } from '@/stores/messageQueueStore';
 import { useSessionDisplayStore } from '@/stores/useSessionDisplayStore';
 import { readMcpSwitchRuntimeOnly, writeMcpSwitchRuntimeOnly } from '@/stores/useMcpSwitchModeStore';
@@ -138,7 +138,7 @@ const parseMonoFont: SettingsParser<MonoFontOption> = parseGuarded(isMonoFontOpt
 const parseInputHistoryScope: SettingsParser<InputHistoryScope> = fromSchema(z.string().refine(isInputHistoryScope));
 const parseInputHistoryLimit: SettingsParser<number> = fromSchema(z.number().refine(isInputHistoryLimit));
 const parseMobileKeyboardModeValue = mapParser(parseTrimmedString, (value) => normalizeMobileKeyboardMode(value, undefined));
-const parseWorkStatusHiddenSections: SettingsParser<string[]> = mapParser(fromSchema(z.array(z.unknown())), (value) => sanitizeWorkStatusHiddenSections(value));
+const parseWorkStatusHiddenSections: SettingsParser<string[]> = mapParser(fromSchema(z.array(z.unknown())), (value) => sanitizeWorkStatusHiddenItems(value));
 const parseSelectionQuickReplies: SettingsParser<SelectionQuickReply[]> = (value, raw) => {
   const parsed = selectionQuickRepliesSchema.safeParse(value);
   if (parsed.success && (parsed.data.length > 0 || (Array.isArray(value) && value.length === 0))) return parsed.data;
@@ -271,11 +271,11 @@ export const SETTINGS_REGISTRY = {
 
   workStatusSectionOrder: field({
     scope: 'profile',
-    parse: mapParser(parseStringList, sanitizeWorkStatusSectionOrder),
+    parse: mapParser(parseStringList, sanitizeWorkStatusItemOrder),
     ui: uiStore('workStatusSectionOrder', (value, snapshot) => {
       const explicit = snapshot.workStatusSectionOrderExplicit === true;
       useUIStore.setState({
-        workStatusSectionOrder: sanitizeWorkStatusSectionOrder(value, explicit),
+        workStatusSectionOrder: sanitizeWorkStatusItemOrder(value, explicit),
         workStatusSectionOrderExplicit: explicit,
       });
     }),
@@ -294,7 +294,7 @@ export const SETTINGS_REGISTRY = {
       write: (value, snapshot) => {
         const explicit = snapshot.workStatusHiddenSectionsExplicit === true;
         useUIStore.setState({
-          workStatusHiddenSections: sanitizeWorkStatusHiddenSections(value, explicit),
+          workStatusHiddenSections: sanitizeWorkStatusHiddenItems(value),
           workStatusHiddenSectionsExplicit: explicit,
         });
       },
@@ -445,7 +445,6 @@ export const LOCAL_DEVICE_KEYS = [
   'contextEditorTreeVisible',
   'contextEditorVisible',
   'contextEditorTreeWidth',
-  'workStatusExpandedSections',
   'messageQueueExpanded',
   'workStatusScrollTop',
   'isSessionSwitcherOpen',

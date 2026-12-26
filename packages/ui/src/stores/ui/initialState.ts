@@ -2,7 +2,7 @@ import { DEFAULT_PLAN_MODE_DIRECTORY } from '@pialo/contracts';
 import { DEFAULT_MONO_FONT, DEFAULT_UI_FONT, DEFAULT_UI_FONT_WEIGHT } from '@/lib/fontOptions';
 import { DEFAULT_CHAT_LINE_HEIGHT } from '@/lib/typography';
 import { getStoredMobileKeyboardMode } from '@/lib/mobileKeyboardMode';
-import { sanitizeWorkStatusSectionOrder } from '@/components/chat/work-status/sections';
+import { sanitizeWorkStatusItemOrder } from '@/components/chat/work-status/sections';
 import { DEFAULT_LARGE_TEXT_PASTE_BEHAVIOR, DEFAULT_CODE_FONT_SIZE, DEFAULT_CONTEXT_EDITOR_TREE_WIDTH, DEFAULT_UI_FONT_SIZE } from './preferences';
 import { DEFAULT_SELECTION_QUICK_REPLIES } from '@/lib/selectionQuickReplies';
 import type { UIStore } from './types';
@@ -32,7 +32,6 @@ export const createInitialUIState = (): Pick<UIStore,
   | 'contextZoneSizes'
   | 'expandedContextZone'
   | 'contextZoneExpandedChatSizes'
-  | 'workStatusExpandedSections'
   | 'messageQueueExpanded'
   | 'workStatusScrollTop'
   | 'workStatusPanelEnabled'
@@ -190,7 +189,6 @@ export const createInitialUIState = (): Pick<UIStore,
   contextZoneSizes: {},
   expandedContextZone: null,
   contextZoneExpandedChatSizes: {},
-  workStatusExpandedSections: {},
   messageQueueExpanded: false,
   workStatusScrollTop: 0,
   workStatusPanelEnabled: true,
@@ -198,7 +196,7 @@ export const createInitialUIState = (): Pick<UIStore,
   workStatusPanelFits: false,
   workStatusOverlayOpen: false,
   workStatusHiddenSections: [],
-  workStatusSectionOrder: sanitizeWorkStatusSectionOrder([]),
+  workStatusSectionOrder: sanitizeWorkStatusItemOrder([]),
   workStatusSectionOrderExplicit: false,
   workStatusHiddenSectionsExplicit: false,
   isSessionSwitcherOpen: false,

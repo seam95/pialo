@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { createDeferredSafeJSONStorage, type DeferredPersistStorage } from '../utils/safeStorage';
 import { settleZones } from '@/lib/workspace/zones';
-import { sanitizeWorkStatusSectionOrder } from '@/components/chat/work-status/sections';
+import { sanitizeWorkStatusItemOrder } from '@/components/chat/work-status/sections';
 import type { PersistOptions } from 'zustand/middleware';
 import {
   normalizeLargeTextPasteBehavior,
@@ -81,7 +81,7 @@ const uiStorePersistOptions = {
     }
 
     if (version < 36 && state.workStatusSectionOrderExplicit !== true) {
-      state.workStatusSectionOrder = sanitizeWorkStatusSectionOrder(
+      state.workStatusSectionOrder = sanitizeWorkStatusItemOrder(
         Array.isArray(state.workStatusSectionOrder) ? state.workStatusSectionOrder : undefined,
         false,
       );
@@ -89,7 +89,7 @@ const uiStorePersistOptions = {
     }
 
     if (version < 27 && Array.isArray(state.workStatusSectionOrder)) {
-      state.workStatusSectionOrder = sanitizeWorkStatusSectionOrder(state.workStatusSectionOrder, false);
+      state.workStatusSectionOrder = sanitizeWorkStatusItemOrder(state.workStatusSectionOrder, false);
     }
 
     if (version < 29 && state.contextEditorTreeWidth === 240) {
@@ -205,6 +205,7 @@ const uiStorePersistOptions = {
     }
 
     if (version < 43) {
+      delete state.workStatusExpandedSections;
       migrateWorkspaceV43(state);
     }
 
@@ -309,7 +310,6 @@ const uiStorePersistOptions = {
     contextEditorVisible: state.contextEditorVisible,
     contextEditorTreeWidth: state.contextEditorTreeWidth,
     contextZoneSizes: state.contextZoneSizes,
-    workStatusExpandedSections: state.workStatusExpandedSections,
     messageQueueExpanded: state.messageQueueExpanded,
     workStatusScrollTop: state.workStatusScrollTop,
     workStatusPanelEnabled: state.workStatusPanelEnabled,
