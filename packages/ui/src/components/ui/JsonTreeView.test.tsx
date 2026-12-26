@@ -3,6 +3,7 @@ import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { Window } from 'happy-dom';
 
+import { TooltipProvider } from './tooltip';
 import { I18nContext, type I18nContextValue } from '@/lib/i18n/react-context';
 import { dict } from '@/lib/i18n/messages/en';
 
@@ -47,7 +48,9 @@ async function render(jsonString: string, format?: 'json' | 'jsonc') {
   await act(async () => {
     root.render(
       <I18nContext.Provider value={i18n}>
-        <JsonTreeView jsonString={jsonString} format={format} />
+        <TooltipProvider>
+          <JsonTreeView jsonString={jsonString} format={format} />
+        </TooltipProvider>
       </I18nContext.Provider>,
     );
   });
@@ -67,10 +70,10 @@ describe('JsonTreeView parsing', () => {
   test('reparses unchanged content when switching to default strict JSON', async () => {
     const source = '{"enabled": true,}';
     await render(source, 'jsonc');
-    expect(container.textContent).toContain(expandLabel);
+    expect(container.querySelector(`button[aria-label="${expandLabel}"]`)).not.toBeNull();
     await render(source);
     expect(container.textContent).toContain(invalidTitle);
-    expect(container.textContent).not.toContain(expandLabel);
+    expect(container.querySelector(`button[aria-label="${expandLabel}"]`)).toBeNull();
   });
 
   test('reports malformed JSONC and recovers after correcting the content', async () => {

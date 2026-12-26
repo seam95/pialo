@@ -866,16 +866,14 @@ export function DesktopHostSwitcherDialog({
             )}
           </div>
           <div className="flex items-center gap-1">
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              onClick={() => void probeAll(allHosts)}
-              disabled={!desktopAvailable || isLoading || isProbing}
-            >
-              <Icon name="refresh" className={cn('h-4 w-4', isProbing && 'animate-spin')} />
-              {t('desktopHostSwitcher.actions.refresh')}
-            </Button>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button type="button" size="sm" variant="ghost" className="h-7 w-7 p-0" aria-label={t('desktopHostSwitcher.actions.refresh')} onClick={() => void probeAll(allHosts)} disabled={!desktopAvailable || isLoading || isProbing}>
+                  <Icon name="refresh" className={cn('h-4 w-4', isProbing && 'animate-spin')} />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="bottom" sideOffset={6}>{t('desktopHostSwitcher.actions.refresh')}</TooltipContent>
+            </Tooltip>
           </div>
         </div>
       )}

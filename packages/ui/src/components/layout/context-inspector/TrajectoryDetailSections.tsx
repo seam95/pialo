@@ -729,10 +729,14 @@ export const TrajectoryJsonOrTextView: React.FC<{
     return (
       <div className="flex min-h-0 flex-1 flex-col">
         <div className="flex shrink-0 justify-end border-b border-edge-muted px-2 py-1">
-          <Button variant="ghost" size="xs" onClick={() => setView('raw')} className="typography-micro text-muted-foreground">
-            <Icon name="code" className="me-1 size-3" />
-            JSON
-          </Button>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button variant="ghost" size="xs" onClick={() => setView('raw')} aria-label="JSON" className="h-6 w-6 p-0 text-muted-foreground">
+                <Icon name="code" className="size-3.5" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom" sideOffset={4}>JSON</TooltipContent>
+          </Tooltip>
         </div>
         <JsonTreeView jsonString={content} className="min-h-0 flex-1" initiallyExpandedDepth={2} />
       </div>
@@ -742,10 +746,14 @@ export const TrajectoryJsonOrTextView: React.FC<{
     <div className="flex min-h-0 flex-1 flex-col">
       {canTree ? (
         <div className="flex shrink-0 justify-end border-b border-edge-muted px-2 py-1">
-          <Button variant="ghost" size="xs" onClick={() => setView('tree')} className="typography-micro text-muted-foreground">
-            <Icon name="braces" className="me-1 size-3" />
-            {t('contextInspector.trajectory.viewTree')}
-          </Button>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button variant="ghost" size="xs" onClick={() => setView('tree')} aria-label={t('contextInspector.trajectory.viewTree')} className="h-6 w-6 p-0 text-muted-foreground">
+                <Icon name="braces" className="size-3.5" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom" sideOffset={4}>{t('contextInspector.trajectory.viewTree')}</TooltipContent>
+          </Tooltip>
         </div>
       ) : null}
       <pre

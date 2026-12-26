@@ -100,7 +100,7 @@ export const GitLogDialog: React.FC<GitLogDialogProps> = ({
                 type="button"
                 variant="ghost"
                 size="sm"
-                className="me-6 h-7 shrink-0 gap-1.5 px-2"
+                className="me-6 h-7 w-7 shrink-0 p-0"
                 onClick={refresh}
                 disabled={isGraphMode ? graph.loading : isLogLoading}
                 aria-label={t('gitView.history.refresh')}
@@ -109,7 +109,6 @@ export const GitLogDialog: React.FC<GitLogDialogProps> = ({
                   name="refresh"
                   className={cn('size-4', (isGraphMode ? graph.loading : isLogLoading) && 'animate-spin')}
                 />
-                {t('gitView.history.refresh')}
               </Button>
             </ButtonTooltip>
           </div>

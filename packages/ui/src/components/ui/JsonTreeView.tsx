@@ -3,6 +3,7 @@ import stripJsonComments from 'strip-json-comments';
 
 import { Button } from '@/components/ui/button';
 import { Icon } from "@/components/icon/Icon";
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { JsonTreeViewer } from './JsonTreeViewer';
 import { useI18n } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
@@ -71,24 +72,34 @@ const JsonTreeView = React.memo(function JsonTreeView({
   return (
     <div className={cn('flex min-h-0 flex-col', className)}>
       <div className="flex shrink-0 items-center gap-1 border-b border-[var(--interactive-border)] px-2 py-1">
-        <Button
-          variant="ghost"
-          size="xs"
-          onClick={handleExpandAll}
-          className="gap-1 text-xs text-muted-foreground"
-        >
-          <Icon name="arrow-down-s" className="h-3 w-3" />
-          {t('jsonTreeView.actions.expandAll')}
-        </Button>
-        <Button
-          variant="ghost"
-          size="xs"
-          onClick={handleCollapseAll}
-          className="gap-1 text-xs text-muted-foreground"
-        >
-          <Icon name="arrow-up-s" className="h-3 w-3" />
-          {t('jsonTreeView.actions.collapseAll')}
-        </Button>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              variant="ghost"
+              size="xs"
+              onClick={handleExpandAll}
+              aria-label={t('jsonTreeView.actions.expandAll')}
+              className="h-6 w-6 p-0 text-muted-foreground"
+            >
+              <Icon name="arrow-down-s" className="h-3.5 w-3.5" />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="bottom" sideOffset={4}>{t('jsonTreeView.actions.expandAll')}</TooltipContent>
+        </Tooltip>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              variant="ghost"
+              size="xs"
+              onClick={handleCollapseAll}
+              aria-label={t('jsonTreeView.actions.collapseAll')}
+              className="h-6 w-6 p-0 text-muted-foreground"
+            >
+              <Icon name="arrow-up-s" className="h-3.5 w-3.5" />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="bottom" sideOffset={4}>{t('jsonTreeView.actions.collapseAll')}</TooltipContent>
+        </Tooltip>
       </div>
       <div
         className="tr-surface-code flex min-h-0 flex-1 flex-col bg-[var(--syntax-background)] py-1"

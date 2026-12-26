@@ -905,12 +905,10 @@ export const DiffView: React.FC<DiffViewProps> = ({
                                     variant="ghost"
                                     size="sm"
                                     onClick={handleExpandOrCollapseAll}
-                                    className="diff-toolbar__expand-button h-7 flex-shrink-0 gap-1 px-1.5 text-muted-foreground hover:text-foreground"
+                                    aria-label={expandedFiles.size > 0 ? t('diffView.actions.collapseAll') : t('diffView.actions.expandAll')}
+                                    className="h-7 w-7 flex-shrink-0 p-0 text-muted-foreground hover:text-foreground"
                                 >
                                     <Icon name="expand-up-down" className="size-4" />
-                                    <span className="diff-toolbar__expand-label typography-ui-label">
-                                        {expandedFiles.size > 0 ? t('diffView.actions.collapseAll') : t('diffView.actions.expandAll')}
-                                    </span>
                                 </Button>
                             </TooltipTrigger>
                             <TooltipContent side="bottom" sideOffset={6}>

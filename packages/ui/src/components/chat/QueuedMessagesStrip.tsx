@@ -75,10 +75,10 @@ const QueuedMessageRow: React.FC<QueuedMessageRowProps> = ({ message, target, on
                                 size="sm"
                                 onClick={() => onEdit(message)}
                                 onMouseDown={(event) => event.preventDefault()}
+                                aria-label={t('chat.queuedMessage.edit')}
                                 className={ROW_ACTION_CLASS}
                             >
                                 <Icon name="edit" className="size-3.5" aria-hidden="true" />
-                                {t('chat.queuedMessage.edit')}
                             </Button>
                         </TooltipTrigger>
                         <TooltipContent side="top" sideOffset={6}>{t('contextTooltips.chat.queueEdit')}</TooltipContent>
@@ -91,10 +91,10 @@ const QueuedMessageRow: React.FC<QueuedMessageRowProps> = ({ message, target, on
                                 size="sm"
                                 onClick={() => onSend(message)}
                                 onMouseDown={(event) => event.preventDefault()}
+                                aria-label={t('chat.queuedMessage.send')}
                                 className={ROW_ACTION_CLASS}
                             >
                                 <Icon name="send-plane" className="size-3.5" aria-hidden="true" />
-                                {t('chat.queuedMessage.send')}
                             </Button>
                         </TooltipTrigger>
                         <TooltipContent side="top" sideOffset={6}>{t('contextTooltips.chat.queueSend')}</TooltipContent>
