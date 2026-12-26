@@ -7,6 +7,7 @@ import { useLayoutAnimationMs } from '@/hooks/useLayoutAnimationMs';
 import { useContextPanelSessionSync } from '@/hooks/useContextPanelSession';
 import { TitlebarLeftControls } from './TitlebarLeftControls';
 import { ContextPanel } from './ContextPanel';
+import { BottomTerminalDock } from './BottomTerminalDock';
 import { ContextSurfacePanes } from './ContextSurfacePanes';
 import { MaximizedQuickComposer } from './MaximizedQuickComposer';
 import { ErrorBoundary } from '../ui/ErrorBoundary';
@@ -285,7 +286,7 @@ export const MainLayout: React.FC = () => {
                                         )}
                                     />
                                 </div>
-                                {!isSurfacePageOpen ? <ContextPanel zone="bottom" narrowSingleView={narrowSingleView} /> : null}
+                                {!isSurfacePageOpen ? <BottomTerminalDock narrowSingleView={narrowSingleView} /> : null}
                             </div>
                             <ContextPanel zone="right" narrowSingleView={narrowSingleView} />
                             <ContextSurfacePanes />

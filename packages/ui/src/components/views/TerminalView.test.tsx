@@ -732,4 +732,20 @@ describe('TerminalView project action tab indicator', () => {
     });
     expect(closed).toEqual([]);
   });
+
+  test('clearTabBuffer empties chunks while preserving lastSequence so stale output does not resurrect', () => {
+    const tabId = resetViewportScenario();
+    const store = useTerminalStore.getState();
+    store.appendToBuffer('/repo', tabId, 'hello world\n', 42);
+    expect(store.getBuffer('/repo', tabId).chunks.length).toBeGreaterThan(0);
+    expect(store.getBuffer('/repo', tabId).lastSequence).toBe(42);
+
+    store.clearTabBuffer('/repo', tabId);
+    expect(useTerminalStore.getState().getBuffer('/repo', tabId).chunks).toEqual([]);
+    expect(useTerminalStore.getState().getBuffer('/repo', tabId).byteLength).toBe(0);
+    expect(useTerminalStore.getState().getBuffer('/repo', tabId).lastSequence).toBe(42);
+
+    useTerminalStore.getState().appendToBuffer('/repo', tabId, 'stale chunk', 40);
+    expect(useTerminalStore.getState().getBuffer('/repo', tabId).chunks).toEqual([]);
+  });
 });

@@ -65,3 +65,9 @@ Neighbouring stores still own terminal state and the files view's open paths.
 Each group needs current values from other groups, and callers subscribe to
 the existing combined state. Separate Zustand stores would change subscription
 and persistence behavior, so these modules only compose the original store.
+
+### v43 状态模型与迁移
+
+版本 43 迁移（`migrateWorkspaceV43`）在 `sanitizeContextPanelByDirectory` 之前执行，将旧 `zones.left` 与跨区 `terminal`/`file`/`diff` 标签归位到右侧统一标签栈或底部 `bottomTerminal`（保留旧终端 `targetDirectory` 与文件草稿），默认尺寸 `640`/`320` 升级至 `684`/`308` 并原样保留用户自定义尺寸，清理废弃 `contextZoneExpandedChatSizes` 与 `workStatusExpandedSections`，并将显式旧 9 项工作状态顺序无损展开为 11 项。
+
+新增 `closedRightTabsByDirectory`（每目录上限 20 条，排除 `home`/`terminal`/`btw:`/汇总页）支持 `restoreClosedRightTab` 按原索引恢复并跳过已打开同 ID 标签；新增 `recentFilesByDirectory`（最多 5 条）、`toolsHomeSections` 与 `toolsHomeCollapsedGroups`；`ContextPanelTab` 支持可选 `turnId` 字段以精确绑定轮次审查范围。

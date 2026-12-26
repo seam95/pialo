@@ -270,3 +270,7 @@ chat/palette go through the `openContext*` actions in `useUIStore`.
 
 - User ordering keeps surfaces together in groups at each group's first position, preserving saved pre-group orders. Missing known surfaces append in default order, and unknown IDs drop.
 - Walkthrough visibility requires room for a stop list beside code and Pialo's Git routes.
+
+## 右侧核心工具注册表
+
+`CONTEXT_SURFACES` 与 `CORE_RIGHT_TOOLS` 定义工具首页真实支持的 7 项核心工具（更改 `diff`、文件 `editor`、上下文 `context`、旁问 `chat`、子智能体 `subagents`、后台任务 `tasks`、插件 `plugins`），`terminal` 固定标记 `target: 'bottom-terminal'` 路由到底部专用终端区，`plugins` 路由到插件设置与管理入口。工具首页根据 `visibleToolsHomeSurfaces` 在会话无消息时隐藏旁问、无子智能体记录时隐藏子智能体。`ContextPanelMode` 包含 `'home'` 与 `'tasks'` 两种新模式，旧竖向图标栏排序与分组逻辑已移除。

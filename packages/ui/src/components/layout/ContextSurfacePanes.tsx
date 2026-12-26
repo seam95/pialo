@@ -328,6 +328,7 @@ export const ContextSurfacePanes: React.FC = () => {
             <TerminalView
               visible={bottomOpen}
               directory={bottomTerminal?.targetDirectory ?? null}
+              hideHeaderToolbar
               onLastTabClosed={() => {
                 if (directoryKey) toggleBottomTerminal(directoryKey, { open: false });
               }}

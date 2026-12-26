@@ -100,6 +100,7 @@ interface TerminalStore {
   setConnecting: (directory: string, tabId: string, isConnecting: boolean, options?: { expectedExecutionId?: string | null }) => void;
   replaceBuffer: (directory: string, tabId: string, content: string, sequence: number, size?: TerminalChunkSize) => void;
   appendToBuffer: (directory: string, tabId: string, chunk: string, sequence?: number, replayData?: string) => void;
+  clearTabBuffer: (directory: string, tabId: string) => void;
   setTabPreviewUrl: (directory: string, tabId: string, url: string | null, options?: { locked?: boolean; autoOpened?: boolean; expectedExecutionId?: string | null }) => void;
   markPreviewAutoOpened: (directory: string, tabId: string) => void;
 
@@ -994,25 +995,21 @@ export const useTerminalStore = create<TerminalStore>()(
             if (buffer.lastSequence > sequence) return state;
             const retained = trimToBufferLimit(content);
             const previousSize = buffer.chunks[0]?.size;
-            if (
-              buffer.lastSequence === sequence &&
-              buffer.byteLength === retained.byteLength &&
-              buffer.chunks.map((chunk) => chunk.data).join('') === retained.text &&
-              previousSize?.cols === size?.cols &&
-              previousSize?.rows === size?.rows
-            ) {
-              return state;
-            }
+            if (buffer.lastSequence === sequence && buffer.byteLength === retained.byteLength && buffer.chunks.map((chunk) => chunk.data).join('') === retained.text && previousSize?.cols === size?.cols && previousSize?.rows === size?.rows) return state;
             const chunkId = state.nextChunkId;
             const buffers = new Map(state.buffers);
-            buffers.set(entryKey, {
-              chunks: retained.text
-                ? [{ id: chunkId, data: retained.text, byteLength: retained.byteLength, ...(size ? { size } : {}) }]
-                : [],
-              byteLength: retained.byteLength,
-              lastSequence: sequence,
-            });
+            buffers.set(entryKey, { chunks: retained.text ? [{ id: chunkId, data: retained.text, byteLength: retained.byteLength, ...(size ? { size } : {}) }] : [], byteLength: retained.byteLength, lastSequence: sequence });
             return { buffers, nextChunkId: retained.text ? chunkId + 1 : chunkId };
+          });
+        },
+        clearTabBuffer: (directory: string, tabId: string) => {
+          const entryKey = bufferKey(normalizeDirectory(directory), tabId);
+          set((state) => {
+            const buffer = state.buffers.get(entryKey);
+            if (!buffer || buffer.chunks.length === 0) return state;
+            const buffers = new Map(state.buffers);
+            buffers.set(entryKey, { chunks: [], byteLength: 0, lastSequence: buffer.lastSequence });
+            return { buffers };
           });
         },
 

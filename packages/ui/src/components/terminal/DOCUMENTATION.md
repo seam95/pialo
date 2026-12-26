@@ -27,3 +27,7 @@ The bundled monospace face normally loads immediately, but a stalled fetch must 
 ### Why theme and font updates reuse the surface and not recreate it
 
 The surface persists for the mounted container and factory so configuration updates preserve the live terminal. Theme and font changes apply in place.
+
+### 为什么清空终端必须同时清理 store 缓冲并保留序号
+
+桌面端底部终端栏点击「清空输出」调用 `useTerminalStore.clearTabBuffer(directory, tabId)`，将 `chunks` 置空、`byteLength` 归零，但保留最新 `lastSequence`。`TerminalViewport` 监听 `chunks` 变空后通过 `selectTerminalChunkReplay` 自动执行 `surface.resetAndWrite('')` 清空视口；保留 `lastSequence` 可确保服务端重放旧序号或切换标签、收起重开后旧历史不会复活。

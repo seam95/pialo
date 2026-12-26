@@ -669,3 +669,11 @@ animation frame.
 ## Not implemented yet
 
 - Test/build/dev-server status and LSP diagnostics — a separate track.
+
+## 11 项单层摘要与明细弹窗（重构后口径）
+
+工作状态卡已移除多层折叠组与原地展开子列表，改为 `WORK_STATUS_ITEM_IDS` 定义的 11 个同级单层摘要行（`project`、`branch`、`diff`、`context`、`cost`、`images`、`stats`、`plan`、`agents`、`jobs`、`pins`）。
+
+- **点击路由**：`project` 只读无右箭头；`branch` 与 `diff` 打开右侧更改；`context` 打开上下文概览（占用 `>= 80%` 在行下方显示自动压缩余量与压缩按钮）；`agents` 打开右侧子智能体；`jobs` 打开右侧后台任务列表；`cost`、`images`、`stats`、`plan`、`pins` 各自打开基于标准模态 `Dialog` 的明细弹窗（图片画廊复用 `ToolOutputDialog`，`plan` 自动识别步骤文本中的项目文件路径可点击打开，`pins` 支持取消固定及跳回消息并收起浮层/退出最大化）。
+- **异常提醒与管理**：MCP 服务处于 `failed` 或 `needs-auth` 时直接在标题栏下方显示提醒条并跳往 MCP 设置；常规已连接 MCP 与 Skills 留在上下文页。`WorkStatusSectionsDialog` 使用 `CSS.Translate` 与双传感器支持拖拽排序、上下移动按钮、`ArrowUp`/`ArrowDown` 键盘调序及一键恢复默认。
+- **状态清理**：旧版 `workStatusExpandedSections` 已从运行时 store 与设置注册表移除，并在 v43 迁移中清理旧存档字段；旧 9 项自定义排序与隐藏清单由 `migrateWorkStatusItemsV43` 无损展开至 11 项。

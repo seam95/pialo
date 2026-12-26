@@ -38,11 +38,7 @@ import { useZoneInteractive } from '@/components/layout/zoneInteractiveContext';
 import { registerCloseTabTarget } from '@/lib/closeTabTarget';
 import { useTerminalSelectionForChat } from '@/hooks/useTerminalSelectionForChat';
 
-type TerminalViewProps = {
-    visible?: boolean;
-    directory?: string | null;
-    onLastTabClosed?: () => void;
-};
+type TerminalViewProps = { visible?: boolean; directory?: string | null; onLastTabClosed?: () => void; hideHeaderToolbar?: boolean };
 
 const FALLBACK_TERMINAL_SIZE = { cols: 80, rows: 24 } as const;
 const RECONNECT_ATTEMPTS_BEFORE_ERROR = 5;
@@ -101,7 +97,7 @@ const TerminalTabIcon: React.FC<{ iconName: IconName; active: boolean }> = ({ ic
     active ? <Spinner className="h-4 w-4 text-muted-foreground" /> : <Icon name={iconName} className="h-4 w-4" />
 );
 
-export const TerminalView: React.FC<TerminalViewProps> = ({ visible, directory, onLastTabClosed }) => {
+export const TerminalView: React.FC<TerminalViewProps> = ({ visible, directory, onLastTabClosed, hideHeaderToolbar = false }) => {
     const { t } = useI18n();
     const { terminal, runtime, clipboard } = useRuntimeAPIs();
     const { currentTheme } = useThemeSystem();
@@ -1215,7 +1211,7 @@ export const TerminalView: React.FC<TerminalViewProps> = ({ visible, directory, 
                 onRename={handleRenameTab}
                 onClose={() => setRenamingTabId(null)}
             />
-            {enableTabs && directoryTerminalState ? (
+            {enableTabs && directoryTerminalState && !hideHeaderToolbar ? (
                 <ContextPanelHeaderToolbar>
                     <div className={cn('app-region-no-drag flex min-w-0 items-center gap-2 text-xs', inPanelHeader ? 'flex-1 pe-1' : cn('sticky top-0 z-20 shrink-0 bg-[var(--surface-background)]', isTouchTerminal ? 'px-4 py-1.5' : 'ps-4 pe-2.5 py-1'))}>
                         <div className={cn('min-w-0 flex-1', inPanelHeader ? 'self-stretch' : isTouchTerminal ? 'h-8' : 'h-7')}>
