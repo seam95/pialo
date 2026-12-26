@@ -29,6 +29,7 @@ for (const [name, value] of Object.entries({
 
 const { createRoot } = await import('react-dom/client');
 const { I18nProvider } = await import('@/lib/i18n');
+const { TooltipProvider } = await import('@/components/ui/tooltip');
 const { ThemeSystemContext } = await import('@/contexts/theme-system-context');
 const { piClient } = await import('@/lib/pi/client');
 const { useGlobalSessionsStore } = await import('@/stores/useGlobalSessionsStore');
@@ -134,7 +135,9 @@ describe('sessionTreeBackgroundTasks & TasksSurfaceView', () => {
         root.render(
           <ThemeSystemContext.Provider value={themeValue}>
             <I18nProvider>
-              <TasksSurfaceView sessionId={ROOT_SESSION} directory={DIR} commandId="cmd_sub" visible />
+              <TooltipProvider>
+                <TasksSurfaceView sessionId={ROOT_SESSION} directory={DIR} commandId="cmd_sub" visible />
+              </TooltipProvider>
             </I18nProvider>
           </ThemeSystemContext.Provider>,
         );
@@ -160,7 +163,9 @@ describe('sessionTreeBackgroundTasks & TasksSurfaceView', () => {
       await act(async () => {
         root.render(
           <I18nProvider>
-            <TasksSurfaceView sessionId={ROOT_SESSION} directory={DIR} commandId="legacy_1" visible />
+            <TooltipProvider>
+              <TasksSurfaceView sessionId={ROOT_SESSION} directory={DIR} commandId="legacy_1" visible />
+            </TooltipProvider>
           </I18nProvider>,
         );
       });
@@ -180,7 +185,9 @@ describe('sessionTreeBackgroundTasks & TasksSurfaceView', () => {
       await act(async () => {
         root.render(
           <I18nProvider>
-            <TasksSurfaceView sessionId={ROOT_SESSION} directory={DIR} commandId="img_1" visible />
+            <TooltipProvider>
+              <TasksSurfaceView sessionId={ROOT_SESSION} directory={DIR} commandId="img_1" visible />
+            </TooltipProvider>
           </I18nProvider>,
         );
       });
@@ -189,7 +196,9 @@ describe('sessionTreeBackgroundTasks & TasksSurfaceView', () => {
       await act(async () => {
         root.render(
           <I18nProvider>
-            <TasksSurfaceView sessionId={ROOT_SESSION} directory={DIR} commandId="cmd_sub" visible={false} />
+            <TooltipProvider>
+              <TasksSurfaceView sessionId={ROOT_SESSION} directory={DIR} commandId="cmd_sub" visible={false} />
+            </TooltipProvider>
           </I18nProvider>,
         );
       });
@@ -208,12 +217,16 @@ describe('sessionTreeBackgroundTasks & TasksSurfaceView', () => {
       root.render(
         <ThemeSystemContext.Provider value={themeValue}>
           <I18nProvider>
-            <TasksSurfaceView sessionId={ROOT_SESSION} directory={DIR} commandId="cmd_sub" visible={false} />
+            <TooltipProvider>
+              <TasksSurfaceView sessionId={ROOT_SESSION} directory={DIR} commandId="cmd_sub" visible={false} />
+            </TooltipProvider>
           </I18nProvider>
         </ThemeSystemContext.Provider>,
       );
     });
-    const backBtn = [...host.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.includes('All tasks'));
+    const backBtn = host.querySelector<HTMLButtonElement>('button[aria-label="All tasks"]');
+    expect(backBtn).not.toBeNull();
+    expect(backBtn?.textContent?.trim() ?? '').toBe('');
     await act(async () => { backBtn?.click(); });
 
     const panel = useUIStore.getState().contextPanelByDirectory[DIR];
@@ -225,7 +238,9 @@ describe('sessionTreeBackgroundTasks & TasksSurfaceView', () => {
     await act(async () => {
       root.render(
         <I18nProvider>
-          <TasksSurfaceView sessionId={ROOT_SESSION} directory={DIR} commandId="cmd_missing" visible />
+          <TooltipProvider>
+            <TasksSurfaceView sessionId={ROOT_SESSION} directory={DIR} commandId="cmd_missing" visible />
+          </TooltipProvider>
         </I18nProvider>,
       );
     });

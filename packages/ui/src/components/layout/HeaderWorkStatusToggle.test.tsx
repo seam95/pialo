@@ -311,6 +311,7 @@ describe('HeaderWorkspaceToggles', () => {
       'terminal',
       'tools',
     ]);
+    expect(buttons.map((b) => b.textContent?.trim() ?? '')).toEqual(['', '', '']);
     await act(async () => { buttons[1].click(); });
     expect(buttons[1].getAttribute('aria-pressed')).toBe('true');
     await act(async () => { buttons[2].click(); });

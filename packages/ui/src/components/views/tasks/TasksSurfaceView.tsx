@@ -1,6 +1,7 @@
 import React from 'react';
 import { Icon } from '@/components/icon/Icon';
 import { Button } from '@/components/ui/button';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { toast } from '@/components/ui';
 import { BackgroundLogDialogContent } from '@/components/chat/message/parts/toolRow/BackgroundLogDialogContent';
 import { useBackgroundCommandOutput } from '@/hooks/useBackgroundCommandOutput';
@@ -119,6 +120,24 @@ export const TasksSurfaceView: React.FC<TasksSurfaceViewProps> = ({
     }
   }, [directory, entityById, stoppingIds, t]);
 
+  const renderBackButton = () => (directory ? (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="h-7 w-7 shrink-0 p-0"
+          aria-label={t('tasksView.back')}
+          onClick={() => openContextPanelTab(directory, { mode: 'tasks', dedupeKey: 'tasks' })}
+        >
+          <Icon name="arrow-left" className="size-3.5" />
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent side="bottom" sideOffset={6}>{t('tasksView.back')}</TooltipContent>
+    </Tooltip>
+  ) : null);
+
   if (commandId && selectedEntry) {
     return (
       <div className="flex h-full min-h-0 flex-col bg-background" data-tasks-detail-view={selectedEntry.id}>
@@ -126,17 +145,7 @@ export const TasksSurfaceView: React.FC<TasksSurfaceViewProps> = ({
           data-subview-toolbar="tasks"
           className="flex h-10 shrink-0 items-center gap-2 border-b border-edge-muted bg-background px-2"
         >
-          {directory ? (
-            <Button
-              type="button"
-              variant="ghost"
-              size="xs"
-              onClick={() => openContextPanelTab(directory, { mode: 'tasks', dedupeKey: 'tasks' })}
-            >
-              <Icon name="arrow-left" className="me-1 size-3.5" />
-              {t('tasksView.back')}
-            </Button>
-          ) : null}
+          {renderBackButton()}
           <span className="min-w-0 flex-1 truncate font-mono typography-meta text-foreground">{selectedEntry.command}</span>
           <span className={cn('shrink-0 typography-micro font-medium', statusBadgeTone(selectedEntry.status))}>
             {t(`tasksView.${selectedEntry.status}`)}
@@ -179,17 +188,7 @@ export const TasksSurfaceView: React.FC<TasksSurfaceViewProps> = ({
           data-subview-toolbar="tasks"
           className="flex h-10 shrink-0 items-center gap-2 border-b border-edge-muted bg-background px-2"
         >
-          {directory ? (
-            <Button
-              type="button"
-              variant="ghost"
-              size="xs"
-              onClick={() => openContextPanelTab(directory, { mode: 'tasks', dedupeKey: 'tasks' })}
-            >
-              <Icon name="arrow-left" className="me-1 size-3.5" />
-              {t('tasksView.back')}
-            </Button>
-          ) : null}
+          {renderBackButton()}
           <span className="min-w-0 flex-1 truncate typography-ui-label font-medium text-foreground">{t('tasksView.title')}</span>
         </div>
         <div className="flex flex-1 items-center justify-center p-6 text-center typography-meta text-muted-foreground">
@@ -224,17 +223,7 @@ export const TasksSurfaceView: React.FC<TasksSurfaceViewProps> = ({
           data-subview-toolbar="tasks"
           className="flex h-10 shrink-0 items-center gap-2 border-b border-edge-muted bg-background px-2"
         >
-          {directory ? (
-            <Button
-              type="button"
-              variant="ghost"
-              size="xs"
-              onClick={() => openContextPanelTab(directory, { mode: 'tasks', dedupeKey: 'tasks' })}
-            >
-              <Icon name="arrow-left" className="me-1 size-3.5" />
-              {t('tasksView.back')}
-            </Button>
-          ) : null}
+          {renderBackButton()}
           <span className="min-w-0 flex-1 truncate typography-ui-label font-medium text-foreground">{t('tasksView.title')}</span>
         </div>
         <div className="flex flex-1 items-center justify-center p-6 text-center typography-meta text-muted-foreground">

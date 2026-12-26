@@ -47,12 +47,10 @@ export const HeaderWorkspaceToggles: React.FC<HeaderWorkspaceTogglesProps> = ({
               onClick={workStatus.toggle}
               className={cn(
                 buttonClassName,
-                'w-auto gap-1.5 px-2 typography-meta',
                 workStatus.active && 'tr-selected text-interactive-selection-foreground hover:text-interactive-selection-foreground',
               )}
             >
-              <Icon name="panel-card" className="h-3.5 w-3.5 shrink-0" />
-              <span className="truncate">{t('header.workspaceToggles.workStatus')}</span>
+              <Icon name="panel-card" className="h-4 w-4 shrink-0" />
             </button>
           </TooltipTrigger>
           <TooltipContent side="bottom">
@@ -92,12 +90,10 @@ export const HeaderWorkspaceToggles: React.FC<HeaderWorkspaceTogglesProps> = ({
             onClick={() => { if (directoryKey) toggleRightToolsPanel(directoryKey); }}
             className={cn(
               buttonClassName,
-              'w-auto gap-1.5 px-2 typography-meta',
               toolsOpen && 'tr-selected text-interactive-selection-foreground hover:text-interactive-selection-foreground',
             )}
           >
-            <Icon name="layout-right" className="h-3.5 w-3.5 shrink-0" />
-            <span className="truncate">{t('header.workspaceToggles.tools')}</span>
+            <Icon name="layout-right" className="h-4 w-4 shrink-0" />
           </button>
         </TooltipTrigger>
         <TooltipContent side="bottom">
