@@ -35,7 +35,6 @@ const { piClient } = await import('@/lib/pi/client');
 const { useGlobalSessionsStore } = await import('@/stores/useGlobalSessionsStore');
 const { useBackgroundShellsStore, sessionTreeBackgroundTasks } = await import('@/sync/background-shells');
 const { useBackgroundImagesStore } = await import('@/sync/background-images');
-const commandActions = await import('@/sync/background-command-actions');
 const { TasksSurfaceView } = await import('./TasksSurfaceView');
 
 // SAFETY: BackgroundLogDialogContent reads only metadata.id/variant and colors.status/syntax from ThemeSystemContext.
@@ -128,8 +127,10 @@ describe('sessionTreeBackgroundTasks & TasksSurfaceView', () => {
       page: { startLine: 1, endLine: 2, totalLines: 2, totalBytes: 13, hasMoreBefore: false, hasMoreAfter: false, truncated: false, unchanged: false },
     // SAFETY: partial command output payload matching fields read by useBackgroundCommandOutput.
     } as never);
-    // SAFETY: mock resolves void for stopBackgroundCommands.
-    const stopSpy = spyOn(commandActions, 'stopBackgroundCommands').mockResolvedValue(undefined as never);
+    // SAFETY: mock resolves stop payload at the piClient network boundary.
+    const stopSpy = spyOn(piClient, 'stopBackgroundCommand').mockResolvedValue({ stopped: true } as never);
+    // SAFETY: mock returns empty resource list on refresh after stop.
+    const resourcesSpy = spyOn(piClient, 'sessionResources').mockResolvedValue({ backgroundCommands: [], subagents: [] } as never);
     try {
       await act(async () => {
         root.render(
@@ -149,10 +150,11 @@ describe('sessionTreeBackgroundTasks & TasksSurfaceView', () => {
       expect(outputSpy.mock.calls[0]?.[2]).toMatchObject({ limit: 200, maxBytes: 16384 });
       const stopBtn = [...host.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.includes('Stop'));
       await act(async () => { stopBtn?.click(); await Promise.resolve(); });
-      expect(stopSpy.mock.calls[0]).toEqual([[{ sessionId: SUBAGENT_SESSION, commandId: 'cmd_sub' }]]);
+      expect(stopSpy.mock.calls[0]).toEqual([SUBAGENT_SESSION, 'cmd_sub']);
     } finally {
       outputSpy.mockRestore();
       stopSpy.mockRestore();
+      resourcesSpy.mockRestore();
     }
   });
 

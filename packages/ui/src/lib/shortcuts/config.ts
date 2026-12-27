@@ -234,6 +234,7 @@ const SHORTCUT_GROUPS = {
     {
       id: 'toggle_sidebar',
       defaultBinding: 'mod+b',
+      singleChord: true,
       customizable: true,
       settingsLabelKey: 'settings.pialo.keyboardShortcuts.action.toggle_sidebar.label',
     },
@@ -246,6 +247,7 @@ const SHORTCUT_GROUPS = {
     {
       id: 'toggle_tools_panel',
       defaultBinding: 'mod+shift+b',
+      singleChord: true,
       customizable: true,
       settingsLabelKey: 'settings.pialo.keyboardShortcuts.action.toggle_tools_panel.label',
     },

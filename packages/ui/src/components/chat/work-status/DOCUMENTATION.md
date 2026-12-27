@@ -627,16 +627,13 @@ Its expanded list is capped at eight two-line rows and scrolls independently,
 so a session with many subagents does not crowd every section below it out of
 the panel.
 
-### Why desktop headings show category icons and swap to chevrons on hover
+### Why desktop headings show category icons
 
-桌面端卡片的标题行（含可折叠区块与 `WorkStatusImages` 图片行）统一在左侧 `13px` 图标位渲染类别图标，与分支、文件、上下文行和系统侧边栏分组/项目行保持一致。可折叠项无论展开还是收起，静止时都显示类别图标，悬停或键盘聚焦时原位切换为 `arrow-down-s` / `arrow-right-s`（无图标时直接显示箭头）；此前在标题右侧常驻箭头的方案会让类别缺少语义图标且与侧边栏的悬停切换模式不一致，已替换。箭头不加 `rtl:-scale-x-100`，因为 `Icon` 已通过 `data-directional` 自动镜像方向图标。两个标题原语仍将行内操作按钮对齐到右侧数值列，图标与标题间距保持 `8px`（`gap-2`），操作按钮前留 `6px`（`pe-0.5` 加 `gap-1`）。
+当前桌面端工作状态卡已收敛为 11 项同级单层摘要（`WorkStatusFlatRows`），行尾右箭头统一使用 `arrow-right-s` 且不加 `rtl:-scale-x-100`，因为 `Icon` 已通过 `data-directional` 自动镜像方向图标；常规次要图标与箭头使用全强度 `text-muted-foreground`。
 
 ## Persisted panel state
 
-Expanded sections (`workStatusExpandedSections`, keyed by a stable section id)
-and the scroll offset (`workStatusScrollTop`) live in the persisted
-`useUIStore`. Component state would not do: the content unmounts every time the
-context panel opens, which would silently discard the user's arrangement.
+滚动偏移（`workStatusScrollTop`）以及用户排序与隐藏清单（`workStatusSectionOrder`、`workStatusHiddenSections`）持久化在 `useUIStore`；旧版 `workStatusExpandedSections` 已移除并在 v43 迁移中清理。
 
 The card is unmounted while no session has started, so nothing inside it can
 reset these values on the way out. `useWorkStatusPlacement` clears the overlay
@@ -670,10 +667,10 @@ animation frame.
 
 - Test/build/dev-server status and LSP diagnostics — a separate track.
 
-## 11 项单层摘要与明细弹窗（重构后口径）
+## 11 项单层摘要与明细弹窗
 
-工作状态卡已移除多层折叠组与原地展开子列表，改为 `WORK_STATUS_ITEM_IDS` 定义的 11 个同级单层摘要行（`project`、`branch`、`diff`、`context`、`cost`、`images`、`stats`、`plan`、`agents`、`jobs`、`pins`）。
+工作状态卡（`WorkStatusFlatRows`、`WorkStatusDetailDialogs`）移除多层折叠组与原地展开子列表，采用 `WORK_STATUS_ITEM_IDS` 定义的 11 个同级单层摘要行（`project`、`branch`、`diff`、`context`、`cost`、`images`、`stats`、`plan`、`agents`、`jobs`、`pins`）。
 
-- **点击路由**：`project` 只读无右箭头；`branch` 与 `diff` 打开右侧更改；`context` 打开上下文概览（占用 `>= 80%` 在行下方显示自动压缩余量与压缩按钮）；`agents` 打开右侧子智能体；`jobs` 打开右侧后台任务列表；`cost`、`images`、`stats`、`plan`、`pins` 各自打开基于标准模态 `Dialog` 的明细弹窗（图片画廊复用 `ToolOutputDialog`，`plan` 自动识别步骤文本中的项目文件路径可点击打开，`pins` 支持取消固定及跳回消息并收起浮层/退出最大化）。
-- **异常提醒与管理**：MCP 服务处于 `failed` 或 `needs-auth` 时直接在标题栏下方显示提醒条并跳往 MCP 设置；常规已连接 MCP 与 Skills 留在上下文页。`WorkStatusSectionsDialog` 使用 `CSS.Translate` 与双传感器支持拖拽排序、上下移动按钮、`ArrowUp`/`ArrowDown` 键盘调序及一键恢复默认。
-- **状态清理**：旧版 `workStatusExpandedSections` 已从运行时 store 与设置注册表移除，并在 v43 迁移中清理旧存档字段；旧 9 项自定义排序与隐藏清单由 `migrateWorkStatusItemsV43` 无损展开至 11 项。
+- **展示与点击路由**：`project` 只读无右箭头；`branch` 显示分支名及领先/落后提交数（`↑/↓`），与 `diff` 一并打开右侧更改（移动端通过 `useMobileAppActions` 打开更改页）；`context` 显示占用率与 `已用 / 上限`（占用 `>= 80%` 在行下方露出自动压缩余量与压缩按钮）并打开上下文概览；`agents` 在子智能体出现权限或提问阻塞时以警告色高亮图标与计数并打开右侧子智能体；`jobs` 打开右侧后台任务列表；移动端下无对应抽屉页签的 `context`、`agents`、`jobs` 保持只读且隐藏右箭头；`cost`、`images`、`stats`（含工具耗时、运行中实时已用时间与上一轮标识）、`plan`（识别项目文件路径可点击打开）、`pins`（支持取消固定与跳回消息并收起浮层/退出最大化）各自打开基于标准模态 `Dialog` 的明细弹窗（图片画廊复用 `ToolOutputDialog` 与 `ScrollableOverlay`）。
+- **按需请求与异常提醒**：`WorkStatusPanel` 仅在 `contentMounted` 为真时挂载 `WorkStatusMcpAlert` 订阅 `mcp.status`，并在服务处于 `failed` 或 `needs-auth` 时展示单/复数提醒条直达 MCP 设置；常规已连接 MCP 与 Skills 留在上下文页。`WorkStatusFlatRows` 按 `isVisible(...)` 跳过隐藏项的图片扫描、`session.todosGet` 与固定消息拉取。`WorkStatusSectionsDialog` 使用 `CSS.Translate` 与双传感器支持拖拽排序、上下移动按钮、`ArrowUp`/`ArrowDown` 键盘调序及一键恢复默认。
+- **状态清理**：旧版 `WorkStatusSessionSection`、`WorkStatusSectionList`、`WorkStatusImages`、`ContextRailUsage` 与 `workStatusExpandedSections` 已移除，并在 v43 迁移中清理旧存档字段；旧 9 项自定义排序与隐藏清单由 `migrateWorkStatusItemsV43` 无损展开至 11 项。

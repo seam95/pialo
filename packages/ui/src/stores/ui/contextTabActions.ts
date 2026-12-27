@@ -13,10 +13,13 @@ import { ensureSubagentsSummaryTab } from './contextPanelState';
 import {
   buildBtwTabDedupeKey,
   buildContextPanelOwnerKey,
+  clampContextPanelTabs,
   CLOSED_RIGHT_TABS_MAX,
   CONTEXT_HOME_TAB_KEY,
+  CONTEXT_PANEL_MAX_TABS,
   contextTabKeyOwnerSessionId,
   filterContextPanelTabsForOwner,
+  isContextTabVisibleToSession,
   isRestorableRightTab,
   isToolsHomeTab,
   RECENT_FILES_MAX,
@@ -185,11 +188,13 @@ export const createContextTabActions: UIStoreSlice<
     const state = get();
     const stack = state.closedRightTabsByDirectory[normalizedDirectory] ?? [];
     if (stack.length === 0) return null;
+    const ownerScope = contextPanelOwnerSessionScope();
     const current = touchContextPanelState(state.contextPanelByDirectory[normalizedDirectory], state.contextSurfaceZones);
     const existingIds = new Set(current.tabs.map((tab) => tab.id));
 
     let chosenIndex = -1;
     let chosen: ClosedRightTabEntry | null = null;
+    const skippedForeign: ClosedRightTabEntry[] = [];
     for (let i = stack.length - 1; i >= 0; i -= 1) {
       const entry = stack[i];
       if (!entry || !isRestorableRightTab({ mode: entry.descriptor.mode, dedupeKey: entry.descriptor.dedupeKey ?? entry.descriptor.mode })) {
@@ -197,13 +202,21 @@ export const createContextTabActions: UIStoreSlice<
       }
       const tempPanel = upsertContextPanelTab({ ...current, tabs: [] }, entry.descriptor, state.contextSurfaceZones);
       const tabId = tempPanel.activeTabId;
-      if (tabId && existingIds.has(tabId)) continue;
+      const candidate = tabId ? tempPanel.tabs.find((tab) => tab.id === tabId) ?? null : null;
+      if (!candidate) continue;
+      if (!isContextTabVisibleToSession(candidate, ownerScope.ownerSessionId, ownerScope.ownerKey)) {
+        skippedForeign.unshift(entry);
+        continue;
+      }
+      if (existingIds.has(candidate.id)) continue;
       chosenIndex = i;
       chosen = entry;
       break;
     }
 
-    const nextStack = chosenIndex === -1 ? [] : stack.slice(0, chosenIndex);
+    const nextStack = chosenIndex === -1
+      ? skippedForeign
+      : [...stack.slice(0, chosenIndex), ...skippedForeign];
     if (!chosen) {
       set((prev) => ({
         closedRightTabsByDirectory: { ...prev.closedRightTabsByDirectory, [normalizedDirectory]: nextStack },
@@ -214,18 +227,31 @@ export const createContextTabActions: UIStoreSlice<
     let restoredTab: ContextPanelTab | null = null;
     set((prev) => {
       const panel = touchContextPanelState(prev.contextPanelByDirectory[normalizedDirectory], prev.contextSurfaceZones);
-      const withoutHome = panel.tabs.filter((tab) => !isToolsHomeTab(tab));
+      let withoutHome = panel.tabs.filter((tab) => !isToolsHomeTab(tab));
       const rebuilt = upsertContextPanelTab({ ...panel, tabs: [] }, chosen.descriptor, prev.contextSurfaceZones);
-      const candidate = rebuilt.tabs[0];
+      const candidate = rebuilt.activeTabId
+        ? rebuilt.tabs.find((tab) => tab.id === rebuilt.activeTabId) ?? null
+        : rebuilt.tabs.at(-1) ?? null;
       if (!candidate) {
         return {
           closedRightTabsByDirectory: { ...prev.closedRightTabsByDirectory, [normalizedDirectory]: nextStack },
         };
       }
+      if (candidate.mode === 'subagents') {
+        withoutHome = ensureSubagentsSummaryTab(withoutHome, candidate.ownerSessionId, candidate.ownerKey);
+      }
       restoredTab = candidate;
       const insertAt = Math.max(0, Math.min(chosen.index, withoutHome.length));
-      const nextTabs = [...withoutHome];
-      nextTabs.splice(insertAt, 0, candidate);
+      const splicedTabs = [...withoutHome];
+      if (!splicedTabs.some((tab) => tab.id === candidate.id)) {
+        splicedTabs.splice(insertAt, 0, candidate);
+      }
+      const nextTabs = clampContextPanelTabs(
+        splicedTabs,
+        CONTEXT_PANEL_MAX_TABS,
+        candidate.id,
+        (filePath) => Boolean(readFileDraft(filePath)),
+      );
       return {
         contextPanelByDirectory: clampContextPanelRoots({
           ...prev.contextPanelByDirectory,

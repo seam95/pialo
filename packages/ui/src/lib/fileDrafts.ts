@@ -112,6 +112,17 @@ const askBeforeClosing = (paths: string[], close: () => void): void => {
   useFileDraftsStore.setState({ pendingClose: { paths, close } });
 };
 
+export const hasFileDraftAutoSaver = (): boolean => autoSaver !== null;
+
+export const flushFileDraftAutoSavers = async (paths: readonly string[]): Promise<string[]> => {
+  const unsaved = paths.filter((path) => readFileDraft(path));
+  if (unsaved.length === 0) return [];
+  const saver = autoSaver;
+  if (!saver) return unsaved;
+  await Promise.all(unsaved.map((path) => saver(path).catch(() => false)));
+  return unsaved.filter((path) => readFileDraft(path));
+};
+
 export const closeFilesKeepingDrafts = (paths: readonly string[], close: () => void): void => {
   const unsaved = paths.filter((path) => readFileDraft(path));
   if (unsaved.length === 0) {

@@ -1348,4 +1348,46 @@ describe('useUIStore fixed dual-zone tools home and restore stack', () => {
     expect(restored?.diffScope).toBe('turn');
     expect(restored?.turnId).toBe('turn-abc');
   });
+
+  test('restoreClosedRightTab restores subagent detail without duplicating summary tab and isolates sessions', () => {
+    const store = useUIStore.getState();
+    const scopeA = contextPanelSessionScope(getRuntimeKey(), 'ses-a');
+    const scopeB = contextPanelSessionScope(getRuntimeKey(), 'ses-b');
+    const detailKey = buildPiSubagentTabDedupeKey('ses-a', 'child-1');
+    const detailId = `subagents:${detailKey}`;
+
+    setContextPanelOwnerSessionId('ses-a');
+    store.openContextPanelTab(directory, { mode: 'subagents', dedupeKey: detailKey, ownerSessionId: 'ses-a', ownerKey: scopeA.ownerKey });
+    store.closeContextPanelTab(directory, detailId);
+
+    setContextPanelOwnerSessionId('ses-b');
+    expect(store.restoreClosedRightTab(directory)).toBeNull();
+    expect(useUIStore.getState().closedRightTabsByDirectory[directory]).toHaveLength(1);
+
+    setContextPanelOwnerSessionId('ses-a');
+    const restored = store.restoreClosedRightTab(directory);
+    expect(restored?.id).toBe(detailId);
+    const ids = (useUIStore.getState().contextPanelByDirectory[directory]?.tabs ?? []).map((tab) => tab.id);
+    expect(ids.filter((id) => id === 'subagents')).toHaveLength(1);
+    expect(ids.filter((id) => id === detailId)).toHaveLength(1);
+    expect(scopeB.ownerKey).not.toBe(scopeA.ownerKey);
+  });
+
+  test('switching back after a directory tab was closed does not unexpectedly pop open a btw tab', () => {
+    const store = useUIStore.getState();
+    const scopeA = contextPanelSessionScope(getRuntimeKey(), 'ses-a');
+    const scopeB = contextPanelSessionScope(getRuntimeKey(), 'ses-b');
+    setContextPanelOwnerSessionId('ses-a');
+    store.switchContextPanelOwner({ from: null, to: { directory, ...scopeA } });
+    store.openContextPanelTab(directory, { mode: 'chat', dedupeKey: buildBtwTabDedupeKey('ses-a'), ownerSessionId: 'ses-a', ownerKey: scopeA.ownerKey });
+    store.openContextPanelTab(directory, { mode: 'diff', diffScope: 'working' });
+
+    setContextPanelOwnerSessionId('ses-b');
+    store.switchContextPanelOwner({ from: { directory, ownerKey: scopeA.ownerKey }, to: { directory, ...scopeB } });
+    store.closeContextPanelTab(directory, 'diff');
+
+    setContextPanelOwnerSessionId('ses-a');
+    store.switchContextPanelOwner({ from: { directory, ownerKey: scopeB.ownerKey }, to: { directory, ...scopeA } });
+    expect(panel()?.isOpen).toBe(false);
+  });
 });

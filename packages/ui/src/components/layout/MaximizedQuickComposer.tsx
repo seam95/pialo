@@ -3,9 +3,19 @@ import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/icon/Icon';
 import { useI18n } from '@/lib/i18n';
 import { toast } from '@/components/ui';
+import {
+  clearChatDraft,
+  createChatDraftIdentity,
+  readChatDraft,
+  subscribeChatDraftChanges,
+  workDraftComposerKey,
+  writeChatDraft,
+} from '@/lib/chatDraftPersistence';
 import { getRuntimeKey } from '@/lib/runtime-switch';
+import { useSessionActivity } from '@/hooks/useSessionActivity';
 import { useConfigStore } from '@/stores/useConfigStore';
 import { createMessageQueueTarget, useMessageQueueStore } from '@/stores/messageQueueStore';
+import { readSessionComposerModel } from '@/sync/composer-model';
 import { useInputStore } from '@/sync/input-store';
 import { useSessionUIStore } from '@/sync/session-ui-store';
 import { isSessionBusyNow } from '@/sync/session-actions';
@@ -22,40 +32,65 @@ export const MaximizedQuickComposer: React.FC<MaximizedQuickComposerProps> = ({
   onSent,
 }) => {
   const { t } = useI18n();
-  const pendingInputText = useInputStore((state) => state.pendingInputText);
+  const newSessionDraft = useSessionUIStore((state) => state.newSessionDraft);
   const attachedFiles = useInputStore((state) => state.attachedFiles);
-  const setPendingInputText = useInputStore((state) => state.setPendingInputText);
   const clearAttachedFiles = useInputStore((state) => state.clearAttachedFiles);
   const followUpBehavior = useMessageQueueStore((state) => state.followUpBehavior);
   const addToQueue = useMessageQueueStore((state) => state.addToQueue);
-  const providerID = useConfigStore((state) => state.currentProviderId);
-  const modelID = useConfigStore((state) => state.currentModelId);
-  const variant = useConfigStore((state) => state.currentVariant);
-  const [text, setText] = React.useState(pendingInputText ?? '');
+  const defaultProviderID = useConfigStore((state) => state.currentProviderId);
+  const defaultModelID = useConfigStore((state) => state.currentModelId);
+  const defaultVariant = useConfigStore((state) => state.currentVariant);
+  const activity = useSessionActivity(sessionId, directory ?? undefined);
+
+  const draftSessionKey = sessionId
+    ?? (newSessionDraft?.open && newSessionDraft.workDraftId
+      ? workDraftComposerKey(newSessionDraft.workDraftId)
+      : null);
+  const draftIdentity = React.useMemo(
+    () => createChatDraftIdentity(getRuntimeKey(), directory, draftSessionKey),
+    [directory, draftSessionKey],
+  );
+  const [text, setText] = React.useState(() => readChatDraft(draftIdentity).text);
   const [submitting, setSubmitting] = React.useState(false);
-  const lastPendingInputRef = React.useRef<string | null>(pendingInputText);
 
   React.useEffect(() => {
-    if (pendingInputText === lastPendingInputRef.current) return;
-    lastPendingInputRef.current = pendingInputText;
-    setText(pendingInputText ?? '');
-  }, [pendingInputText]);
+    setText(readChatDraft(draftIdentity).text);
+    if (!draftIdentity) return undefined;
+    return subscribeChatDraftChanges(() => {
+      const nextText = readChatDraft(draftIdentity).text;
+      setText((current) => (current === nextText ? current : nextText));
+    });
+  }, [draftIdentity]);
 
-  const busy = sessionId ? isSessionBusyNow(sessionId) : false;
-  const shouldQueue = busy && followUpBehavior === 'queue';
-  const canSend = Boolean((text.trim() || attachedFiles.length > 0) && providerID && modelID && !submitting);
+  const resolvedModel = React.useMemo(() => {
+    const sessionModel = sessionId
+      ? readSessionComposerModel(sessionId, directory ?? undefined)
+      : null;
+    if (sessionModel) return sessionModel;
+    if (!defaultProviderID || !defaultModelID) return null;
+    return {
+      providerId: defaultProviderID,
+      modelId: defaultModelID,
+      variant: defaultVariant || undefined,
+    };
+  }, [defaultModelID, defaultProviderID, defaultVariant, directory, sessionId]);
+
+  const shouldQueue = activity.isWorking && followUpBehavior === 'queue';
+  const canSend = Boolean((text.trim() || attachedFiles.length > 0) && resolvedModel && !submitting);
 
   const handleChange = React.useCallback((event: React.ChangeEvent<HTMLInputElement>) => {
     const value = event.target.value;
     setText(value);
-    lastPendingInputRef.current = value;
-    setPendingInputText(value, 'replace');
-  }, [setPendingInputText]);
+    if (draftIdentity) {
+      const existing = readChatDraft(draftIdentity);
+      writeChatDraft(draftIdentity, value, existing.confirmedMentions);
+    }
+  }, [draftIdentity]);
 
   const handleSubmit = React.useCallback(async (event?: React.FormEvent) => {
     event?.preventDefault();
     const trimmed = text.trim();
-    if ((!trimmed && attachedFiles.length === 0) || !providerID || !modelID || submitting) return;
+    if ((!trimmed && attachedFiles.length === 0) || !resolvedModel || submitting) return;
     setSubmitting(true);
     try {
       const files = [...attachedFiles];
@@ -69,6 +104,8 @@ export const MaximizedQuickComposer: React.FC<MaximizedQuickComposerProps> = ({
         targetDirectory = created.directory ?? directory;
       }
 
+      const sendModel = (sessionId ? readSessionComposerModel(sessionId, targetDirectory ?? undefined) : null)
+        ?? resolvedModel;
       const targetBusy = targetSessionId ? isSessionBusyNow(targetSessionId) : false;
       if (targetBusy && followUpBehavior === 'queue') {
         const target = targetSessionId
@@ -82,24 +119,27 @@ export const MaximizedQuickComposer: React.FC<MaximizedQuickComposerProps> = ({
           content: trimmed,
           text: trimmed,
           attachments: files.length > 0 ? files : undefined,
-          sendConfig: { providerID, modelID, variant: variant || undefined },
+          sendConfig: {
+            providerID: sendModel.providerId,
+            modelID: sendModel.modelId,
+            variant: sendModel.variant || undefined,
+          },
         });
       } else {
         await sessionUI.sendMessage(
           trimmed,
-          providerID,
-          modelID,
+          sendModel.providerId,
+          sendModel.modelId,
           files.length > 0 ? files : undefined,
           undefined,
-          variant || undefined,
+          sendModel.variant || undefined,
           'normal',
           { sessionId: targetSessionId },
         );
       }
 
       setText('');
-      lastPendingInputRef.current = null;
-      setPendingInputText(null);
+      if (draftIdentity) clearChatDraft(draftIdentity, true);
       clearAttachedFiles();
       onSent();
     } catch (error) {
@@ -107,7 +147,7 @@ export const MaximizedQuickComposer: React.FC<MaximizedQuickComposerProps> = ({
     } finally {
       setSubmitting(false);
     }
-  }, [addToQueue, attachedFiles, clearAttachedFiles, directory, followUpBehavior, modelID, onSent, providerID, sessionId, setPendingInputText, submitting, t, text, variant]);
+  }, [addToQueue, attachedFiles, clearAttachedFiles, directory, draftIdentity, followUpBehavior, onSent, resolvedModel, sessionId, submitting, t, text]);
 
   return (
     <form

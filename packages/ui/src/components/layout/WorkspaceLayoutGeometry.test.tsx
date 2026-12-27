@@ -9,6 +9,10 @@ import { useConfigStore } from '@/stores/useConfigStore';
 import { useInputStore } from '@/sync/input-store';
 import { useMessageQueueStore } from '@/stores/messageQueueStore';
 import { useSessionUIStore } from '@/sync/session-ui-store';
+import { clearChatDraft, createChatDraftIdentity, readChatDraft, writeChatDraft } from '@/lib/chatDraftPersistence';
+import { getRuntimeKey } from '@/lib/runtime-switch';
+import { SyncRuntimeContext } from '@/sync/sync-runtime-context';
+import { ChildStoreManager } from '@/sync/child-store';
 import { I18nProvider } from '@/lib/i18n';
 
 function installHappyDom() {
@@ -174,13 +178,24 @@ describe('MaximizedQuickComposer', () => {
   let env: ReturnType<typeof installHappyDom>;
   let host: HTMLDivElement;
   let root: Root;
+  let syncRuntime: React.ComponentProps<typeof SyncRuntimeContext.Provider>['value'];
 
   beforeEach(() => {
     env = installHappyDom();
     host = document.createElement('div');
     document.body.appendChild(host);
     root = createRoot(host);
-    useInputStore.setState({ pendingInputText: 'hello world', attachedFiles: [] });
+    // SAFETY: MaximizedQuickComposer uses useSessionActivity which only reads childStores/runtimeKey.
+    syncRuntime = {
+      childStores: new ChildStoreManager(),
+      runtimeKey: getRuntimeKey(),
+      currentDirectory: { get: () => '/repo', subscribe: () => () => {} },
+    } as never;
+    const draftIdentity = createChatDraftIdentity(getRuntimeKey(), '/repo', null);
+    if (draftIdentity) writeChatDraft(draftIdentity, 'hello world', []);
+    const busyIdentity = createChatDraftIdentity(getRuntimeKey(), '/repo', 'ses-busy');
+    if (busyIdentity) writeChatDraft(busyIdentity, 'hello world', []);
+    useInputStore.setState({ pendingInputText: null, attachedFiles: [] });
     useConfigStore.setState({ currentProviderId: 'anthropic', currentModelId: 'claude-sonnet', currentVariant: '' });
     useMessageQueueStore.setState({ followUpBehavior: 'queue' });
   });
@@ -188,10 +203,14 @@ describe('MaximizedQuickComposer', () => {
   afterEach(async () => {
     await act(async () => root.unmount());
     host.remove();
+    const draftIdentity = createChatDraftIdentity(getRuntimeKey(), '/repo', null);
+    if (draftIdentity) clearChatDraft(draftIdentity);
+    const busyIdentity = createChatDraftIdentity(getRuntimeKey(), '/repo', 'ses-busy');
+    if (busyIdentity) clearChatDraft(busyIdentity);
     env.restore();
   });
 
-  test('creates a session when draft is empty, sends message, clears draft, and calls onSent', async () => {
+  test('keeps typed text even when a background consumer clears pendingInputText, creates session, and clears draft on send', async () => {
     const createSession = mock(async () => ({ id: 'ses-new', directory: '/repo' }));
     const sendMessage = mock(async () => undefined);
     const origCreate = useSessionUIStore.getState().createSession;
@@ -203,11 +222,22 @@ describe('MaximizedQuickComposer', () => {
     try {
       await act(async () => {
         root.render(
-          <I18nProvider>
-            <MaximizedQuickComposer sessionId={null} directory="/repo" onSent={() => { sent += 1; }} />
-          </I18nProvider>,
+          <SyncRuntimeContext.Provider value={syncRuntime}>
+            <I18nProvider>
+              <MaximizedQuickComposer sessionId={null} directory="/repo" onSent={() => { sent += 1; }} />
+            </I18nProvider>
+          </SyncRuntimeContext.Provider>,
         );
       });
+      const input = host.querySelector<HTMLInputElement>('input');
+      const setter = Object.getOwnPropertyDescriptor(env.dom.HTMLInputElement.prototype, 'value')?.set;
+      await act(async () => {
+        setter?.call(input, 'typed continuously');
+        input?.dispatchEvent(new Event('input', { bubbles: true }));
+        useInputStore.getState().setPendingInputText(null);
+      });
+      expect(input?.value).toBe('typed continuously');
+
       const form = host.querySelector<HTMLFormElement>('[data-maximized-quick-composer="true"]');
       if (!form) throw new Error('Expected quick composer form');
       await act(async () => {
@@ -216,7 +246,8 @@ describe('MaximizedQuickComposer', () => {
       expect(createSession).toHaveBeenCalledTimes(1);
       expect(sendMessage).toHaveBeenCalledTimes(1);
       expect(sent).toBe(1);
-      expect(useInputStore.getState().pendingInputText).toBeNull();
+      const draftIdentity = createChatDraftIdentity(getRuntimeKey(), '/repo', null);
+      expect(readChatDraft(draftIdentity).text).toBe('');
     } finally {
       useSessionUIStore.setState({ createSession: origCreate, sendMessage: origSend });
     }
@@ -241,9 +272,11 @@ describe('MaximizedQuickComposer', () => {
     try {
       await act(async () => {
         root.render(
-          <I18nProvider>
-            <MaximizedQuickComposer sessionId="ses-busy" directory="/repo" onSent={() => { sent += 1; }} />
-          </I18nProvider>,
+          <SyncRuntimeContext.Provider value={syncRuntime}>
+            <I18nProvider>
+              <MaximizedQuickComposer sessionId="ses-busy" directory="/repo" onSent={() => { sent += 1; }} />
+            </I18nProvider>
+          </SyncRuntimeContext.Provider>,
         );
       });
       const form = host.querySelector<HTMLFormElement>('[data-maximized-quick-composer="true"]');

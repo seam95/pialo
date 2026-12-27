@@ -368,7 +368,7 @@ separating these operations causes expensive accessibility rebuilds. Rendered
 files follow the ordinary deferred path, and self-focusing surfaces wait for
 interactivity. Inert alone supplies accessibility hiding without a second pass.
 
-`Sidebar.tsx` 同样在收起动画结束后才随 `contentSkipped` 切换 `inert`。`ContextSurfacePanes.tsx` 记录已经打开过的 `openedZones`，首次打开前不挂载 `FilesView`、`DiffView` 和 `TerminalView` 子树，并复用 `React.memo` 包装 `ZonePane`。`ContextSidebarTab.tsx` 改为通过叶级 `useSession` 分别订阅当前会话和父会话，避免同目录无关会话更新引发重渲染。侧边栏与上下文面板的开关宽度改为由 `useSidebarSpring` 与 `useContextPanelSpring` 通过临界阻尼 rAF 弹簧直接驱动，并在 `ContextPanelRail` 悬停或聚焦时经 `contextSurfaceLoaders.ts` 预加载懒分包；`useVirtualFileTree` 与 `sortable-tabs-strip` 在布局动画期间推迟宽度测量。
+`Sidebar.tsx` 同样在收起动画结束后才随 `contentSkipped` 切换 `inert`。`ContextSurfacePanes.tsx` 记录已经打开过的右侧与底部面板状态，首次打开前不挂载 `FilesView`、`DiffView` 和 `TerminalView` 子树。`ContextSidebarTab.tsx` 通过叶级 `useSession` 分别订阅当前会话和父会话，避免同目录无关会话更新引发重渲染。侧边栏与上下文面板的开关宽度由 `useSidebarSpring` 与 `useContextPanelSpring` 驱动；`useVirtualFileTree` 与 `sortable-tabs-strip` 在布局动画期间推迟宽度测量。
 
 ### Why a separate focus target and not focus on the zone
 
@@ -507,9 +507,10 @@ look scattered and the group boundaries were hard to see anyway. 每个分组用
 
 ## 右侧工作区与底部专用终端
 
-- **先列后行布局**：`MainLayout` 先按右侧整列分出 `ContextPanel`（`zone="right"`），再将剩余主区域分为上行（主对话与常驻工作状态卡，需要上行宽 `>= 884 px`）和下行（`BottomTerminalDock` 独占全宽）。底部终端与拖动条右边缘始终紧贴右侧工具左边界或窗口右沿，间隙为 `0 px`。
-- **窄窗口自适应与顶层浮层**：工作区可用宽度 `< 662 px` 时先自动折叠左侧会话栏；若仍放不下或视口 `<= 780 px`，切换到单视图覆盖模式并清除最大化状态。工作状态浮层挂载在 `MainLayout` 的顶层 `workStatusOverlayHost`（`z-40`），高于最大化面板、低于模态弹窗，跳回消息时统一收起浮层并还原主对话。
-- **右侧工具栏与内联工具栏**：`RightToolsHeader` 统一承载跨类型标签、`＋` 打开工具首页、右键批量关闭/路径菜单与更多下拉菜单。右侧停用顶栏子工具栏 portal 插槽；`DiffViewToolbar`、`ContextSidebarTab`、`FilesView`、`BtwTabView` 与 `TasksSurfaceView` 均在内容区首行渲染 `40 px` 带底边线的单行工具栏，非活动已打开视图通过 `hidden` 保活以保留滚动位置与草稿。
-- **统一关闭守卫与快捷入口**：`useGuardedTabClose` 在面板级合并检查未保存文件（`useFileDraftsStore`）、有内容旁问（`useBtwStore`）与活动终端，仅弹一次确认框；确认后直接 `discardFileDrafts` 丢弃已确认文件草稿再关闭标签，异步 `closeBtwTab` 失败时保留该标签并提示重试。`QuickOpenFileDialog`（`⌥P`）与 `ToolsHomeView`（`⌥T` / `Mod+/`）支持键盘上下与 `Ctrl+N`/`Ctrl+P` 导航。
-- **底部专用终端栏**：`BottomTerminalDock` 仅承载终端实例标签与新建终端按钮，`useTerminalStore` 是唯一实例数据源；右侧在容器宽 `< 570 px` 时隐藏 Shell/目录摘要，清空输出调用 `clearTabBuffer` 保留最新 `lastSequence` 防止旧历史复活；右键菜单无跨区移动项，关闭 `'starting' | 'running' | 'stopping'` 生命周期终端需确认，关闭最后一个终端自动收起底部。
-- **顶栏三入口与快捷键**：桌面标准顶栏高 `46 px`（保留 macOS 交通灯下限），右侧由 `HeaderWorkspaceToggles` 顺序渲染「工作状态」「终端」「工具」；`SidebarPagesNav` 提供「工作状态」入口及运行中任务蓝点。可编辑目标（含 `.cm-editor` 与 `.xterm`）及 IME 组合期间不抢占单修饰 `Alt` 快捷键，终端焦点 capture 仅穿透 5 个 `Mod` 组合热键；`Esc` 按浮层 → 最大化 → 工具首页清搜索 → 工具首页返回逐层退出。
+- **先列后行布局**：`MainLayout` 先按右侧整列分出 `ContextPanel`（仅承载右侧工具），再将剩余主区域分为上行（主对话与常驻工作状态卡，需要上行宽 `>= 884 px`）和下行（`BottomTerminalDock` 独占全宽）。底部终端与拖动条右边缘始终紧贴右侧工具左边界或窗口右沿，间隙为 `0 px`。底部终端最大化时解除左列裁切并隐藏右侧工具占位，覆盖整个工作区且保留顶层浮层宿主（`z-40`）。
+- **窄窗口自适应与顶层浮层**：工作区可用宽度 `< 662 px` 时先自动折叠左侧会话栏（恢复时增加 `16 px` 迟滞余量并合并单次状态更新，避免临界宽度开合振荡）；若仍放不下或视口 `<= 780 px`，切换到单视图覆盖模式并清除最大化状态。工作状态浮层挂载在 `MainLayout` 的顶层 `workStatusOverlayHost`（`z-40`），高于最大化面板、低于模态弹窗，跳回消息时统一收起浮层并还原主对话。
+- **右侧工具栏与内联工具栏**：`RightToolsHeader`（桌面高 `40 px`、窄屏高 `43 px`）统一承载跨类型标签、`＋` 打开工具首页、右键批量关闭/路径菜单与更多下拉菜单。右侧停用顶栏子工具栏 portal 插槽；`DiffViewToolbar`、`ContextSidebarTab`、`FilesView`、`BtwTabView` 与 `TasksSurfaceView` 均在内容区首行渲染 `40 px` 带底边线的单行工具栏，非活动已打开视图通过 `hidden` 保活以保留滚动位置与草稿。窄工具面板下 `EditorTreeColumn` 将文件树切为覆盖浮层，点击 `[data-file-tree-path]` 自动收起。
+- **统一关闭守卫与快捷入口**：`useGuardedTabClose` 先执行已注册的文件自动保存器（`flushFileDraftAutoSavers`），仅对仍残留未保存修改的文件和实质性旁问分支（含 `btwPendingComposerKey` 下尚未发送的草稿文本）弹出单次确认框；确认后由 `closeContextPanelTabs` 在确认无其他目录打开同一文件时清理草稿，异步 `closeBtwTab` 失败时保留该标签并提示重试。`QuickOpenFileDialog`（`⌥P`）与 `ToolsHomeView`（`⌥T` / `Mod+/`）使用 `ScrollableOverlay` 并支持键盘导航与 `scrollIntoView`。
+- **底部专用终端栏**：`BottomTerminalDock` 复用 `SortableTabsStrip` 与 `TerminalTabRenameDialog`，支持同区拖拽排序、中键关闭与滚轮横向滚动，仅承载终端实例标签与新建终端按钮，`useTerminalStore` 是唯一实例数据源。关闭终端标签统一调用 `terminal.close` 销毁服务端 PTY 会话后再移除标签（失败时保留标签并提示），并由 `BottomTerminalDock` 注册 `⌘W` / `⌥W` 关闭守卫；右侧在容器宽 `< 570 px` 时隐藏 Shell/目录摘要，清空输出调用 `clearTabBuffer` 保留最新 `lastSequence` 防止旧历史复活；右键菜单无跨区移动项，关闭 `'starting' | 'running' | 'stopping'` 生命周期终端需确认，关闭最后一个终端自动收起底部。
+- **右侧最大化快捷输入**：`MaximizedQuickComposer` 直接读写 `chatDraftPersistence` 中当前会话或草稿的真实草稿，通过 `readSessionComposerModel` 解析会话级模型与思考强度，并订阅 `useSessionActivity` 切换发送/入队按钮，不占用一次性 `pendingInputText` 投递通道。
+- **顶栏三入口与快捷键**：桌面标准顶栏高 `46 px`（保留 macOS 交通灯下限），右侧由 `HeaderWorkspaceToggles` 顺序渲染「工作状态」「终端」「工具」；`SidebarPagesNav` 提供「工作状态」入口及运行中任务蓝点。可编辑目标内仅豁免与光标按词移动冲突的单 `Alt+ArrowLeft` / `Alt+ArrowRight`，不阻断权限审批、`Alt+G` 或其他面板快捷键；`cycleRightPanelTab` 在 RTL 下翻转步进方向；终端焦点 capture 仅穿透 5 个 `Mod` 组合热键；`Esc` 按浮层 → 最大化 → 工具首页清搜索 → 工具首页返回逐层退出。`toggle_sidebar` 与 `toggle_tools_panel` 标记 `singleChord: true` 并随 `useMenuActions` 通过 `resolveEffectiveDirectory()` 作用于当前 worktree 会话。

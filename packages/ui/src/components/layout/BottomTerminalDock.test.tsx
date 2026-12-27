@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { afterAll, afterEach, beforeEach, describe, expect, mock, test } from 'bun:test';
 import { Window } from 'happy-dom';
 import React, { act } from 'react';
 import type { Root } from 'react-dom/client';
@@ -28,6 +28,7 @@ for (const [name, value] of Object.entries({
 }
 
 const { createRoot } = await import('react-dom/client');
+const { RuntimeAPIContext } = await import('@/contexts/runtimeAPIContext');
 const { I18nProvider } = await import('@/lib/i18n');
 const { TooltipProvider } = await import('@/components/ui/tooltip');
 const { SyncRuntimeContext } = await import('@/sync/sync-runtime-context');
@@ -48,8 +49,16 @@ const syncRuntime: React.ComponentProps<typeof SyncRuntimeContext.Provider>['val
 describe('BottomTerminalDock', () => {
   let host: HTMLDivElement;
   let root: Root;
+  let closeCalls: Array<[string, string | undefined]>;
+  let runtimeAPIs: React.ComponentProps<typeof RuntimeAPIContext.Provider>['value'];
 
   beforeEach(() => {
+    closeCalls = [];
+    const close = mock(async (sessionId: string, directory?: string) => {
+      closeCalls.push([sessionId, directory]);
+    });
+    // SAFETY: BottomTerminalDock calls only terminal.close in this unit test.
+    runtimeAPIs = { terminal: { close } } as never;
     useDirectoryStore.setState({ currentDirectory: DIR });
     useTerminalStore.getState().clearAll();
     useTerminalStore.getState().ensureDirectory(DIR);
@@ -80,19 +89,23 @@ describe('BottomTerminalDock', () => {
   const renderDock = async () => {
     await act(async () => {
       root.render(
-        <SyncRuntimeContext.Provider value={syncRuntime}>
-          <I18nProvider>
-            <TooltipProvider>
-              <BottomTerminalDock />
-            </TooltipProvider>
-          </I18nProvider>
-        </SyncRuntimeContext.Provider>,
+        <RuntimeAPIContext.Provider value={runtimeAPIs}>
+          <SyncRuntimeContext.Provider value={syncRuntime}>
+            <I18nProvider>
+              <TooltipProvider>
+                <BottomTerminalDock />
+              </TooltipProvider>
+            </I18nProvider>
+          </SyncRuntimeContext.Provider>
+        </RuntimeAPIContext.Provider>,
       );
     });
   };
 
-  test('confirms before closing running terminal, closes idle/exited directly, and collapses when last closes', async () => {
-    const firstId = useTerminalStore.getState().getDirectoryState(DIR)!.tabs[0]!.id;
+  test('confirms before closing running terminal, closes backend PTY session, closes exited directly, and collapses when last closes', async () => {
+    const firstTab = useTerminalStore.getState().getDirectoryState(DIR)!.tabs[0]!;
+    const firstId = firstTab.id;
+    useTerminalStore.getState().setTabSessionId(DIR, firstId, 'pty-1');
     useTerminalStore.getState().setTabLifecycle(DIR, firstId, 'running');
     const secondId = useTerminalStore.getState().createTab(DIR);
     useTerminalStore.getState().setTabLifecycle(DIR, secondId, 'exited');
@@ -100,18 +113,26 @@ describe('BottomTerminalDock', () => {
     await renderDock();
     expect(host.querySelector('[data-bottom-terminal-header="true"]')).not.toBeNull();
 
-    const closeSecond = host.querySelector<HTMLButtonElement>(`[data-bottom-terminal-tab="${secondId}"] button[aria-label^="Close"]`);
+    const secondLabel = useTerminalStore.getState().getDirectoryState(DIR)!.tabs.find((t) => t.id === secondId)!.label;
+    const closeSecond = host.querySelector<HTMLElement>(`[aria-label="Close ${secondLabel} tab"]`);
+    expect(closeSecond).not.toBeNull();
     await act(async () => { closeSecond?.click(); });
     expect(document.querySelector('[data-terminal-close-dialog="true"]')).toBeNull();
     expect(useTerminalStore.getState().getDirectoryState(DIR)?.tabs.map((t) => t.id)).toEqual([firstId]);
 
-    const closeFirst = host.querySelector<HTMLButtonElement>(`[data-bottom-terminal-tab="${firstId}"] button[aria-label^="Close"]`);
+    const closeFirst = host.querySelector<HTMLElement>(`[aria-label="Close ${firstTab.label} tab"]`);
+    expect(closeFirst).not.toBeNull();
     await act(async () => { closeFirst?.click(); });
     const dialog = document.querySelector('[data-terminal-close-dialog="true"]');
     expect(dialog).not.toBeNull();
 
     const confirmBtn = [...dialog!.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.includes('Close anyway'));
-    await act(async () => { confirmBtn?.click(); });
+    await act(async () => {
+      confirmBtn?.click();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(closeCalls).toEqual([['pty-1', DIR]]);
     expect(useUIStore.getState().contextPanelByDirectory[DIR]?.bottomTerminal?.isOpen).toBe(false);
   });
 

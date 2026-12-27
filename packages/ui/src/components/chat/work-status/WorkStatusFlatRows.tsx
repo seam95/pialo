@@ -17,6 +17,7 @@ import { useSessionContextBreakdown } from '@/hooks/useSessionContextBreakdown';
 import { useWorktreeBootstrapPending } from '@/hooks/useWorktreeBootstrapPending';
 import { runBackgroundNetworkTask } from '@/lib/background-network';
 import { isSubagentChildSession } from '@/lib/chat/subagentList';
+import { sumGitDiffStats } from '@/lib/gitDiffStats';
 import { getContextObligatoryMessages } from '@/lib/contextObligatoryMessages';
 import { useI18n } from '@/lib/i18n';
 import { normalizePath } from '@/lib/pathNormalization';
@@ -38,6 +39,7 @@ import { useSessionActivityStartedAt } from '@/sync/session-activity-timing';
 import { useSessionUIStore } from '@/sync/session-ui-store';
 import { useDirectorySync, useSession, useSessionMessageRecords, useSessionMessagesSelector } from '@/sync/sync-context';
 import type { State } from '@/sync/types';
+import { useMobileAppActions } from '@/apps/mobileAppContext';
 import { openSubagentsPanel } from '@/components/chat/subagents/panel';
 import { buildContextBreakdownView, formatPercentNumber } from './contextBreakdownView';
 import { computeContextUsage, computeLastReplyCacheHit, formatContextTokens } from './contextUsage';
@@ -115,7 +117,7 @@ const LiveElapsedSummary: React.FC<{ startedAt: number }> = ({ startedAt }) => {
 };
 
 const RowChevron: React.FC = () => (
-  <Icon name="arrow-right-s" aria-hidden className="size-3.5 shrink-0 text-muted-foreground/70 rtl:-scale-x-100" />
+  <Icon name="arrow-right-s" aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
 );
 
 const useTreeIds = (sessionId: string, workingSessionIds: ReadonlySet<string>): ReadonlySet<string> => {
@@ -140,6 +142,7 @@ export const WorkStatusFlatRows: React.FC<Props> = ({
   const { t } = useI18n();
   const touch = React.useContext(WorkStatusTouchContext);
   const leaveWorkStatus = useLeaveWorkStatus();
+  const mobileActions = useMobileAppActions();
   const { git } = useRuntimeAPIs();
   const openContextOverview = useUIStore((state) => state.openContextOverview);
   const openContextPanelTab = useUIStore((state) => state.openContextPanelTab);
@@ -198,19 +201,14 @@ export const WorkStatusFlatRows: React.FC<Props> = ({
   }, [availableWorktreesByProject, directory]));
 
   const branch = gitStatus?.current?.trim() || null;
+  const ahead = gitStatus?.ahead ?? 0;
+  const behind = gitStatus?.behind ?? 0;
   const changed = React.useMemo(() => {
     if (worktreeCreationPending || awaitingPostBootstrap) return null;
     const files = gitStatus?.files ?? [];
     if (files.length === 0) return null;
     const stats = gitStatus?.diffStats;
-    let additions = 0;
-    let deletions = 0;
-    if (stats) {
-      for (const entry of [...Object.values(stats.staged ?? {}), ...Object.values(stats.working ?? {})]) {
-        additions += entry?.insertions ?? 0;
-        deletions += entry?.deletions ?? 0;
-      }
-    }
+    const { additions, deletions } = sumGitDiffStats(stats);
     return { files: files.length, additions, deletions, hasStats: Boolean(stats) };
   }, [awaitingPostBootstrap, gitStatus?.diffStats, gitStatus?.files, worktreeCreationPending]);
 
@@ -265,8 +263,15 @@ export const WorkStatusFlatRows: React.FC<Props> = ({
   const costRollup = useSubagentCostRollup(sessionId);
   const cost = costRollup.totalCost !== null && costRollup.totalCost > 0 ? costRollup.totalCost : null;
 
+  const imagesVisible = isVisible('images');
+  const planVisible = isVisible('plan');
+  const pinsVisible = isVisible('pins');
+  const statsVisible = isVisible('stats');
+  const agentsVisible = isVisible('agents');
+  const jobsVisible = isVisible('jobs');
+
   const sessionImages = useSessionMessagesSelector(
-    sessionId ?? '',
+    sessionId && imagesVisible ? sessionId : '',
     directory ?? undefined,
     React.useCallback((messages: Message[], state: State) => collectSessionImages(messages, state.part, directory), [directory]),
     isSameSessionImageList,
@@ -274,24 +279,24 @@ export const WorkStatusFlatRows: React.FC<Props> = ({
   );
 
   const liveTelemetry = useSessionMessagesSelector(
-    sessionBusy ? sessionId ?? '' : '',
+    sessionBusy && statsVisible ? sessionId ?? '' : '',
     directory ?? undefined,
     selectRunningTurnTelemetry,
     isSameRunningTurnTelemetry,
     false,
   );
   const liveLastReplyCacheHit = useSessionMessagesSelector(
-    sessionBusy ? sessionId ?? '' : '',
+    sessionBusy && statsVisible ? sessionId ?? '' : '',
     directory ?? undefined,
     computeLastReplyCacheHit,
     Object.is,
     false,
   );
-  const records = useSessionMessageRecords(sessionId ?? '', directory ?? undefined, { enabled: settled });
-  const settledStats = React.useMemo(() => (settled ? getLatestCompletedTurnStats(records) : null), [records, settled]);
+  const records = useSessionMessageRecords(sessionId ?? '', directory ?? undefined, { enabled: settled && statsVisible });
+  const settledStats = React.useMemo(() => (settled && statsVisible ? getLatestCompletedTurnStats(records) : null), [records, settled, statsVisible]);
   const lastReplyCacheHit = React.useMemo(
-    () => (settled ? computeLastReplyCacheHit(records.map((record) => record.info)) : liveLastReplyCacheHit),
-    [liveLastReplyCacheHit, records, settled],
+    () => (settled && statsVisible ? computeLastReplyCacheHit(records.map((record) => record.info)) : liveLastReplyCacheHit),
+    [liveLastReplyCacheHit, records, settled, statsVisible],
   );
   const activityStartedAt = useSessionActivityStartedAt(sessionId ?? '');
   const shownStats = sessionBusy ? liveTelemetry?.completed ?? null : settledStats;
@@ -301,21 +306,22 @@ export const WorkStatusFlatRows: React.FC<Props> = ({
     sessionId !== null && state.pendingDraftSends.get(sessionId)?.sessionCreated === false
   ));
   const todoScope = React.useMemo<SessionTodoScope | null>(
-    () => (sessionId && directory && !creationPending ? { sessionId, directory } : null),
-    [creationPending, directory, sessionId],
+    () => (planVisible && sessionId && directory && !creationPending ? { sessionId, directory } : null),
+    [creationPending, directory, planVisible, sessionId],
   );
   const todoEntry = useSessionTodosEntry(todoScope);
   useObserveSessionTodos(todoScope);
   const todos = todoEntry.snapshot?.todos ?? [];
   const todoDone = todos.filter((todo) => todo.status === 'completed').length;
 
-  const subagentRows = useSubagentRows(sessionId, directory);
-  const piSubagents = usePiSubagents(sessionId);
+  const subagentRows = useSubagentRows(agentsVisible ? sessionId : null, directory);
+  const piSubagents = usePiSubagents(agentsVisible ? sessionId : null);
   const totalAgents = subagentRows.length + piSubagents.subagents.length;
   const busyAgents = subagentRows.filter((row) => row.busy).length
     + piSubagents.subagents.filter((item) => item.status === 'running' || item.status === 'queued').length;
+  const blockedAgents = subagentRows.filter((row) => row.blocked || row.asked).length;
 
-  const rootId = sessionId ?? '';
+  const rootId = jobsVisible && sessionId ? sessionId : '';
   const shellTreeIds = useTreeIds(rootId, useBackgroundShellsStore((state) => state.sessionIds));
   const imageTreeIds = useTreeIds(rootId, useBackgroundImagesStore((state) => state.sessionIds));
   const runningShells = useBackgroundShellsStore(useShallow(React.useCallback(
@@ -326,14 +332,14 @@ export const WorkStatusFlatRows: React.FC<Props> = ({
     (state) => (imageTreeIds.size === 0 ? [] : backgroundImagesOfSessions(state.byId, imageTreeIds)),
     [imageTreeIds],
   )));
-  const runningJobsCount = sessionId ? runningShells.length + runningImages.length : 0;
+  const runningJobsCount = jobsVisible && sessionId ? runningShells.length + runningImages.length : 0;
 
   const directorySession = useSession(sessionId ?? '', directory ?? undefined);
   const globalSession = useGlobalSessionsStore(React.useCallback(
     (state) => (sessionId ? state.entityById.get(sessionId) : undefined),
     [sessionId],
   ));
-  const pinnedEntries = React.useMemo(() => getContextObligatoryMessages(directorySession ?? globalSession), [directorySession, globalSession]);
+  const pinnedEntries = React.useMemo(() => (pinsVisible ? getContextObligatoryMessages(directorySession ?? globalSession) : []), [directorySession, globalSession, pinsVisible]);
   const loadedTexts = useDirectorySync(
     useShallow((state: State) => pinnedEntries.map((entry) => firstText(state.part[entry.id], sessionId ?? undefined, entry.id))),
     directory ?? undefined,
@@ -341,9 +347,11 @@ export const WorkStatusFlatRows: React.FC<Props> = ({
   const [fetched, setFetched] = React.useState<{ key: string; texts: ReadonlyMap<string, string | null> }>(() => ({ key: '', texts: new Map() }));
   const fetchKey = `${sessionId ?? ''}\u0000${directory ?? ''}`;
   const fetchedTexts = fetched.key === fetchKey ? fetched.texts : null;
-  const unresolvedKey = pinnedEntries.filter((entry, index) => loadedTexts[index] === null && !fetchedTexts?.has(entry.id)).map((entry) => entry.id).join(' ');
+  const unresolvedKey = pinsVisible
+    ? pinnedEntries.filter((entry, index) => loadedTexts[index] === null && !fetchedTexts?.has(entry.id)).map((entry) => entry.id).join(' ')
+    : '';
   React.useEffect(() => {
-    if (!sessionId || !unresolvedKey) return;
+    if (!pinsVisible || !sessionId || !unresolvedKey) return;
     let cancelled = false;
     const ids = unresolvedKey.split(' ');
     void Promise.all(ids.map((id) => piClient.getSessionMessage(sessionId, id, directory).then((message) => firstText(message.parts, sessionId, id)).catch(() => null)))
@@ -356,7 +364,7 @@ export const WorkStatusFlatRows: React.FC<Props> = ({
         });
       });
     return () => { cancelled = true; };
-  }, [directory, fetchKey, sessionId, unresolvedKey]);
+  }, [directory, fetchKey, pinsVisible, sessionId, unresolvedKey]);
   const pinned = React.useMemo(
     () => pinnedEntries.map((entry, index) => ({ id: entry.id, text: loadedTexts[index] ?? fetchedTexts?.get(entry.id) ?? null })),
     [fetchedTexts, loadedTexts, pinnedEntries],
@@ -390,10 +398,17 @@ export const WorkStatusFlatRows: React.FC<Props> = ({
         value={(
           <>
             <span dir="ltr" className="truncate font-normal text-foreground">{branch}</span>
+            {ahead > 0 || behind > 0 ? (
+              <span dir="ltr" className="shrink-0 font-normal text-muted-foreground tabular-nums">
+                {ahead > 0 ? `↑${ahead}` : ''}{ahead > 0 && behind > 0 ? ' ' : ''}{behind > 0 ? `↓${behind}` : ''}
+              </span>
+            ) : null}
             <RowChevron />
           </>
         )}
-        onClick={directory ? () => { openContextPanelTab(directory, { mode: 'diff', diffScope: 'working' }); leaveWorkStatus?.('tools'); } : undefined}
+        onClick={mobileActions
+          ? () => { mobileActions.openChanges(); leaveWorkStatus?.('tools'); }
+          : directory ? () => { openContextPanelTab(directory, { mode: 'diff', diffScope: 'working' }); leaveWorkStatus?.('tools'); } : undefined}
         ariaLabel={t('chat.workStatus.action.openGit')}
       />
     ) : null,
@@ -409,7 +424,9 @@ export const WorkStatusFlatRows: React.FC<Props> = ({
             <RowChevron />
           </>
         )}
-        onClick={directory ? () => { openContextPanelTab(directory, { mode: 'diff', diffScope: 'working' }); leaveWorkStatus?.('tools'); } : undefined}
+        onClick={mobileActions
+          ? () => { mobileActions.openChanges(); leaveWorkStatus?.('tools'); }
+          : directory ? () => { openContextPanelTab(directory, { mode: 'diff', diffScope: 'working' }); leaveWorkStatus?.('tools'); } : undefined}
         ariaLabel={t('chat.workStatus.action.openChanges')}
       />
     ) : null,
@@ -417,6 +434,10 @@ export const WorkStatusFlatRows: React.FC<Props> = ({
       if (!sessionId && effectivePercent === null && ownBreakdown.error === null) return null;
       const ringColor = usageTone === 'critical' ? 'var(--status-error)' : usageTone === 'warn' ? 'var(--status-warning)' : 'var(--foreground)';
       const showHighWater = Boolean(sessionId) && !isCompacted && (usageTone === 'warn' || usageTone === 'critical');
+      const canOpenDesktop = !mobileActions && !isMobile && Boolean(directory);
+      const usageSummary = effectiveUsed !== null && effectiveLimit !== null && effectiveLimit > 0
+        ? `${formatContextTokens(effectiveUsed)} / ${formatContextTokens(effectiveLimit)}`
+        : null;
       return (
         <div data-work-status-item="context">
           <WorkStatusRow
@@ -427,11 +448,15 @@ export const WorkStatusFlatRows: React.FC<Props> = ({
                 <span className={cn(usageTone === 'critical' && 'text-[var(--status-error-text)]', usageTone === 'warn' && 'text-[var(--status-warning-text)]')}>
                   {effectivePercent !== null ? `${formatPercentNumber(effectivePercent)}%` : UNKNOWN_VALUE}
                 </span>
-                <RowChevron />
+                {usageSummary ? (
+                  <span dir="ltr" className="font-normal text-muted-foreground tabular-nums">{usageSummary}</span>
+                ) : null}
+                {canOpenDesktop ? <RowChevron /> : null}
               </>
             )}
-            onClick={directory ? () => { openContextOverview(directory); leaveWorkStatus?.('tools'); } : undefined}
-            ariaLabel={t('chat.workStatus.action.openContext')}
+            onClick={canOpenDesktop && directory ? () => { openContextOverview(directory); leaveWorkStatus?.('tools'); } : undefined}
+            ariaLabel={canOpenDesktop ? t('chat.workStatus.action.openContext') : undefined}
+            className={!canOpenDesktop ? 'pe-[19px]' : undefined}
           />
           {showHighWater ? (
             <div
@@ -509,30 +534,48 @@ export const WorkStatusFlatRows: React.FC<Props> = ({
         />
       );
     },
-    agents: () => totalAgents > 0 ? (
-      <WorkStatusRow
-        icon="ai-agent"
-        label={t('chat.workStatus.item.agents')}
-        value={(
-          <>
-            <span dir="ltr">{busyAgents > 0 ? `${busyAgents}/${totalAgents}` : totalAgents}</span>
-            <RowChevron />
-          </>
-        )}
-        onClick={() => {
-          if (!isMobile && directory) openSubagentsPanel(directory, sessionId);
-          leaveWorkStatus?.('tools');
-        }}
-      />
-    ) : null,
-    jobs: () => runningJobsCount > 0 ? (
-      <WorkStatusRow
-        icon="terminal-box"
-        label={t('chat.workStatus.item.jobs')}
-        value={<><span>{runningJobsCount}</span><RowChevron /></>}
-        onClick={directory ? () => { openContextPanelTab(directory, { mode: 'tasks', dedupeKey: 'tasks' }); leaveWorkStatus?.('tools'); } : undefined}
-      />
-    ) : null,
+    agents: () => {
+      if (totalAgents <= 0) return null;
+      const canOpenDesktop = !mobileActions && !isMobile && Boolean(directory);
+      const hasBlocked = blockedAgents > 0;
+      return (
+        <WorkStatusRow
+          icon={hasBlocked ? 'alert' : 'ai-agent'}
+          iconColor={hasBlocked ? 'var(--status-warning)' : undefined}
+          label={t('chat.workStatus.item.agents')}
+          value={(
+            <>
+              <span
+                dir="ltr"
+                className={cn(hasBlocked && 'text-[var(--status-warning-text)]')}
+                data-subagents-blocked-count={hasBlocked ? blockedAgents : undefined}
+              >
+                {hasBlocked ? `${blockedAgents}!` : busyAgents > 0 ? `${busyAgents}/${totalAgents}` : totalAgents}
+              </span>
+              {canOpenDesktop ? <RowChevron /> : null}
+            </>
+          )}
+          onClick={canOpenDesktop && directory ? () => {
+            openSubagentsPanel(directory, sessionId);
+            leaveWorkStatus?.('tools');
+          } : undefined}
+          className={!canOpenDesktop ? 'pe-[19px]' : undefined}
+        />
+      );
+    },
+    jobs: () => {
+      if (runningJobsCount <= 0) return null;
+      const canOpenDesktop = !mobileActions && !isMobile && Boolean(directory);
+      return (
+        <WorkStatusRow
+          icon="terminal-box"
+          label={t('chat.workStatus.item.jobs')}
+          value={<><span>{runningJobsCount}</span>{canOpenDesktop ? <RowChevron /> : null}</>}
+          onClick={canOpenDesktop && directory ? () => { openContextPanelTab(directory, { mode: 'tasks', dedupeKey: 'tasks' }); leaveWorkStatus?.('tools'); } : undefined}
+          className={!canOpenDesktop ? 'pe-[19px]' : undefined}
+        />
+      );
+    },
     pins: () => pinned.length > 0 ? (
       <WorkStatusRow
         icon="pushpin"
@@ -580,6 +623,8 @@ export const WorkStatusFlatRows: React.FC<Props> = ({
         shown={shownStats}
         elapsedMs={elapsedMs}
         lastReplyCacheHit={lastReplyCacheHit}
+        previousTurn={Boolean(settledStats?.previousTurn)}
+        runningStartedAt={sessionBusy ? activityStartedAt : undefined}
       />
       <WorkStatusPlanDialog
         open={openDialog === 'plan'}

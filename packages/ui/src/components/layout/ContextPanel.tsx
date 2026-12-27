@@ -15,13 +15,9 @@ import { formatShortcutForDisplay } from '@/lib/shortcuts';
 import { CONTEXT_SURFACES } from '@/lib/surfaces/registry';
 import { cn } from '@/lib/utils';
 import {
-  BOTTOM_TERMINAL_DEFAULT_HEIGHT,
-  BOTTOM_TERMINAL_MIN_HEIGHT,
   MAIN_AREA_MIN_WIDTH,
   RIGHT_TOOLS_DEFAULT_WIDTH,
   RIGHT_TOOLS_MIN_WIDTH,
-  UPPER_ROW_MIN_HEIGHT,
-  type WorkspaceZone,
 } from '@/lib/workspace/zones';
 import { normalizeContextPanelDirectoryKey, useUIStore, type ContextPanelMode } from '@/stores/useUIStore';
 import { filterContextPanelTabsForOwner, isContextPanelSummaryTab, parseSubagentSessionTabDedupeKey } from '@/stores/ui/contextTabs';
@@ -39,7 +35,7 @@ import { useClosingZoneTab } from './useClosingZoneTab';
 import { useGuardedTabClose } from './useGuardedTabClose';
 import { useOpenUntilSettled, useOpenWhenSettled } from './useOpenUntilSettled';
 import { WorkspacePaneSizer } from './WorkspacePaneSizer';
-import { setZoneBody, setZoneHeaderSlot } from './zoneHosts';
+import { setZoneBody } from './zoneHosts';
 import { isZoneExposed } from './zoneInteractiveContext';
 
 const CONTEXT_TAB_LABEL_MAX_CHARS = 24;
@@ -97,11 +93,10 @@ const clampSize = (value: number, min: number, max: number): number => {
   return Math.min(Math.max(min, max), Math.max(min, Math.round(value)));
 };
 
-export const ContextPanel: React.FC<{ zone?: WorkspaceZone; narrowSingleView?: boolean }> = ({
-  zone = 'right',
+export const ContextPanel: React.FC<{ narrowSingleView?: boolean; hiddenByBottomExpand?: boolean }> = ({
   narrowSingleView = false,
+  hiddenByBottomExpand = false,
 }) => {
-  const isVertical = zone === 'bottom';
   const { t } = useI18n();
   const effectiveDirectory = useEffectiveDirectory() ?? '';
   const directoryKey = React.useMemo(
@@ -112,7 +107,6 @@ export const ContextPanel: React.FC<{ zone?: WorkspaceZone; narrowSingleView?: b
 
   const panelState = useUIStore((state) => (directoryKey ? state.contextPanelByDirectory[directoryKey] : undefined));
   const closeContextZone = useUIStore((state) => state.closeContextZone);
-  const toggleBottomTerminal = useUIStore((state) => state.toggleBottomTerminal);
   const pinContextPanelTab = useUIStore((state) => state.pinContextPanelTab);
   const toggleContextPanelExpanded = useUIStore((state) => state.toggleContextPanelExpanded);
   const setContextZoneSize = useUIStore((state) => state.setContextZoneSize);
@@ -121,14 +115,11 @@ export const ContextPanel: React.FC<{ zone?: WorkspaceZone; narrowSingleView?: b
   const openToolsHome = useUIStore((state) => state.openToolsHome);
   const contextEditorTreeVisible = useUIStore((state) => state.contextEditorTreeVisible);
   const contextEditorVisible = useUIStore((state) => state.contextEditorVisible);
-  const manualSize = useUIStore((state) => state.contextZoneSizes[zone]);
+  const manualSize = useUIStore((state) => state.contextZoneSizes.right);
 
-  const registerHeaderSlot = React.useCallback((element: HTMLDivElement | null) => {
-    setZoneHeaderSlot(zone, element);
-  }, [zone]);
   const registerBody = React.useCallback((element: HTMLDivElement | null) => {
-    setZoneBody(zone, element);
-  }, [zone]);
+    setZoneBody('right', element);
+  }, []);
 
   const tabs = React.useMemo(() => panelState?.tabs ?? [], [panelState?.tabs]);
   const visibleTabs = React.useMemo(
@@ -136,17 +127,17 @@ export const ContextPanel: React.FC<{ zone?: WorkspaceZone; narrowSingleView?: b
     [ownerKey, ownerSessionId, tabs],
   );
   const storedRightActiveTab = React.useMemo(() => {
-    if (isVertical || !panelState?.activeTabId) return null;
+    if (!panelState?.activeTabId) return null;
     return visibleTabs.find((tab) => tab.id === panelState.activeTabId) ?? visibleTabs.at(-1) ?? null;
-  }, [isVertical, panelState?.activeTabId, visibleTabs]);
+  }, [panelState?.activeTabId, visibleTabs]);
 
-  const isOpen = isVertical ? Boolean(panelState?.bottomTerminal?.isOpen) : Boolean(panelState?.isOpen && storedRightActiveTab);
-  const activeTab = useClosingZoneTab(storedRightActiveTab, !isVertical && isOpen);
-  const isExpanded = useUIStore((state) => isOpen && !narrowSingleView && state.expandedContextZone === zone);
+  const isOpen = Boolean(panelState?.isOpen && storedRightActiveTab);
+  const activeTab = useClosingZoneTab(storedRightActiveTab, isOpen);
+  const isExpanded = useUIStore((state) => isOpen && !narrowSingleView && state.expandedContextZone === 'right');
 
-  const defaultSize = isVertical ? BOTTOM_TERMINAL_DEFAULT_HEIGHT : RIGHT_TOOLS_DEFAULT_WIDTH;
-  const minSize = isVertical ? BOTTOM_TERMINAL_MIN_HEIGHT : RIGHT_TOOLS_MIN_WIDTH;
-  const reserveOther = isVertical ? UPPER_ROW_MIN_HEIGHT : MAIN_AREA_MIN_WIDTH;
+  const defaultSize = RIGHT_TOOLS_DEFAULT_WIDTH;
+  const minSize = RIGHT_TOOLS_MIN_WIDTH;
+  const reserveOther = MAIN_AREA_MIN_WIDTH;
 
   const panelRef = React.useRef<HTMLElement | null>(null);
   const focusSinkRef = React.useRef<HTMLDivElement | null>(null);
@@ -158,18 +149,18 @@ export const ContextPanel: React.FC<{ zone?: WorkspaceZone; narrowSingleView?: b
     const parent = panelRef.current?.parentElement;
     if (!parent || typeof ResizeObserver === 'undefined') return undefined;
     const measure = () => {
-      const value = isVertical ? parent.clientHeight : parent.clientWidth;
+      const value = parent.clientWidth;
       setAvailableSize(value > 0 ? value : null);
     };
     measure();
     const observer = new ResizeObserver((entries) => {
       const rect = entries[entries.length - 1]?.contentRect;
-      const value = isVertical ? rect?.height : rect?.width;
+      const value = rect?.width;
       setAvailableSize(value && value > 0 ? Math.round(value) : null);
     });
     observer.observe(parent);
     return () => observer.disconnect();
-  }, [isVertical]);
+  }, []);
 
   React.useEffect(() => {
     if (!isOpen || wasOpenRef.current) {
@@ -186,16 +177,15 @@ export const ContextPanel: React.FC<{ zone?: WorkspaceZone; narrowSingleView?: b
 
   const handleClose = React.useCallback(() => {
     if (!directoryKey) return;
-    if (isVertical) toggleBottomTerminal(directoryKey, { open: false });
-    else closeContextZone(directoryKey, 'right');
-  }, [closeContextZone, directoryKey, isVertical, toggleBottomTerminal]);
+    closeContextZone(directoryKey, 'right');
+  }, [closeContextZone, directoryKey]);
 
   const handleToggleExpanded = React.useCallback(() => {
     if (!directoryKey || narrowSingleView) return;
-    toggleContextPanelExpanded(directoryKey, zone);
-  }, [directoryKey, narrowSingleView, toggleContextPanelExpanded, zone]);
+    toggleContextPanelExpanded(directoryKey, 'right');
+  }, [directoryKey, narrowSingleView, toggleContextPanelExpanded]);
 
-  const showsChatTabs = !isVertical && isOpen && (activeTab?.mode === 'chat' || activeTab?.mode === 'subagents');
+  const showsChatTabs = isOpen && (activeTab?.mode === 'chat' || activeTab?.mode === 'subagents');
   const chatSessionIDs = React.useMemo(() => {
     const ids: string[] = [];
     if (!showsChatTabs) return ids;
@@ -240,8 +230,8 @@ export const ContextPanel: React.FC<{ zone?: WorkspaceZone; narrowSingleView?: b
 
   const hasOpenEditorFile = React.useMemo(() => visibleTabs.some((tab) => tab.mode === 'file' && tab.targetPath), [visibleTabs]);
   const showsEditor = hasOpenEditorFile && (contextEditorVisible || !contextEditorTreeVisible);
-  const editorClosesTab = !isVertical && activeTab?.mode === 'file' && Boolean(activeTab?.targetPath) && showsEditor;
-  const shortcutClosableTabId = !isVertical && isOpen && activeTab && !editorClosesTab ? activeTab.id : null;
+  const editorClosesTab = activeTab?.mode === 'file' && Boolean(activeTab?.targetPath) && showsEditor;
+  const shortcutClosableTabId = isOpen && activeTab && !editorClosesTab ? activeTab.id : null;
 
   React.useEffect(() => {
     if (!directoryKey || !shortcutClosableTabId) return undefined;
@@ -250,91 +240,74 @@ export const ContextPanel: React.FC<{ zone?: WorkspaceZone; narrowSingleView?: b
 
   const settledOpen = useOpenWhenSettled(isOpen);
   const contentShown = useOpenUntilSettled(isOpen);
-  const contentHidden = !isZoneExposed(isOpen, settledOpen, isVertical ? 'terminal' : activeTab?.mode);
+  const contentHidden = !isZoneExposed(isOpen, settledOpen, activeTab?.mode);
 
   const [contextOpened, setContextOpened] = React.useState(false);
-  if (!isVertical && isOpen && activeTab?.mode === 'context' && !contextOpened) {
+  if (isOpen && activeTab?.mode === 'context' && !contextOpened) {
     setContextOpened(true);
   }
 
   const panelStyle: React.CSSProperties | undefined = !isOpen
-    ? (isVertical ? { height: 0 } : { width: 0 })
-    : isExpanded
+    ? { width: 0 }
+    : isExpanded || narrowSingleView
       ? undefined
-      : !isVertical && narrowSingleView
-        ? undefined
-        : isVertical
-          ? { height: `${effectiveSize}px` }
-          : { width: `${effectiveSize}px` };
+      : { width: `${effectiveSize}px` };
 
   return (
     <aside
       ref={panelRef}
       data-context-panel="true"
-      data-context-zone={zone}
-      data-right-slot={zone === 'right' ? '' : undefined}
+      data-context-zone="right"
+      data-right-slot=""
       data-context-panel-open={isOpen ? 'true' : 'false'}
       data-context-panel-expanded={isExpanded ? 'true' : undefined}
       data-zone-size={isOpen ? effectiveSize : 0}
       tabIndex={-1}
       style={panelStyle}
       className={cn(
-        'flex min-h-0 flex-col bg-background',
-        isVertical
-          ? cn('relative w-full shrink-0', isOpen && 'border-t border-edge-muted', isExpanded && 'absolute inset-0 z-30 h-full')
-          : cn(
-            'relative h-full shrink-0',
-            isOpen && !narrowSingleView && !isExpanded && 'border-s border-edge-muted',
-            isOpen && (narrowSingleView || isExpanded) && 'absolute inset-0 z-30 w-full',
-          ),
-        !isOpen && 'overflow-hidden pointer-events-none select-none opacity-0',
+        'relative flex h-full min-h-0 shrink-0 flex-col bg-background',
+        isOpen && !narrowSingleView && !isExpanded && 'border-s border-edge-muted',
+        isOpen && (narrowSingleView || isExpanded) && 'absolute inset-0 z-30 w-full',
+        (!isOpen || hiddenByBottomExpand) && 'overflow-hidden pointer-events-none select-none opacity-0',
+        hiddenByBottomExpand && 'invisible',
       )}
-      inert={!isOpen || contentHidden || undefined}
+      inert={!isOpen || contentHidden || hiddenByBottomExpand || undefined}
     >
       <div ref={focusSinkRef} tabIndex={-1} className="absolute size-0 overflow-hidden outline-none" />
-      {isOpen && !isExpanded && (!narrowSingleView || isVertical) ? (
+      {isOpen && !isExpanded && !narrowSingleView ? (
         <WorkspacePaneSizer
-          zone={zone}
+          zone="right"
           currentSize={effectiveSize}
           minSize={minSize}
           maxSize={maxSize}
           defaultSize={defaultSize}
           onPreviewResize={setPreviewSize}
-          onResize={(next) => { setPreviewSize(null); setContextZoneSize(zone, next); }}
-          onReset={() => { setPreviewSize(null); setContextZoneSize(zone, defaultSize); }}
+          onResize={(next) => { setPreviewSize(null); setContextZoneSize('right', next); }}
+          onReset={() => { setPreviewSize(null); setContextZoneSize('right', defaultSize); }}
         />
       ) : null}
       <DockedPanelSurfaceContext.Provider value>
-        {isVertical ? (
-          <header className="group/panel-header flex h-10 shrink-0 select-none items-stretch border-b border-edge-muted">
-            <div ref={registerHeaderSlot} className="flex min-w-0 flex-1 items-stretch empty:hidden" />
-          </header>
-        ) : (
-          <RightToolsHeader
-            directoryKey={directoryKey}
-            effectiveDirectory={effectiveDirectory}
-            tabItems={tabItems}
-            visibleTabs={visibleTabs}
-            activeTabId={activeTab?.id ?? null}
-            isExpanded={isExpanded}
-            narrowSingleView={narrowSingleView}
-            onSelectTab={(tabID) => { if (directoryKey) setActiveContextPanelTab(directoryKey, tabID); }}
-            onCloseTabs={requestCloseTabs}
-            onReorderTabs={(activeId, overId) => { if (directoryKey) reorderContextPanelTabs(directoryKey, activeId, overId); }}
-            onPinTab={(tabID) => { if (directoryKey) pinContextPanelTab(directoryKey, tabID); }}
-            onOpenToolsHome={() => { if (directoryKey) openToolsHome(directoryKey); }}
-            onToggleExpanded={handleToggleExpanded}
-            onCollapse={handleClose}
-          />
-        )}
+        <RightToolsHeader
+          directoryKey={directoryKey}
+          effectiveDirectory={effectiveDirectory}
+          tabItems={tabItems}
+          visibleTabs={visibleTabs}
+          activeTabId={activeTab?.id ?? null}
+          isExpanded={isExpanded}
+          narrowSingleView={narrowSingleView}
+          onSelectTab={(tabID) => { if (directoryKey) setActiveContextPanelTab(directoryKey, tabID); }}
+          onCloseTabs={requestCloseTabs}
+          onReorderTabs={(activeId, overId) => { if (directoryKey) reorderContextPanelTabs(directoryKey, activeId, overId); }}
+          onPinTab={(tabID) => { if (directoryKey) pinContextPanelTab(directoryKey, tabID); }}
+          onOpenToolsHome={() => { if (directoryKey) openToolsHome(directoryKey); }}
+          onToggleExpanded={handleToggleExpanded}
+          onCollapse={handleClose}
+        />
         <div
           ref={registerBody}
-          className={cn(
-            'relative min-h-0 flex-1 overflow-hidden',
-            !isVertical && '@container/tools-content',
-          )}
+          className="relative min-h-0 flex-1 overflow-hidden @container/tools-content"
         >
-          {!isVertical && activeTab?.mode === 'home' ? (
+          {activeTab?.mode === 'home' ? (
             <ToolsHomeView
               directoryKey={directoryKey}
               effectiveDirectory={effectiveDirectory}
@@ -343,10 +316,10 @@ export const ContextPanel: React.FC<{ zone?: WorkspaceZone; narrowSingleView?: b
               tabLabels={tabLabels}
             />
           ) : null}
-          {!isVertical && activeTab && isContextPanelSummaryTab(activeTab) && contentShown ? (
+          {activeTab && isContextPanelSummaryTab(activeTab) && contentShown ? (
             <SubagentsPanel directory={effectiveDirectory || null} />
           ) : null}
-          {!isVertical && contextOpened ? (
+          {contextOpened ? (
             <div className={cn('absolute inset-0', activeTab?.mode === 'context' ? 'block' : 'hidden')}>
               <ContextPanelHeaderSlotProvider value={null}>
                 <ContextPanelContent />
@@ -355,12 +328,8 @@ export const ContextPanel: React.FC<{ zone?: WorkspaceZone; narrowSingleView?: b
           ) : null}
         </div>
       </DockedPanelSurfaceContext.Provider>
-      {!isVertical ? (
-        <>
-          {closeGuardDialog}
-          <QuickOpenFileDialog directory={effectiveDirectory} />
-        </>
-      ) : null}
+      {closeGuardDialog}
+      <QuickOpenFileDialog directory={effectiveDirectory} />
     </aside>
   );
 };

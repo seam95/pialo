@@ -1,6 +1,7 @@
 import React from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { ScrollableOverlay } from '@/components/ui/ScrollableOverlay';
 import { FileTypeIcon } from '@/components/icons/FileTypeIcon';
 import { getDropdownNavigationKey } from '@/components/ui/dropdown-navigation';
 import { useI18n } from '@/lib/i18n';
@@ -12,6 +13,7 @@ const EMPTY_RECENT_FILES: readonly string[] = [];
 
 export const QuickOpenFileDialog: React.FC<{ directory: string }> = ({ directory }) => {
   const { t } = useI18n();
+  const itemRefs = React.useRef<Map<number, HTMLButtonElement>>(new Map());
   const [open, setOpen] = React.useState(false);
   const [query, setQuery] = React.useState('');
   const [results, setResults] = React.useState<Array<{ name: string; path: string; relativePath?: string }>>([]);
@@ -65,7 +67,11 @@ export const QuickOpenFileDialog: React.FC<{ directory: string }> = ({ directory
     const nav = getDropdownNavigationKey(event.nativeEvent) ?? (event.key === 'ArrowDown' || event.key === 'ArrowUp' ? event.key : null);
     if (nav && results.length > 0) {
       event.preventDefault();
-      setActiveIndex((prev) => (nav === 'ArrowDown' ? (prev + 1) % results.length : (prev - 1 + results.length) % results.length));
+      setActiveIndex((prev) => {
+        const next = nav === 'ArrowDown' ? (prev + 1) % results.length : (prev - 1 + results.length) % results.length;
+        itemRefs.current.get(next)?.scrollIntoView?.({ block: 'nearest' });
+        return next;
+      });
       return;
     }
     if (event.key === 'Enter' && results[activeIndex]) {
@@ -87,12 +93,16 @@ export const QuickOpenFileDialog: React.FC<{ directory: string }> = ({ directory
           onKeyDown={handleKeyDown}
           placeholder={t('quickOpen.placeholder')}
         />
-        <div className="max-h-72 space-y-0.5 overflow-y-auto pt-1">
+        <ScrollableOverlay outerClassName="max-h-72 pt-1" className="space-y-0.5" disableHorizontal>
           {results.length === 0 ? (
             <p className="px-2 py-6 text-center typography-meta text-muted-foreground">{t('quickOpen.empty')}</p>
           ) : results.map((item, index) => (
             <button
               key={item.path}
+              ref={(node) => {
+                if (node) itemRefs.current.set(index, node);
+                else itemRefs.current.delete(index);
+              }}
               type="button"
               onClick={() => selectFile(item.path)}
               onMouseEnter={() => setActiveIndex(index)}
@@ -102,11 +112,11 @@ export const QuickOpenFileDialog: React.FC<{ directory: string }> = ({ directory
               )}
             >
               <FileTypeIcon filePath={item.path} className="size-4 shrink-0" />
-              <span className="truncate font-medium text-foreground">{item.name}</span>
-              <span className="min-w-0 flex-1 truncate text-end text-muted-foreground">{item.relativePath ?? item.path}</span>
+              <span dir="ltr" className="truncate font-medium text-foreground">{item.name}</span>
+              <span dir="ltr" className="min-w-0 flex-1 truncate text-end text-muted-foreground">{item.relativePath ?? item.path}</span>
             </button>
           ))}
-        </div>
+        </ScrollableOverlay>
       </DialogContent>
     </Dialog>
   );

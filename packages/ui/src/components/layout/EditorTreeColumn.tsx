@@ -134,7 +134,7 @@ export const EditorTreeColumn: React.FC<{
               )}
               style={{ width }}
               onClick={(event) => {
-                if (event.target instanceof Element && event.target.closest('[data-file-tree-row="file"]')) {
+                if (event.target instanceof Element && event.target.closest('[data-file-tree-path]')) {
                   toggleContextEditorTree();
                 }
               }}

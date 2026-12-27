@@ -3,9 +3,12 @@ import { useShallow } from 'zustand/react/shallow';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { toast } from '@/components/ui';
+import { btwPendingComposerKey } from '@/lib/btw';
+import { createChatDraftIdentity, hasChatDraftText } from '@/lib/chatDraftPersistence';
 import { closeBtwTab } from '@/components/chat/btw/closeBtwTab';
-import { discardFileDrafts, fileDraftKey, useFileDraftsStore } from '@/lib/fileDrafts';
+import { fileDraftKey, flushFileDraftAutoSavers, hasFileDraftAutoSaver, useFileDraftsStore } from '@/lib/fileDrafts';
 import { useI18n } from '@/lib/i18n';
+import { getRuntimeKey } from '@/lib/runtime-switch';
 import { getBtwSessionID } from '@/lib/sessionBtwMetadata';
 import { getAllSyncSessionMap } from '@/sync/sync-refs';
 import { useBtwStore } from '@/stores/useBtwStore';
@@ -22,11 +25,13 @@ type PendingClose = {
   btwCount: number;
 };
 
-const isSubstantiveBtwTab = (parentSessionId: string): boolean => {
+const isSubstantiveBtwTab = (directoryKey: string, parentSessionId: string): boolean => {
   const session = getAllSyncSessionMap().get(parentSessionId);
   if (getBtwSessionID(session)) return true;
   const panel = useBtwStore.getState().byParent[parentSessionId];
-  return Boolean(panel?.creating || panel?.pending || panel?.replacing);
+  if (panel?.creating || panel?.pending || panel?.replacing) return true;
+  const pendingIdentity = createChatDraftIdentity(getRuntimeKey(), directoryKey, btwPendingComposerKey(parentSessionId));
+  return hasChatDraftText(pendingIdentity);
 };
 
 export function useGuardedTabClose(
@@ -40,9 +45,6 @@ export function useGuardedTabClose(
 
   const executeClose = React.useCallback(async (plan: PendingClose) => {
     if (!directoryKey) return;
-    if (plan.unsavedFilePaths.length > 0) {
-      discardFileDrafts(plan.unsavedFilePaths);
-    }
     if (plan.otherTabIds.length > 0) {
       closeContextPanelTabs(directoryKey, plan.otherTabIds);
     }
@@ -54,6 +56,14 @@ export function useGuardedTabClose(
       }
     }
   }, [closeContextPanelTabs, directoryKey, t]);
+
+  const finishRequestClose = React.useCallback((plan: PendingClose) => {
+    if (plan.unsavedCount === 0 && plan.btwCount === 0) {
+      void executeClose(plan);
+      return;
+    }
+    setPending(plan);
+  }, [executeClose]);
 
   const requestCloseTabs = React.useCallback((tabIds: readonly string[]) => {
     if (!directoryKey || tabIds.length === 0) return;
@@ -72,7 +82,7 @@ export function useGuardedTabClose(
       const btwParentId = parseBtwTabDedupeKey(tab.dedupeKey);
       if (btwParentId) {
         btwParentIds.push(btwParentId);
-        if (isSubstantiveBtwTab(btwParentId)) btwRiskCount += 1;
+        if (isSubstantiveBtwTab(directoryKey, btwParentId)) btwRiskCount += 1;
         continue;
       }
       otherTabIds.push(id);
@@ -81,21 +91,29 @@ export function useGuardedTabClose(
       }
     }
 
-    const plan: PendingClose = {
+    if (unsavedFilePaths.length > 0 && hasFileDraftAutoSaver()) {
+      void flushFileDraftAutoSavers(unsavedFilePaths).then((stillUnsaved) => {
+        finishRequestClose({
+          tabIds: [...tabIds],
+          unsavedFilePaths: stillUnsaved,
+          btwParentIds,
+          otherTabIds,
+          unsavedCount: stillUnsaved.length,
+          btwCount: btwRiskCount,
+        });
+      });
+      return;
+    }
+
+    finishRequestClose({
       tabIds: [...tabIds],
       unsavedFilePaths,
       btwParentIds,
       otherTabIds,
       unsavedCount: unsavedFilePaths.length,
       btwCount: btwRiskCount,
-    };
-
-    if (plan.unsavedCount === 0 && plan.btwCount === 0) {
-      void executeClose(plan);
-      return;
-    }
-    setPending(plan);
-  }, [directoryKey, executeClose, tabs]);
+    });
+  }, [directoryKey, finishRequestClose, tabs]);
 
   const unsavedMark = React.useMemo(() => {
     const unsavedKeys = new Set(draftKeys);
@@ -116,10 +134,10 @@ export function useGuardedTabClose(
         {pending ? (
           <ul className="space-y-1 typography-meta text-foreground">
             {pending.unsavedCount > 0 ? (
-              <li>• {t('guardedClose.unsavedFiles', { count: pending.unsavedCount })}</li>
+              <li>• {t(pending.unsavedCount === 1 ? 'guardedClose.unsavedFilesSingle' : 'guardedClose.unsavedFilesPlural', { count: pending.unsavedCount })}</li>
             ) : null}
             {pending.btwCount > 0 ? (
-              <li>• {t('guardedClose.btwBranches', { count: pending.btwCount })}</li>
+              <li>• {t(pending.btwCount === 1 ? 'guardedClose.btwBranchesSingle' : 'guardedClose.btwBranchesPlural', { count: pending.btwCount })}</li>
             ) : null}
           </ul>
         ) : null}

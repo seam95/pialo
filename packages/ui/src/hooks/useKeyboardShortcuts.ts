@@ -49,6 +49,7 @@ import {
   readTerminalSelectionAttachment,
 } from '@/lib/addSelectionToChat';
 import { isIMECompositionEvent } from '@/lib/ime';
+import { isRightToLeft } from '@/lib/i18n';
 import { useComposerAbortEscape } from './useComposerAbortEscape';
 import { hasPreviewDismissLayer } from './usePreviewDismissLayer';
 import { getNextFavoriteModel } from '@/lib/modelRefs';
@@ -145,7 +146,8 @@ export const useKeyboardShortcuts = () => {
     if (rightTabs.length < 2) return false;
     const currentId = resolveZoneActiveTabId(rightTabs, state.contextSurfaceZones, 'right', panel.activeTabId);
     const currentIndex = rightTabs.findIndex((tab) => tab.id === currentId);
-    const nextIndex = (Math.max(0, currentIndex) + delta + rightTabs.length) % rightTabs.length;
+    const step = isRightToLeft(document.documentElement) ? -delta : delta;
+    const nextIndex = (Math.max(0, currentIndex) + step + rightTabs.length) % rightTabs.length;
     state.setActiveContextPanelTab(directoryKey, rightTabs[nextIndex].id);
   };
 
@@ -278,8 +280,9 @@ export const useKeyboardShortcuts = () => {
       return useUIStore.getState().restoreClosedRightTab(normalizeContextPanelDirectoryKey(directory)) ? undefined : false;
     },
     toggle_context_panel_expanded: () => {
-      if (useUIStore.getState().isMobile || !currentDirectory) return false;
-      toggleExpandedContextZone(currentDirectory);
+      const directory = effectiveDirectory || currentDirectory;
+      if (useUIStore.getState().isMobile || !directory) return false;
+      toggleExpandedContextZone(directory);
     },
     open_model_selector: () => {
       if (hasActiveBtwComposer()) return false;
@@ -562,7 +565,7 @@ export const useKeyboardShortcuts = () => {
       if (event.key === 'Escape' || isTerminalEventTarget(event.target)) return;
       if (isIMECompositionEvent(event)) return;
       if (shortcutRegistry.isSuspended() || hasActiveSelectionToolbar()) return;
-      if (event.altKey && !event.ctrlKey && !event.metaKey && isEditableEventTarget(event.target)) return;
+      if (event.altKey && !event.ctrlKey && !event.metaKey && isEditableEventTarget(event.target) && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) return;
 
       const rawDigit = resolveShortcutEventDigit(event);
       const sessionTabDigit = rawDigit !== null && rawDigit !== '0' ? Number(rawDigit) : null;

@@ -134,20 +134,17 @@ export const MainLayout: React.FC = () => {
     React.useEffect(() => () => setNarrowSingleView(false), []);
 
     React.useEffect(() => {
-        const ui = useUIStore.getState();
         if (shouldFoldSidebar) {
-            ui.setSidebarOpen(false);
-            ui.setSidebarFoldedForExpandedZone(true);
+            useUIStore.setState({ isSidebarOpen: false, sidebarFoldedForExpandedZone: true });
             return;
         }
         if (
             sidebarFoldedForExpandedZone
             && expandedContextZone === null
             && viewportWidth > NARROW_SINGLE_VIEW_MAX_WIDTH
-            && workspaceWidth >= WORKSPACE_DUAL_PANE_MIN_WIDTH + sidebarWidth
+            && workspaceWidth >= WORKSPACE_DUAL_PANE_MIN_WIDTH + sidebarWidth + 16
         ) {
-            ui.setSidebarOpen(true);
-            ui.setSidebarFoldedForExpandedZone(false);
+            useUIStore.setState({ isSidebarOpen: true, sidebarFoldedForExpandedZone: false });
         }
     }, [expandedContextZone, shouldFoldSidebar, sidebarFoldedForExpandedZone, sidebarWidth, viewportWidth, workspaceWidth]);
 
@@ -202,6 +199,7 @@ export const MainLayout: React.FC = () => {
         }
     }, [isMobile, setIsMobile]);
 
+    const bottomExpanded = !isSurfacePageOpen && !narrowSingleView && expandedContextZone === 'bottom' && bottomTerminalOpen;
     const showQuickComposer = !isSurfacePageOpen && !narrowSingleView && expandedContextZone === 'right' && rightToolsOpen;
 
     return (
@@ -233,7 +231,8 @@ export const MainLayout: React.FC = () => {
                                 data-workspace-row="true"
                                 inert={narrowSingleView && rightToolsOpen}
                                 className={cn(
-                                    'relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background',
+                                    'flex min-h-0 min-w-0 flex-1 flex-col bg-background',
+                                    !bottomExpanded && 'relative overflow-hidden',
                                     narrowSingleView && rightToolsOpen && 'invisible pointer-events-none',
                                 )}
                                 data-page-scroll-lock="true"
@@ -264,7 +263,7 @@ export const MainLayout: React.FC = () => {
                                 </div>
                                 {!isSurfacePageOpen ? <BottomTerminalDock narrowSingleView={narrowSingleView} availableHeight={workspaceHeight} /> : null}
                             </div>
-                            <ContextPanel zone="right" narrowSingleView={narrowSingleView} />
+                            <ContextPanel narrowSingleView={narrowSingleView} hiddenByBottomExpand={bottomExpanded} />
                             <ContextSurfacePanes />
                             {showQuickComposer ? (
                                 <MaximizedQuickComposer

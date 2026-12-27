@@ -1,9 +1,11 @@
 import React from 'react';
 import { Icon } from '@/components/icon/Icon';
 import { Button } from '@/components/ui/button';
+import { ScrollableOverlay } from '@/components/ui/ScrollableOverlay';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { toast } from '@/components/ui';
 import { BackgroundLogDialogContent } from '@/components/chat/message/parts/toolRow/BackgroundLogDialogContent';
+import { useForegroundShellStopping } from '@/components/chat/message/parts/foregroundShellStop';
 import { useBackgroundCommandOutput } from '@/hooks/useBackgroundCommandOutput';
 import { useI18n } from '@/lib/i18n';
 import { piClient } from '@/lib/pi/client';
@@ -11,7 +13,7 @@ import { cn } from '@/lib/utils';
 import { useGlobalSessionsStore } from '@/stores/useGlobalSessionsStore';
 import { useUIStore } from '@/stores/useUIStore';
 import { useBackgroundImagesStore } from '@/sync/background-images';
-import { stopBackgroundCommands } from '@/sync/background-command-actions';
+import { stopBackgroundCommands, useBackgroundCommandStopping } from '@/sync/background-command-actions';
 import {
   sessionTreeBackgroundTasks,
   useBackgroundShellsStore,
@@ -30,6 +32,28 @@ const statusBadgeTone = (status: BackgroundTaskEntry['status']): string => {
   if (status === 'failed') return 'text-[var(--status-error-text)]';
   if (status === 'stopped') return 'text-[var(--status-warning-text)]';
   return 'text-[var(--status-success-text)]';
+};
+
+const TaskStopButton: React.FC<{
+  entry: BackgroundTaskEntry;
+  localStopping: boolean;
+  onStop: (entry: BackgroundTaskEntry) => void;
+}> = ({ entry, localStopping, onStop }) => {
+  const { t } = useI18n();
+  const cmdStopping = useBackgroundCommandStopping(entry.id);
+  const shellStopping = useForegroundShellStopping(entry.kind === 'shell' ? entry.id : undefined);
+  const disabled = localStopping || cmdStopping || shellStopping;
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="xs"
+      disabled={disabled}
+      onClick={() => onStop(entry)}
+    >
+      {t('tasksView.stop')}
+    </Button>
+  );
 };
 
 const CommandTaskLogPane: React.FC<{
@@ -63,7 +87,7 @@ const CommandTaskLogPane: React.FC<{
           </Button>
         </div>
       ) : (
-        <pre className="whitespace-pre-wrap break-words font-mono text-foreground">{state.output || t('common.loading')}</pre>
+        <pre dir="ltr" className="whitespace-pre-wrap break-words font-mono text-foreground">{state.output || t('common.loading')}</pre>
       )}
     </div>
   );
@@ -146,23 +170,19 @@ export const TasksSurfaceView: React.FC<TasksSurfaceViewProps> = ({
           className="flex h-10 shrink-0 items-center gap-2 border-b border-edge-muted bg-background px-2"
         >
           {renderBackButton()}
-          <span className="min-w-0 flex-1 truncate font-mono typography-meta text-foreground">{selectedEntry.command}</span>
+          <span dir="ltr" className="min-w-0 flex-1 truncate font-mono typography-meta text-foreground">{selectedEntry.command}</span>
           <span className={cn('shrink-0 typography-micro font-medium', statusBadgeTone(selectedEntry.status))}>
             {t(`tasksView.${selectedEntry.status}`)}
           </span>
           {selectedEntry.status === 'running' && selectedEntry.kind !== 'image' ? (
-            <Button
-              type="button"
-              variant="ghost"
-              size="xs"
-              disabled={stoppingIds.has(selectedEntry.id)}
-              onClick={() => void handleStop(selectedEntry)}
-            >
-              {t('tasksView.stop')}
-            </Button>
+            <TaskStopButton
+              entry={selectedEntry}
+              localStopping={stoppingIds.has(selectedEntry.id)}
+              onStop={(entry) => { void handleStop(entry); }}
+            />
           ) : null}
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
           {selectedEntry.kind === 'background_command' ? (
             <CommandTaskLogPane entry={selectedEntry} visible={visible} />
           ) : selectedEntry.kind === 'shell' ? (
@@ -172,8 +192,8 @@ export const TasksSurfaceView: React.FC<TasksSurfaceViewProps> = ({
           ) : (
             <div className="space-y-1 p-4 typography-meta" data-image-task-summary="true">
               <div className="font-medium text-foreground">{t('tasksView.imageTaskSummary')}</div>
-              <div className="font-mono text-muted-foreground">{selectedEntry.command}</div>
-              {selectedEntry.description ? <div className="text-muted-foreground">{selectedEntry.description}</div> : null}
+              <div dir="ltr" className="font-mono text-muted-foreground">{selectedEntry.command}</div>
+              {selectedEntry.description ? <div dir="auto" className="text-muted-foreground">{selectedEntry.description}</div> : null}
             </div>
           )}
         </div>
@@ -207,7 +227,7 @@ export const TasksSurfaceView: React.FC<TasksSurfaceViewProps> = ({
         <span className="typography-ui-label font-medium text-foreground">{t('tasksView.title')}</span>
         <span className="typography-micro tabular-nums text-muted-foreground">{tasks.length}</span>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto p-2">
+      <ScrollableOverlay outerClassName="min-h-0 flex-1" className="p-2" disableHorizontal>
         {tasks.length === 0 ? (
           <div className="flex h-full items-center justify-center p-6 text-center typography-meta text-muted-foreground">
             {t('tasksView.empty')}
@@ -216,24 +236,7 @@ export const TasksSurfaceView: React.FC<TasksSurfaceViewProps> = ({
           <div className="space-y-1">
             {tasks.map((entry) => {
               const fromSubagent = sessionId !== null && entry.ownerSessionId !== sessionId;
-              if (commandId && !selectedEntry) {
-    return (
-      <div className="flex h-full min-h-0 flex-col bg-background" data-tasks-missing-view={commandId}>
-        <div
-          data-subview-toolbar="tasks"
-          className="flex h-10 shrink-0 items-center gap-2 border-b border-edge-muted bg-background px-2"
-        >
-          {renderBackButton()}
-          <span className="min-w-0 flex-1 truncate typography-ui-label font-medium text-foreground">{t('tasksView.title')}</span>
-        </div>
-        <div className="flex flex-1 items-center justify-center p-6 text-center typography-meta text-muted-foreground">
-          {t('tasksView.empty')}
-        </div>
-      </div>
-    );
-  }
-
-  return (
+              return (
                 <div
                   key={entry.id}
                   data-task-row={entry.id}
@@ -252,29 +255,25 @@ export const TasksSurfaceView: React.FC<TasksSurfaceViewProps> = ({
                       });
                     }}
                   >
-                    <div className="truncate font-mono typography-meta text-foreground">{entry.command}</div>
+                    <div dir="ltr" className="truncate font-mono typography-meta text-foreground">{entry.command}</div>
                     <div className="flex items-center gap-2 typography-micro text-muted-foreground">
                       <span>{fromSubagent ? t('tasksView.source.subagent') : t('tasksView.source.main')}</span>
                       <span className={statusBadgeTone(entry.status)}>{t(`tasksView.${entry.status}`)}</span>
                     </div>
                   </button>
                   {entry.status === 'running' && entry.kind !== 'image' ? (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="xs"
-                      disabled={stoppingIds.has(entry.id)}
-                      onClick={() => void handleStop(entry)}
-                    >
-                      {t('tasksView.stop')}
-                    </Button>
+                    <TaskStopButton
+                      entry={entry}
+                      localStopping={stoppingIds.has(entry.id)}
+                      onStop={(target) => { void handleStop(target); }}
+                    />
                   ) : null}
                 </div>
               );
             })}
           </div>
         )}
-      </div>
+      </ScrollableOverlay>
     </div>
   );
 };

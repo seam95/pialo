@@ -784,9 +784,9 @@ export const TerminalView: React.FC<TerminalViewProps> = ({ visible, directory, 
     const handleCloseTabRef = React.useRef(handleCloseTab);
     handleCloseTabRef.current = handleCloseTab;
     React.useEffect(() => {
-        if (!enableTabs || !isTerminalVisible || !activeTabId) return;
+        if (!enableTabs || !isTerminalVisible || !activeTabId || hideHeaderToolbar) return;
         return registerCloseTabTarget(() => handleCloseTabRef.current(activeTabId), rootRef);
-    }, [activeTabId, enableTabs, isTerminalVisible]);
+    }, [activeTabId, enableTabs, hideHeaderToolbar, isTerminalVisible]);
 
     const handleAttachSelection = useTerminalSelectionForChat({
         rootRef,

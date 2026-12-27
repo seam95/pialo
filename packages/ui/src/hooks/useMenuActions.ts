@@ -4,6 +4,7 @@ import { useSessionUIStore } from '@/sync/session-ui-store';
 import { readOrderedActiveSessions, stepSession } from '@/lib/sessionListOrder';
 import { resolveGlobalSessionDirectory } from '@/stores/useGlobalSessionsStore';
 import { useDirectoryStore } from '@/stores/useDirectoryStore';
+import { resolveEffectiveDirectory } from '@/hooks/useEffectiveDirectory';
 import { useProjectsStore } from '@/stores/useProjectsStore';
 import { normalizeContextPanelDirectoryKey, useUIStore } from '@/stores/useUIStore';
 import { toggleExpandedContextZone } from '@/lib/workspace/toggleExpandedZone';
@@ -212,35 +213,35 @@ export const useMenuActions = (
           break;
 
         case 'toggle-right-sidebar': {
-          const directory = useDirectoryStore.getState().currentDirectory;
+          const directory = resolveEffectiveDirectory() ?? useDirectoryStore.getState().currentDirectory;
           if (!directory) break;
           useUIStore.getState().toggleRightToolsPanel(normalizeContextPanelDirectoryKey(directory));
           break;
         }
 
         case 'open-right-sidebar-git': {
-          const directory = useDirectoryStore.getState().currentDirectory;
+          const directory = resolveEffectiveDirectory() ?? useDirectoryStore.getState().currentDirectory;
           if (!directory) break;
           useUIStore.getState().openContextSurface(normalizeContextPanelDirectoryKey(directory), 'diff');
           break;
         }
 
         case 'open-right-sidebar-files': {
-          const directory = useDirectoryStore.getState().currentDirectory;
+          const directory = resolveEffectiveDirectory() ?? useDirectoryStore.getState().currentDirectory;
           if (!directory) break;
           useUIStore.getState().openContextSurface(normalizeContextPanelDirectoryKey(directory), 'file');
           break;
         }
 
         case 'toggle-terminal': {
-          const directory = useDirectoryStore.getState().currentDirectory;
+          const directory = resolveEffectiveDirectory() ?? useDirectoryStore.getState().currentDirectory;
           if (!directory) break;
           useUIStore.getState().toggleBottomTerminal(normalizeContextPanelDirectoryKey(directory));
           break;
         }
 
         case 'toggle-context-panel-expanded':
-          toggleExpandedContextZone(useDirectoryStore.getState().currentDirectory);
+          toggleExpandedContextZone(resolveEffectiveDirectory() ?? useDirectoryStore.getState().currentDirectory);
           break;
 
         case 'copy': {

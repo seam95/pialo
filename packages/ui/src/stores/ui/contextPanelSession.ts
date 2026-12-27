@@ -143,14 +143,19 @@ export const restoreContextPanelOwnerView = (
       const rememberedTab = remembered.right.activeTabId
         ? zoneTabs.find((tab) => tab.id === remembered.right!.activeTabId) ?? null
         : null;
+      const missingDirectoryTab = Boolean(
+        remembered.right.activeTabId
+        && !rememberedTab
+        && !current.tabs.some((tab) => tab.id === remembered.right!.activeTabId && isSessionTab(tab)),
+      );
       const fallback = pickContextPanelDefaultSessionTab(sessionTabs, 'chat')
         ?? pickContextPanelDefaultSessionTab(sessionTabs, 'subagents');
-      const target = rememberedTab ?? (remembered.right.isOpen ? fallback : null);
+      const target = rememberedTab ?? (remembered.right.isOpen && !missingDirectoryTab ? fallback : null);
       const wantsOpen = remembered.right.isOpen && target !== null;
       next = withZoneView(next, zone, {
         isOpen: wantsOpen,
         expanded: currentView.expanded && wantsOpen,
-        activeTabId: target?.id ?? (fallback?.id ?? null),
+        activeTabId: target?.id ?? (missingDirectoryTab ? null : (fallback?.id ?? null)),
       });
       continue;
     }

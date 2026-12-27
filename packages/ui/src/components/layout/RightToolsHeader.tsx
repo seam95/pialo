@@ -19,7 +19,7 @@ import { copyTextToClipboard } from '@/lib/clipboard';
 import { isBrowserClientRuntime } from '@/lib/desktop';
 import { useI18n } from '@/lib/i18n';
 import { formatShortcutForDisplay, getEffectiveShortcutCombo } from '@/lib/shortcuts';
-import { getRevealLabelKey } from '@/lib/utils';
+import { getRevealLabelKey, cn } from '@/lib/utils';
 import { useUIStore } from '@/stores/useUIStore';
 import { isProtectedContextPanelTab } from '@/stores/ui/contextTabs';
 import type { ContextPanelTab } from '@/stores/ui/types';
@@ -129,7 +129,7 @@ export const RightToolsHeader: React.FC<RightToolsHeaderProps> = ({
             {t('contextPanel.tab.menu.closeToRight')}
           </ContextMenuItem>
           <ContextMenuSeparator />
-          <ContextMenuItem onClick={closeAll} disabled={!hasOthers}>
+          <ContextMenuItem onClick={closeAll} disabled={allIds.length === 0}>
             <Icon name="close-circle" className="me-2 size-4" />
             {t('contextPanel.tab.menu.closeAll')}
           </ContextMenuItem>
@@ -146,7 +146,10 @@ export const RightToolsHeader: React.FC<RightToolsHeaderProps> = ({
   return (
     <header
       data-right-tools-header="true"
-      className="group/panel-header flex h-10 shrink-0 select-none items-stretch border-b border-edge-muted"
+      className={cn(
+        'group/panel-header flex shrink-0 select-none items-stretch border-b border-edge-muted',
+        narrowSingleView ? 'h-[43px]' : 'h-10',
+      )}
     >
       <div className="flex min-w-0 flex-1 items-stretch">
         <SortableTabsStrip
@@ -170,7 +173,10 @@ export const RightToolsHeader: React.FC<RightToolsHeaderProps> = ({
               data-tools-home-add="true"
               onClick={onOpenToolsHome}
               aria-label={t('toolsHome.menu.newTool')}
-              className="h-10 w-8 shrink-0 rounded-none p-0 text-muted-foreground hover:text-foreground"
+              className={cn(
+                'w-8 shrink-0 rounded-none p-0 text-muted-foreground hover:text-foreground',
+                narrowSingleView ? 'h-[43px]' : 'h-10',
+              )}
             >
               <Icon name="add" className="size-4" />
             </Button>
@@ -181,7 +187,7 @@ export const RightToolsHeader: React.FC<RightToolsHeaderProps> = ({
         </Tooltip>
       </div>
 
-      <div className="flex h-10 shrink-0 items-center gap-0.5 self-start px-1">
+      <div className={cn('flex shrink-0 items-center gap-0.5 self-start px-1', narrowSingleView ? 'h-[43px]' : 'h-10')}>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button

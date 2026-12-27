@@ -1,13 +1,17 @@
 import React from 'react';
 import { Icon } from '@/components/icon/Icon';
 import { Button } from '@/components/ui/button';
-import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from '@/components/ui/context-menu';
+import { ContextMenuItem, ContextMenuSeparator } from '@/components/ui/context-menu';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
+import { SortableTabsStrip, type SortableTabsStripItem } from '@/components/ui/sortable-tabs-strip';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { TooltipLabelWithShortcut } from '@/components/ui/action-toolbar';
+import { toast } from '@/components/ui';
+import { TerminalTabRenameDialog } from '@/components/terminal/TerminalTabRenameDialog';
 import { useEffectiveDirectory } from '@/hooks/useEffectiveDirectory';
 import { DockedPanelSurfaceContext } from '@/hooks/usePageColors';
+import { useRuntimeAPIs } from '@/hooks/useRuntimeAPIs';
+import { registerCloseTabTarget } from '@/lib/closeTabTarget';
 import { useI18n } from '@/lib/i18n';
 import { formatShortcutForDisplay, getEffectiveShortcutCombo } from '@/lib/shortcuts';
 import { cn } from '@/lib/utils';
@@ -40,6 +44,7 @@ export const BottomTerminalDock: React.FC<{
   availableHeight?: number | null;
 }> = ({ narrowSingleView = false, availableHeight = null }) => {
   const { t } = useI18n();
+  const { terminal } = useRuntimeAPIs();
   const effectiveDirectory = useEffectiveDirectory() ?? '';
   const directoryKey = React.useMemo(
     () => (effectiveDirectory ? normalizeContextPanelDirectoryKey(effectiveDirectory) : ''),
@@ -60,13 +65,14 @@ export const BottomTerminalDock: React.FC<{
   const dirState = useTerminalStore((state) => (terminalDirectory ? state.getDirectoryState(terminalDirectory) : undefined));
   const createTab = useTerminalStore((state) => state.createTab);
   const setActiveTab = useTerminalStore((state) => state.setActiveTab);
+  const moveTab = useTerminalStore((state) => state.moveTab);
   const closeTab = useTerminalStore((state) => state.closeTab);
   const setTabLabel = useTerminalStore((state) => state.setTabLabel);
   const clearTabBuffer = useTerminalStore((state) => state.clearTabBuffer);
 
   const [previewHeight, setPreviewHeight] = React.useState<number | null>(null);
   const [confirmTabs, setConfirmTabs] = React.useState<TerminalTab[] | null>(null);
-  const [renaming, setRenaming] = React.useState<{ id: string; value: string } | null>(null);
+  const [renamingTabId, setRenamingTabId] = React.useState<string | null>(null);
   const panelRef = React.useRef<HTMLElement | null>(null);
 
   const registerBody = React.useCallback((element: HTMLDivElement | null) => {
@@ -82,44 +88,115 @@ export const BottomTerminalDock: React.FC<{
   const contentShown = useOpenUntilSettled(isOpen);
   const contentHidden = !isZoneExposed(isOpen, settledOpen, 'terminal');
 
-  const tabs = dirState?.tabs ?? [];
+  const tabs = React.useMemo(() => dirState?.tabs ?? [], [dirState?.tabs]);
   const activeTabId = dirState?.activeTabId ?? tabs[0]?.id ?? null;
 
-  const executeCloseTabs = React.useCallback((targets: readonly TerminalTab[]) => {
+  const executeCloseTabs = React.useCallback(async (targets: readonly TerminalTab[]) => {
     if (!terminalDirectory || targets.length === 0) return;
-    const remainingCount = tabs.length - targets.length;
-    for (const tab of targets) closeTab(terminalDirectory, tab.id);
-    if (remainingCount <= 0 && directoryKey) {
+    let shouldCollapse = false;
+    for (const tab of targets) {
+      if (tab.terminalSessionId) {
+        if (tab.lifecycle === 'exited') {
+          void terminal.close(tab.terminalSessionId, terminalDirectory).catch(() => undefined);
+        } else {
+          try {
+            await terminal.close(tab.terminalSessionId, terminalDirectory);
+          } catch (error) {
+            toast.error(error instanceof Error && error.message ? error.message : t('terminalView.error.sessionEnded'));
+            continue;
+          }
+        }
+      }
+      const currentTabs = useTerminalStore.getState().getDirectoryState(terminalDirectory)?.tabs ?? [];
+      if (currentTabs.length === 1 && currentTabs[0]?.id === tab.id) {
+        shouldCollapse = true;
+      }
+      closeTab(terminalDirectory, tab.id);
+    }
+    if (shouldCollapse && directoryKey) {
       toggleBottomTerminal(directoryKey, { open: false });
     }
-  }, [closeTab, directoryKey, tabs.length, terminalDirectory, toggleBottomTerminal]);
+  }, [closeTab, directoryKey, t, terminal, terminalDirectory, toggleBottomTerminal]);
 
   const requestCloseTabs = React.useCallback((targets: readonly TerminalTab[]) => {
     if (targets.length === 0) return;
     const hasActive = targets.some((tab) => ACTIVE_TERMINAL_LIFECYCLES.has(tab.lifecycle));
     if (!hasActive) {
-      executeCloseTabs(targets);
+      void executeCloseTabs(targets);
       return;
     }
     setConfirmTabs([...targets]);
   }, [executeCloseTabs]);
+
+  const activeTab = isOpen && activeTabId ? tabs.find((tab) => tab.id === activeTabId) : undefined;
+  const attachPanel = React.useCallback((node: HTMLElement | null) => {
+    panelRef.current = node;
+    if (!node || !activeTab) return undefined;
+    return registerCloseTabTarget(() => requestCloseTabs([activeTab]), { current: node });
+  }, [activeTab, requestCloseTabs]);
 
   const handleClearActive = () => {
     if (!terminalDirectory || !activeTabId) return;
     clearTabBuffer(terminalDirectory, activeTabId);
   };
 
-  const handleNewTab = () => {
+  const handleNewTab = React.useCallback(() => {
     if (!terminalDirectory) return;
     const id = createTab(terminalDirectory);
     setActiveTab(terminalDirectory, id);
-  };
+  }, [createTab, setActiveTab, terminalDirectory]);
 
+  const tabItems = React.useMemo<SortableTabsStripItem[]>(() => tabs.map((tab) => {
+    const isRunning = ACTIVE_TERMINAL_LIFECYCLES.has(tab.lifecycle);
+    return {
+      id: tab.id,
+      label: tab.label,
+      icon: <Icon name="terminal-box" className="size-3.5 shrink-0" />,
+      title: tab.label,
+      closable: true,
+      closeLabel: t('contextPanel.tab.closeTabAria', { label: tab.label }),
+      accessory: isRunning ? <span className="ms-1 size-1.5 shrink-0 rounded-full bg-[var(--status-info)]" aria-hidden /> : undefined,
+    };
+  }), [t, tabs]);
+
+  const renderTabContextMenu = React.useCallback(
+    ({ id }: { id: string; index: number; allIds: string[]; close: () => void }): React.ReactNode => {
+      const targetTab = tabs.find((tab) => tab.id === id);
+      if (!targetTab) return null;
+      return (
+        <>
+          <ContextMenuItem onSelect={handleNewTab}>
+            <Icon name="add" className="me-2 size-4" />
+            {t('bottomTerminal.new')}
+          </ContextMenuItem>
+          <ContextMenuItem onSelect={() => setRenamingTabId(targetTab.id)}>
+            <Icon name="edit" className="me-2 size-4" />
+            {t('terminalView.tabs.menu.rename')}
+          </ContextMenuItem>
+          <ContextMenuSeparator />
+          <ContextMenuItem onSelect={() => requestCloseTabs([targetTab])}>
+            <Icon name="close" className="me-2 size-4" />
+            {t('contextPanel.tab.menu.close')}
+          </ContextMenuItem>
+          <ContextMenuItem
+            disabled={tabs.length <= 1}
+            onSelect={() => requestCloseTabs(tabs.filter((other) => other.id !== targetTab.id))}
+          >
+            <Icon name="expand-horizontal" className="me-2 size-4" />
+            {t('bottomTerminal.closeOthers')}
+          </ContextMenuItem>
+        </>
+      );
+    },
+    [handleNewTab, requestCloseTabs, t, tabs],
+  );
+
+  const renamingTab = renamingTabId ? tabs.find((tab) => tab.id === renamingTabId) : undefined;
   const expandShortcut = formatShortcutForDisplay(getEffectiveShortcutCombo('toggle_context_panel_expanded', shortcutOverrides), '');
 
   return (
     <aside
-      ref={panelRef}
+      ref={attachPanel}
       data-context-panel="true"
       data-context-zone="bottom"
       data-context-panel-open={isOpen ? 'true' : 'false'}
@@ -152,72 +229,25 @@ export const BottomTerminalDock: React.FC<{
         <header
           data-bottom-terminal-header="true"
           className={cn(
-            'flex shrink-0 select-none items-center justify-between gap-2 border-b border-edge-muted px-2',
+            'flex shrink-0 select-none items-stretch justify-between gap-2 border-b border-edge-muted',
             narrowSingleView ? 'h-[43px]' : 'h-10',
           )}
         >
-          <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
-            {tabs.map((tab) => {
-              const active = tab.id === activeTabId;
-              const isRunning = ACTIVE_TERMINAL_LIFECYCLES.has(tab.lifecycle);
-              return (
-                <ContextMenu key={tab.id}>
-                  <ContextMenuTrigger
-                    render={(
-                      <div
-                        data-bottom-terminal-tab={tab.id}
-                        className={cn(
-                          'group/term-tab flex h-7 max-w-44 shrink-0 items-center gap-1.5 rounded-md px-2 text-[0.75rem] transition-colors',
-                          active
-                            ? 'bg-interactive-selection text-interactive-selection-foreground'
-                            : 'text-muted-foreground hover:bg-interactive-hover/60 hover:text-foreground',
-                        )}
-                      />
-                    )}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => { if (terminalDirectory) setActiveTab(terminalDirectory, tab.id); }}
-                      className="flex min-w-0 flex-1 items-center gap-1.5 text-start"
-                    >
-                      <Icon name="terminal-box" className="size-3.5 shrink-0" />
-                      <span className="truncate">{tab.label}</span>
-                      {isRunning ? <span className="size-1.5 shrink-0 rounded-full bg-[var(--status-info)]" aria-hidden /> : null}
-                    </button>
-                    <button
-                      type="button"
-                      aria-label={t('contextPanel.tab.closeTabAria', { label: tab.label })}
-                      onClick={() => requestCloseTabs([tab])}
-                      className="rounded p-0.5 opacity-60 hover:bg-interactive-hover hover:opacity-100"
-                    >
-                      <Icon name="close" className="size-3" />
-                    </button>
-                  </ContextMenuTrigger>
-                  <ContextMenuContent data-bottom-terminal-menu="true">
-                    <ContextMenuItem onSelect={handleNewTab}>
-                      <Icon name="add" className="me-2 size-4" />
-                      {t('bottomTerminal.new')}
-                    </ContextMenuItem>
-                    <ContextMenuItem onSelect={() => setRenaming({ id: tab.id, value: tab.label })}>
-                      <Icon name="edit" className="me-2 size-4" />
-                      {t('terminalView.tabs.menu.rename')}
-                    </ContextMenuItem>
-                    <ContextMenuSeparator />
-                    <ContextMenuItem onSelect={() => requestCloseTabs([tab])}>
-                      <Icon name="close" className="me-2 size-4" />
-                      {t('contextPanel.tab.menu.close')}
-                    </ContextMenuItem>
-                    <ContextMenuItem
-                      disabled={tabs.length <= 1}
-                      onSelect={() => requestCloseTabs(tabs.filter((other) => other.id !== tab.id))}
-                    >
-                      <Icon name="expand-horizontal" className="me-2 size-4" />
-                      {t('bottomTerminal.closeOthers')}
-                    </ContextMenuItem>
-                  </ContextMenuContent>
-                </ContextMenu>
-              );
-            })}
+          <div className="flex min-w-0 flex-1 items-stretch">
+            <SortableTabsStrip
+              items={tabItems}
+              activeId={activeTabId}
+              onSelect={(tabId) => { if (terminalDirectory) setActiveTab(terminalDirectory, tabId); }}
+              onClose={(tabId) => {
+                const tab = tabs.find((entry) => entry.id === tabId);
+                if (tab) requestCloseTabs([tab]);
+              }}
+              onReorder={(activeId, overId) => { if (terminalDirectory) moveTab(terminalDirectory, activeId, overId); }}
+              layoutMode="scrollable"
+              scrollWithWheel
+              variant="default"
+              tabContextMenu={renderTabContextMenu}
+            />
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button
@@ -227,7 +257,10 @@ export const BottomTerminalDock: React.FC<{
                   data-bottom-terminal-new="true"
                   onClick={handleNewTab}
                   aria-label={t('bottomTerminal.new')}
-                  className="h-7 w-7 shrink-0 p-0 text-muted-foreground hover:text-foreground"
+                  className={cn(
+                    'w-8 shrink-0 rounded-none p-0 text-muted-foreground hover:text-foreground',
+                    narrowSingleView ? 'h-[43px]' : 'h-10',
+                  )}
                 >
                   <Icon name="add" className="size-4" />
                 </Button>
@@ -236,7 +269,7 @@ export const BottomTerminalDock: React.FC<{
             </Tooltip>
           </div>
 
-          <div className="flex shrink-0 items-center gap-1">
+          <div className="flex shrink-0 items-center gap-1 pe-2">
             <span
               data-bottom-terminal-summary="true"
               className="hidden items-center gap-1.5 px-1.5 typography-micro text-muted-foreground @[570px]/bottom-terminal:flex"
@@ -325,7 +358,7 @@ export const BottomTerminalDock: React.FC<{
               onClick={() => {
                 const targets = confirmTabs ?? [];
                 setConfirmTabs(null);
-                executeCloseTabs(targets);
+                void executeCloseTabs(targets);
               }}
             >
               {t('guardedClose.confirm')}
@@ -334,41 +367,13 @@ export const BottomTerminalDock: React.FC<{
         </DialogContent>
       </Dialog>
 
-      <Dialog open={renaming !== null} onOpenChange={(open) => { if (!open) setRenaming(null); }}>
-        <DialogContent className="max-w-sm">
-          <DialogHeader>
-            <DialogTitle>{t('terminalView.tabs.renameDialog.title')}</DialogTitle>
-          </DialogHeader>
-          <Input
-            autoFocus
-            value={renaming?.value ?? ''}
-            onChange={(event) => setRenaming((prev) => (prev ? { ...prev, value: event.target.value } : null))}
-            onKeyDown={(event) => {
-              if (event.nativeEvent.isComposing) return;
-              if (event.key === 'Enter' && renaming && terminalDirectory && renaming.value.trim()) {
-                setTabLabel(terminalDirectory, renaming.id, renaming.value.trim());
-                setRenaming(null);
-              }
-            }}
-          />
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setRenaming(null)}>
-              {t('guardedClose.cancel')}
-            </Button>
-            <Button
-              type="button"
-              onClick={() => {
-                if (renaming && terminalDirectory && renaming.value.trim()) {
-                  setTabLabel(terminalDirectory, renaming.id, renaming.value.trim());
-                }
-                setRenaming(null);
-              }}
-            >
-              {t('terminalView.tabs.renameDialog.save')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <TerminalTabRenameDialog
+        currentLabel={renamingTab?.label ?? null}
+        onRename={(label) => {
+          if (renamingTabId && terminalDirectory) setTabLabel(terminalDirectory, renamingTabId, label);
+        }}
+        onClose={() => setRenamingTabId(null)}
+      />
     </aside>
   );
 };

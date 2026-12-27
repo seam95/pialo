@@ -30,18 +30,32 @@ for (const [name, value] of Object.entries({
 const { createRoot } = await import('react-dom/client');
 const { I18nProvider } = await import('@/lib/i18n');
 const { TooltipProvider } = await import('@/components/ui/tooltip');
+const { SyncRuntimeContext } = await import('@/sync/sync-runtime-context');
+const { ChildStoreManager } = await import('@/sync/child-store');
+const { setSyncRefs } = await import('@/sync/sync-refs');
 const { keepFileDraft, useFileDraftsStore } = await import('@/lib/fileDrafts');
 const { useBtwStore } = await import('@/stores/useBtwStore');
 const { useFileSearchStore } = await import('@/stores/useFileSearchStore');
 const { useUIStore } = await import('@/stores/useUIStore');
 const { useSessionUIStore } = await import('@/sync/session-ui-store');
 const { useGlobalSessionsStore } = await import('@/stores/useGlobalSessionsStore');
-const btwModule = await import('@/components/chat/btw/closeBtwTab');
+const { piClient } = await import('@/lib/pi/client');
+const { btwPendingComposerKey } = await import('@/lib/btw');
+const { createChatDraftIdentity, writeChatDraft } = await import('@/lib/chatDraftPersistence');
+const { getRuntimeKey } = await import('@/lib/runtime-switch');
 const { ToolsHomeView } = await import('./tools-home/ToolsHomeView');
 const { useGuardedTabClose } = await import('./useGuardedTabClose');
 const { QuickOpenFileDialog } = await import('./QuickOpenFileDialog');
 
 const DIR = '/repo/tools-test';
+const childStores = new ChildStoreManager();
+setSyncRefs({}, childStores, DIR);
+// SAFETY: ToolsHomeView only reads runtimeKey and childStores via useSessionMessagesSelector in this unit test.
+const syncRuntime: React.ComponentProps<typeof SyncRuntimeContext.Provider>['value'] = {
+  childStores,
+  runtimeKey: 'test',
+  currentDirectory: { get: () => DIR, subscribe: () => () => {} },
+} as never;
 
 const EMPTY_TABS: readonly import('@/stores/ui/types').ContextPanelTab[] = [];
 
@@ -100,11 +114,13 @@ describe('ToolsHomeView, QuickOpenFileDialog & useGuardedTabClose', () => {
     Object.defineProperty(window, 'innerHeight', { configurable: true, value: 800 });
     await act(async () => {
       root.render(
-        <I18nProvider>
-          <TooltipProvider>
-            <ToolsHomeView directoryKey={DIR} effectiveDirectory={DIR} visible openTabs={[]} tabLabels={new Map()} />
-          </TooltipProvider>
-        </I18nProvider>,
+        <SyncRuntimeContext.Provider value={syncRuntime}>
+          <I18nProvider>
+            <TooltipProvider>
+              <ToolsHomeView directoryKey={DIR} effectiveDirectory={DIR} visible openTabs={[]} tabLabels={new Map()} />
+            </TooltipProvider>
+          </I18nProvider>
+        </SyncRuntimeContext.Provider>,
       );
     });
 
@@ -145,16 +161,24 @@ describe('ToolsHomeView, QuickOpenFileDialog & useGuardedTabClose', () => {
     expect(useUIStore.getState().contextPanelByDirectory[DIR]?.tabs.some((tab) => tab.targetPath === `${DIR}/a.ts`)).toBe(true);
   });
 
-  test('batches unsaved file and active btw confirmation once, keeping btw tab when closeBtwTab fails', async () => {
+  test('batches unsaved file and active btw confirmation once, keeping btw tab when remote delete fails', async () => {
     const filePath = `${DIR}/dirty.ts`;
     const fileTabId = `file:${filePath}`;
     const btwTabId = 'chat:btw:ses_1';
     useUIStore.getState().openContextFile(DIR, filePath);
     useUIStore.getState().openContextPanelTab(DIR, { mode: 'chat', dedupeKey: 'btw:ses_1', ownerSessionId: 'ses_1' });
     keepFileDraft(filePath, { draft: 'unsaved', lineEnding: '\n' });
-    useBtwStore.setState({ byParent: { ses_1: { creating: true } } });
+    const childStore = childStores.ensureChild(DIR, { bootstrap: false });
+    childStore.setState((state) => ({
+      ...state,
+      // SAFETY: minimal session record in child store so getBtwSessionID finds the linked fork.
+      session: [{ id: 'ses_1', directory: DIR, title: 'Main', metadata: { pialo: { btwSessionID: 'btw_1' } } } as never],
+    }));
+    const pendingIdentity = createChatDraftIdentity(getRuntimeKey(), DIR, btwPendingComposerKey('ses_1'));
+    writeChatDraft(pendingIdentity, 'draft question', []);
+    useBtwStore.setState({ byParent: { ses_1: { creating: true, replacing: true } } });
 
-    const closeSpy = spyOn(btwModule, 'closeBtwTab').mockResolvedValue(false);
+    const deleteSpy = spyOn(piClient, 'deleteSession').mockRejectedValue(new Error('network down'));
     try {
       await act(async () => {
         root.render(
@@ -169,33 +193,56 @@ describe('ToolsHomeView, QuickOpenFileDialog & useGuardedTabClose', () => {
       const dialogs = document.querySelectorAll('[data-guarded-close-dialog="true"]');
       expect(dialogs).toHaveLength(1);
       expect(dialogs[0]?.textContent).toContain('1 file');
-      expect(dialogs[0]?.textContent).toContain('1 side conversation');
+      expect(dialogs[0]?.textContent).not.toContain('file(s)');
+      expect(dialogs[0]?.textContent).toContain('1 side conversation branch');
+      expect(dialogs[0]?.textContent).not.toContain('branch(es)');
 
       const confirmBtn = [...dialogs[0]!.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.includes('Close anyway'));
       await act(async () => {
         confirmBtn?.click();
         await Promise.resolve();
+        await Promise.resolve();
       });
 
-      expect(closeSpy).toHaveBeenCalledTimes(1);
       const remaining = useUIStore.getState().contextPanelByDirectory[DIR]?.tabs.map((t) => t.id) ?? [];
       expect(remaining).not.toContain(fileTabId);
       expect(remaining).toContain(btwTabId);
     } finally {
-      closeSpy.mockRestore();
+      deleteSpy.mockRestore();
     }
+  });
+
+  test('guards unsent btw composer draft even before fork creation', async () => {
+    const btwTabId = 'chat:btw:ses_1';
+    useUIStore.getState().openContextPanelTab(DIR, { mode: 'chat', dedupeKey: 'btw:ses_1', ownerSessionId: 'ses_1' });
+    const pendingIdentity = createChatDraftIdentity(getRuntimeKey(), DIR, btwPendingComposerKey('ses_1'));
+    writeChatDraft(pendingIdentity, 'unsent question', []);
+
+    await act(async () => {
+      root.render(
+        <I18nProvider>
+          <GuardHarness ids={[btwTabId]} />
+        </I18nProvider>,
+      );
+    });
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-close-btn="true"]')?.click();
+    });
+    expect(document.querySelector('[data-guarded-close-dialog="true"]')).not.toBeNull();
   });
 
   test('renders QuickOpenFileDialog and ToolsHomeView safely when recentFilesByDirectory has no entry for current directory', async () => {
     useUIStore.setState({ recentFilesByDirectory: {} });
     await act(async () => {
       root.render(
-        <I18nProvider>
-          <TooltipProvider>
-            <QuickOpenFileDialog directory="/repo/missing-recent" />
-            <ToolsHomeView directoryKey="/repo/missing-recent" effectiveDirectory="/repo/missing-recent" visible openTabs={[]} tabLabels={new Map()} />
-          </TooltipProvider>
-        </I18nProvider>,
+        <SyncRuntimeContext.Provider value={syncRuntime}>
+          <I18nProvider>
+            <TooltipProvider>
+              <QuickOpenFileDialog directory="/repo/missing-recent" />
+              <ToolsHomeView directoryKey="/repo/missing-recent" effectiveDirectory="/repo/missing-recent" visible openTabs={[]} tabLabels={new Map()} />
+            </TooltipProvider>
+          </I18nProvider>
+        </SyncRuntimeContext.Provider>,
       );
     });
     expect(host.querySelector('[data-tools-home="true"]')).not.toBeNull();

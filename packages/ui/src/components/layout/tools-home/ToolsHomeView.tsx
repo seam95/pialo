@@ -1,4 +1,5 @@
 import React from 'react';
+import type { WirePackageEntry } from '@pialo/contracts';
 import { Icon } from '@/components/icon/Icon';
 import type { IconName } from '@/components/icon/icons';
 import { FileTypeIcon } from '@/components/icons/FileTypeIcon';
@@ -6,8 +7,12 @@ import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { getDropdownNavigationKey } from '@/components/ui/dropdown-navigation';
 import { Input } from '@/components/ui/input';
+import { ScrollableOverlay } from '@/components/ui/ScrollableOverlay';
+import { sumGitDiffStats } from '@/lib/gitDiffStats';
+import { useEnsureGitRepoStatus } from '@/hooks/useEnsureGitRepoStatus';
 import { usePiSubagents } from '@/hooks/usePiSubagents';
 import { useI18n } from '@/lib/i18n';
+import { piClient } from '@/lib/pi/client';
 import { formatShortcutForDisplay, getEffectiveShortcutCombo } from '@/lib/shortcuts';
 import { visibleToolsHomeSurfaces } from '@/lib/surfaces/registry';
 import { cn } from '@/lib/utils';
@@ -18,7 +23,8 @@ import { useUIStore } from '@/stores/useUIStore';
 import { useBackgroundImagesStore } from '@/sync/background-images';
 import { sessionTreeBackgroundTasks, useBackgroundShellsStore } from '@/sync/background-shells';
 import { useSessionUIStore } from '@/sync/session-ui-store';
-import { getSyncChildStores } from '@/sync/sync-refs';
+import { useSessionMessagesSelector } from '@/sync/sync-context';
+import { RuntimeAPIContext } from '@/contexts/runtimeAPIContext';
 import { buildToolsHomeSections, type ToolsHomeItem, type ToolsHomeTaskEntry, type ToolsHomeToolEntry } from './toolsHomeModel';
 import type { ContextPanelTab } from '@/stores/ui/types';
 
@@ -28,19 +34,6 @@ type ToolsHomeViewProps = {
   visible: boolean;
   openTabs: readonly ContextPanelTab[];
   tabLabels: ReadonlyMap<string, string>;
-};
-
-const readDiffBadge = (directoryKey: string): string | undefined => {
-  const status = useGitStore.getState().directories.get(directoryKey)?.status;
-  const stats = status?.diffStats;
-  if (!stats) return undefined;
-  let added = 0;
-  let removed = 0;
-  for (const entry of [...Object.values(stats.staged ?? {}), ...Object.values(stats.working ?? {})]) {
-    added += entry?.insertions ?? 0;
-    removed += entry?.deletions ?? 0;
-  }
-  return added > 0 || removed > 0 ? `+${added} -${removed}` : undefined;
 };
 
 const EMPTY_RECENT_FILES: readonly string[] = [];
@@ -53,10 +46,19 @@ export const ToolsHomeView: React.FC<ToolsHomeViewProps> = ({
   tabLabels,
 }) => {
   const { t } = useI18n();
+  const runtimeAPIs = React.useContext(RuntimeAPIContext);
   const inputRef = React.useRef<HTMLInputElement | null>(null);
+  const itemRefs = React.useRef<Map<number, HTMLButtonElement>>(new Map());
+  const pluginsRequestRef = React.useRef(0);
   const [query, setQuery] = React.useState('');
   const [activeIndex, setActiveIndex] = React.useState(0);
   const [fileHits, setFileHits] = React.useState<string[]>([]);
+  const [pluginsOpen, setPluginsOpen] = React.useState(false);
+  const [pluginsState, setPluginsState] = React.useState<{
+    loading: boolean;
+    error: boolean;
+    packages: WirePackageEntry[];
+  }>({ loading: false, error: false, packages: [] });
   const [viewportTall, setViewportTall] = React.useState(() => (globalThis.innerHeight ? globalThis.innerHeight > 650 : true));
 
   const currentSessionId = useSessionUIStore((state) => state.currentSessionId);
@@ -74,6 +76,22 @@ export const ToolsHomeView: React.FC<ToolsHomeViewProps> = ({
   const openSettingsAt = useUIStore((state) => state.openSettingsAt);
   const searchFiles = useFileSearchStore((state) => state.searchFiles);
 
+  const isGitRepoRaw = useGitStore(React.useCallback(
+    (state) => (directoryKey ? state.directories.get(directoryKey)?.isGitRepo ?? null : null),
+    [directoryKey],
+  ));
+  const diffStats = useGitStore(React.useCallback(
+    (state) => (directoryKey ? state.directories.get(directoryKey)?.status?.diffStats ?? null : null),
+    [directoryKey],
+  ));
+  useEnsureGitRepoStatus(visible, directoryKey || null, isGitRepoRaw, runtimeAPIs?.git);
+
+  const diffBadge = React.useMemo(() => {
+    if (!diffStats) return undefined;
+    const { additions, deletions } = sumGitDiffStats(diffStats);
+    return additions > 0 || deletions > 0 ? `+${additions} -${deletions}` : undefined;
+  }, [diffStats]);
+
   const runningById = useBackgroundShellsStore((state) => state.byId);
   const endedById = useBackgroundShellsStore((state) => state.ended);
   const imagesById = useBackgroundImagesStore((state) => state.byId);
@@ -84,25 +102,10 @@ export const ToolsHomeView: React.FC<ToolsHomeViewProps> = ({
     [currentSessionId, entityById],
   );
 
-  const hasMessages = React.useSyncExternalStore(
-    React.useCallback((onStoreChange: () => void) => {
-      if (!effectiveDirectory) return () => undefined;
-      try {
-        const store = getSyncChildStores().getChild(effectiveDirectory);
-        return store ? store.subscribe(onStoreChange) : () => undefined;
-      } catch {
-        return () => undefined;
-      }
-    }, [effectiveDirectory]),
-    React.useCallback(() => {
-      if (!currentSessionId || !effectiveDirectory) return false;
-      try {
-        return (getSyncChildStores().getChild(effectiveDirectory)?.getState().message[currentSessionId]?.length ?? 0) > 0;
-      } catch {
-        return false;
-      }
-    }, [currentSessionId, effectiveDirectory]),
-    () => false,
+  const hasMessages = useSessionMessagesSelector(
+    currentSessionId ?? '',
+    effectiveDirectory || undefined,
+    (messages) => messages.length > 0,
   );
 
   const tasks = React.useMemo<ToolsHomeTaskEntry[]>(() => {
@@ -128,7 +131,6 @@ export const ToolsHomeView: React.FC<ToolsHomeViewProps> = ({
       chat: hasMessages,
       subagents: piSubagents.subagents.length > 0 || hasChildSessions,
     });
-    const diffBadge = directoryKey ? readDiffBadge(directoryKey) : undefined;
     return surfaces.map((surface) => {
       const badge = surface.id === 'diff'
         ? diffBadge
@@ -148,12 +150,31 @@ export const ToolsHomeView: React.FC<ToolsHomeViewProps> = ({
         mode: surface.mode,
       };
     });
-  }, [directoryKey, hasChildSessions, hasMessages, openTabs, piSubagents.subagents.length, shortcutOverrides, t]);
+  }, [diffBadge, hasChildSessions, hasMessages, openTabs, piSubagents.subagents.length, shortcutOverrides, t]);
+
+  const openPluginsView = () => {
+    const requestId = ++pluginsRequestRef.current;
+    setPluginsOpen(true);
+    setPluginsState({ loading: true, error: false, packages: [] });
+    void piClient.listPackages(effectiveDirectory || null)
+      .then((catalog) => {
+        if (pluginsRequestRef.current === requestId) {
+          setPluginsState({ loading: false, error: false, packages: catalog.packages });
+        }
+      })
+      .catch(() => {
+        if (pluginsRequestRef.current === requestId) {
+          setPluginsState({ loading: false, error: true, packages: [] });
+        }
+      });
+  };
 
   React.useEffect(() => {
     if (!visible) return;
+    pluginsRequestRef.current += 1;
     setQuery('');
     setActiveIndex(0);
+    setPluginsOpen(false);
     window.requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true }));
   }, [visible]);
 
@@ -161,6 +182,11 @@ export const ToolsHomeView: React.FC<ToolsHomeViewProps> = ({
     const onResize = () => setViewportTall(window.innerHeight > 650);
     const onFocus = () => { inputRef.current?.focus({ preventScroll: true }); };
     const onEscape = (event: Event) => {
+      if (pluginsOpen) {
+        event.preventDefault();
+        setPluginsOpen(false);
+        return;
+      }
       if (query.length > 0) {
         event.preventDefault();
         setQuery('');
@@ -175,7 +201,7 @@ export const ToolsHomeView: React.FC<ToolsHomeViewProps> = ({
       window.removeEventListener('pialo:tools-home-focus', onFocus);
       window.removeEventListener('pialo:tools-home-escape', onEscape);
     };
-  }, [query]);
+  }, [pluginsOpen, query]);
 
   React.useEffect(() => {
     const trimmed = query.trim();
@@ -230,7 +256,7 @@ export const ToolsHomeView: React.FC<ToolsHomeViewProps> = ({
       return;
     }
     if (item.tool.target === 'settings-plugins') {
-      openSettingsAt('plugins');
+      openPluginsView();
       return;
     }
     // SAFETY: tool entries come from visibleToolsHomeSurfaces where non-bottom/non-settings targets are valid ContextPanelModes.
@@ -242,7 +268,11 @@ export const ToolsHomeView: React.FC<ToolsHomeViewProps> = ({
     const nav = getDropdownNavigationKey(event.nativeEvent) ?? (event.key === 'ArrowDown' || event.key === 'ArrowUp' ? event.key : null);
     if (nav && sections.flatItems.length > 0) {
       event.preventDefault();
-      setActiveIndex((prev) => (nav === 'ArrowDown' ? (prev + 1) % sections.flatItems.length : (prev - 1 + sections.flatItems.length) % sections.flatItems.length));
+      setActiveIndex((prev) => {
+        const next = nav === 'ArrowDown' ? (prev + 1) % sections.flatItems.length : (prev - 1 + sections.flatItems.length) % sections.flatItems.length;
+        itemRefs.current.get(next)?.scrollIntoView?.({ block: 'nearest' });
+        return next;
+      });
       return;
     }
     if (event.key === 'Enter' && sections.flatItems[activeIndex]) {
@@ -250,6 +280,40 @@ export const ToolsHomeView: React.FC<ToolsHomeViewProps> = ({
       activateItem(sections.flatItems[activeIndex]);
     }
   };
+
+  if (pluginsOpen) {
+    return (
+      <div className="flex h-full min-h-0 flex-col bg-background" data-tools-home-plugins="true">
+        <div className="flex h-10 shrink-0 items-center gap-2 border-b border-edge-muted px-2">
+          <Button type="button" variant="ghost" size="sm" className="h-7 w-7 shrink-0 p-0" aria-label={t('toolsHome.title')} onClick={() => setPluginsOpen(false)}>
+            <Icon name="arrow-left" className="size-3.5" />
+          </Button>
+          <span className="min-w-0 flex-1 truncate typography-ui-label font-medium text-foreground">{t('toolsHome.tool.plugins')}</span>
+          <Button type="button" variant="outline" size="xs" onClick={() => openSettingsAt('plugins')}>
+            {t('toolsHome.plugins.manage')}
+          </Button>
+        </div>
+        <ScrollableOverlay outerClassName="min-h-0 flex-1" className="p-2" disableHorizontal>
+          {pluginsState.loading ? (
+            <div className="px-2 py-6 text-center typography-meta text-muted-foreground">{t('common.loading')}</div>
+          ) : pluginsState.error ? (
+            <div className="px-2 py-6 text-center typography-meta text-[var(--status-error-text)]">{t('toolsHome.plugins.loadFailed')}</div>
+          ) : pluginsState.packages.length === 0 ? (
+            <div className="px-2 py-6 text-center typography-meta text-muted-foreground">{t('toolsHome.plugins.empty')}</div>
+          ) : (
+            <div className="space-y-1">
+              {pluginsState.packages.map((pkg) => (
+                <div key={`${pkg.scope}:${pkg.source}`} className="flex items-center justify-between gap-2 rounded-md border border-border/50 px-2.5 py-2 typography-meta">
+                  <span dir="ltr" className="min-w-0 flex-1 truncate font-mono text-foreground">{pkg.source}</span>
+                  <span className="shrink-0 typography-micro text-muted-foreground">{t(pkg.enabled ? 'toolsHome.plugins.enabled' : 'toolsHome.plugins.disabled')}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </ScrollableOverlay>
+      </div>
+    );
+  }
 
   const groupLabel = (id: 'openTabs' | 'tools' | 'files' | 'tasks' | 'recent') => t(`toolsHome.group.${id}`);
   let flatCursor = 0;
@@ -290,7 +354,7 @@ export const ToolsHomeView: React.FC<ToolsHomeViewProps> = ({
         </DropdownMenu>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
+      <ScrollableOverlay outerClassName="min-h-0 flex-1" className="px-2 py-2" disableHorizontal>
         {sections.mode === 'search' && sections.flatItems.length === 0 ? (
           <div className="flex flex-col items-center justify-center gap-2 py-12 text-center">
             <span className="typography-meta text-muted-foreground">{t('toolsHome.noMatches')}</span>
@@ -327,6 +391,10 @@ export const ToolsHomeView: React.FC<ToolsHomeViewProps> = ({
                       return (
                         <button
                           key={item.key}
+                          ref={(node) => {
+                            if (node) itemRefs.current.set(idx, node);
+                            else itemRefs.current.delete(idx);
+                          }}
                           type="button"
                           onMouseEnter={() => setActiveIndex(idx)}
                           onClick={() => activateItem(item)}
@@ -344,11 +412,14 @@ export const ToolsHomeView: React.FC<ToolsHomeViewProps> = ({
                           ) : (
                             <Icon name="file-text" className="size-4 shrink-0 text-muted-foreground" />
                           )}
-                          <span className="min-w-0 flex-1 truncate text-foreground">
+                          <span
+                            dir={item.kind === 'task' || item.kind === 'file' ? 'ltr' : 'auto'}
+                            className={cn('min-w-0 flex-1 truncate text-foreground', item.kind === 'task' && 'font-mono')}
+                          >
                             {item.kind === 'tool' ? item.tool.label : item.kind === 'task' ? item.task.command : item.label}
                           </span>
                           {item.kind === 'tool' && item.tool.badge ? (
-                            <span className="shrink-0 typography-micro text-muted-foreground">{item.tool.badge}</span>
+                            <span dir="ltr" className="shrink-0 typography-micro text-muted-foreground">{item.tool.badge}</span>
                           ) : item.kind === 'task' ? (
                             <span className="shrink-0 typography-micro text-muted-foreground">{t(`tasksView.${item.task.status}`)}</span>
                           ) : null}
@@ -361,7 +432,7 @@ export const ToolsHomeView: React.FC<ToolsHomeViewProps> = ({
             })}
           </div>
         )}
-      </div>
+      </ScrollableOverlay>
 
       {viewportTall ? (
         <div className="shrink-0 border-t border-edge-muted px-3 py-1.5 typography-micro text-muted-foreground" data-tools-home-hints="true">

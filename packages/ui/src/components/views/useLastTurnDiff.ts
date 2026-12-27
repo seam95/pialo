@@ -4,7 +4,8 @@ import type { ChatMessageEntry } from '@/components/chat/lib/turns/types';
 import { useI18n } from '@/lib/i18n';
 import { piClient } from '@/lib/pi/client';
 import type { Message } from '@/lib/pi/model';
-import { useSessionMessageRecords, useSessionMessagesSelector, useSessionStatus } from '@/sync/sync-context';
+import { useDirectorySync, useSessionMessageRecords, useSessionMessagesSelector, useSessionStatus } from '@/sync/sync-context';
+import type { State } from '@/sync/types';
 import type { TurnSnapshotDiff } from './turnSnapshotDiff';
 
 const EMPTY_DIFFS: TurnSnapshotDiff[] = [];
@@ -74,6 +75,10 @@ export function useLastTurnDiff(
     { enabled, live, turnId = null }: { enabled: boolean; live: boolean; turnId?: string | null },
 ): LastTurnDiff {
     const { t } = useI18n();
+    const messagesLoaded = useDirectorySync(
+        React.useCallback((state: State) => Boolean(sessionId && sessionId in state.message), [sessionId]),
+        directory,
+    );
     const transcriptKey = useSessionMessagesSelector(enabled ? sessionId ?? '' : '', directory, selectTranscriptKey);
     const records = useSessionMessageRecords(enabled ? sessionId ?? '' : '', directory, { enabled: Boolean(enabled && sessionId) });
     const statusType = useSessionStatus(enabled ? sessionId ?? '' : '', directory)?.type;
@@ -89,7 +94,8 @@ export function useLastTurnDiff(
         [directory, selectedTurn.messages, selectedTurn.resolvedTurnId],
     );
 
-    const shouldQueryHostLatest = Boolean(enabled && sessionId && selectedTurn.isLatestTurn && (!running || live));
+    const waitingForMessages = Boolean(enabled && sessionId && !messagesLoaded && turnId);
+    const shouldQueryHostLatest = Boolean(enabled && sessionId && !waitingForMessages && selectedTurn.isLatestTurn && (!running || live));
     const [result, setResult] = React.useState<{ sessionId: string; directory: string | undefined; readKey: string; diffs: TurnSnapshotDiff[] } | null>(null);
     const [failure, setFailure] = React.useState<{ sessionId: string; message: string } | null>(null);
     const [attempt, nextAttempt] = React.useReducer((value: number) => value + 1, 0);
@@ -130,6 +136,18 @@ export function useLastTurnDiff(
         };
     }, [directory, readKey, sessionId, shouldQueryHostLatest, t]);
 
+    if (waitingForMessages) {
+        return {
+            diffs: EMPTY_DIFFS,
+            unverifiedFiles: EMPTY_FILES,
+            count: null,
+            loaded: false,
+            settled: false,
+            error: null,
+            retry,
+        };
+    }
+
     if (!selectedTurn.isLatestTurn) {
         return {
             diffs: fallbackExtraction.diffs,
@@ -143,17 +161,20 @@ export function useLastTurnDiff(
     }
 
     const own = result && result.sessionId === sessionId && result.directory === directory ? result : null;
-    const hostDiffs = own?.diffs ?? EMPTY_DIFFS;
-    const useFallback = hostDiffs.length === 0 && (fallbackExtraction.diffs.length > 0 || fallbackExtraction.unverifiedFiles.length > 0);
-    const diffs = useFallback ? fallbackExtraction.diffs : hostDiffs;
+    const ownFailure = failure && failure.sessionId === sessionId ? failure.message : null;
+    const hostSettledEmpty = own !== null && own.diffs.length === 0;
+    const hostFailed = own === null && ownFailure !== null;
+    const useFallback = (hostSettledEmpty || (hostFailed && fallbackExtraction.diffs.length > 0))
+        && (fallbackExtraction.diffs.length > 0 || fallbackExtraction.unverifiedFiles.length > 0);
+    const diffs = useFallback ? fallbackExtraction.diffs : (own?.diffs ?? EMPTY_DIFFS);
     const unverifiedFiles = useFallback ? fallbackExtraction.unverifiedFiles : EMPTY_FILES;
-    const error = !useFallback && failure && failure.sessionId === sessionId ? failure.message : null;
+    const error = hostFailed && fallbackExtraction.diffs.length === 0 ? ownFailure : null;
     return {
         diffs,
         unverifiedFiles,
         count: (own && !waiting) || useFallback ? diffs.length : null,
-        loaded: own !== null || useFallback,
-        settled: (own !== null && own.readKey === readKey) || useFallback,
+        loaded: own !== null || useFallback || hostFailed,
+        settled: (own !== null && own.readKey === readKey) || useFallback || hostFailed,
         error,
         retry,
     };

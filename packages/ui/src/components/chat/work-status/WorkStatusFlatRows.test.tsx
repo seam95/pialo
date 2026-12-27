@@ -38,6 +38,10 @@ globalThis.fetch = Object.assign(async (input: RequestInfo | URL) => {
   const url = input instanceof Request ? input.url : String(input);
   if (url.includes('/api/fs/home')) return Response.json({ home: '/Users/dev' });
   if (url.includes('/api/fs/git-dirs')) return Response.json({ repositories: [] });
+  if (url.includes('/api/git/batch-status') || url.includes('/api/git/status')) {
+    return new Response('unavailable', { status: 503 });
+  }
+  if (url.includes('/api/projects')) return new Response('unavailable', { status: 503 });
   return Response.json({});
 }, originalFetch);
 
@@ -99,8 +103,10 @@ describe('WorkStatusFlatRows & detail dialogs', () => {
     };
     useSessionTodosStore.getState().resetForTests(todosApi);
     useProjectsStore.setState({ projects: [{ id: 'p1', path: DIR, label: 'DemoRepo' }] });
-    // SAFETY: minimal git store status fixture containing only fields read by WorkStatusFlatRows.
-    useGitStore.setState({ directories: new Map([[DIR, { status: { current: 'main', files: [{ path: 'a.ts', status: 'M' }] } }]]) } as never);
+    useGitStore.setState({
+      // SAFETY: minimal git store status fixture containing only fields read by WorkStatusFlatRows.
+      directories: new Map([[DIR, { status: { current: 'main', ahead: 2, behind: 1, files: [{ path: 'a.ts', status: 'M' }] } }]]),
+    } as never);
     useBackgroundShellsStore.setState({ sessionIds: new Set([SESSION_ID]), byId: new Map([['job-1', { id: 'job-1', sessionID: SESSION_ID, directory: DIR, command: 'bun test', file: '', startedAt: Date.now(), background: true, source: 'shell' }]]) });
     useUIStore.setState({ workStatusSectionOrder: [...WORK_STATUS_ITEM_IDS], workStatusSectionOrderExplicit: true, workStatusHiddenSections: [], contextPanelByDirectory: {} });
     spies = [
@@ -189,7 +195,7 @@ describe('WorkStatusFlatRows & detail dialogs', () => {
 
     expect(host.querySelectorAll('[aria-expanded]')).toHaveLength(0);
     expect(host.querySelector('[data-work-status-section="project"]')).not.toBeNull();
-    expect(host.querySelector('[data-work-status-section="branch"]')).not.toBeNull();
+    expect(host.querySelector('[data-work-status-section="branch"]')?.textContent).toContain('↑2 ↓1');
     expect(host.querySelector('[data-work-status-section="diff"]')).not.toBeNull();
     expect(host.querySelector('[data-work-status-section="jobs"]')).not.toBeNull();
     expect(host.querySelector('[data-work-status-section="plan"]')?.textContent).toContain('could not be loaded');
@@ -234,11 +240,12 @@ describe('WorkStatusFlatRows & detail dialogs', () => {
     await act(async () => {
       root.render(
         <I18nProvider>
-          <WorkStatusStatsDialog open onOpenChange={() => {}} shown={stats} elapsedMs={1500} lastReplyCacheHit={87.5} />
+          <WorkStatusStatsDialog open onOpenChange={() => {}} shown={stats} elapsedMs={1500} lastReplyCacheHit={87.5} previousTurn />
         </I18nProvider>,
       );
     });
     expect(document.body.textContent).toContain('87.5%');
+    expect(document.body.textContent).toContain('Previous turn');
   });
 
   test('WorkStatusSectionsDialog supports button reorder and reset to default', async () => {

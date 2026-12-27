@@ -17,6 +17,7 @@ import { normalizeContextPanelDirectoryKey, useUIStore } from '@/stores/useUISto
 import { setWorkStatusColumn } from '@/components/layout/rightSlot';
 import { LeaveWorkStatusContext } from './leaveWorkStatus';
 import { WorkStatusPresenceProvider } from './presence';
+import { useReportWorkStatusPresence } from './presenceContext';
 import { getWorkStatusPanelPresentation } from './sections';
 import { useWorkStatusSectionLayout } from './useWorkStatusSectionLayout';
 import { WORK_STATUS_PANEL_WIDTH } from './useWorkStatusVisibility';
@@ -36,6 +37,38 @@ type Props = {
 
 const PANEL_TRANSITION_EASING = LAYOUT_ANIMATION_EASING;
 
+const WorkStatusMcpAlert: React.FC<{
+  directory: string | null;
+  onLeave: (target?: 'tools' | 'chat') => void;
+}> = ({ directory, onLeave }) => {
+  const { t } = useI18n();
+  const { status: mcpStatus } = useMcpSettings(directory);
+  const mcpIssues = React.useMemo(
+    () => (mcpStatus?.servers ?? []).filter((server) => server.state === 'failed' || server.state === 'needs-auth'),
+    [mcpStatus?.servers],
+  );
+  useReportWorkStatusPresence('mcp-alert', mcpIssues.length > 0);
+  if (mcpIssues.length === 0) return null;
+  return (
+    <button
+      type="button"
+      data-work-status-mcp-alert="true"
+      className="mx-2 mt-2 flex items-center gap-2 rounded-md px-2 py-1.5 text-start text-[0.75rem] font-medium"
+      style={{ backgroundColor: 'var(--status-warning-background)', color: 'var(--status-warning-text)' }}
+      onClick={() => {
+        const first = mcpIssues[0];
+        onLeave('chat');
+        openMcpServerSettings({ scope: first.scope, name: first.name }, directory);
+      }}
+    >
+      <Icon name="alert" className="size-3.5 shrink-0" />
+      <span className="truncate">
+        {t(mcpIssues.length === 1 ? 'chat.workStatus.mcpAlertSingle' : 'chat.workStatus.mcpAlertPlural', { count: mcpIssues.length })}
+      </span>
+    </button>
+  );
+};
+
 export const WorkStatusPanel: React.FC<Props> = ({
   sessionId,
   directory,
@@ -51,11 +84,6 @@ export const WorkStatusPanel: React.FC<Props> = ({
   const setOverlayOpen = useUIStore((state) => state.setWorkStatusOverlayOpen);
   const sectionLayout = useWorkStatusSectionLayout();
   const { allSectionsHidden, sectionOrder, hiddenSections } = sectionLayout;
-  const { status: mcpStatus } = useMcpSettings(directory);
-  const mcpIssues = React.useMemo(
-    () => (mcpStatus?.servers ?? []).filter((server) => server.state === 'failed' || server.state === 'needs-auth'),
-    [mcpStatus?.servers],
-  );
   const [sectionsDialogOpen, setSectionsDialogOpen] = React.useState(false);
   const [renderedSections, setRenderedSections] = React.useState(1);
   const frameRef = React.useRef<number | null>(null);
@@ -78,7 +106,7 @@ export const WorkStatusPanel: React.FC<Props> = ({
     return () => window.clearTimeout(timer);
   }, [panelTransitionMs, visible]);
 
-  const empty = contentMounted && renderedSections === 0 && !allSectionsHidden && mcpIssues.length === 0;
+  const empty = contentMounted && renderedSections === 0 && !allSectionsHidden;
   const wantsColumn = !overlay && reserved && !empty;
   const wantsColumnBesidePanel = wantsColumn && besidePanel;
   React.useLayoutEffect(() => {
@@ -201,25 +229,12 @@ export const WorkStatusPanel: React.FC<Props> = ({
               </Tooltip>
             </div>
 
-            {mcpIssues.length > 0 ? (
-              <button
-                type="button"
-                data-work-status-mcp-alert="true"
-                className="mx-2 mt-2 flex items-center gap-2 rounded-md px-2 py-1.5 text-start text-[0.75rem] font-medium"
-                style={{ backgroundColor: 'var(--status-warning-background)', color: 'var(--status-warning-text)' }}
-                onClick={() => {
-                  const first = mcpIssues[0];
-                  leaveWorkStatus('chat');
-                  openMcpServerSettings({ scope: first.scope, name: first.name }, directory);
-                }}
-              >
-                <Icon name="alert" className="size-3.5 shrink-0" />
-                <span className="truncate">{t('chat.workStatus.mcpAlert', { count: mcpIssues.length })}</span>
-              </button>
-            ) : null}
-
             {contentMounted ? (
               <WorkStatusPresenceProvider onChange={setRenderedSections}>
+                <WorkStatusMcpAlert
+                  directory={directory}
+                  onLeave={leaveWorkStatus}
+                />
                 <ScrollShadow ref={restore} onScroll={handleScroll} size={24} className="tr-hide-scrollbar min-h-0 flex-1 overflow-y-auto overflow-x-hidden p-2">
                   <WorkStatusPanelCard settleKey={visible ? sessionId ?? '' : null}>
                     <WorkStatusFlatRows

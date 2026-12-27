@@ -10,6 +10,7 @@ import { ScrollableOverlay } from '@/components/ui/ScrollableOverlay';
 import { HoverTooltip } from '@/components/ui/row-tooltip';
 import { loadMessageImageBlob } from '@/components/chat/markdown/markdownImageAssets';
 import type { PopupImageSource, ToolPopupContent } from '@/components/chat/message/types';
+import { useDurationTickerNow } from '@/hooks/useDurationTicker';
 import { useOnDemandComponent } from '@/hooks/useOnDemandComponent';
 import { useProtectedImageBytes } from '@/hooks/useProtectedImageBytes';
 import { stripKeyProps, useStripVisibility } from '@/hooks/useStripVisibility';
@@ -25,7 +26,7 @@ import { setContextObligatoryMessage } from '@/sync/session-actions';
 import { formatCost } from './subagentCost';
 import { extractTodoFilePath } from './todoFilePath';
 import type { SessionImageItem } from './sessionImages';
-import type { CompletedStepsSummary } from './telemetry';
+import type { CompletedTurnStats } from './telemetry';
 import { formatTelemetryDuration, formatTelemetryTokens, formatThroughputRate } from './telemetry';
 import type { SubagentCostRollup } from './useSubagentCostRollup';
 
@@ -45,14 +46,20 @@ const TODO_STATUS_ICON = {
   completed: { name: 'checkbox-circle', color: 'var(--status-success)' },
 } satisfies Record<SessionTodoItem['status'], { name: IconName; color?: string }>;
 
+const LiveDialogElapsed: React.FC<{ startedAt: number }> = ({ startedAt }) => {
+  const now = useDurationTickerNow(true);
+  return <span dir="ltr">{formatTelemetryDuration(Math.max(0, now - startedAt))}</span>;
+};
+
 const DetailMetricRow: React.FC<{
   label: string;
   value: React.ReactNode;
   tooltip?: React.ReactNode;
-}> = ({ label, value, tooltip }) => {
+  labelDir?: 'auto' | 'ltr';
+}> = ({ label, value, tooltip, labelDir }) => {
   const row = (
     <div className="flex items-center justify-between gap-3 rounded-md px-2 py-1.5 typography-meta hover:bg-interactive-hover/50" tabIndex={tooltip ? 0 : undefined}>
-      <span className="min-w-0 truncate text-muted-foreground">{label}</span>
+      <span dir={labelDir} className="min-w-0 truncate text-muted-foreground">{label}</span>
       <span className="shrink-0 font-medium tabular-nums text-foreground">{value}</span>
     </div>
   );
@@ -88,6 +95,7 @@ export const WorkStatusCostDialog: React.FC<{
               {childRows.map(([childId, childCost]) => (
                 <DetailMetricRow
                   key={childId}
+                  labelDir="auto"
                   label={entityById.get(childId)?.title?.trim() || t('chat.workStatus.subagent.untitled')}
                   value={formatCost(childCost)}
                 />
@@ -103,11 +111,16 @@ export const WorkStatusCostDialog: React.FC<{
 export const WorkStatusStatsDialog: React.FC<{
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  shown: CompletedStepsSummary | null;
+  shown: Partial<CompletedTurnStats> & Pick<CompletedTurnStats, 'stepsCount' | 'totalLlmDurationMs' | 'totalGenerationDurationMs' | 'avgFirstOutputMs' | 'firstOutputSampleCount' | 'tokensPerSecond' | 'generationTokensPerSecond' | 'requestInputTokens' | 'reasoningTokens' | 'totalGeneratedTokens' | 'cacheHitPercent'> | null;
   elapsedMs: number | null;
   lastReplyCacheHit: number | null;
-}> = ({ open, onOpenChange, shown, elapsedMs, lastReplyCacheHit }) => {
+  previousTurn?: boolean;
+  runningStartedAt?: number;
+}> = ({ open, onOpenChange, shown, elapsedMs, lastReplyCacheHit, previousTurn = false, runningStartedAt }) => {
   const { t } = useI18n();
+  const toolMin = shown?.totalToolDurationMinMs ?? shown?.totalToolDurationMs ?? null;
+  const toolMax = shown?.totalToolDurationMaxMs ?? shown?.totalToolDurationMs ?? null;
+  const hasToolRange = toolMin !== null && toolMax !== null && toolMax > toolMin;
   const turnCacheHit = shown?.cacheHitPercent !== null
     && shown?.cacheHitPercent !== undefined
     && shown.requestInputTokens !== null
@@ -124,7 +137,11 @@ export const WorkStatusStatsDialog: React.FC<{
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-md" data-work-status-popup>
         <DialogHeader>
-          <DialogTitle>{t('chat.workStatus.dialog.statsTitle')}</DialogTitle>
+          <DialogTitle>
+            {previousTurn || shown?.previousTurn
+              ? `${t('chat.workStatus.dialog.statsTitle')} · ${t('chat.workStatus.telemetry.previousTurn')}`
+              : t('chat.workStatus.dialog.statsTitle')}
+          </DialogTitle>
         </DialogHeader>
         <div className="space-y-0.5">
           {shown?.generationTokensPerSecond !== null && shown?.generationTokensPerSecond !== undefined && shown.totalGeneratedTokens !== null && shown.totalGenerationDurationMs !== null ? (
@@ -147,7 +164,12 @@ export const WorkStatusStatsDialog: React.FC<{
               })}
             />
           ) : null}
-          {elapsedMs !== null ? (
+          {runningStartedAt !== undefined ? (
+            <DetailMetricRow
+              label={t('chat.workStatus.telemetry.elapsed')}
+              value={<LiveDialogElapsed startedAt={runningStartedAt} />}
+            />
+          ) : elapsedMs !== null ? (
             <DetailMetricRow
               label={t('chat.workStatus.telemetry.elapsed')}
               value={<span dir="ltr">{formatTelemetryDuration(elapsedMs)}</span>}
@@ -162,6 +184,28 @@ export const WorkStatusStatsDialog: React.FC<{
                 steps: String(shown.stepsCount),
                 seconds: formatSeconds(shown.totalLlmDurationMs),
               })}
+            />
+          ) : null}
+          {toolMin !== null && toolMax !== null ? (
+            <DetailMetricRow
+              label={t('chat.workStatus.telemetry.toolDuration')}
+              value={
+                <span dir="ltr">
+                  {hasToolRange
+                    ? `${formatTelemetryDuration(toolMin)}–${formatTelemetryDuration(toolMax)}`
+                    : formatTelemetryDuration(toolMin)}
+                </span>
+              }
+              tooltip={hasToolRange
+                ? t('chat.workStatus.telemetry.toolDurationEstimateDescription', {
+                    calls: String(shown?.toolCallsCount ?? 0),
+                    min: formatSeconds(toolMin),
+                    max: formatSeconds(toolMax),
+                  })
+                : t('chat.workStatus.telemetry.toolDurationDescription', {
+                    calls: String(shown?.toolCallsCount ?? 0),
+                    seconds: formatSeconds(toolMin),
+                  })}
             />
           ) : null}
           {shown?.avgFirstOutputMs !== null && shown?.avgFirstOutputMs !== undefined ? (
@@ -292,6 +336,7 @@ export const WorkStatusPlanDialog: React.FC<{
                   {filePath && directory ? (
                     <button
                       type="button"
+                      dir="auto"
                       className={cn(
                         'min-w-0 flex-1 text-start underline-offset-2 hover:underline',
                         todo.status === 'completed' && 'line-through',
@@ -306,7 +351,7 @@ export const WorkStatusPlanDialog: React.FC<{
                       {text}
                     </button>
                   ) : (
-                    <span className={cn('min-w-0 flex-1', todo.status === 'completed' && 'line-through')}>
+                    <span dir="auto" className={cn('min-w-0 flex-1', todo.status === 'completed' && 'line-through')}>
                       {text}
                     </span>
                   )}
@@ -355,6 +400,7 @@ export const WorkStatusPinnedDialog: React.FC<{
               <div key={entry.id} className="flex items-center gap-2 rounded-md border border-border/50 px-2.5 py-2">
                 <button
                   type="button"
+                  dir="auto"
                   className="min-w-0 flex-1 truncate text-start typography-meta text-foreground hover:underline"
                   aria-label={t('chat.workStatus.dialog.jumpToMessage')}
                   onClick={() => {
@@ -447,42 +493,44 @@ export const WorkStatusImagesDialog: React.FC<{
           <DialogHeader>
             <DialogTitle>{`${t('chat.workStatus.item.images')} · ${items.length}`}</DialogTitle>
           </DialogHeader>
-          <div ref={rootRef} className="grid max-h-[60vh] grid-cols-3 gap-2 overflow-y-auto sm:grid-cols-4">
-            {items.map((item, index) => {
-              const galleryItem = galleryItems[index];
-              if (!galleryItem) return null;
-              const label = galleryItem.filename || t('chat.imageViewer.untitled', { number: index + 1 });
-              return (
-                <ContextMenu key={item.id}>
-                  <ContextMenuTrigger
-                    render={<button type="button" />}
-                    ref={watch}
-                    {...stripKeyProps(item.id)}
-                    aria-label={label}
-                    title={label}
-                    className="tr-tile flex aspect-square min-w-0 items-center justify-center overflow-clip rounded-md hover:opacity-80 focus-visible:opacity-80"
-                    onClick={() => setPopup({
-                      open: true,
-                      title: label,
-                      content: '',
-                      image: { ...galleryItem, gallery: galleryItems, index },
-                    })}
-                  >
-                    {visible.has(item.id) ? <SessionImageThumbnail item={galleryItem} /> : null}
-                  </ContextMenuTrigger>
-                  <ContextMenuContent data-work-status-popup>
-                    <ContextMenuItem onClick={() => {
-                      requestMessageFocus(sessionId, item.messageId);
-                      onOpenChange(false);
-                      onLeave?.('chat');
-                    }}>
-                      {t('chat.workStatus.pinned.reveal')}
-                    </ContextMenuItem>
-                  </ContextMenuContent>
-                </ContextMenu>
-              );
-            })}
-          </div>
+          <ScrollableOverlay outerClassName="max-h-[60vh]" disableHorizontal>
+            <div ref={rootRef} className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+              {items.map((item, index) => {
+                const galleryItem = galleryItems[index];
+                if (!galleryItem) return null;
+                const label = galleryItem.filename || t('chat.imageViewer.untitled', { number: index + 1 });
+                return (
+                  <ContextMenu key={item.id}>
+                    <ContextMenuTrigger
+                      render={<button type="button" />}
+                      ref={watch}
+                      {...stripKeyProps(item.id)}
+                      aria-label={label}
+                      title={label}
+                      className="tr-tile flex aspect-square min-w-0 items-center justify-center overflow-clip rounded-md hover:opacity-80 focus-visible:opacity-80"
+                      onClick={() => setPopup({
+                        open: true,
+                        title: label,
+                        content: '',
+                        image: { ...galleryItem, gallery: galleryItems, index },
+                      })}
+                    >
+                      {visible.has(item.id) ? <SessionImageThumbnail item={galleryItem} /> : null}
+                    </ContextMenuTrigger>
+                    <ContextMenuContent data-work-status-popup>
+                      <ContextMenuItem onClick={() => {
+                        requestMessageFocus(sessionId, item.messageId);
+                        onOpenChange(false);
+                        onLeave?.('chat');
+                      }}>
+                        {t('chat.workStatus.pinned.reveal')}
+                      </ContextMenuItem>
+                    </ContextMenuContent>
+                  </ContextMenu>
+                );
+              })}
+            </div>
+          </ScrollableOverlay>
         </DialogContent>
       </Dialog>
       {Viewer && popup ? (
