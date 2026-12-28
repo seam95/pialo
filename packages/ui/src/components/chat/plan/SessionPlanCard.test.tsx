@@ -295,7 +295,21 @@ describe('SessionPlanCard', () => {
     expect(readCount).toBe(0);
   });
 
-  test('renders expanded card with footer actions, moves actions inline when collapsed, and opens file tab only on click', async () => {
+  test('renders nothing when no plan file is bound even without RuntimeAPIContext', async () => {
+    usePlanModeStore.getState().applyPush(makePlanState({ planPath: null, planHash: null }), getRuntimeKey());
+
+    await renderElement(
+      React.createElement(
+        I18nProvider,
+        null,
+        React.createElement(SessionPlanCard, { sessionId: 'ses-1', directory: '/repo' }),
+      ),
+    );
+
+    expect(container?.querySelector('[data-testid="session-plan-card"]')).toBeNull();
+  });
+
+  test('renders headerless faded preview by default, expands in place with fixed footer, and opens file tab only on click', async () => {
     const openCalls: Array<{ directory: string; filePath: string; options?: { markdownPreview?: boolean } }> = [];
     const openSpy = spyOn(useUIStore.getState(), 'openContextFile').mockImplementation((directory, filePath, options) => {
       openCalls.push({ directory, filePath, options });
@@ -321,26 +335,28 @@ describe('SessionPlanCard', () => {
       const bar = container?.querySelector('[data-testid="plan-file-bar"]');
       expect(body).not.toBeNull();
       expect(bar).not.toBeNull();
-      expect(card?.textContent).toContain('main-card.md');
-      expect(card?.textContent).toContain('docs/plans/');
-      expect(card?.textContent).not.toContain('docs/plans/main-card.md');
-      expect(card?.textContent).toContain('· v2');
+      expect(body?.getAttribute('data-plan-preview-state')).toBe('collapsed');
+      expect(body?.className).toContain('max-h-[152px]');
       expect(body?.textContent).toContain('My Plan');
       expect(bar?.className).toContain('border-t');
       expect(bar?.className).not.toContain('bg-[var(--surface-muted)]');
 
       const toggle = container?.querySelector<HTMLButtonElement>('[data-testid="session-plan-card-toggle"]');
+      expect(toggle?.getAttribute('aria-expanded')).toBe('false');
+      expect(bar?.contains(toggle ?? null)).toBe(true);
       await act(async () => {
         toggle?.click();
       });
       await flush();
 
-      expect(container?.querySelector('#session-plan-card-body-ses-1')).toBeNull();
-      const collapsedBar = container?.querySelector('[data-testid="plan-file-bar"]');
-      expect(collapsedBar).toBe(bar);
-      expect(collapsedBar?.className).not.toContain('border-t');
+      expect(body?.getAttribute('data-plan-preview-state')).toBe('expanded');
+      expect(body?.className).not.toContain('max-h-[152px]');
+      expect(toggle?.getAttribute('aria-expanded')).toBe('true');
+      const expandedBar = container?.querySelector('[data-testid="plan-file-bar"]');
+      expect(expandedBar).toBe(bar);
 
       const editBtn = container?.querySelector<HTMLButtonElement>('[data-testid="session-plan-edit-file"]');
+      expect(editBtn?.getAttribute('title')).toBe('docs/plans/main-card.md');
       await act(async () => {
         editBtn?.click();
       });
@@ -435,7 +451,7 @@ describe('SessionPlanCard', () => {
     expect(container?.querySelector<HTMLButtonElement>('[data-testid="plan-execute-trigger"]')?.disabled).toBe(true);
   });
 
-  test('stays hidden during the initial busy turn and appears expanded once idle', async () => {
+  test('stays hidden during the initial busy turn and appears in collapsed preview once idle', async () => {
     let readCount = 0;
     const syncRuntime = createSyncRuntime();
     syncRuntime.childStores.ensureChild('/repo').setState({ session_status: { 'ses-1': { type: 'busy' } } });
@@ -455,11 +471,13 @@ describe('SessionPlanCard', () => {
     await flush();
 
     expect(container?.querySelector('[data-testid="session-plan-card"]')).not.toBeNull();
-    expect(container?.querySelector('#session-plan-card-body-ses-1')).not.toBeNull();
+    const body = container?.querySelector('#session-plan-card-body-ses-1');
+    expect(body).not.toBeNull();
+    expect(body?.getAttribute('data-plan-preview-state')).toBe('collapsed');
     expect(readCount).toBe(1);
   });
 
-  test('collapses and pauses reloads during follow-up turns for a previously settled plan', async () => {
+  test('stays in collapsed preview and pauses reloads during follow-up turns for a previously settled plan', async () => {
     let readCount = 0;
     const syncRuntime = createSyncRuntime();
     usePlanModeStore.getState().applyPush(makePlanState({ planRevision: 1, planHash: 'hash-v1', revision: 1 }), getRuntimeKey());
@@ -469,7 +487,12 @@ describe('SessionPlanCard', () => {
       return { content: `# Revision ${readCount}`, sha256: readCount === 1 ? 'hash-v1' : 'hash-v2' };
     }, 'ses-1', syncRuntime);
 
-    expect(container?.querySelector('#session-plan-card-body-ses-1')).not.toBeNull();
+    const toggle = container?.querySelector<HTMLButtonElement>('[data-testid="session-plan-card-toggle"]');
+    await act(async () => {
+      toggle?.click();
+    });
+    await flush();
+    expect(container?.querySelector('#session-plan-card-body-ses-1')?.getAttribute('data-plan-preview-state')).toBe('expanded');
     expect(readCount).toBe(1);
 
     await act(async () => {
@@ -479,7 +502,7 @@ describe('SessionPlanCard', () => {
     await flush();
 
     expect(container?.querySelector('[data-testid="session-plan-card"]')).not.toBeNull();
-    expect(container?.querySelector('#session-plan-card-body-ses-1')).toBeNull();
+    expect(container?.querySelector('#session-plan-card-body-ses-1')?.getAttribute('data-plan-preview-state')).toBe('collapsed');
     expect(readCount).toBe(1);
 
     await act(async () => {
@@ -487,7 +510,7 @@ describe('SessionPlanCard', () => {
     });
     await flush();
 
-    expect(container?.querySelector('#session-plan-card-body-ses-1')).not.toBeNull();
+    expect(container?.querySelector('#session-plan-card-body-ses-1')?.getAttribute('data-plan-preview-state')).toBe('expanded');
     expect(readCount).toBe(2);
   });
 });

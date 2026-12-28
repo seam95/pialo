@@ -28,6 +28,7 @@ import type { MessageBodyProps } from './messageBodyProps';
 import { CONTAIN_LAYOUT_STYLE } from './messageBodyStyles';
 import { AssistantTurnActionButtons } from './AssistantTurnActionButtons';
 import { AssistantTurnFooter } from './AssistantTurnFooter';
+import { SessionPlanCard } from '@/components/chat/plan/SessionPlanCard';
 import { ForkMessageDialog } from './ForkMessageDialog';
 import { useAssistantForkAction } from './useAssistantForkAction';
 import { useAssistantImageShare } from './useAssistantImageShare';
@@ -130,6 +131,7 @@ export const AssistantMessageBody = React.memo(({
     const showErrorMessage = Boolean(errorMessage) && isSliceEnd;
     const isPeekSurface = chatSurfaceMode === 'peek';
     const shouldShowTurnFooter = isLastAssistantInTurn && hasTextContent && (hasStopFinish || Boolean(errorMessage)) && !isPeekSurface && isSliceEnd;
+    const shouldShowPlanCard = Boolean(turnGroupingContext?.isLatestTurn && isLastAssistantInTurn && isSliceEnd && !isPeekSurface && sessionId);
 
     const canForkFromHere = !isPeekSurface
         && Boolean(sessionId)
@@ -297,6 +299,12 @@ export const AssistantMessageBody = React.memo(({
                     />
                 ) : null}
                 {isSliceEnd ? <MessageFilesDisplay files={parts} onShowPopup={onShowPopup} /> : null}
+                {shouldShowPlanCard ? (
+                    <SessionPlanCard
+                        sessionId={sessionId ?? null}
+                        directory={transcriptDirectory ?? effectiveDirectory}
+                    />
+                ) : null}
                 {shouldShowTurnFooter && (
                     <AssistantTurnFooter
                         footerFactsRef={footerFactsRef}

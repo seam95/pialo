@@ -7,40 +7,34 @@ import { Spinner } from '@/components/ui/spinner';
 import { PlanFileBar } from '@/components/views/files/view/PlanFileBar';
 import { PlanReviewDrawer } from '@/components/views/files/view/PlanReviewDrawer';
 import { useI18n } from '@/lib/i18n';
+import { getRuntimeKey } from '@/lib/runtime-switch';
 import { cn } from '@/lib/utils';
+import { usePlanModeStore } from '@/stores/usePlanModeStore';
 import { useUIStore } from '@/stores/useUIStore';
 import { useSessionPlanCardState } from './useSessionPlanCardState';
 
-const splitPlanPath = (planPath: string) => {
-  const normalized = planPath.replace(/\\/g, '/');
-  const slashIndex = normalized.lastIndexOf('/');
-  if (slashIndex < 0) return { fileName: normalized, parentDir: '', fullPath: normalized };
-  return {
-    fileName: normalized.slice(slashIndex + 1) || normalized,
-    parentDir: normalized.slice(0, slashIndex + 1),
-    fullPath: normalized,
-  };
-};
+const PREVIEW_MAX_HEIGHT_CLASS = 'max-h-[152px]';
+const PREVIEW_FADE_MASK_CLASS = '[mask-image:linear-gradient(to_bottom,black_55%,transparent_100%)] [-webkit-mask-image:linear-gradient(to_bottom,black_55%,transparent_100%)]';
 
-export const SessionPlanCard: React.FC<{
-  sessionId: string | null;
+const SessionPlanCardContent: React.FC<{
+  sessionId: string;
   directory?: string;
 }> = ({ sessionId, directory }) => {
   const { t } = useI18n();
   const loadFailedMessage = t('chat.planMode.loadFailed');
   const cardState = useSessionPlanCardState(sessionId, directory, loadFailedMessage);
-  const [collapseState, setCollapseState] = React.useState<{ key: string; expanded: boolean } | null>(null);
-  const [busyCollapseState, setBusyCollapseState] = React.useState<{ key: string; expanded: boolean } | null>(null);
-  if (!cardState.isSessionBusy && busyCollapseState !== null) {
-    setBusyCollapseState(null);
+  const [expandState, setExpandState] = React.useState<{ key: string; expanded: boolean } | null>(null);
+  const [busyExpandState, setBusyExpandState] = React.useState<{ key: string; expanded: boolean } | null>(null);
+  if (!cardState.isSessionBusy && busyExpandState !== null) {
+    setBusyExpandState(null);
   }
 
   const cardKey = cardState.visible && cardState.viewState.sessionId && cardState.planPath
     ? `${cardState.viewState.runtimeKey}\u0000${cardState.viewState.sessionId}\u0000${cardState.planPath}`
     : '';
   const expanded = cardState.isSessionBusy
-    ? (busyCollapseState && busyCollapseState.key === cardKey ? busyCollapseState.expanded : false)
-    : (collapseState && collapseState.key === cardKey ? collapseState.expanded : true);
+    ? (busyExpandState && busyExpandState.key === cardKey ? busyExpandState.expanded : false)
+    : (expandState && expandState.key === cardKey ? expandState.expanded : false);
 
   if (!cardState.visible || !cardState.planPath || !cardState.absolutePlanPath || !cardState.targetDirectory) {
     return null;
@@ -51,15 +45,15 @@ export const SessionPlanCard: React.FC<{
     return null;
   }
 
-  const { fileName, parentDir, fullPath } = splitPlanPath(cardState.planPath);
   const contentId = `session-plan-card-body-${viewState.sessionId ?? 'active'}`;
+  const fullPath = cardState.planPath.replace(/\\/g, '/');
 
   const handleToggleExpanded = (): void => {
     if (cardState.isSessionBusy) {
-      setBusyCollapseState({ key: cardKey, expanded: !expanded });
+      setBusyExpandState({ key: cardKey, expanded: !expanded });
       return;
     }
-    setCollapseState({ key: cardKey, expanded: !expanded });
+    setExpandState({ key: cardKey, expanded: !expanded });
   };
 
   const handleEditInFile = (): void => {
@@ -71,12 +65,37 @@ export const SessionPlanCard: React.FC<{
     );
   };
 
+  const showPreviewClamp = !expanded && planDocument.error === null && planDocument.content !== null;
+
+  const expandToggleButton = (
+    <Button
+      type="button"
+      size="xs"
+      variant="ghost"
+      aria-expanded={expanded}
+      aria-controls={contentId}
+      onClick={handleToggleExpanded}
+      className="max-sm:min-h-9"
+      data-testid="session-plan-card-toggle"
+    >
+      <Icon
+        name="arrow-down-s"
+        className={cn(
+          'size-3.5 transition-transform duration-150',
+          expanded && 'rotate-180',
+        )}
+      />
+      <span>{expanded ? t('chat.planMode.collapsePreview') : t('chat.planMode.expandFull')}</span>
+    </Button>
+  );
+
   const editInFileButton = (
     <Button
       type="button"
       size="xs"
       variant="ghost"
       onClick={handleEditInFile}
+      title={fullPath}
       className="max-sm:min-h-9"
       data-testid="session-plan-edit-file"
     >
@@ -85,99 +104,87 @@ export const SessionPlanCard: React.FC<{
     </Button>
   );
 
-  const bodyNode = (
-    <div id={contentId} className="border-t border-edge-muted px-4 py-3">
-      {planDocument.error ? (
+  const cardNode = (
+    <section
+      className="tr-tile w-full rounded-lg"
+      data-session-plan-card=""
+      data-testid="session-plan-card"
+    >
+      <div className="flex flex-col">
         <div
-          data-testid="session-plan-card-error"
-          className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-[var(--status-error-background)] px-3 py-2 typography-meta text-[var(--status-error-text)]"
+          id={contentId}
+          data-plan-preview-state={expanded ? 'expanded' : 'collapsed'}
+          className={cn(
+            'min-w-0 px-4 py-3.5',
+            showPreviewClamp && cn(PREVIEW_MAX_HEIGHT_CLASS, 'overflow-hidden', PREVIEW_FADE_MASK_CLASS),
+          )}
         >
-          <span>{planDocument.error}</span>
-          <Button type="button" size="xs" variant="outline" className="max-sm:min-h-9" onClick={planDocument.retry}>
-            {t('chat.planMode.retryLoad')}
-          </Button>
+          {planDocument.error ? (
+            <div
+              data-testid="session-plan-card-error"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-[var(--status-error-background)] px-3 py-2 typography-meta text-[var(--status-error-text)]"
+            >
+              <span>{planDocument.error}</span>
+              <Button type="button" size="xs" variant="outline" className="max-sm:min-h-9" onClick={planDocument.retry}>
+                {t('chat.planMode.retryLoad')}
+              </Button>
+            </div>
+          ) : planDocument.content !== null ? (
+            <div className="min-w-0 [&_.markdown-content>*:first-child]:mt-0 [&_.markdown-content>*:last-child]:mb-0">
+              <SimpleMarkdownRenderer
+                content={planDocument.content}
+                messageId={`plan-card:${viewState.sessionId ?? ''}:${cardState.planPath}`}
+                directory={cardState.targetDirectory}
+                frontmatter="properties"
+                readOnly
+              />
+            </div>
+          ) : (
+            <div
+              data-testid="session-plan-card-loading"
+              className="flex items-center gap-2 py-1 typography-meta text-muted-foreground"
+            >
+              <Spinner className="size-3.5" />
+              <span>{t('chat.planMode.loadingContent')}</span>
+            </div>
+          )}
         </div>
-      ) : planDocument.content !== null ? (
-        <div className="min-w-0">
-          <SimpleMarkdownRenderer
-            content={planDocument.content}
-            messageId={`plan-card:${viewState.sessionId ?? ''}:${cardState.planPath}`}
-            directory={cardState.targetDirectory}
-            frontmatter="properties"
-            readOnly
-          />
-        </div>
-      ) : (
-        <div
-          data-testid="session-plan-card-loading"
-          className="flex items-center gap-2 py-2 typography-meta text-muted-foreground"
-        >
-          <Spinner className="size-3.5" />
-          <span>{t('chat.planMode.loadingContent')}</span>
-        </div>
-      )}
-    </div>
+
+        {viewState.showReviewDrawer ? (
+          <PlanReviewDrawer state={viewState} placement="card" />
+        ) : null}
+
+        <PlanFileBar
+          state={viewState}
+          variant="card-footer"
+          footerStart={expandToggleButton}
+          leadingAction={editInFileButton}
+        />
+      </div>
+    </section>
   );
 
-  return (
-    <div className="chat-message-column mt-3">
-      <section
-        className="tr-tile w-full rounded-lg"
-        data-session-plan-card=""
-        data-testid="session-plan-card"
-      >
-        <div className={expanded ? 'flex flex-col' : 'flex flex-wrap items-center justify-between gap-2 p-1.5'}>
-          <button
-            type="button"
-            aria-expanded={expanded}
-            aria-controls={contentId}
-            onClick={handleToggleExpanded}
-            data-testid="session-plan-card-toggle"
-            className={cn(
-              'flex min-w-0 items-center gap-2 rounded-sm text-start outline-none transition-colors hover:bg-interactive-hover focus-visible:ring-2 focus-visible:ring-[var(--interactive-focus-ring)] max-sm:min-h-9',
-              expanded ? 'mx-1.5 my-1 px-2 py-1.5' : 'min-w-[10rem] flex-1 px-2 py-1',
-            )}
-          >
-            <Icon
-              name="arrow-right-s"
-              className={cn(
-                'size-3.5 shrink-0 text-muted-foreground transition-transform duration-150',
-                expanded && 'rotate-90 rtl:-rotate-90',
-              )}
-            />
-            <Icon name="file-text" className="size-3.5 shrink-0 text-muted-foreground" />
-            <span className="truncate typography-meta font-medium text-foreground" dir="auto" title={fullPath}>
-              {fileName}
-            </span>
-            {parentDir ? (
-              <span
-                className="hidden min-w-0 shrink-0 font-mono typography-meta text-muted-foreground sm:inline"
-                dir="ltr"
-                title={fullPath}
-              >
-                {parentDir}
-              </span>
-            ) : null}
-            {cardState.planRevision > 0 ? (
-              <span className="shrink-0 typography-meta text-muted-foreground" dir="ltr">
-                {`· v${cardState.planRevision}`}
-              </span>
-            ) : null}
-          </button>
+  return <div className="mt-3">{cardNode}</div>;
+};
 
-          {expanded ? bodyNode : null}
+export const SessionPlanCard: React.FC<{
+  sessionId: string | null;
+  directory?: string;
+}> = ({ sessionId, directory }) => {
+  const runtimeKey = getRuntimeKey();
+  const agentPlanModeEnabled = useUIStore((state) => state.agentPlanModeEnabled);
+  const shouldMount = usePlanModeStore((state) => {
+    if (!sessionId) return false;
+    const planState = state.byRuntime[runtimeKey]?.bySessionId[sessionId];
+    if (!planState || !planState.planPath) return false;
+    const hasRunningReview = planState.review?.status === 'running';
+    if (!agentPlanModeEnabled && !hasRunningReview) return false;
+    return planState.status === 'planning' || hasRunningReview;
+  });
 
-          {expanded && viewState.showReviewDrawer ? (
-            <PlanReviewDrawer state={viewState} placement="card" />
-          ) : null}
+  if (!shouldMount || !sessionId) {
+    return null;
+  }
 
-          <PlanFileBar
-            state={viewState}
-            variant={expanded ? 'card-footer' : 'card-header'}
-            leadingAction={editInFileButton}
-          />
-        </div>
-      </section>
-    </div>
-  );
+  return <SessionPlanCardContent sessionId={sessionId} directory={directory} />;
 };
