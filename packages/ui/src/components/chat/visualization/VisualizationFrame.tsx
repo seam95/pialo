@@ -94,7 +94,7 @@ function VisualizationChrome({
   return (
     <div
       data-visualization-toolbar=""
-      className="pointer-events-none absolute top-2 end-2 z-10 flex items-center gap-1 rounded-lg p-1 opacity-0 transition-opacity tr-glass-popover tr-glass-floating group-hover/viz:pointer-events-auto group-hover/viz:opacity-100 group-has-[:focus-visible]/viz:pointer-events-auto group-has-[:focus-visible]/viz:opacity-100 group-has-[[aria-expanded=true]]/viz:pointer-events-auto group-has-[[aria-expanded=true]]/viz:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100"
+      className="pointer-events-none flex items-center gap-1 rounded-lg p-1 opacity-0 transition-opacity tr-glass-popover tr-glass-floating group-hover/viz:pointer-events-auto group-hover/viz:opacity-100 group-has-[:focus-visible]/viz:pointer-events-auto group-has-[:focus-visible]/viz:opacity-100 group-has-[[aria-expanded=true]]/viz:pointer-events-auto group-has-[[aria-expanded=true]]/viz:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100"
     >
       <span dir="auto" className="min-w-0 max-w-48 truncate pe-1 typography-meta text-muted-foreground pointer-coarse:hidden">{title}</span>
       {tweak}
@@ -380,29 +380,31 @@ export function VisualizationFrame({
       data-visualization-phase={visualization.phase}
       data-html-render={readOnly ? undefined : partId}
     >
-      {ready ? (
-        <VisualizationChrome
-          title={title}
-          wide={wide}
-          onToggleWide={() => setWidthChoice({ key: partId, wide: !wide })}
-          onOpenSource={() => setSourceOpen(true)}
-          onOpenFullscreen={() => setFullscreen(true)}
-          onDownload={() => { void handleDownload(); }}
-          downloading={downloading}
-          tweak={(
-            <TweakPanel
-              groups={tweakGroups}
-              edits={tweakEdits}
-              comparingOriginal={comparingOriginal}
-              readOnly={readOnly}
-              onChange={handleTweakChange}
-              onToggleCompare={setComparingOriginal}
-              onReset={handleTweakReset}
-              onApply={applyTweak}
-            />
-          )}
-        />
-      ) : null}
+      <div data-visualization-toolbar-row="" className="mb-1 flex h-8 items-center justify-end">
+        {ready ? (
+          <VisualizationChrome
+            title={title}
+            wide={wide}
+            onToggleWide={() => setWidthChoice({ key: partId, wide: !wide })}
+            onOpenSource={() => setSourceOpen(true)}
+            onOpenFullscreen={() => setFullscreen(true)}
+            onDownload={() => { void handleDownload(); }}
+            downloading={downloading}
+            tweak={(
+              <TweakPanel
+                groups={tweakGroups}
+                edits={tweakEdits}
+                comparingOriginal={comparingOriginal}
+                readOnly={readOnly}
+                onChange={handleTweakChange}
+                onToggleCompare={setComparingOriginal}
+                onReset={handleTweakReset}
+                onApply={applyTweak}
+              />
+            )}
+          />
+        ) : null}
+      </div>
       <div
         data-visualization-viewport=""
         className="relative w-full"

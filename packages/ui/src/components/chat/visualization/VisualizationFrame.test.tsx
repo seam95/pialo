@@ -836,7 +836,7 @@ describe('tweak apply failures', () => {
 });
 
 describe('hover toolbar', () => {
-  test('stays hidden at rest and appears on hover, focus or an open popover', async () => {
+  test('keeps its hidden row above the card instead of covering it at rest, and appears on hover, focus or an open popover', async () => {
     await renderFrame();
     expect(host.querySelector('[data-visualization-toolbar]')).toBeNull();
     const iframe = iframeOf(host);
@@ -847,9 +847,10 @@ describe('hover toolbar', () => {
     const toolbar = host.querySelector<HTMLElement>('[data-visualization-toolbar]');
     if (!container || !toolbar) throw new Error('Missing toolbar');
     expect(container.classList.contains('group/viz')).toBe(true);
-    for (const className of ['opacity-0', 'pointer-events-none', 'absolute', 'top-2', 'end-2', 'transition-opacity']) {
+    for (const className of ['opacity-0', 'pointer-events-none', 'transition-opacity']) {
       expect(toolbar.classList.contains(className)).toBe(true);
     }
+    expect(toolbar.classList.contains('absolute')).toBe(false);
     for (const className of [
       'group-hover/viz:opacity-100',
       'group-has-[:focus-visible]/viz:opacity-100',
@@ -858,6 +859,10 @@ describe('hover toolbar', () => {
     ]) {
       expect(toolbar.classList.contains(className)).toBe(true);
     }
+    const row = container.querySelector('[data-visualization-toolbar-row]');
+    const viewport = container.querySelector('[data-visualization-viewport]');
+    expect(row?.nextElementSibling).toBe(viewport);
+    expect(row?.contains(toolbar)).toBe(true);
 
     const fullscreen = toolbar.querySelector<HTMLButtonElement>('button[aria-label="Open full screen"]');
     if (!fullscreen) throw new Error('Missing fullscreen button');
