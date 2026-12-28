@@ -39,7 +39,10 @@ import { PROJECT_ICON_MAP, resolveProjectColor, ProjectIconImage } from '@/lib/p
 import { createWorktreeDraft } from '@/lib/worktreeSessionCreator';
 import { formatShortcutForDisplay, getEffectiveShortcutCombo, shortcutRegistry } from '@/lib/shortcuts';
 import { TooltipLabelWithShortcut } from '@/components/ui/action-toolbar';
-import { useUIStore } from '@/stores/useUIStore';
+import { useUIStore, normalizeContextPanelDirectoryKey } from '@/stores/useUIStore';
+import { useGitStore } from '@/stores/useGitStore';
+import { sumGitDiffStats } from '@/lib/gitDiffStats';
+import { DiffCount } from '@/components/ui/diff-count';
 import { useKeybind } from '@/hooks/useKeybind';
 import type { Theme } from '@/types/theme';
 import { normalizePath } from '../attachments/filePaths';
@@ -49,6 +52,56 @@ import { DraftsHerePicker, MobileDraftsHerePicker } from './DraftsHerePicker';
 import { sessionEvents } from '@/lib/sessionEvents';
 
 const ADD_PROJECT_ITEM = '__add_project__';
+
+const DraftWorkingDiffButton: React.FC<{ directory: string | null }> = ({ directory }) => {
+    const { t } = useI18n();
+    const directoryKey = React.useMemo(
+        () => (directory ? normalizeContextPanelDirectoryKey(directory) : ''),
+        [directory],
+    );
+    const diffStats = useGitStore(React.useCallback(
+        (state) => (directoryKey ? state.directories.get(directoryKey)?.status?.diffStats ?? null : null),
+        [directoryKey],
+    ));
+    const isDiffOpen = useUIStore(React.useCallback((state) => {
+        if (!directoryKey) return false;
+        const panel = state.contextPanelByDirectory[directoryKey];
+        if (!panel?.isOpen) return false;
+        const activeTab = panel.tabs.find((tab) => tab.id === panel.activeTabId);
+        return activeTab?.mode === 'diff';
+    }, [directoryKey]));
+    const openContextSurface = useUIStore((state) => state.openContextSurface);
+    const summary = React.useMemo(() => sumGitDiffStats(diffStats), [diffStats]);
+
+    if (!directoryKey || (summary.additions === 0 && summary.deletions === 0)) {
+        return null;
+    }
+
+    return (
+        <Tooltip>
+            <TooltipTrigger asChild>
+                <button
+                    type="button"
+                    data-draft-working-diff="true"
+                    aria-pressed={isDiffOpen}
+                    aria-label={t(isDiffOpen ? 'chat.draftDiff.closeAriaLabel' : 'chat.draftDiff.ariaLabel')}
+                    onClick={() => openContextSurface(directoryKey, 'diff')}
+                    className={cn(
+                        'inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-md px-1.5 typography-micro transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                        isDiffOpen
+                            ? 'bg-interactive-selection text-interactive-selection-foreground'
+                            : 'hover:bg-interactive-hover',
+                    )}
+                >
+                    <DiffCount added={summary.additions} removed={summary.deletions} hideZero className="typography-micro" />
+                </button>
+            </TooltipTrigger>
+            <TooltipContent showArrow side="top" sideOffset={8}>
+                {t(isDiffOpen ? 'chat.draftDiff.closeTooltip' : 'chat.draftDiff.tooltip')}
+            </TooltipContent>
+        </Tooltip>
+    );
+};
 
 function useChatSearchTerms(): readonly string[] {
     const { t } = useI18n();
@@ -516,6 +569,7 @@ function DraftTargetSelectorsView(props: DraftTargetProps) {
                     </SelectContent>
                 </Select>
             ) : null}
+            {showBranchSelector ? <DraftWorkingDiffButton directory={selectedDirectory} /> : null}
             <DraftsHerePicker />
         </div>
     );

@@ -20,6 +20,7 @@ import { documentToolbarI18n } from './document-toolbar.i18n';
 import { updateDialogCanaryI18n } from './update-dialog-canary.i18n';
 import { aboutReleaseNotesI18n } from './about-release-notes.i18n';
 import { tourI18n } from './tour.i18n';
+import { emptyStatesI18n } from './empty-states.i18n';
 import { voiceConversationI18n } from './voice-conversation.i18n';
 import { partLoadFailedI18n } from './part-load-failed.i18n';
 import { updateCheckErrorsI18n } from './update-check-errors.i18n';
@@ -224,6 +225,7 @@ export const dict: Record<I18nKey, string> = {
   ...updateDialogCanaryI18n.ko,
   ...aboutReleaseNotesI18n.ko,
   ...tourI18n.ko,
+  ...emptyStatesI18n.ko,
   ...voiceConversationI18n.ko,
   ...partLoadFailedI18n.ko,
   ...updateCheckErrorsI18n.ko,
@@ -621,7 +623,7 @@ export const dict: Record<I18nKey, string> = {
   'sessions.scheduledTasks.editor.targetRetry': '다시 시도',
   'sessions.scheduledTasks.editor.targetRequired': '대상 세션을 선택하세요.',
   'sessions.scheduledTasks.editor.taskName.label': '작업 이름',
-  'sessions.scheduledTasks.editor.taskName.placeholder': '매일 동기화',
+  'sessions.scheduledTasks.editor.taskName.placeholder': '아침 CI 점검',
   'sessions.scheduledTasks.editor.scheduleType.label': '예약 유형',
   'sessions.scheduledTasks.editor.scheduleType.daily': '매일',
   'sessions.scheduledTasks.editor.scheduleType.weekly': '매주',
@@ -648,7 +650,7 @@ export const dict: Record<I18nKey, string> = {
   'sessions.scheduledTasks.editor.thinkingLevel.label': '추론 수준',
   'sessions.scheduledTasks.editor.thinkingLevel.default': '기본값',
   'sessions.scheduledTasks.editor.prompt.label': '프롬프트',
-  'sessions.scheduledTasks.editor.prompt.placeholder': '열린 작업을 요약하고 다음 액션을 제안하세요',
+  'sessions.scheduledTasks.editor.prompt.placeholder': '밤사이 실패한 테스트와 최근 오류를 원인별로 묶고 먼저 확인할 파일을 정리해 줘',
   'sessions.scheduledTasks.editor.enabled.aria': '작업 활성화',
   'sessions.scheduledTasks.editor.enabled.label': '활성화됨',
   'sessions.scheduledTasks.editor.goal.label': '목표로 실행',
@@ -2621,8 +2623,8 @@ export const dict: Record<I18nKey, string> = {
   'chat.chatInput.actions.queueMessageAria': '메시지 대기열에 추가',
   'chat.chatInput.actions.stopGeneratingAria': '생성 중지',
   'chat.chatInput.placeholder.shell': '셸 명령 입력…',
-  'chat.chatInput.placeholder.chat': '계획하고, 만들고, 질문하세요. @ 멘션, $ 스킬, / 명령',
-  'chat.chatInput.placeholder.chatCompact': '계획하고, 만들고, 질문하세요',
+  'chat.chatInput.placeholder.chat': '버그, 변경 사항 또는 질문을 입력하세요… (@ 파일, / 명령)',
+  'chat.chatInput.placeholder.chatCompact': '버그, 변경 사항 또는 질문을 입력하세요…',
   'chat.chatInput.placeholder.selectSession': '채팅을 시작할 세션을 선택하거나 새로 만드세요',
   'chat.dictation.start': '받아쓰기 시작',
   'chat.dictation.overlayAria': '받아쓰기',

@@ -90,7 +90,7 @@ export const TourDialog: React.FC<TourDialogProps> = ({
         ref={popupRef}
         initialFocus={popupRef}
         showCloseButton={false}
-        className="pialo-tour h-[min(560px,88dvh)] max-[722px]:h-[min(760px,94dvh)] max-w-[880px] gap-0 overflow-hidden p-0"
+        className="pialo-tour h-[min(560px,88dvh)] max-[722px]:h-[min(760px,94dvh)] max-w-[900px] gap-0 overflow-hidden p-0"
         onKeyDown={(event) => {
           if (
             event.defaultPrevented

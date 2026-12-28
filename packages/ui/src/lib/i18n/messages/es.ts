@@ -20,6 +20,7 @@ import { documentToolbarI18n } from './document-toolbar.i18n';
 import { updateDialogCanaryI18n } from './update-dialog-canary.i18n';
 import { aboutReleaseNotesI18n } from './about-release-notes.i18n';
 import { tourI18n } from './tour.i18n';
+import { emptyStatesI18n } from './empty-states.i18n';
 import { voiceConversationI18n } from './voice-conversation.i18n';
 import { partLoadFailedI18n } from './part-load-failed.i18n';
 import { updateCheckErrorsI18n } from './update-check-errors.i18n';
@@ -234,6 +235,7 @@ export const dict: Record<I18nKey, string> = {
   ...updateDialogCanaryI18n.es,
   ...aboutReleaseNotesI18n.es,
   ...tourI18n.es,
+  ...emptyStatesI18n.es,
   ...voiceConversationI18n.es,
   ...partLoadFailedI18n.es,
   ...updateCheckErrorsI18n.es,
@@ -630,7 +632,7 @@ export const dict: Record<I18nKey, string> = {
   "sessions.scheduledTasks.editor.targetRetry": "Reintentar",
   "sessions.scheduledTasks.editor.targetRequired": "Selecciona una sesión de destino.",
   "sessions.scheduledTasks.editor.taskName.label": "Nombre de la tarea",
-  "sessions.scheduledTasks.editor.taskName.placeholder": "Sincronización diaria",
+  "sessions.scheduledTasks.editor.taskName.placeholder": "Revisión matinal de CI",
   "sessions.scheduledTasks.editor.scheduleType.label": "Tipo de programación",
   "sessions.scheduledTasks.editor.scheduleType.daily": "Diario",
   "sessions.scheduledTasks.editor.scheduleType.weekly": "Semanal",
@@ -657,7 +659,7 @@ export const dict: Record<I18nKey, string> = {
   "sessions.scheduledTasks.editor.thinkingLevel.label": "Nivel de pensamiento",
   "sessions.scheduledTasks.editor.thinkingLevel.default": "Predeterminado",
   "sessions.scheduledTasks.editor.prompt.label": "Prompt",
-  "sessions.scheduledTasks.editor.prompt.placeholder": "Resumir tareas abiertas y proponer próximas acciones",
+  "sessions.scheduledTasks.editor.prompt.placeholder": "Revisa pruebas fallidas de la noche y errores recientes, agrúpalos por causa raíz y lista archivos a revisar",
   "sessions.scheduledTasks.editor.enabled.aria": "Habilitar tarea",
   "sessions.scheduledTasks.editor.enabled.label": "Habilitado",
   "sessions.scheduledTasks.editor.goal.label": "Ejecutar como objetivo",
@@ -2589,8 +2591,8 @@ export const dict: Record<I18nKey, string> = {
   "chat.chatInput.actions.queueMessageAria": "Poner mensaje en cola",
   "chat.chatInput.actions.stopGeneratingAria": "Detener generación",
   "chat.chatInput.placeholder.shell": "Escribe un comando de shell...",
-  "chat.chatInput.placeholder.chat": "Planifica, construye o pregunta. @ para mencionar, $ para habilidades, / para comandos",
-  "chat.chatInput.placeholder.chatCompact": "Planifica, construye o pregunta",
+  "chat.chatInput.placeholder.chat": "Describe un bug, un cambio o una duda… (@ archivos, / comandos)",
+  "chat.chatInput.placeholder.chatCompact": "Describe un bug, un cambio o una duda…",
   "chat.chatInput.placeholder.selectSession": "Selecciona o crea una sesión para comenzar a chatear",
   "chat.snippetAutocomplete.action.addNew": "Agregar nuevo snippet",
   "chat.snippetAutocomplete.empty": "No se encontraron snippets",

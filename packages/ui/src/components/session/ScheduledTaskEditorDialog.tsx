@@ -22,6 +22,7 @@ import {
   toDraft,
   validateDraft,
   type ScheduledTaskDraft,
+  type ScheduledTaskPreset,
 } from './scheduledTaskEditorDraft';
 import { useI18n } from '@/lib/i18n';
 import { isValidCronExpression, getNextRuns, CRON_EXAMPLES } from '@/lib/cron';
@@ -168,12 +169,13 @@ export type ScheduledTaskScopeOption = { id: string; label: React.ReactNode };
 export function ScheduledTaskEditorDialog(props: {
   open: boolean;
   task: ScheduledTask | null;
+  preset?: ScheduledTaskPreset | null;
   projectId: string;
   scopes: ScheduledTaskScopeOption[];
   onOpenChange: (open: boolean) => void;
   onSave: (draft: Partial<ScheduledTask>, projectId: string) => Promise<void>;
 }) {
-  const { open, task, scopes, onOpenChange, onSave } = props;
+  const { open, task, preset = null, scopes, onOpenChange, onSave } = props;
   const { t, locale } = useI18n();
   const [projectId, setProjectId] = React.useState(props.projectId);
   React.useEffect(() => {
@@ -231,11 +233,7 @@ export function ScheduledTaskEditorDialog(props: {
   const projectPath = useProjectsStore((state) => state.projects.find((entry) => entry.id === projectId)?.path ?? null);
 
   const [draft, setDraft] = React.useState<ScheduledTaskDraft>(() =>
-    toDraft(task, {
-      providerID: currentProviderID,
-      modelID: currentModelID,
-      variant: currentVariant,
-    })
+    toDraft(task, { providerID: currentProviderID, modelID: currentModelID, variant: currentVariant }, preset)
   );
   const [saving, setSaving] = React.useState(false);
   const [showFileMention, setShowFileMention] = React.useState(false);
@@ -263,13 +261,13 @@ export function ScheduledTaskEditorDialog(props: {
         providerID: currentProviderID,
         modelID: currentModelID,
         variant: currentVariant,
-        })
+      }, preset)
     );
     setShowCommandAutocomplete(false);
     setShowFileMention(false);
     setCommandQuery('');
     setMentionQuery('');
-  }, [open, task, currentProviderID, currentModelID, currentVariant]);
+  }, [open, task, preset, currentProviderID, currentModelID, currentVariant]);
 
   const selectedModel = React.useMemo(() => {
     const provider = providers.find((item) => item.id === draft.execution.providerID);

@@ -32,6 +32,11 @@ import {
   type ScheduledTaskStatus,
 } from '@/lib/scheduledTasksApi';
 import { ScheduledTaskEditorDialog, type ScheduledTaskScopeOption } from './ScheduledTaskEditorDialog';
+import {
+  SCHEDULED_TASK_TEMPLATES,
+  type ScheduledTaskPreset,
+  type ScheduledTaskTemplateDefinition,
+} from './scheduledTaskTemplates';
 import { getModelDisplayName } from '@/lib/modelDisplay';
 import { ProviderLogo } from '@/components/ui/ProviderLogo';
 import { useFilesViewTabsStore } from '@/stores/useFilesViewTabsStore';
@@ -164,8 +169,10 @@ export function ScheduledTasksView({ layout, onLeave }: {
   const editorOwnerRef = React.useRef<string>('');
   const [tasks, setTasks] = React.useState<ScheduledTask[]>([]);
   const [loading, setLoading] = React.useState(true);
+  const [loadError, setLoadError] = React.useState<string | null>(null);
   const [editorOpen, setEditorOpen] = React.useState(false);
   const [editorTask, setEditorTask] = React.useState<ScheduledTask | null>(null);
+  const [editorPreset, setEditorPreset] = React.useState<ScheduledTaskPreset | null>(null);
   const [mutatingTaskID, setMutatingTaskID] = React.useState<string | null>(null);
 
   const selectedProject = React.useMemo(
@@ -222,12 +229,14 @@ export function ScheduledTasksView({ layout, onLeave }: {
   const reloadTasks = React.useCallback(async (projectID: string, options?: { silent?: boolean }) => {
     if (!projectID) {
       commitTaskList('', []);
+      setLoadError(null);
       setLoading(false);
       return;
     }
     const request = taskRequestGate.begin(projectID);
     if (!options?.silent) {
       setLoading(true);
+      setLoadError(null);
     }
     try {
       const nextTasks = await fetchScheduledTasks(projectID);
@@ -244,13 +253,16 @@ export function ScheduledTasksView({ layout, onLeave }: {
         }
         return (a.state?.nextRunAt || Number.MAX_SAFE_INTEGER) - (b.state?.nextRunAt || Number.MAX_SAFE_INTEGER);
       });
+      setLoadError(null);
       commitTaskList(projectID, nextTasks);
     } catch (error) {
       if (!taskRequestGate.isLatest(projectID, request)) {
         return;
       }
-      toast.error(error instanceof Error ? error.message : t('sessions.scheduledTasks.dialog.toast.loadFailed'));
+      const message = error instanceof Error ? error.message : t('sessions.scheduledTasks.dialog.toast.loadFailed');
+      toast.error(message);
       if (!options?.silent) {
+        setLoadError(message);
         commitTaskList(projectID, []);
       }
     } finally {
@@ -371,6 +383,7 @@ export function ScheduledTasksView({ layout, onLeave }: {
   const handleEditTask = React.useCallback((task: ScheduledTask) => {
     if (!task.loopFile) {
       setEditorTask(task);
+      setEditorPreset(null);
       editorOwnerRef.current = listOwnerRef.current;
       setEditorOpen(true);
       return;
@@ -487,7 +500,20 @@ export function ScheduledTasksView({ layout, onLeave }: {
 
   const openNewTaskEditor = () => {
     setEditorTask(null);
+    setEditorPreset(null);
     editorOwnerRef.current = '';
+    setEditorOpen(true);
+  };
+
+  const openTaskFromTemplate = (template: ScheduledTaskTemplateDefinition) => {
+    setEditorTask(null);
+    setEditorPreset({
+      name: t(template.titleKey),
+      prompt: t(template.promptKey),
+      schedule: template.schedule,
+      runInWorktree: template.runInWorktree,
+    });
+    editorOwnerRef.current = selectedProjectID;
     setEditorOpen(true);
   };
 
@@ -523,10 +549,73 @@ export function ScheduledTasksView({ layout, onLeave }: {
         <div className="flex items-center gap-2 typography-meta text-muted-foreground">
           <Icon name="loader-4" className="h-4 w-4 animate-spin" /> {t('sessions.scheduledTasks.dialog.loading')}
         </div>
-      ) : tasks.length === 0 ? (
-        <div className="rounded-lg border border-dashed border-border p-4 typography-meta text-muted-foreground">
-          {selectedProjectID ? t('sessions.scheduledTasks.dialog.empty.noTasks') : t('sessions.scheduledTasks.dialog.empty.selectProject')}
+      ) : loadError ? (
+        <div className="tr-tile rounded-lg p-5 space-y-2">
+          <p className="typography-ui-label font-medium text-foreground">
+            {t('sessions.scheduledTasks.dialog.toast.loadFailed')}
+          </p>
+          <p className="typography-meta text-muted-foreground" dir="auto">
+            {loadError}
+          </p>
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            onClick={() => { if (selectedProjectID) void reloadTasks(selectedProjectID); }}
+          >
+            {t('sessions.scheduledTasks.editor.targetRetry')}
+          </Button>
         </div>
+      ) : tasks.length === 0 ? (
+        selectedProjectID && selectedProjectID !== CHAT_DRAFT_PROJECT_ID ? (
+          <div className="space-y-4">
+            <div className="space-y-1">
+              <p className="typography-ui-label font-medium text-foreground">
+                {t('sessions.scheduledTasks.dialog.empty.noTasks')}
+              </p>
+              <p className="typography-meta text-muted-foreground">
+                {t('sessions.scheduledTasks.empty.subtitle')}
+              </p>
+            </div>
+            <div className="space-y-2">
+              {SCHEDULED_TASK_TEMPLATES.map((template) => (
+                <button
+                  key={template.id}
+                  type="button"
+                  data-scheduled-task-template={template.id}
+                  onClick={() => openTaskFromTemplate(template)}
+                  className="tr-tile tr-tile-hover group flex w-full flex-col gap-1.5 rounded-lg p-3.5 text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="flex min-w-0 items-center gap-2 typography-ui-label font-medium text-foreground">
+                      <Icon name={template.icon} className="size-4 shrink-0 text-muted-foreground group-hover:text-foreground" />
+                      <span className="truncate">{t(template.titleKey)}</span>
+                    </span>
+                    <span className="shrink-0 typography-micro tabular-nums text-muted-foreground">
+                      {formatSchedule(template.schedule, t)}
+                    </span>
+                  </div>
+                  <p className="typography-meta text-muted-foreground">
+                    {t(template.summaryKey)}
+                  </p>
+                  <div className="flex items-center justify-between gap-3 pt-0.5 typography-micro text-muted-foreground">
+                    <span className="min-w-0 flex-1 truncate">
+                      {t(template.promptKey)}
+                    </span>
+                    <span className="inline-flex shrink-0 items-center gap-1 font-medium text-muted-foreground transition-colors group-hover:text-foreground">
+                      <span>{t('sessions.scheduledTasks.empty.useTemplate')}</span>
+                      <Icon name="arrow-right-s" className="size-3.5" />
+                    </span>
+                  </div>
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <div className="tr-tile rounded-lg p-5 typography-meta text-muted-foreground">
+            {selectedProjectID ? t('sessions.scheduledTasks.dialog.empty.noTasks') : t('sessions.scheduledTasks.dialog.empty.selectProject')}
+          </div>
+        )
       ) : (
         <div className="space-y-2.5">
           {tasks.map((task) => {
@@ -756,6 +845,7 @@ export function ScheduledTasksView({ layout, onLeave }: {
       <ScheduledTaskEditorDialog
         open={editorOpen}
         task={editorTask}
+        preset={editorPreset}
         projectId={editorOwnerRef.current || selectedProjectID}
         scopes={editorScopes}
         onOpenChange={setEditorOpen}

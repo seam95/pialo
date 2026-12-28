@@ -19,6 +19,7 @@ import { documentToolbarI18n } from './document-toolbar.i18n';
 import { updateDialogCanaryI18n } from './update-dialog-canary.i18n';
 import { aboutReleaseNotesI18n } from './about-release-notes.i18n';
 import { tourI18n } from './tour.i18n';
+import { emptyStatesI18n } from './empty-states.i18n';
 import { voiceConversationI18n } from './voice-conversation.i18n';
 import { partLoadFailedI18n } from './part-load-failed.i18n';
 import { updateCheckErrorsI18n } from './update-check-errors.i18n';
@@ -223,6 +224,7 @@ export const dict = {
   ...updateDialogCanaryI18n.nl,
   ...aboutReleaseNotesI18n.nl,
   ...tourI18n.nl,
+  ...emptyStatesI18n.nl,
   ...voiceConversationI18n.nl,
   ...partLoadFailedI18n.nl,
   ...updateCheckErrorsI18n.nl,
@@ -620,7 +622,7 @@ export const dict = {
   'sessions.scheduledTasks.editor.targetRetry': 'Opnieuw proberen',
   'sessions.scheduledTasks.editor.targetRequired': 'Selecteer een doelsessie.',
   'sessions.scheduledTasks.editor.taskName.label': 'Taaknaam',
-  'sessions.scheduledTasks.editor.taskName.placeholder': 'Dagelijkse synchronisatie',
+  'sessions.scheduledTasks.editor.taskName.placeholder': 'Ochtend-CI-check',
   'sessions.scheduledTasks.editor.scheduleType.label': 'Planningstype',
   'sessions.scheduledTasks.editor.scheduleType.daily': 'Dagelijks',
   'sessions.scheduledTasks.editor.scheduleType.weekly': 'Wekelijks',
@@ -647,7 +649,7 @@ export const dict = {
   'sessions.scheduledTasks.editor.thinkingLevel.label': 'Denkniveau',
   'sessions.scheduledTasks.editor.thinkingLevel.default': 'Standaard',
   'sessions.scheduledTasks.editor.prompt.label': 'Prompt',
-  'sessions.scheduledTasks.editor.prompt.placeholder': 'Vat openstaande taken samen en stel volgende acties voor',
+  'sessions.scheduledTasks.editor.prompt.placeholder': 'Controleer mislukte tests van afgelopen nacht en recente fouten per oorzaak en noem eerst te bekijken bestanden',
   'sessions.scheduledTasks.editor.enabled.aria': 'Taak inschakelen',
   'sessions.scheduledTasks.editor.enabled.label': 'Ingeschakeld',
   'sessions.scheduledTasks.editor.goal.label': 'Als goal uitvoeren',
@@ -2621,8 +2623,8 @@ export const dict = {
   'chat.chatInput.actions.queueMessageAria': 'Bericht in wachtrij plaatsen',
   'chat.chatInput.actions.stopGeneratingAria': 'Genereren stoppen',
   'chat.chatInput.placeholder.shell': 'Voer een shell-opdracht in...',
-  'chat.chatInput.placeholder.chat': 'Plan, bouw of vraag. @ om te vermelden, $ voor skills, / voor opdrachten',
-  'chat.chatInput.placeholder.chatCompact': 'Plan, bouw of vraag',
+  'chat.chatInput.placeholder.chat': 'Beschrijf een bug, wijziging of vraag… (@ bestanden, / opdrachten)',
+  'chat.chatInput.placeholder.chatCompact': 'Beschrijf een bug, wijziging of vraag…',
   'chat.chatInput.placeholder.selectSession': 'Selecteer of maak een sessie om te beginnen met chatten',
   'chat.dictation.start': 'Dictaat starten',
   'chat.dictation.overlayAria': 'Dictaat',

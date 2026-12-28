@@ -19,6 +19,7 @@ import { documentToolbarI18n } from './document-toolbar.i18n';
 import { updateDialogCanaryI18n } from './update-dialog-canary.i18n';
 import { aboutReleaseNotesI18n } from './about-release-notes.i18n';
 import { tourI18n } from './tour.i18n';
+import { emptyStatesI18n } from './empty-states.i18n';
 import { voiceConversationI18n } from './voice-conversation.i18n';
 import { partLoadFailedI18n } from './part-load-failed.i18n';
 import { updateCheckErrorsI18n } from './update-check-errors.i18n';
@@ -162,6 +163,7 @@ export const dict = {
   ...updateDialogCanaryI18n.tr,
   ...aboutReleaseNotesI18n.tr,
   ...tourI18n.tr,
+  ...emptyStatesI18n.tr,
   ...voiceConversationI18n.tr,
   ...partLoadFailedI18n.tr,
   ...updateCheckErrorsI18n.tr,
@@ -543,7 +545,7 @@ export const dict = {
   'sessions.scheduledTasks.editor.targetRetry': 'Tekrar dene',
   'sessions.scheduledTasks.editor.targetRequired': 'Bir hedef oturum seçin.',
   'sessions.scheduledTasks.editor.taskName.label': 'Görev adı',
-  'sessions.scheduledTasks.editor.taskName.placeholder': 'Günlük eşitleme',
+  'sessions.scheduledTasks.editor.taskName.placeholder': 'Sabah CI kontrolü',
   'sessions.scheduledTasks.editor.scheduleType.label': 'Zamanlama türü',
   'sessions.scheduledTasks.editor.scheduleType.daily': 'Günlük',
   'sessions.scheduledTasks.editor.scheduleType.weekly': 'Haftalık',
@@ -570,7 +572,7 @@ export const dict = {
   'sessions.scheduledTasks.editor.thinkingLevel.label': 'Düşünme seviyesi',
   'sessions.scheduledTasks.editor.thinkingLevel.default': 'Varsayılan',
   'sessions.scheduledTasks.editor.prompt.label': 'Prompt',
-  'sessions.scheduledTasks.editor.prompt.placeholder': 'Açık görevleri özetle ve sonraki adımları öner',
+  'sessions.scheduledTasks.editor.prompt.placeholder': 'Gece başarısız olan testleri ve yeni hataları kök nedene göre grupla, ilk bakılacak dosyaları listele',
   'sessions.scheduledTasks.editor.enabled.aria': 'Görevi etkinleştir',
   'sessions.scheduledTasks.editor.enabled.label': 'Etkin',
   'sessions.scheduledTasks.editor.goal.label': 'Hedef olarak çalıştır',
@@ -2451,8 +2453,8 @@ export const dict = {
   'chat.chatInput.actions.queueMessageAria': 'Mesajı kuyruğa ekle',
   'chat.chatInput.actions.stopGeneratingAria': 'Üretmeyi durdur',
   'chat.chatInput.placeholder.shell': 'Shell komutu gir...',
-  'chat.chatInput.placeholder.chat': 'Planla, oluştur veya sor. Bahsetmek için @, skill\'ler için $, komutlar için /',
-  'chat.chatInput.placeholder.chatCompact': 'Planla, oluştur veya sor',
+  'chat.chatInput.placeholder.chat': 'Bir hata, değişiklik veya soru yaz… (@ dosyalar, / komutlar)',
+  'chat.chatInput.placeholder.chatCompact': 'Bir hata, değişiklik veya soru yaz…',
   'chat.chatInput.placeholder.selectSession': 'Sohbete başlamak için bir session seç veya oluştur',
   'chat.dictation.start': 'Dikteyi başlat',
   'chat.dictation.overlayAria': 'Dikte',

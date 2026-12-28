@@ -20,6 +20,7 @@ import { documentToolbarI18n } from './document-toolbar.i18n';
 import { updateDialogCanaryI18n } from './update-dialog-canary.i18n';
 import { aboutReleaseNotesI18n } from './about-release-notes.i18n';
 import { tourI18n } from './tour.i18n';
+import { emptyStatesI18n } from './empty-states.i18n';
 import { voiceConversationI18n } from './voice-conversation.i18n';
 import { partLoadFailedI18n } from './part-load-failed.i18n';
 import { updateCheckErrorsI18n } from './update-check-errors.i18n';
@@ -224,6 +225,7 @@ export const dict: Record<I18nKey, string> = {
    ...updateDialogCanaryI18n['zh-TW'],
   ...aboutReleaseNotesI18n['zh-TW'],
   ...tourI18n['zh-TW'],
+  ...emptyStatesI18n['zh-TW'],
   ...voiceConversationI18n['zh-TW'],
   ...partLoadFailedI18n['zh-TW'],
   ...updateCheckErrorsI18n['zh-TW'],
@@ -646,7 +648,7 @@ export const dict: Record<I18nKey, string> = {
   'sessions.scheduledTasks.editor.targetRetry': '重試',
   'sessions.scheduledTasks.editor.targetRequired': '請選擇目標會話。',
   'sessions.scheduledTasks.editor.taskName.label': '任務名稱',
-  'sessions.scheduledTasks.editor.taskName.placeholder': '每日同步',
+  'sessions.scheduledTasks.editor.taskName.placeholder': '晨間 CI 巡檢',
   'sessions.scheduledTasks.editor.scheduleType.label': '排程類型',
   'sessions.scheduledTasks.editor.scheduleType.daily': '每天',
   'sessions.scheduledTasks.editor.scheduleType.weekly': '每週',
@@ -673,7 +675,7 @@ export const dict: Record<I18nKey, string> = {
   'sessions.scheduledTasks.editor.thinkingLevel.label': '思考級別',
   'sessions.scheduledTasks.editor.thinkingLevel.default': '預設',
   'sessions.scheduledTasks.editor.prompt.label': '提示詞',
-  'sessions.scheduledTasks.editor.prompt.placeholder': '總結未完成任務並給出下一步建議',
+  'sessions.scheduledTasks.editor.prompt.placeholder': '檢查昨晚失敗的測試與新增錯誤，依根因分組並列出優先排查的檔案',
   'sessions.scheduledTasks.editor.enabled.aria': '啟用任務',
   'sessions.scheduledTasks.editor.enabled.label': '已啟用',
   'sessions.scheduledTasks.editor.goal.label': '作為目標執行',
@@ -2598,8 +2600,8 @@ export const dict: Record<I18nKey, string> = {
   'chat.chatInput.actions.queueMessageAria': '將訊息加入佇列',
   'chat.chatInput.actions.stopGeneratingAria': '停止生成',
   'chat.chatInput.placeholder.shell': '輸入 shell 命令...',
-  'chat.chatInput.placeholder.chat': '規劃、建構或提問。@ 提及，$ 技能，/ 命令',
-  'chat.chatInput.placeholder.chatCompact': '規劃、建構或提問',
+  'chat.chatInput.placeholder.chat': '描述一個問題、變更或想法…（@ 檔案，/ 指令）',
+  'chat.chatInput.placeholder.chatCompact': '描述一個問題、變更或想法…',
   'chat.chatInput.placeholder.selectSession': '選擇或建立會話以開始聊天',
   'chat.dictation.start': '開始語音輸入',
   'chat.dictation.overlayAria': '語音輸入',

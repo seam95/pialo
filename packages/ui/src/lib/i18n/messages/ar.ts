@@ -20,6 +20,7 @@ import { documentToolbarI18n } from './document-toolbar.i18n';
 import { updateDialogCanaryI18n } from './update-dialog-canary.i18n';
 import { aboutReleaseNotesI18n } from './about-release-notes.i18n';
 import { tourI18n } from './tour.i18n';
+import { emptyStatesI18n } from './empty-states.i18n';
 import { voiceConversationI18n } from './voice-conversation.i18n';
 import { partLoadFailedI18n } from './part-load-failed.i18n';
 import { updateCheckErrorsI18n } from './update-check-errors.i18n';
@@ -526,7 +527,7 @@ export const dict: Record<I18nKey, string> = {
   'sessions.scheduledTasks.editor.targetRetry': 'حاول مرة أخرى',
   'sessions.scheduledTasks.editor.targetRequired': 'اختر الجلسة المستهدفة.',
   'sessions.scheduledTasks.editor.taskName.label': 'اسم المهمة',
-  'sessions.scheduledTasks.editor.taskName.placeholder': 'مزامنة يومية',
+  'sessions.scheduledTasks.editor.taskName.placeholder': 'فحص CI الصباحي',
   'sessions.scheduledTasks.editor.scheduleType.label': 'نوع الجدولة',
   'sessions.scheduledTasks.editor.scheduleType.daily': 'يومي',
   'sessions.scheduledTasks.editor.scheduleType.weekly': 'أسبوعي',
@@ -553,7 +554,7 @@ export const dict: Record<I18nKey, string> = {
   'sessions.scheduledTasks.editor.thinkingLevel.label': 'مستوى التفكير',
   'sessions.scheduledTasks.editor.thinkingLevel.default': 'افتراضي',
   'sessions.scheduledTasks.editor.prompt.label': 'الطلب',
-  'sessions.scheduledTasks.editor.prompt.placeholder': 'لخّص المهام المفتوحة واقترح الخطوات التالية',
+  'sessions.scheduledTasks.editor.prompt.placeholder': 'افحص اختبارات الليل الفاشلة والأخطاء الأخيرة حسب السبب الجذري وحدّد الملفات التي ينبغي فحصها أولًا',
   'sessions.scheduledTasks.editor.enabled.aria': 'تفعيل المهمة',
   'sessions.scheduledTasks.editor.enabled.label': 'مفعّلة',
   'sessions.scheduledTasks.editor.goal.label': 'تشغيل كهدف',
@@ -2509,8 +2510,8 @@ export const dict: Record<I18nKey, string> = {
   'chat.chatInput.actions.queueMessageAria': 'إضافة الرسالة إلى قائمة الانتظار',
   'chat.chatInput.actions.stopGeneratingAria': 'إيقاف التوليد',
   'chat.chatInput.placeholder.shell': 'أدخل أمر shell…',
-  'chat.chatInput.placeholder.chat': 'خطّط أو ابنِ أو اسأل. @ للإشارة، $ للمهارات، / للأوامر',
-  'chat.chatInput.placeholder.chatCompact': 'خطّط أو ابنِ أو اسأل',
+  'chat.chatInput.placeholder.chat': 'صف عطلًا أو تعديلًا أو سؤالًا… (@ ملفات، / أوامر)',
+  'chat.chatInput.placeholder.chatCompact': 'صف عطلًا أو تعديلًا أو سؤالًا…',
   'chat.chatInput.placeholder.selectSession': 'اختر جلسة أو أنشئ واحدة لبدء المحادثة',
   'chat.dictation.start': 'بدء الإملاء',
   'chat.dictation.overlayAria': 'الإملاء',
@@ -3712,6 +3713,7 @@ export const dict: Record<I18nKey, string> = {
   ...updateDialogCanaryI18n.ar,
   ...aboutReleaseNotesI18n.ar,
   ...tourI18n.ar,
+  ...emptyStatesI18n.ar,
   ...voiceConversationI18n.ar,
   ...partLoadFailedI18n.ar,
   ...updateCheckErrorsI18n.ar,

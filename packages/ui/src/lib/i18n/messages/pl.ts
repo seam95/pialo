@@ -20,6 +20,7 @@ import { documentToolbarI18n } from './document-toolbar.i18n';
 import { updateDialogCanaryI18n } from './update-dialog-canary.i18n';
 import { aboutReleaseNotesI18n } from './about-release-notes.i18n';
 import { tourI18n } from './tour.i18n';
+import { emptyStatesI18n } from './empty-states.i18n';
 import { voiceConversationI18n } from './voice-conversation.i18n';
 import { partLoadFailedI18n } from './part-load-failed.i18n';
 import { updateCheckErrorsI18n } from './update-check-errors.i18n';
@@ -224,6 +225,7 @@ export const dict: Record<I18nKey, string> = {
   ...updateDialogCanaryI18n.pl,
   ...aboutReleaseNotesI18n.pl,
   ...tourI18n.pl,
+  ...emptyStatesI18n.pl,
   ...voiceConversationI18n.pl,
   ...partLoadFailedI18n.pl,
   ...updateCheckErrorsI18n.pl,
@@ -790,7 +792,7 @@ export const dict: Record<I18nKey, string> = {
   'sessions.scheduledTasks.editor.targetRetry': 'Spróbuj ponownie',
   'sessions.scheduledTasks.editor.targetRequired': 'Wybierz sesję docelową.',
   'sessions.scheduledTasks.editor.taskName.label': 'Nazwa zadania',
-  'sessions.scheduledTasks.editor.taskName.placeholder': 'Codzienna synchronizacja',
+  'sessions.scheduledTasks.editor.taskName.placeholder': 'Poranny przegląd CI',
   'sessions.scheduledTasks.editor.scheduleType.label': 'Typ harmonogramu',
   'sessions.scheduledTasks.editor.scheduleType.daily': 'Codziennie',
   'sessions.scheduledTasks.editor.scheduleType.weekly': 'Co tydzień',
@@ -817,7 +819,7 @@ export const dict: Record<I18nKey, string> = {
   'sessions.scheduledTasks.editor.thinkingLevel.label': 'Poziom myślenia',
   'sessions.scheduledTasks.editor.thinkingLevel.default': 'Domyślny',
   'sessions.scheduledTasks.editor.prompt.label': 'Prompt',
-  'sessions.scheduledTasks.editor.prompt.placeholder': 'Podsumuj otwarte zadania i zaproponuj następne działania',
+  'sessions.scheduledTasks.editor.prompt.placeholder': 'Sprawdź nocne błędy testów i nowe wyjątki według przyczyny oraz wypisz pliki do sprawdzenia najpierw',
   'sessions.scheduledTasks.editor.enabled.aria': 'Włącz zadanie',
   'sessions.scheduledTasks.editor.enabled.label': 'Włączone',
   'sessions.scheduledTasks.editor.goal.label': 'Uruchom jako cel',
@@ -1473,8 +1475,8 @@ export const dict: Record<I18nKey, string> = {
   'chat.chatInput.drop.attachFiles': 'Drop files here to attach',
   'chat.chatInput.drop.insertMention': 'Drop to insert as mention',
   'chat.chatInput.fileFallback': 'file',
-  'chat.chatInput.placeholder.chat': 'Planuj, buduj lub pytaj. @ aby wspomnieć, $ dla umiejętności, / dla poleceń',
-  'chat.chatInput.placeholder.chatCompact': 'Planuj, buduj lub pytaj',
+  'chat.chatInput.placeholder.chat': 'Opisz błąd, zmianę lub pytanie… (@ pliki, / polecenia)',
+  'chat.chatInput.placeholder.chatCompact': 'Opisz błąd, zmianę lub pytanie…',
   'chat.chatInput.placeholder.selectSession': 'Wybierz lub utwórz sesję, aby zacząć czatować',
   'chat.chatInput.placeholder.shell': 'Wpisz polecenie powłoki...',
   'chat.dictation.start': 'Rozpocznij dyktowanie',

@@ -33,6 +33,20 @@ describe('scheduledTaskEditorDraft.toDraft', () => {
     expect(draft.runInWorktree).toBe(false);
     expect(draft.baseBranch).toBe('');
   });
+
+  test('prefills a new task draft from a starter preset without assigning an existing task id', () => {
+    const draft = toDraft(null, defaults, {
+      name: 'Friday PR & TODO digest',
+      prompt: 'Summarize commits merged this week',
+      schedule: { kind: 'weekly', times: ['17:00'], weekdays: [5] },
+    });
+    expect(draft.id).toBeUndefined();
+    expect(draft.name).toBe('Friday PR & TODO digest');
+    expect(draft.execution.prompt).toBe('Summarize commits merged this week');
+    expect(draft.schedule.kind).toBe('weekly');
+    expect(draft.schedule.times).toEqual(['17:00']);
+    expect(draft.schedule.weekdays).toEqual([5]);
+  });
 });
 
 describe('scheduledTaskEditorDraft.buildScheduledTaskPayload', () => {

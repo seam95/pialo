@@ -38,7 +38,9 @@ contracts in `project-import/DOCUMENTATION.md`.
   of the space's changes.
 - Dialog defaults reset on opening. Background configuration refreshes and goal
   toggles preserve user-edited instructions; closing retains fields through the
-  exit animation.
+  exit animation. Starter templates offered in the empty scheduled-task list
+  prefill a fresh draft without assigning a task ID and write nothing until the
+  user explicitly saves.
 - New-worktree source selection waits for fetched branches. Persisted branch
   seeds contain only local branches and can incorrectly select local `main` when
   the bound remote's default branch should win.

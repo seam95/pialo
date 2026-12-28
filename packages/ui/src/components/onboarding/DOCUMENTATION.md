@@ -80,3 +80,11 @@ The local-setup and remote-form views belong to one recovery target.
 `OnboardingScreen` clears both when mode, variant, host URL or host label
 changes, so a subflow left open for one target cannot stay on screen for
 another.
+
+### Why the tour previews share one bug-fix thread
+
+Replacing generic capability checklists with one continuous `fix/token-refresh`
+scenario keeps every step concrete and avoids abstract placeholder bars.
+Filenames, branches, commands, and diff snippets stay literal per
+`locale-ui-patterns`, so all 15 locales keep stable line wrapping while only
+prose and short status badges translate.

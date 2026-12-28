@@ -262,4 +262,91 @@ describe('draft project picker', () => {
         expect(document.body.querySelector('[role="group"][aria-label="Projects"]')).toBeNull();
         await act(async () => root.unmount());
     });
+
+    test('shows working tree diff count next to branch selector and opens diff panel on click', async () => {
+        const { DraftTargetSelectors, I18nProvider, TooltipProvider, theme, createRoot } = await loadDraftTargetSelectors();
+        const [{ useGitStore }, { useUIStore, normalizeContextPanelDirectoryKey }] = await Promise.all([
+            import('@/stores/useGitStore'),
+            import('@/stores/useUIStore'),
+        ]);
+        const dirKey = normalizeContextPanelDirectoryKey('/repo');
+        const nextDirectories = new Map(useGitStore.getState().directories);
+        nextDirectories.set(dirKey, {
+            isGitRepo: true,
+            repoUnreadable: null,
+            status: {
+                current: 'fix/token-refresh',
+                tracking: null,
+                ahead: 0,
+                behind: 0,
+                files: [],
+                isClean: false,
+                diffStats: {
+                    staged: {},
+                    working: { 'src/auth/session.ts': { insertions: 14, deletions: 6 } },
+                },
+            },
+            branches: null,
+            log: null,
+            identity: null,
+            diffCache: new Map(),
+            indexRevision: 0,
+            lastRepoCheckAt: Date.now(),
+            isLoadingStatus: false,
+            isLoadingBranches: false,
+            isLoadingLog: false,
+            isLoadingIdentity: false,
+            lastStatusFetch: Date.now(),
+            lastStatusChange: Date.now(),
+            lastLogFetch: 0,
+            lastBranchesFetch: 0,
+            lastIdentityFetch: 0,
+            logMaxCount: 25,
+            askedRemoteOnlyBranches: [],
+        });
+        useGitStore.setState({ directories: nextDirectories });
+
+        const container = document.createElement('div');
+        document.body.appendChild(container);
+        const root = createRoot(container);
+        await act(async () => root.render(
+            <I18nProvider>
+                <TooltipProvider>
+                    <DraftTargetSelectors
+                        projects={[project]}
+                        selectedProject={project}
+                        selectedDirectory="/repo"
+                        selectedBranchLabel="fix/token-refresh"
+                        selectedBranchIsKnown
+                        hasUncommittedChanges
+                        projectRootBranchOption={{ value: '/repo', label: 'fix/token-refresh' }}
+                        worktreeBranchOptions={[]}
+                        branchItems={[{ value: '/repo', label: 'fix/token-refresh' }]}
+                        showBranchSelector
+                        onProjectChange={() => {}}
+                        onDirectoryChange={() => {}}
+                        theme={theme}
+                    />
+                </TooltipProvider>
+            </I18nProvider>,
+        ));
+
+        const diffBtn = container.querySelector<HTMLButtonElement>('[data-draft-working-diff="true"]');
+        expect(diffBtn).not.toBeNull();
+        expect(diffBtn?.getAttribute('aria-pressed')).toBe('false');
+        expect(diffBtn?.textContent).toContain('+14');
+        expect(diffBtn?.textContent).toContain('6');
+
+        await act(async () => { diffBtn?.click(); });
+        const panel = useUIStore.getState().contextPanelByDirectory[dirKey];
+        expect(panel?.isOpen).toBe(true);
+        expect(panel?.tabs.some((tab) => tab.mode === 'diff')).toBe(true);
+        expect(diffBtn?.getAttribute('aria-pressed')).toBe('true');
+
+        await act(async () => { diffBtn?.click(); });
+        expect(useUIStore.getState().contextPanelByDirectory[dirKey]?.isOpen).toBe(false);
+        expect(diffBtn?.getAttribute('aria-pressed')).toBe('false');
+
+        await act(async () => root.unmount());
+    });
 });

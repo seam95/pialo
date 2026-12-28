@@ -20,6 +20,7 @@ import { documentToolbarI18n } from './document-toolbar.i18n';
 import { updateDialogCanaryI18n } from './update-dialog-canary.i18n';
 import { aboutReleaseNotesI18n } from './about-release-notes.i18n';
 import { tourI18n } from './tour.i18n';
+import { emptyStatesI18n } from './empty-states.i18n';
 import { voiceConversationI18n } from './voice-conversation.i18n';
 import { partLoadFailedI18n } from './part-load-failed.i18n';
 import { updateCheckErrorsI18n } from './update-check-errors.i18n';
@@ -224,6 +225,7 @@ export const dict: Record<I18nKey, string> = {
   ...updateDialogCanaryI18n.ja,
   ...aboutReleaseNotesI18n.ja,
   ...tourI18n.ja,
+  ...emptyStatesI18n.ja,
   ...voiceConversationI18n.ja,
   ...partLoadFailedI18n.ja,
   ...updateCheckErrorsI18n.ja,
@@ -621,7 +623,7 @@ export const dict: Record<I18nKey, string> = {
   'sessions.scheduledTasks.editor.targetRetry': '再試行',
   'sessions.scheduledTasks.editor.targetRequired': '対象セッションを選択してください。',
   'sessions.scheduledTasks.editor.taskName.label': 'タスク名',
-  'sessions.scheduledTasks.editor.taskName.placeholder': '日次同期',
+  'sessions.scheduledTasks.editor.taskName.placeholder': '朝の CI チェック',
   'sessions.scheduledTasks.editor.scheduleType.label': 'スケジュール種類',
   'sessions.scheduledTasks.editor.scheduleType.daily': '毎日',
   'sessions.scheduledTasks.editor.scheduleType.weekly': '毎週',
@@ -648,7 +650,7 @@ export const dict: Record<I18nKey, string> = {
   'sessions.scheduledTasks.editor.thinkingLevel.label': '思考レベル',
   'sessions.scheduledTasks.editor.thinkingLevel.default': 'デフォルト',
   'sessions.scheduledTasks.editor.prompt.label': 'プロンプト',
-  'sessions.scheduledTasks.editor.prompt.placeholder': '未完了のタスクを要約し次のアクションを提案',
+  'sessions.scheduledTasks.editor.prompt.placeholder': '夜間に失敗したテストと最近のエラーを原因別にまとめ、先に確認すべきファイルを一覧化',
   'sessions.scheduledTasks.editor.enabled.aria': 'タスクを有効にする',
   'sessions.scheduledTasks.editor.enabled.label': '有効',
   'sessions.scheduledTasks.editor.goal.label': 'ゴールとして実行',
@@ -2617,8 +2619,8 @@ export const dict: Record<I18nKey, string> = {
   'chat.chatInput.actions.queueMessageAria': 'メッセージをキュー',
   'chat.chatInput.actions.stopGeneratingAria': '生成を停止',
   'chat.chatInput.placeholder.shell': 'シェルコマンドを入力...',
-  'chat.chatInput.placeholder.chat': '計画、構築、質問。@でメンション、$でスキル、/でコマンド',
-  'chat.chatInput.placeholder.chatCompact': '計画、構築、質問',
+  'chat.chatInput.placeholder.chat': 'バグや変更内容、質問を入力…（@ ファイル、/ コマンド）',
+  'chat.chatInput.placeholder.chatCompact': 'バグや変更内容、質問を入力…',
   'chat.chatInput.placeholder.selectSession': 'セッションを選択または作成してチャットを開始',
   'chat.dictation.start': '音声入力を開始',
   'chat.dictation.overlayAria': '音声入力',

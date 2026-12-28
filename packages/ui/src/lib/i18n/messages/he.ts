@@ -19,6 +19,7 @@ import { documentToolbarI18n } from './document-toolbar.i18n';
 import { updateDialogCanaryI18n } from './update-dialog-canary.i18n';
 import { aboutReleaseNotesI18n } from './about-release-notes.i18n';
 import { tourI18n } from './tour.i18n';
+import { emptyStatesI18n } from './empty-states.i18n';
 import { voiceConversationI18n } from './voice-conversation.i18n';
 import { partLoadFailedI18n } from './part-load-failed.i18n';
 import { updateCheckErrorsI18n } from './update-check-errors.i18n';
@@ -525,7 +526,7 @@ export const dict = {
   'sessions.scheduledTasks.editor.targetRetry': 'נסה שוב',
   'sessions.scheduledTasks.editor.targetRequired': 'יש לבחור הפעלת יעד.',
   'sessions.scheduledTasks.editor.taskName.label': 'שם המשימה',
-  'sessions.scheduledTasks.editor.taskName.placeholder': 'סנכרון יומי',
+  'sessions.scheduledTasks.editor.taskName.placeholder': 'בדיקת CI של בוקר',
   'sessions.scheduledTasks.editor.scheduleType.label': 'סוג תזמון',
   'sessions.scheduledTasks.editor.scheduleType.daily': 'יומי',
   'sessions.scheduledTasks.editor.scheduleType.weekly': 'שבועי',
@@ -552,7 +553,7 @@ export const dict = {
   'sessions.scheduledTasks.editor.thinkingLevel.label': 'רמת חשיבה',
   'sessions.scheduledTasks.editor.thinkingLevel.default': 'ברירת מחדל',
   'sessions.scheduledTasks.editor.prompt.label': 'הנחיה',
-  'sessions.scheduledTasks.editor.prompt.placeholder': 'סכם את המשימות הפתוחות והצע את הצעדים הבאים',
+  'sessions.scheduledTasks.editor.prompt.placeholder': 'בדוק כישלונות בדיקות מהלילה ושגיאות אחרונות לפי שורש התקלה ופרט קבצים לבדיקה ראשונה',
   'sessions.scheduledTasks.editor.enabled.aria': 'הפעל משימה',
   'sessions.scheduledTasks.editor.enabled.label': 'מופעלת',
   'sessions.scheduledTasks.editor.goal.label': 'הרץ כיעד',
@@ -2508,8 +2509,8 @@ export const dict = {
   'chat.chatInput.actions.queueMessageAria': 'הוסף הודעה לתור',
   'chat.chatInput.actions.stopGeneratingAria': 'עצור יצירה',
   'chat.chatInput.placeholder.shell': 'הזן פקודת מעטפת…',
-  'chat.chatInput.placeholder.chat': 'לתכנן, לבנות או לשאול. @ לאזכור, $ למיומנויות, / לפקודות',
-  'chat.chatInput.placeholder.chatCompact': 'לתכנן, לבנות או לשאול',
+  'chat.chatInput.placeholder.chat': 'תארו באג, שינוי או שאלה… (@ קבצים, / פקודות)',
+  'chat.chatInput.placeholder.chatCompact': 'תארו באג, שינוי או שאלה…',
   'chat.chatInput.placeholder.selectSession': 'יש לבחור או ליצור הפעלה כדי להתחיל בצ\'אט',
   'chat.dictation.start': 'התחל הכתבה',
   'chat.dictation.overlayAria': 'הכתבה',
@@ -3711,6 +3712,7 @@ export const dict = {
   ...updateDialogCanaryI18n.he,
   ...aboutReleaseNotesI18n.he,
   ...tourI18n.he,
+  ...emptyStatesI18n.he,
   ...voiceConversationI18n.he,
   ...partLoadFailedI18n.he,
   ...updateCheckErrorsI18n.he,

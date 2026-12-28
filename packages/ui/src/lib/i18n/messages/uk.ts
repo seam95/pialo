@@ -20,6 +20,7 @@ import { documentToolbarI18n } from './document-toolbar.i18n';
 import { updateDialogCanaryI18n } from './update-dialog-canary.i18n';
 import { aboutReleaseNotesI18n } from './about-release-notes.i18n';
 import { tourI18n } from './tour.i18n';
+import { emptyStatesI18n } from './empty-states.i18n';
 import { voiceConversationI18n } from './voice-conversation.i18n';
 import { partLoadFailedI18n } from './part-load-failed.i18n';
 import { updateCheckErrorsI18n } from './update-check-errors.i18n';
@@ -234,6 +235,7 @@ export const dict: Record<I18nKey, string> = {
   ...updateDialogCanaryI18n.uk,
   ...aboutReleaseNotesI18n.uk,
   ...tourI18n.uk,
+  ...emptyStatesI18n.uk,
   ...voiceConversationI18n.uk,
   ...partLoadFailedI18n.uk,
   ...updateCheckErrorsI18n.uk,
@@ -630,7 +632,7 @@ export const dict: Record<I18nKey, string> = {
   "sessions.scheduledTasks.editor.targetRetry": "Спробувати ще раз",
   "sessions.scheduledTasks.editor.targetRequired": "Виберіть цільову сесію.",
   "sessions.scheduledTasks.editor.taskName.label": "Назва завдання",
-  "sessions.scheduledTasks.editor.taskName.placeholder": "Щоденна синхронізація",
+  "sessions.scheduledTasks.editor.taskName.placeholder": "Ранкова перевірка CI",
   "sessions.scheduledTasks.editor.scheduleType.label": "Тип розкладу",
   "sessions.scheduledTasks.editor.scheduleType.daily": "Щодня",
   "sessions.scheduledTasks.editor.scheduleType.weekly": "Щотижня",
@@ -657,7 +659,7 @@ export const dict: Record<I18nKey, string> = {
   "sessions.scheduledTasks.editor.thinkingLevel.label": "Рівень мислення",
   "sessions.scheduledTasks.editor.thinkingLevel.default": "За замовчуванням",
   "sessions.scheduledTasks.editor.prompt.label": "Промпт",
-  "sessions.scheduledTasks.editor.prompt.placeholder": "Підсумуйте відкриті завдання й запропонуйте наступні дії",
+  "sessions.scheduledTasks.editor.prompt.placeholder": "Перевір нічні падіння тестів і нові помилки за першопричиною та перелічи файли для перевірки",
   "sessions.scheduledTasks.editor.enabled.aria": "Увімкнути завдання",
   "sessions.scheduledTasks.editor.enabled.label": "Увімкнено",
   "sessions.scheduledTasks.editor.goal.label": "Виконати як ціль",
@@ -2589,8 +2591,8 @@ export const dict: Record<I18nKey, string> = {
   "chat.chatInput.actions.queueMessageAria": "Поставити повідомлення в чергу",
   "chat.chatInput.actions.stopGeneratingAria": "Припинити генерацію",
   "chat.chatInput.placeholder.shell": "Введіть shell-команду...",
-  "chat.chatInput.placeholder.chat": "Плануйте, створюйте або запитуйте. @ щоб згадати, $ для навичок, / для команд",
-  "chat.chatInput.placeholder.chatCompact": "Плануйте, створюйте або запитуйте",
+  "chat.chatInput.placeholder.chat": "Опишіть баг, зміну або запитання… (@ файли, / команди)",
+  "chat.chatInput.placeholder.chatCompact": "Опишіть баг, зміну або запитання…",
   "chat.chatInput.placeholder.selectSession": "Виберіть або створіть сесію, щоб розпочати спілкування",
   "chat.snippetAutocomplete.action.addNew": "Додати новий сніпет",
   "chat.snippetAutocomplete.empty": "Сніпети не знайдено",

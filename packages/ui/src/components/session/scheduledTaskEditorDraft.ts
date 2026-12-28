@@ -2,6 +2,9 @@ import type { ScheduledTask } from '@/lib/scheduledTasksApi';
 import type { I18nKey, I18nParams } from '@/lib/i18n';
 import { isValidCronExpression } from '@/lib/cron';
 import { canonicalizeTimezone } from '@/lib/timezones';
+import type { ScheduledTaskPreset } from './scheduledTaskTemplates';
+
+export type { ScheduledTaskPreset };
 
 export type ScheduledTaskDraft = {
   id?: string;
@@ -57,25 +60,30 @@ export const toDraft = (
     modelID: string;
     variant: string;
   },
+  preset?: ScheduledTaskPreset | null,
 ): ScheduledTaskDraft => {
   const timezoneFallback = canonicalizeTimezone(Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
   if (!task) {
+    const presetTimes = preset?.schedule.times.filter((value) => /^([01]\d|2[0-3]):([0-5]\d)$/.test(value)) ?? [];
+    const presetWeekdays = preset?.schedule.weekdays && preset.schedule.weekdays.length > 0
+      ? [...preset.schedule.weekdays]
+      : [1];
     return {
-      name: '',
+      name: preset?.name ?? '',
       sessionMode: 'new',
       targetSessionId: '',
       enabled: true,
       schedule: {
-        kind: 'daily',
-        times: ['09:00'],
+        kind: preset?.schedule.kind ?? 'daily',
+        times: presetTimes.length > 0 ? presetTimes : ['09:00'],
         onceDate: getLocalDateISO(),
         onceTime: '09:00',
-        weekdays: [1],
+        weekdays: presetWeekdays,
         timezone: timezoneFallback,
         cronExpression: '',
       },
       execution: {
-        prompt: '',
+        prompt: preset?.prompt ?? '',
         providerID: defaults.providerID,
         modelID: defaults.modelID,
         variant: defaults.variant,
@@ -84,7 +92,7 @@ export const toDraft = (
         goalTokenBudget: null,
         permissionAutoAccept: false,
       },
-      runInWorktree: false,
+      runInWorktree: preset?.runInWorktree === true,
       baseBranch: '',
       cleanupWorktree: true,
     };

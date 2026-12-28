@@ -7,17 +7,18 @@
 
 .pialo-tour-body {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
-  gap: 1.75rem;
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+  gap: 2rem;
   align-items: center;
-  padding: 0.75rem 1.75rem 0.5rem;
+  padding: 0.75rem 2rem 0.5rem;
   animation: pialo-tour-enter 180ms ease-out;
 }
 
 .pialo-tour-title {
-  font-size: 1.5rem;
-  font-weight: 600;
-  line-height: 1.25;
+  font-family: var(--font-serif);
+  font-size: 1.75rem;
+  font-weight: 400;
+  line-height: 1.18;
   letter-spacing: -0.02em;
 }
 
@@ -42,6 +43,10 @@
     align-content: start;
     gap: 1.25rem;
     padding: 0.5rem 1.25rem;
+  }
+
+  .pialo-tour-title {
+    font-size: 1.5rem;
   }
 }
 

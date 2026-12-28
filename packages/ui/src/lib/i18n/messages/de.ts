@@ -19,6 +19,7 @@ import { documentToolbarI18n } from './document-toolbar.i18n';
 import { updateDialogCanaryI18n } from './update-dialog-canary.i18n';
 import { aboutReleaseNotesI18n } from './about-release-notes.i18n';
 import { tourI18n } from './tour.i18n';
+import { emptyStatesI18n } from './empty-states.i18n';
 import { voiceConversationI18n } from './voice-conversation.i18n';
 import { partLoadFailedI18n } from './part-load-failed.i18n';
 import { updateCheckErrorsI18n } from './update-check-errors.i18n';
@@ -223,6 +224,7 @@ export const dict = {
   ...updateDialogCanaryI18n.de,
   ...aboutReleaseNotesI18n.de,
   ...tourI18n.de,
+  ...emptyStatesI18n.de,
   ...voiceConversationI18n.de,
   ...partLoadFailedI18n.de,
   ...updateCheckErrorsI18n.de,
@@ -572,7 +574,7 @@ export const dict = {
   'sessions.scheduledTasks.editor.targetRetry': 'Erneut versuchen',
   'sessions.scheduledTasks.editor.targetRequired': 'Wählen Sie eine Zielsitzung.',
   'sessions.scheduledTasks.editor.taskName.label': 'Aufgabenname',
-  'sessions.scheduledTasks.editor.taskName.placeholder': 'Tägliche Synchronisierung',
+  'sessions.scheduledTasks.editor.taskName.placeholder': 'Morgendlicher CI-Check',
   'sessions.scheduledTasks.editor.scheduleType.label': 'Zeitplan-Typ',
   'sessions.scheduledTasks.editor.scheduleType.daily': 'Täglich',
   'sessions.scheduledTasks.editor.scheduleType.weekly': 'Wöchentlich',
@@ -599,7 +601,7 @@ export const dict = {
   'sessions.scheduledTasks.editor.thinkingLevel.label': 'Denklevel',
   'sessions.scheduledTasks.editor.thinkingLevel.default': 'Standard',
   'sessions.scheduledTasks.editor.prompt.label': 'Prompt',
-  'sessions.scheduledTasks.editor.prompt.placeholder': 'Zusammenfassung offener Aufgaben und Vorschläge für nächste Schritte',
+  'sessions.scheduledTasks.editor.prompt.placeholder': 'Prüfe nächtliche Testfehler und neue Meldungen nach Ursache und nenne die zuerst zu prüfenden Dateien',
   'sessions.scheduledTasks.editor.enabled.aria': 'Aufgabe aktivieren',
   'sessions.scheduledTasks.editor.enabled.label': 'Aktiviert',
   'sessions.scheduledTasks.editor.goal.label': 'Als Ziel ausführen',
@@ -2344,8 +2346,8 @@ export const dict = {
   'chat.chatInput.actions.queueMessageAria': 'Nachricht in die Warteschlange stellen',
   'chat.chatInput.actions.stopGeneratingAria': 'Generierung stoppen',
   'chat.chatInput.placeholder.shell': 'Shell-Befehl eingeben...',
-  'chat.chatInput.placeholder.chat': 'Planen, bauen oder fragen. @ zum Erwähnen, $ für Fähigkeiten, / für Befehle',
-  'chat.chatInput.placeholder.chatCompact': 'Planen, bauen oder fragen',
+  'chat.chatInput.placeholder.chat': 'Beschreibe einen Bug, eine Änderung oder eine Frage… (@ Dateien, / Befehle)',
+  'chat.chatInput.placeholder.chatCompact': 'Beschreibe einen Bug, eine Änderung oder eine Frage…',
   'chat.chatInput.placeholder.selectSession': 'Sitzung auswählen oder erstellen, um zu chatten',
   'chat.dictation.start': 'Dictation starten',
   'chat.dictation.overlayAria': 'Dictation',

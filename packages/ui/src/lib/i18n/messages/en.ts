@@ -19,6 +19,7 @@ import { documentToolbarI18n } from './document-toolbar.i18n';
 import { updateDialogCanaryI18n } from './update-dialog-canary.i18n';
 import { aboutReleaseNotesI18n } from './about-release-notes.i18n';
 import { tourI18n } from './tour.i18n';
+import { emptyStatesI18n } from './empty-states.i18n';
 import { voiceConversationI18n } from './voice-conversation.i18n';
 import { partLoadFailedI18n } from './part-load-failed.i18n';
 import { updateCheckErrorsI18n } from './update-check-errors.i18n';
@@ -223,6 +224,7 @@ export const dict = {
   ...updateDialogCanaryI18n.en,
   ...aboutReleaseNotesI18n.en,
   ...tourI18n.en,
+  ...emptyStatesI18n.en,
   ...voiceConversationI18n.en,
   ...partLoadFailedI18n.en,
   ...updateCheckErrorsI18n.en,
@@ -620,7 +622,7 @@ export const dict = {
   'sessions.scheduledTasks.editor.targetRetry': 'Try again',
   'sessions.scheduledTasks.editor.targetRequired': 'Select a target session.',
   'sessions.scheduledTasks.editor.taskName.label': 'Task name',
-  'sessions.scheduledTasks.editor.taskName.placeholder': 'Daily sync',
+  'sessions.scheduledTasks.editor.taskName.placeholder': 'Morning CI check',
   'sessions.scheduledTasks.editor.scheduleType.label': 'Schedule type',
   'sessions.scheduledTasks.editor.scheduleType.daily': 'Daily',
   'sessions.scheduledTasks.editor.scheduleType.weekly': 'Weekly',
@@ -647,7 +649,7 @@ export const dict = {
   'sessions.scheduledTasks.editor.thinkingLevel.label': 'Thinking level',
   'sessions.scheduledTasks.editor.thinkingLevel.default': 'Default',
   'sessions.scheduledTasks.editor.prompt.label': 'Prompt',
-  'sessions.scheduledTasks.editor.prompt.placeholder': 'Summarize open tasks and propose next actions',
+  'sessions.scheduledTasks.editor.prompt.placeholder': 'Check overnight test failures and recent errors, group by root cause, and list files to inspect',
   'sessions.scheduledTasks.editor.enabled.aria': 'Enable task',
   'sessions.scheduledTasks.editor.enabled.label': 'Enabled',
   'sessions.scheduledTasks.editor.goal.label': 'Run as goal',
@@ -2621,8 +2623,8 @@ export const dict = {
   'chat.chatInput.actions.queueMessageAria': 'Queue message',
   'chat.chatInput.actions.stopGeneratingAria': 'Stop generating',
   'chat.chatInput.placeholder.shell': 'Enter shell command...',
-  'chat.chatInput.placeholder.chat': 'Plan, build, or ask. @ to mention, $ for skills, / for commands',
-  'chat.chatInput.placeholder.chatCompact': 'Plan, build, or ask',
+  'chat.chatInput.placeholder.chat': 'Describe a bug, change, or question… (@ files, / commands)',
+  'chat.chatInput.placeholder.chatCompact': 'Describe a bug, change, or question…',
   'chat.chatInput.placeholder.selectSession': 'Select or create a session to start chatting',
   'chat.dictation.start': 'Start dictation',
   'chat.dictation.overlayAria': 'Dictation',

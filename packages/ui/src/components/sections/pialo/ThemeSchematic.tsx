@@ -21,7 +21,7 @@ export function ThemeSchematic({ theme, splitWith, layout, className }: ThemeSch
   const splitColors = React.useMemo(() => (splitWith ? resolveColors(splitWith) : null), [splitWith]);
 
   return (
-    <svg aria-hidden viewBox={`0 0 ${size.w} ${size.h}`} className={className}>
+    <svg aria-hidden viewBox={`0 0 ${size.w} ${size.h}`} style={{ direction: 'ltr' }} className={className}>
       <Draw c={colors} />
       {splitColors ? (
         <>
@@ -60,6 +60,7 @@ function resolveColors(source: Theme) {
     border: interactive.border,
     primary: primary.base,
     success: status.success,
+    error: status.error,
     info: status.info,
     warning: status.warning,
     titleRest: `color-mix(in oklab, ${surface.foreground} 50%, ${surface.mutedForeground})`,
@@ -70,6 +71,13 @@ function resolveColors(source: Theme) {
     inlineCode: mix(markdown?.inlineCode || syntax.base.string, 90),
     inlineCodeBackground: mix(markdown?.inlineCodeBackground || chatBackground, 50),
     inlineCodeWash: mix(surface.foreground, 4),
+    syntaxBackground: syntax.base.background,
+    syntaxKeyword: syntax.base.keyword,
+    syntaxFunction: syntax.base.function,
+    syntaxString: syntax.base.string,
+    syntaxNumber: syntax.base.number,
+    diffAdded: syntax.highlights?.diffAdded ?? status.success,
+    diffRemoved: syntax.highlights?.diffRemoved ?? status.error,
     userBubble: chat?.userMessageBackground ?? surface.elevated,
     userBubbleEdge: mix(primary.base, 5),
     toolsIcon: tools?.icon || surface.mutedForeground,
@@ -97,6 +105,39 @@ const Ring = ({ cx, cy, r, stroke, width = 1.3 }: { cx: number; cy: number; r: n
 const Dot = ({ cx, cy, r, fill }: { cx: number; cy: number; r: number; fill: string }) => (
   <circle cx={cx} cy={cy} r={r} style={{ fill }} />
 );
+const Mono = ({
+  x,
+  y,
+  fill,
+  size = 5.2,
+  anchor,
+  weight,
+  children,
+}: {
+  x: number;
+  y: number;
+  fill: string;
+  size?: number;
+  anchor?: 'start' | 'end';
+  weight?: number;
+  children: React.ReactNode;
+}) => (
+  <text
+    x={x}
+    y={y}
+    textAnchor={anchor}
+    style={{
+      fill,
+      fontSize: `${size}px`,
+      fontWeight: weight,
+      fontFamily: 'var(--font-mono, ui-monospace, monospace)',
+      fontVariantNumeric: 'tabular-nums',
+      userSelect: 'none',
+    }}
+  >
+    {children}
+  </text>
+);
 const Meter = ({ cx, cy, r, track, arc, value }: { cx: number; cy: number; r: number; track: string; arc: string; value: number }) => {
   const length = 2 * Math.PI * r;
   return (
@@ -106,29 +147,34 @@ const Meter = ({ cx, cy, r, track, arc, value }: { cx: number; cy: number; r: nu
     </g>
   );
 };
-const Code = ({ x, y, w, c }: { x: number; y: number; w: number; c: Colors }) => (
+const Code = ({ x, y, w, c, label }: { x: number; y: number; w: number; c: Colors; label?: string }) => (
   <>
     <Rect x={x - 2} y={y - 2} w={w + 4} h={8.5} r={2.5} fill={c.inlineCodeBackground} />
     <Rect x={x - 2} y={y - 2} w={w + 4} h={8.5} r={2.5} fill={c.inlineCodeWash} />
-    <Bar x={x} y={y} w={w} fill={c.inlineCode} />
+    {label ? (
+      <Mono x={x + 0.5} y={y + 4.1} fill={c.inlineCode} size={4.8}>{label}</Mono>
+    ) : (
+      <Bar x={x} y={y} w={w} fill={c.inlineCode} />
+    )}
   </>
 );
 
 function ChartCard({ x, y, w, h, c }: { x: number; y: number; w: number; h: number; c: Colors }) {
   const gradientId = React.useId();
-  const points = [[0, 0.75], [0.18, 0.65], [0.36, 0.8], [0.55, 0.62], [0.72, 0.3], [0.86, 0.1], [1, 0]];
+  const points = [[0, 0.78], [0.18, 0.68], [0.36, 0.74], [0.55, 0.52], [0.72, 0.28], [0.86, 0.14], [1, 0.08]];
   const plotX = x + 4;
   const plotW = w - 8;
-  const plotY = y + 19;
-  const plotH = h - 25;
-  const plotted = points.map(([px, v]) => [plotX + px * plotW, plotY + (v + 0.1) * plotH * 0.9]);
+  const plotY = y + 18;
+  const plotH = h - 23;
+  const plotted = points.map(([px, v]) => [plotX + px * plotW, plotY + (v + 0.06) * plotH * 0.9]);
   const line = plotted.map(([px, py], index) => `${index ? 'L' : 'M'}${px.toFixed(1)} ${py.toFixed(1)}`).join(' ');
   const last = plotted[plotted.length - 1];
   return (
     <>
       <Rect x={x} y={y} w={w} h={h} r={4} fill={c.box} />
-      <Bar x={x + 4} y={y + 4} w={30} h={3} fill={c.mutedForeground} />
-      <Bar x={x + 4} y={y + 10} w={12} h={4} fill={c.text} />
+      <Mono x={x + 4} y={y + 7.5} fill={c.mutedForeground} size={4.6}>p95</Mono>
+      <Mono x={x + 4} y={y + 14} fill={c.text} size={5.8} weight={600}>85ms</Mono>
+      <Mono x={x + w - 4} y={y + 14} fill={c.diffAdded} size={4.8} anchor="end">+14 −6</Mono>
       <defs>
         <linearGradient id={gradientId} x1="0" x2="0" y1="0" y2="1">
           <stop offset="0" style={{ stopColor: c.primary, stopOpacity: 0.28 }} />
@@ -188,6 +234,7 @@ function DesktopDrawing({ c }: { c: Colors }) {
   let ry = py + 7;
   const ph = 80;
   card.push(<Bar key="h1" x={px + 6} y={ry} w={18} h={4} fill={c.foreground} />);
+  card.push(<Mono key="pct" x={px + pw - 6} y={ry + 3.8} fill={c.mutedForeground} size={4.8} anchor="end">34%</Mono>);
   ry += 9;
   card.push(<Bar key="tr" x={px + 6} y={ry} w={pw - 12} h={2.4} fill={c.chatDivider} />);
   card.push(<Bar key="fi" x={px + 6} y={ry} w={(pw - 12) * CONTEXT_USAGE} h={2.4} fill={c.success} />);
@@ -239,16 +286,20 @@ function DesktopDrawing({ c }: { c: Colors }) {
 
       <Rect x={c1 - 54} y={18} w={54} h={14} r={5} fill={c.userBubble} />
       <rect x={c1 - 53.75} y={18.25} width={53.5} height={13.5} rx={4.75} style={{ fill: 'none', stroke: c.userBubbleEdge, strokeWidth: 0.5 }} />
+      <Bar x={c1 - 48} y={23} w={36} h={4} fill={c.text} />
 
-      <Bar x={c0} y={40} w={20} fill={c.text} />
-      <Code x={c0 + 25} y={40} w={16} c={c} />
-      <Bar x={c0 + 47} y={40} w={cw - 47} fill={c.text} />
+      <Bar x={c0} y={40} w={18} fill={c.text} />
+      <Code x={c0 + 23} y={40} w={25} c={c} label="retryMs" />
+      <Bar x={c0 + 54} y={40} w={cw - 54} fill={c.text} />
 
-      <ChartCard x={c0 - 1} y={50} w={cw + 2} h={44} c={c} />
+      <ChartCard x={c0 - 1} y={50} w={cw + 2} h={43} c={c} />
 
-      <Dot cx={c0 + 2.5} cy={104.25} r={1.7} fill={c.text} />
-      <Code x={c0 + 8} y={102} w={14} c={c} />
-      <Bar x={c0 + 26} y={102} w={cw - 26} fill={c.bold} />
+      <Rect x={c0 - 1} y={96} w={cw + 2} h={14} r={3.5} fill={c.syntaxBackground} />
+      <rect x={c0 - 0.75} y={96.25} width={cw + 1.5} height={13.5} rx={3.25} style={{ fill: 'none', stroke: c.edgeRing, strokeWidth: 0.5 }} />
+      <Mono x={c0 + 3} y={104.8} fill={c.syntaxKeyword} size={4.5}>const</Mono>
+      <Mono x={c0 + 21} y={104.8} fill={c.syntaxFunction} size={4.5}>refresh</Mono>
+      <Mono x={c0 + 46} y={104.8} fill={c.syntaxNumber} size={4.5}>1500</Mono>
+      <Mono x={c0 + 63} y={104.8} fill={c.syntaxString} size={4.5}>&quot;ok&quot;</Mono>
 
       <Rect x={c0 - 3} y={ky} w={cw + 6} h={kh} r={7} fill={c.elevated} />
       <rect x={c0 - 2.75} y={ky + 0.25} width={cw + 5.5} height={kh - 0.5} rx={6.75} style={{ fill: 'none', stroke: c.edgeRing, strokeWidth: 0.5 }} />
@@ -280,9 +331,8 @@ function PhoneDrawing({ c }: { c: Colors }) {
     y += 10;
     return node;
   });
-  y += 3;
-  const codeLine1 = y;
-  const codeLine2 = y + 11;
+  y += 2;
+  const codeBlockY = y;
   const meta = y + 23;
 
   return (
@@ -301,12 +351,15 @@ function PhoneDrawing({ c }: { c: Colors }) {
       <ChartCard x={c0 - 1} y={cardY} w={cw + 2} h={cardH} c={c} />
 
       {lines}
-      <Bar x={c0} y={codeLine1} w={22} fill={c.text} />
-      <Code x={c0 + 27} y={codeLine1} w={26} c={c} />
-      <Bar x={c0 + 59} y={codeLine1} w={cw - 59} fill={c.text} />
-      <Bar x={c0} y={codeLine2} w={10} fill={c.text} />
-      <Code x={c0 + 15} y={codeLine2} w={26} c={c} />
-      <Bar x={c0 + 47} y={codeLine2} w={24} fill={c.text} />
+      <Rect x={c0 - 1} y={codeBlockY} w={cw + 2} h={17} r={3.5} fill={c.syntaxBackground} />
+      <rect x={c0 - 0.75} y={codeBlockY + 0.25} width={cw + 1.5} height={16.5} rx={3.25} style={{ fill: 'none', stroke: c.edgeRing, strokeWidth: 0.5 }} />
+      <Mono x={c0 + 3} y={codeBlockY + 7.2} fill={c.syntaxKeyword} size={4.6}>const</Mono>
+      <Mono x={c0 + 19} y={codeBlockY + 7.2} fill={c.syntaxFunction} size={4.6}>retry</Mono>
+      <Mono x={c0 + 38} y={codeBlockY + 7.2} fill={c.syntaxNumber} size={4.6}>1500</Mono>
+      <Mono x={c0 + 3} y={codeBlockY + 13.6} fill={c.diffAdded} size={4.6}>+14</Mono>
+      <Mono x={c0 + 16} y={codeBlockY + 13.6} fill={c.diffRemoved} size={4.6}>−6</Mono>
+      <Mono x={c0 + 28} y={codeBlockY + 13.6} fill={c.syntaxString} size={4.6}>&quot;ok&quot;</Mono>
+
       <Bar x={c0} y={meta} w={40} h={3.5} fill={c.mutedForeground} />
 
       <Rect x={5} y={ky} w={W - 10} h={kh} r={8} fill={c.elevated} />
