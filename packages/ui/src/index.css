@@ -2351,7 +2351,7 @@ diffs-container {
 .markdown-content [data-streamdown="table-wrapper"] > div:has(> table),
 .markdown-content [data-streamdown="table-wrapper"] > .overlay-scrollbar-wrapper {
   border: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
-  border-radius: 0.5rem;
+  border-radius: var(--radius-lg);
   background: var(--surface-elevated);
 }
 
@@ -2494,7 +2494,7 @@ diffs-container {
   --foreground: var(--surface-elevated-foreground);
   color: var(--foreground);
   background: var(--surface-elevated);
-  border-radius: 1rem;
+  border-radius: var(--radius-lg);
 }
 
 .markdown-content [data-streamdown="code-block"] > div:has(> [data-streamdown="code-block-actions"]) {

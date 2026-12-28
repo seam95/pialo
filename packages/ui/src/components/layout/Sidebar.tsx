@@ -236,15 +236,9 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, isMobile, children, cl
         >
             {isOpen && (
                 <div
-                    className="pointer-events-none absolute inset-0 z-30 shadow-[inset_-1px_0_0_0_var(--tr-edge)] rtl:shadow-[inset_1px_0_0_0_var(--tr-edge)]"
-                    aria-hidden="true"
-                />
-            )}
-            {isOpen && (
-                <div
                     className={cn(
-                        'absolute inset-e-0 top-0 z-20 h-full w-[3px] cursor-col-resize hover:bg-[var(--interactive-border)]/80 transition-colors',
-                        isResizing && 'bg-[var(--interactive-border)]'
+                        'absolute inset-e-0 inset-y-3 z-20 w-[4px] cursor-col-resize rounded-full transition-colors hover:bg-[var(--primary)]/55',
+                        isResizing && 'bg-[var(--primary)]'
                     )}
                     onPointerDown={handlePointerDown}
                     onPointerMove={handlePointerMove}

@@ -206,7 +206,8 @@ export const BottomTerminalDock: React.FC<{
       style={!isOpen ? { height: 0 } : isExpanded ? undefined : { height: `${effectiveSize}px` }}
       className={cn(
         '@container/bottom-terminal relative flex w-full shrink-0 flex-col bg-background',
-        isOpen && !isExpanded && 'border-t border-edge-muted',
+        isOpen && !isExpanded && !narrowSingleView && 'tr-workspace-pane mt-1.5 rounded-lg',
+        isOpen && !isExpanded && narrowSingleView && 'border-t border-edge-muted',
         isExpanded && 'absolute inset-0 z-30 h-full',
         !isOpen && 'overflow-hidden pointer-events-none select-none opacity-0',
       )}
@@ -226,50 +227,52 @@ export const BottomTerminalDock: React.FC<{
       ) : null}
 
       <DockedPanelSurfaceContext.Provider value>
-        <header
-          data-bottom-terminal-header="true"
-          className={cn(
-            'flex shrink-0 select-none items-stretch justify-between gap-2 border-b border-edge-muted',
-            narrowSingleView ? 'h-[43px]' : 'h-10',
-          )}
-        >
-          <div className="flex min-w-0 flex-1 items-stretch">
-            <SortableTabsStrip
-              items={tabItems}
-              activeId={activeTabId}
-              onSelect={(tabId) => { if (terminalDirectory) setActiveTab(terminalDirectory, tabId); }}
-              onClose={(tabId) => {
-                const tab = tabs.find((entry) => entry.id === tabId);
-                if (tab) requestCloseTabs([tab]);
-              }}
-              onReorder={(activeId, overId) => { if (terminalDirectory) moveTab(terminalDirectory, activeId, overId); }}
-              layoutMode="scrollable"
-              scrollWithWheel
-              variant="default"
-              tabContextMenu={renderTabContextMenu}
-            />
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  data-bottom-terminal-new="true"
-                  onClick={handleNewTab}
-                  aria-label={t('bottomTerminal.new')}
-                  className={cn(
-                    'w-8 shrink-0 rounded-none p-0 text-muted-foreground hover:text-foreground',
-                    narrowSingleView ? 'h-[43px]' : 'h-10',
-                  )}
-                >
-                  <Icon name="add" className="size-4" />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent side="top" sideOffset={6}>{t('bottomTerminal.new')}</TooltipContent>
-            </Tooltip>
-          </div>
+        <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-[inherit]">
+          <header
+            data-bottom-terminal-header="true"
+            className={cn(
+              'flex shrink-0 select-none items-center justify-between gap-1.5 border-b border-[color-mix(in_srgb,var(--tr-edge-muted)_70%,transparent)] px-1.5',
+              narrowSingleView ? 'h-[43px]' : 'h-10',
+            )}
+          >
+            <div className="flex min-w-0 flex-1 items-center gap-1">
+              <SortableTabsStrip
+                items={tabItems}
+                activeId={activeTabId}
+                onSelect={(tabId) => { if (terminalDirectory) setActiveTab(terminalDirectory, tabId); }}
+                onClose={(tabId) => {
+                  const tab = tabs.find((entry) => entry.id === tabId);
+                  if (tab) requestCloseTabs([tab]);
+                }}
+                onReorder={(activeId, overId) => { if (terminalDirectory) moveTab(terminalDirectory, activeId, overId); }}
+                layoutMode="scrollable"
+                scrollWithWheel
+                variant="active-pill"
+                intrinsicWidth
+                pillSize="form"
+                activePillButtonClassName="px-2.5 typography-meta font-medium"
+                className="h-7 min-w-0 max-w-[calc(100%-2rem)]"
+                tabContextMenu={renderTabContextMenu}
+              />
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    data-bottom-terminal-new="true"
+                    onClick={handleNewTab}
+                    aria-label={t('bottomTerminal.new')}
+                    className="h-7 w-7 shrink-0 rounded-md p-0 text-muted-foreground hover:text-foreground"
+                  >
+                    <Icon name="add" className="size-4" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent side="top" sideOffset={6}>{t('bottomTerminal.new')}</TooltipContent>
+              </Tooltip>
+            </div>
 
-          <div className="flex shrink-0 items-center gap-1 pe-2">
+            <div className="flex shrink-0 items-center gap-0.5">
             <span
               data-bottom-terminal-summary="true"
               className="hidden items-center gap-1.5 px-1.5 typography-micro text-muted-foreground @[570px]/bottom-terminal:flex"
@@ -337,6 +340,7 @@ export const BottomTerminalDock: React.FC<{
 
         <div ref={registerBody} className="relative min-h-0 flex-1 overflow-hidden">
           {!contentShown ? null : undefined}
+        </div>
         </div>
       </DockedPanelSurfaceContext.Provider>
 

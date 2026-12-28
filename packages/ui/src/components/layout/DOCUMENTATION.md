@@ -77,6 +77,10 @@ the fixed session view once the fork exists.
 
 从概览点进某条命令时，用户要的是那一条结果；快照后续刷新不应把选中项拉回旧目标。父组件保存一次性目标，轨迹控制器在自动扩容窗口并展开祖先折叠后立即清空，之后的刷新保留用户当前选择。
 
+### 为什么工作区面板采用底板内嵌圆角卡片与外置拖拽层
+
+贯通全屏的 1px 直线分割让主界面形成生硬的十字网格。改为共用 `bg-sidebar` 底板并用 6px 间隙承接 12px 圆角面板后，层级无需重边框就能看清，同时完全基于不透明四级中性色，不依赖毛玻璃或透明窗口。把圆角裁切放到 `ContextPanel` / `BottomTerminalDock` 的内部包装层而非 `<aside>` 根部，是因为 `WorkspacePaneSizer` 需要跨出边界停在 6px 间隙里并在拖拽时浮出尺寸徽标；直接把 `overflow-hidden` 写在 `<aside>` 上会裁掉拖拽热区与提示。
+
 ### 为什么会话累计不累加已加载消息
 
 长会话只加载尾部消息，累加它们得到的数字会远小于真实累计值，而界面上没有任何标记能让用户看出这一点。权威值失败时显示 `--`，比一个看起来合理的错误总数更诚实。
@@ -507,9 +511,9 @@ look scattered and the group boundaries were hard to see anyway. 每个分组用
 
 ## 右侧工作区与底部专用终端
 
-- **先列后行布局**：`MainLayout` 先按右侧整列分出 `ContextPanel`（仅承载右侧工具），再将剩余主区域分为上行（主对话与常驻工作状态卡，需要上行宽 `>= 884 px`）和下行（`BottomTerminalDock` 独占全宽）。底部终端与拖动条右边缘始终紧贴右侧工具左边界或窗口右沿，间隙为 `0 px`。底部终端最大化时解除左列裁切并隐藏右侧工具占位，覆盖整个工作区且保留顶层浮层宿主（`z-40`）。
+- **先列后行布局与底板内嵌面板**：`MainLayout` 最外层、`Sidebar` 与桌面 `Header` 共用 `--surface-muted`（`bg-sidebar`）无边框底板，去除贯通全屏的十字分割线。先按右侧整列分出 `ContextPanel`（仅承载右侧工具），再将剩余主区域分为上行（主对话与常驻工作状态卡，需要上行宽 `>= 884 px`）和下行（`BottomTerminalDock` 独占全宽）。桌面多面板模式下，上行容器、`ContextPanel` 和 `BottomTerminalDock` 均以 `tr-workspace-pane`（12px 圆角、极淡内环与暗色极微顶高光）内嵌在底板上，相互之间留 `6 px` 间隙；面板关闭时去掉外边距避免多余留白。`ContextPanel` 与 `BottomTerminalDock` 把圆角裁切放在内部内容包装层，使 `WorkspacePaneSizer` 及其尺寸提示徽标悬浮在间隙内不被裁切，分隔线平时隐藏、仅悬停/聚焦/拖动时亮起圆角指示条。底部终端最大化时解除左列裁切并隐藏右侧工具占位，最大化面板、窄单视图与移动端均退回贴边 0px 全幅。
 - **窄窗口自适应与顶层浮层**：工作区可用宽度 `< 662 px` 时先自动折叠左侧会话栏（恢复时增加 `16 px` 迟滞余量并合并单次状态更新，避免临界宽度开合振荡）；若仍放不下或视口 `<= 780 px`，切换到单视图覆盖模式并清除最大化状态。工作状态浮层挂载在 `MainLayout` 的顶层 `workStatusOverlayHost`（`z-40`），高于最大化面板、低于模态弹窗，跳回消息时统一收起浮层并还原主对话。
-- **右侧工具栏与内联工具栏**：`RightToolsHeader`（桌面高 `40 px`、窄屏高 `43 px`）统一承载跨类型标签、`＋` 打开工具首页、右键批量关闭/路径菜单与更多下拉菜单。右侧停用顶栏子工具栏 portal 插槽；`DiffViewToolbar`、`ContextSidebarTab`、`FilesView`、`BtwTabView` 与 `TasksSurfaceView` 均在内容区首行渲染 `40 px` 带底边线的单行工具栏，非活动已打开视图通过 `hidden` 保活以保留滚动位置与草稿。窄工具面板下 `EditorTreeColumn` 将文件树切为覆盖浮层，点击 `[data-file-tree-path]` 自动收起。
+- **右侧工具栏与内联工具栏**：`RightToolsHeader`（桌面高 `40 px`、窄屏高 `43 px`）统一承载跨类型标签、`＋` 打开工具首页、右键批量关闭/路径菜单与更多下拉菜单；标签栏与 `BottomTerminalDock` 均统一为 `SortableTabsStrip` 的 `active-pill` 软底色圆角选中块（`pillSize="form"`、`h-7`，与右侧操作按钮和 `＋` 按钮同高 `28 px` 居中对齐），上下留白与 `12 px` 面板圆角保持同心关系（`6 + 6 = 12`）。右侧停用顶栏子工具栏 portal 插槽；`DiffViewToolbar`、`ContextSidebarTab`、`FilesView`、`BtwTabView` 与 `TasksSurfaceView` 均在内容区首行渲染 `40 px` 带底边线的单行工具栏，非活动已打开视图通过 `hidden` 保活以保留滚动位置与草稿。窄工具面板下 `EditorTreeColumn` 将文件树切为覆盖浮层，点击 `[data-file-tree-path]` 自动收起。
 - **统一关闭守卫与快捷入口**：`useGuardedTabClose` 先执行已注册的文件自动保存器（`flushFileDraftAutoSavers`），仅对仍残留未保存修改的文件和实质性旁问分支（含 `btwPendingComposerKey` 下尚未发送的草稿文本）弹出单次确认框；确认后由 `closeContextPanelTabs` 在确认无其他目录打开同一文件时清理草稿，异步 `closeBtwTab` 失败时保留该标签并提示重试。`QuickOpenFileDialog`（`⌥P`）与 `ToolsHomeView`（`⌥T` / `Mod+/`）使用 `ScrollableOverlay` 并支持键盘导航与 `scrollIntoView`。`ToolsHomeView` 复用 `@container/tools-content` 容器查询，采用最大宽 `456px` 的居中单列、胶囊搜索框（`rounded-full` 配 `.tr-field` 聚焦光晕）和框外垂直 `more-2` 显示开关；宽容器下列表预留 `pe-[38px]` 与胶囊搜索框等宽，窄容器自动收紧留白并铺满。空态隐藏「工具」分组标题与底部提示栏，初始不预选任何行（搜索态自动选中首项，键盘上下键随时从头或末尾进入）；「插件」行尾展示定向箭头指示子视图；「后台任务」与「最近打开」标题旁以 `group.count` 显示真实计数角标（折叠时不归零），折叠箭头在悬停、聚焦、折叠或无 hover 触屏设备上显现以避免文字跳动；运行中任务以 `RunningTaskDot` 单独订阅 `useWaitingBlink`，并由 `ContextPanel` 以 `PauseClock` 在面板收起或被底部终端最大化遮挡时暂停。
 - **底部专用终端栏**：`BottomTerminalDock` 复用 `SortableTabsStrip` 与 `TerminalTabRenameDialog`，支持同区拖拽排序、中键关闭与滚轮横向滚动，仅承载终端实例标签与新建终端按钮，`useTerminalStore` 是唯一实例数据源。关闭终端标签统一调用 `terminal.close` 销毁服务端 PTY 会话后再移除标签（失败时保留标签并提示），并由 `BottomTerminalDock` 注册 `⌘W` / `⌥W` 关闭守卫；右侧在容器宽 `< 570 px` 时隐藏 Shell/目录摘要，清空输出调用 `clearTabBuffer` 保留最新 `lastSequence` 防止旧历史复活；右键菜单无跨区移动项，关闭 `'starting' | 'running' | 'stopping'` 生命周期终端需确认，关闭最后一个终端自动收起底部。
 - **右侧最大化快捷输入**：`MaximizedQuickComposer` 直接读写 `chatDraftPersistence` 中当前会话或草稿的真实草稿，通过 `readSessionComposerModel` 解析会话级模型与思考强度，并订阅 `useSessionActivity` 切换发送/入队按钮，不占用一次性 `pendingInputText` 投递通道。

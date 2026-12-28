@@ -165,19 +165,19 @@ export const WorkspacePaneSizer: React.FC<WorkspacePaneSizerProps> = ({
       className={cn(
         'group/sizer absolute z-30 flex touch-none select-none items-center justify-center outline-none focus-visible:ring-1 focus-visible:ring-[var(--primary)]',
         isVertical
-          ? 'inset-x-0 top-[-4px] h-[9px] cursor-row-resize'
-          : 'inset-y-0 inset-s-[-4px] w-[9px] cursor-col-resize',
+          ? 'inset-x-3 top-[-6px] h-[6px] cursor-row-resize'
+          : 'inset-y-3 inset-s-[-6px] w-[6px] cursor-col-resize',
         className,
       )}
     >
       <div
         aria-hidden="true"
         className={cn(
-          'pointer-events-none transition-colors',
-          isVertical ? 'h-px w-full' : 'h-full w-px',
+          'pointer-events-none rounded-full transition-colors',
+          isVertical ? 'h-[2px] w-full' : 'h-full w-[2px]',
           dragging
             ? 'bg-[var(--primary)]'
-            : 'bg-border group-hover/sizer:bg-[var(--primary)] group-focus-visible/sizer:bg-[var(--primary)]',
+            : 'bg-transparent group-hover/sizer:bg-[var(--primary)]/60 group-focus-visible/sizer:bg-[var(--primary)]',
         )}
       />
       {dragging && previewSize !== null ? (

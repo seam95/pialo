@@ -207,7 +207,7 @@ export const MainLayout: React.FC = () => {
             <ProjectActionsProvider>
             <div
                 data-page-scroll-lock="true"
-                className="main-content-safe-area relative flex h-[100dvh] bg-background"
+                className="main-content-safe-area relative flex h-[100dvh] bg-sidebar"
             >
                 <OnDemand needed={isCommandPaletteOpen} load={loadCommandPalette} onFailure={() => useUIStore.getState().setCommandPaletteOpen(false)} />
                 <OnDemand needed={isHelpDialogOpen} load={loadHelpDialog} onFailure={() => useUIStore.getState().setHelpDialogOpen(false)} />
@@ -217,22 +217,25 @@ export const MainLayout: React.FC = () => {
                 <TitlebarLeftControls />
                 <div className="flex flex-1 overflow-hidden" data-page-scroll-lock="true">
                     <LeftSidebar isMobile={isMobile} />
-                    <div className="relative flex flex-1 min-w-0 flex-col overflow-hidden bg-background" data-page-scroll-lock="true">
+                    <div className="relative flex flex-1 min-w-0 flex-col overflow-hidden bg-sidebar" data-page-scroll-lock="true">
                         <Header />
                         <div
                             ref={workspaceRootRef}
                             data-workspace-root="true"
                             data-narrow-single-view={narrowSingleView ? 'true' : undefined}
                             data-page-scroll-lock="true"
-                            className="relative flex flex-1 min-h-0 overflow-hidden bg-background"
+                            className={cn(
+                                'relative flex flex-1 min-h-0 overflow-hidden bg-sidebar',
+                                !narrowSingleView && !isMobile && 'px-1.5 pb-1.5',
+                            )}
                         >
                             <div
                                 data-workspace-main="true"
                                 data-workspace-row="true"
                                 inert={narrowSingleView && rightToolsOpen}
                                 className={cn(
-                                    'flex min-h-0 min-w-0 flex-1 flex-col bg-background',
-                                    !bottomExpanded && 'relative overflow-hidden',
+                                    'flex min-h-0 min-w-0 flex-1 flex-col bg-transparent',
+                                    !bottomExpanded && 'relative',
                                     narrowSingleView && rightToolsOpen && 'invisible pointer-events-none',
                                 )}
                                 data-page-scroll-lock="true"
@@ -240,7 +243,10 @@ export const MainLayout: React.FC = () => {
                                 <div
                                     data-workspace-upper="true"
                                     data-chat-area="true"
-                                    className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden"
+                                    className={cn(
+                                        'relative flex min-h-0 min-w-0 flex-1 overflow-hidden bg-background',
+                                        !narrowSingleView && !isMobile ? 'tr-workspace-pane rounded-lg' : isSidebarOpen && !isMobile && 'border-s border-edge-muted',
+                                    )}
                                     data-page-scroll-lock="true"
                                 >
                                     <main ref={mainRef} className="relative min-h-0 min-w-0 flex-1 overflow-hidden bg-background" data-page-scroll-lock="true">

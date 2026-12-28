@@ -7,7 +7,7 @@ import { DictationStatusControls } from '@/components/dictation/DictationStatusC
 export const ReadOnlyPromptBanner: React.FC<{ text: string; onStop?: () => void; stopLabel?: string }> = ({ text, onStop, stopLabel }) => (
     <div className="w-full py-3" data-composer-transient="">
         <div className="chat-input-column">
-            <div className="flex items-center gap-2 rounded-2xl border border-edge bg-[var(--surface-background)] px-4 py-3 typography-ui-label text-muted-foreground">
+            <div className="flex items-center gap-2 rounded-lg border border-edge bg-[var(--surface-background)] px-4 py-3 typography-ui-label text-muted-foreground">
                 <span className="min-w-0 flex-1 text-center">{text}</span>
                 {onStop ? (
                     <Tooltip>
@@ -26,7 +26,7 @@ export const ReadOnlyPromptBanner: React.FC<{ text: string; onStop?: () => void;
                     </Tooltip>
                 ) : null}
             </div>
-            <DictationStatusControls className="mt-2 flex items-center gap-2 rounded-2xl border border-edge bg-[var(--surface-background)] px-4 py-2 typography-ui-label text-muted-foreground" />
+            <DictationStatusControls className="mt-2 flex items-center gap-2 rounded-lg border border-edge bg-[var(--surface-background)] px-4 py-2 typography-ui-label text-muted-foreground" />
         </div>
     </div>
 );

@@ -267,8 +267,9 @@ export const ContextPanel: React.FC<{ narrowSingleView?: boolean; hiddenByBottom
       style={panelStyle}
       className={cn(
         'relative flex h-full min-h-0 shrink-0 flex-col bg-background',
-        isOpen && !narrowSingleView && !isExpanded && 'border-s border-edge-muted',
+        isOpen && !narrowSingleView && !isExpanded && 'tr-workspace-pane ms-1.5 rounded-lg',
         isOpen && (narrowSingleView || isExpanded) && 'absolute inset-0 z-30 w-full',
+        isOpen && narrowSingleView && 'border-s border-edge-muted',
         (!isOpen || hiddenByBottomExpand) && 'overflow-hidden pointer-events-none select-none opacity-0',
         hiddenByBottomExpand && 'invisible',
       )}
@@ -288,47 +289,49 @@ export const ContextPanel: React.FC<{ narrowSingleView?: boolean; hiddenByBottom
         />
       ) : null}
       <DockedPanelSurfaceContext.Provider value>
-        <RightToolsHeader
-          directoryKey={directoryKey}
-          effectiveDirectory={effectiveDirectory}
-          tabItems={tabItems}
-          visibleTabs={visibleTabs}
-          activeTabId={activeTab?.id ?? null}
-          isExpanded={isExpanded}
-          narrowSingleView={narrowSingleView}
-          onSelectTab={(tabID) => { if (directoryKey) setActiveContextPanelTab(directoryKey, tabID); }}
-          onCloseTabs={requestCloseTabs}
-          onReorderTabs={(activeId, overId) => { if (directoryKey) reorderContextPanelTabs(directoryKey, activeId, overId); }}
-          onPinTab={(tabID) => { if (directoryKey) pinContextPanelTab(directoryKey, tabID); }}
-          onOpenToolsHome={() => { if (directoryKey) openToolsHome(directoryKey); }}
-          onToggleExpanded={handleToggleExpanded}
-          onCollapse={handleClose}
-        />
-        <div
-          ref={registerBody}
-          className="relative min-h-0 flex-1 overflow-hidden @container/tools-content"
-        >
-          {activeTab?.mode === 'home' ? (
-            <PauseClock paused={!isOpen || hiddenByBottomExpand}>
-              <ToolsHomeView
-                directoryKey={directoryKey}
-                effectiveDirectory={effectiveDirectory}
-                visible={isOpen && activeTab.mode === 'home'}
-                openTabs={visibleTabs}
-                tabLabels={tabLabels}
-              />
-            </PauseClock>
-          ) : null}
-          {activeTab && isContextPanelSummaryTab(activeTab) && contentShown ? (
-            <SubagentsPanel directory={effectiveDirectory || null} />
-          ) : null}
-          {contextOpened ? (
-            <div className={cn('absolute inset-0', activeTab?.mode === 'context' ? 'block' : 'hidden')}>
-              <ContextPanelHeaderSlotProvider value={null}>
-                <ContextPanelContent />
-              </ContextPanelHeaderSlotProvider>
-            </div>
-          ) : null}
+        <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-[inherit]">
+          <RightToolsHeader
+            directoryKey={directoryKey}
+            effectiveDirectory={effectiveDirectory}
+            tabItems={tabItems}
+            visibleTabs={visibleTabs}
+            activeTabId={activeTab?.id ?? null}
+            isExpanded={isExpanded}
+            narrowSingleView={narrowSingleView}
+            onSelectTab={(tabID) => { if (directoryKey) setActiveContextPanelTab(directoryKey, tabID); }}
+            onCloseTabs={requestCloseTabs}
+            onReorderTabs={(activeId, overId) => { if (directoryKey) reorderContextPanelTabs(directoryKey, activeId, overId); }}
+            onPinTab={(tabID) => { if (directoryKey) pinContextPanelTab(directoryKey, tabID); }}
+            onOpenToolsHome={() => { if (directoryKey) openToolsHome(directoryKey); }}
+            onToggleExpanded={handleToggleExpanded}
+            onCollapse={handleClose}
+          />
+          <div
+            ref={registerBody}
+            className="relative min-h-0 flex-1 overflow-hidden @container/tools-content"
+          >
+            {activeTab?.mode === 'home' ? (
+              <PauseClock paused={!isOpen || hiddenByBottomExpand}>
+                <ToolsHomeView
+                  directoryKey={directoryKey}
+                  effectiveDirectory={effectiveDirectory}
+                  visible={isOpen && activeTab.mode === 'home'}
+                  openTabs={visibleTabs}
+                  tabLabels={tabLabels}
+                />
+              </PauseClock>
+            ) : null}
+            {activeTab && isContextPanelSummaryTab(activeTab) && contentShown ? (
+              <SubagentsPanel directory={effectiveDirectory || null} />
+            ) : null}
+            {contextOpened ? (
+              <div className={cn('absolute inset-0', activeTab?.mode === 'context' ? 'block' : 'hidden')}>
+                <ContextPanelHeaderSlotProvider value={null}>
+                  <ContextPanelContent />
+                </ContextPanelHeaderSlotProvider>
+              </div>
+            ) : null}
+          </div>
         </div>
       </DockedPanelSurfaceContext.Provider>
       {closeGuardDialog}

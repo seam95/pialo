@@ -135,7 +135,7 @@ export function ThemeAppearancePicker() {
                 }}
                 className={cn(
                   'cursor-pointer select-none',
-                  'flex min-w-0 flex-col items-center gap-0.5 rounded-xl px-1.5 pt-1.5 pb-0.5 typography-ui-label focus-visible:outline-none',
+                  'flex min-w-0 flex-col items-center gap-0.5 rounded-lg px-1.5 pt-1.5 pb-0.5 typography-ui-label focus-visible:outline-none',
                   selected
                     ? 'tr-raised bg-[var(--surface-background)] text-foreground dark:bg-[var(--surface-elevated)]'
                     : 'text-muted-foreground hover:text-foreground focus-visible:bg-interactive-hover',

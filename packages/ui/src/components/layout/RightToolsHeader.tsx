@@ -147,11 +147,11 @@ export const RightToolsHeader: React.FC<RightToolsHeaderProps> = ({
     <header
       data-right-tools-header="true"
       className={cn(
-        'group/panel-header flex shrink-0 select-none items-stretch border-b border-edge-muted',
+        'group/panel-header flex shrink-0 select-none items-center justify-between gap-1.5 border-b border-[color-mix(in_srgb,var(--tr-edge-muted)_70%,transparent)] px-1.5',
         narrowSingleView ? 'h-[43px]' : 'h-10',
       )}
     >
-      <div className="flex min-w-0 flex-1 items-stretch">
+      <div className="flex min-w-0 flex-1 items-center gap-1">
         <SortableTabsStrip
           items={tabItems}
           activeId={activeTabId}
@@ -161,7 +161,11 @@ export const RightToolsHeader: React.FC<RightToolsHeaderProps> = ({
           onDoubleClickTab={onPinTab}
           layoutMode="scrollable"
           scrollWithWheel
-          variant="default"
+          variant="active-pill"
+          intrinsicWidth
+          pillSize="form"
+          activePillButtonClassName="px-2.5 typography-meta font-medium"
+          className="h-7 min-w-0 max-w-[calc(100%-2rem)]"
           tabContextMenu={renderTabContextMenu}
         />
         <Tooltip>
@@ -173,10 +177,7 @@ export const RightToolsHeader: React.FC<RightToolsHeaderProps> = ({
               data-tools-home-add="true"
               onClick={onOpenToolsHome}
               aria-label={t('toolsHome.menu.newTool')}
-              className={cn(
-                'w-8 shrink-0 rounded-none p-0 text-muted-foreground hover:text-foreground',
-                narrowSingleView ? 'h-[43px]' : 'h-10',
-              )}
+              className="h-7 w-7 shrink-0 rounded-md p-0 text-muted-foreground hover:text-foreground"
             >
               <Icon name="add" className="size-4" />
             </Button>
@@ -187,7 +188,7 @@ export const RightToolsHeader: React.FC<RightToolsHeaderProps> = ({
         </Tooltip>
       </div>
 
-      <div className={cn('flex shrink-0 items-center gap-0.5 self-start px-1', narrowSingleView ? 'h-[43px]' : 'h-10')}>
+      <div className="flex shrink-0 items-center gap-0.5">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button

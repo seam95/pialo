@@ -194,7 +194,7 @@ function PromptHistorySearchPanelView({ history, initialQuery, olderRequest, onP
                         {t('chat.promptHistorySearch.noMatches')}
                     </div>
                 ) : (
-                    <ScrollableOverlay as="div" id={listId} role="listbox" aria-label={t('chat.promptHistorySearch.title')} data-prompt-history-search-list disableHorizontal style={{ maxHeight: LIST_MAX_HEIGHT_PX }}>
+                    <ScrollableOverlay as="div" id={listId} role="listbox" aria-label={t('chat.promptHistorySearch.title')} data-prompt-history-search-list disableHorizontal className="p-1" style={{ maxHeight: LIST_MAX_HEIGHT_PX }}>
                         {matchingCandidates.map((candidate) => {
                             const attachmentCount = candidate.value.attachments.length;
                             const selected = candidate === activeCandidate;
@@ -213,7 +213,7 @@ function PromptHistorySearchPanelView({ history, initialQuery, olderRequest, onP
                                     data-history-index={candidate.index}
                                     onPointerDown={(event) => event.preventDefault()}
                                     onClick={() => onPick(candidate)}
-                                    className="aria-selected:bg-interactive-selection aria-selected:text-interactive-selection-foreground hover:bg-interactive-hover flex cursor-pointer flex-col items-stretch gap-0.5 rounded-none px-3 py-2 typography-meta outline-hidden select-none"
+                                    className="aria-selected:bg-interactive-selection aria-selected:text-interactive-selection-foreground hover:bg-interactive-hover flex cursor-pointer flex-col items-stretch gap-0.5 rounded-sm px-2.5 py-2 typography-meta outline-hidden select-none"
                                 >
                                     <span data-prompt-history-search-row-text dir="auto" className="line-clamp-2 tr-ui-start-align">
                                         {preview(candidate.value.text)}

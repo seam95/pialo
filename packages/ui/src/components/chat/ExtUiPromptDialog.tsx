@@ -90,7 +90,7 @@ const DialogBody: React.FC<{ dialog: ExtUiDialogRequest }> = ({ dialog }) => {
           ) : null}
         </DialogHeader>
         {input && dialog.purpose === 'approval' ? (
-          <pre dir="ltr" className="max-h-60 overflow-auto rounded-pialo-sm bg-muted/30 p-2 typography-code text-muted-foreground">
+          <pre dir="ltr" className="max-h-60 overflow-auto rounded-md bg-muted/30 p-2 typography-code text-muted-foreground">
             {input}
           </pre>
         ) : null}
@@ -117,7 +117,7 @@ const DialogBody: React.FC<{ dialog: ExtUiDialogRequest }> = ({ dialog }) => {
                 }
               }}
               className={cn(
-                'w-full rounded-pialo-sm border border-border bg-transparent px-2 py-1.5',
+                'w-full rounded-md border border-border bg-transparent px-2 py-1.5',
                 'typography-meta text-foreground outline-none focus:border-primary',
               )}
             />
