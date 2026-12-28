@@ -14,9 +14,6 @@ A ranking is a horizontal bar chart sorted by value. Use it for top-N lists wher
     <script type="application/json" data-viz-chart>{"type":"ranking","title":"Slowest routes","label":"route","value":"p99","valueFormat":{"style":"duration","unit":"ms"},"data":{"rows":[{"route":"/search","p99":480},{"route":"/orders","p99":320},{"route":"/home","p99":180},{"route":"/health","p99":12}]}}</script>
   </viz-chart>
 </div>
-<script type="module">
-  import '@pialo/viz/charts';
-</script>
 ```
 
 ## Edges

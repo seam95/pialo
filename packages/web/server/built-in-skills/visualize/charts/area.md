@@ -15,9 +15,6 @@ Area charts fill the region under a line. Use them for volume over time and for 
     <script type="application/json" data-viz-chart>{"type":"area","title":"Requests by region","x":"week","y":["eu","us"],"stacked":true,"data":{"columns":["week","eu","us"],"rows":[["W1",120,180],["W2",150,210],["W3",null,240]]}}</script>
   </viz-chart>
 </div>
-<script type="module">
-  import '@pialo/viz/charts';
-</script>
 ```
 
 ## Edges

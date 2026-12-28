@@ -18,7 +18,7 @@
 ## Invariants
 
 - **iframe 永远没有 `allow-same-origin`。** 组件固定 `sandbox="allow-scripts allow-forms"`；本模块假设文档处于不透明源，不读 cookie、不访问父窗口 DOM。
-- **`<head>` 顺序固定**：charset → viewport → referrer → `x-dns-prefetch-control` → CSP → `importmap` → 主题层 → 壳样式 → `text/tailwindcss` → `sandboxStorageMarkup` → 引导脚本 → `tailwind-browser.js` → 壳运行时。CSP 必须先于任何可执行内容；引导脚本必须先于壳运行时和片段里的脚本，才能先注册捕获监听并删除自己。
+- **`<head>` 顺序固定**：charset → viewport → referrer → `x-dns-prefetch-control` → CSP → `importmap` → 主题层 → 壳样式 → `text/tailwindcss` → `sandboxStorageMarkup` → 引导脚本 → `tailwind-browser.js` → 壳运行时 → 图表预导入（有 `@pialo/viz/charts` 模块时）。CSP 必须先于任何可执行内容；引导脚本必须先于壳运行时和片段里的脚本，才能先注册捕获监听并删除自己。
 - **引导脚本先取原生引用，再使用。** 它在初始化时捕获 `Event.prototype.isTrusted`、`MessageEvent.prototype.{source,data,ports}` 的 getter、`stopImmediatePropagation`、父窗口 `postMessage`、`MessagePort` 及其 `prototype` 上的 `postMessage` / `start` / `addEventListener` / `close`、`Reflect.apply` / `Reflect.construct`、`Object.create`、`String.prototype.{trim,slice,replace}`、`RegExp.prototype.test`、`Element.prototype.getAttribute`、`Node.prototype.baseURI`、`URL.prototype.{protocol,href}`、`Highlight`、`CSS.highlights.{set,delete}`、`getSelection`、`Selection.prototype.toString`、`Uint8Array` 的 `byteLength` getter、`navigator.userActivation` 及其原型上的 `isActive` getter（浏览器把它定义在 `UserActivation.prototype`，脚本只认这一种形态，不读实例自有属性）。之后的每次调用都经 `Reflect.apply` 打到这些引用上，不用 `fn.call`（它自身要查可被改写的 `Function.prototype.call`），也不在端口实例上做属性查找：`body` 里的脚本一定早于宿主转交端口执行，重写 `MessagePort.prototype` 就能截获端口。
 - **握手在捕获阶段完成，监听常驻。** `message` 监听用 `capture: true`，要求 `isTrusted === true`、`source === parent`、`data.nonce === nonce`、`ports[0] instanceof MessagePort`，随后 `stopImmediatePropagation`。端口建立后不注销监听：后续匹配 `nonce` 的 `hello` / `port` 仍被拦截，页面脚本永远拿不到 `nonce`。再次收到 `hello` 时重发 `ready`，随后到达的新端口替换旧端口，覆盖宿主 cleanup 竞态与重试。伪造的 `MessageEvent`（`isTrusted === false`）一律忽略。
 - **`nonce` 不留在 DOM 里。** 引导脚本初始化结束时删除自己的 `<script>` 节点，源码里的 `nonce` 随之消失；随后立即向父窗口发 `pialo-visualization-ready`，不等待 `window.load`，慢字体或图片不阻塞握手。
@@ -28,7 +28,7 @@
 - **`Highlight` 接收展开的 `Range` 参数。** `paint` 用预捕获的 `Reflect.construct(Highlight, ranges)` 构造注册项，不经过数组展开（`Array.prototype[Symbol.iterator]` 在 body 脚本之后不可信）；`window.Highlight` 或 `CSS.highlights` 缺失时静默跳过，不中断选区与引用流程。
 - **外链需要真实手势。** 只有 `isTrusted` 的点击且 `navigator.userActivation.isActive === true` 时才向宿主发 `open-link`；协议限 `http:`/`https:`/`mailto:`。宿主侧 `readVisualizationPortMessage` 再校验一次协议，`javascript:`、`file:`、`pialo-ui:` 一律丢弃。
 - **高度与选区都有上限。** 端口消息拒绝非有限、非正、超过 `VISUALIZATION_MAX_HEIGHT`（20 000）的高度，拒绝超长选区与非法矩形；锚点校验失败时降级为“无锚点的选区”，不丢整条消息。
-- **独立导出与 `srcdoc` 走不同装配。** 导出文档不带引导脚本与握手（没有宿主可握手），用离线 CSP 内联壳样式、`text/tailwindcss` 样式表与 `tailwind-browser.js`、壳运行时、`standalone-host-bridge`，以及片段实际导入的 `@pialo/viz/*` 模块。模块经 `runtimeFetch` 拉取后写成 `data:` URL，放进导出文档自己的 `importmap`；CSP 的 `script-src` 因此同时允许 `'unsafe-inline'` 与 `data:`。模型按技能用 Tailwind 类名写的片段在下载后必须与聊天里长得一样，且断网可交互。
+- **独立导出与 `srcdoc` 走不同装配。** 导出文档不带引导脚本与握手（没有宿主可握手），用离线 CSP 内联壳样式、`text/tailwindcss` 样式表与 `tailwind-browser.js`、壳运行时、`standalone-host-bridge`，以及片段实际导入（或含 `<viz-chart>` 元素时补上）的 `@pialo/viz/*` 模块。模块经 `runtimeFetch` 拉取后写成 `data:` URL，放进导出文档自己的 `importmap`；CSP 的 `script-src` 因此同时允许 `'unsafe-inline'` 与 `data:`。模型按技能用 Tailwind 类名写的片段在下载后必须与聊天里长得一样，且断网可交互。
 - **内联帧才登记划词引用。** 只有非 `readOnly` 的内联帧持有 `[data-html-render]`、`pageQuoteBridge` 注册、`rememberedHeights` 与 `[data-chat-viewport]` 的 `data-has-wide-viz` 计数；全屏 `<Dialog>` 里的 iframe 是镜像，使用独立 `MessagePort`，关闭时不会注销内联注册。镜像不复用内联端口，也不注册 `pageQuoteBridge` / `Tweak` 分组；它的端口只接收主题、微件状态与调参预览。引导脚本按可选 `number` 在 iframe 内挂载 `.tr-chat-quote-capsule` 编号胶囊，点击下划线或胶囊通过 `pageQuoteBridge.notifyPageMarkClick` 把视口坐标交给宿主打开 `ChatQuoteMarkPopover`。
 - **非只读镜像可写。** 镜像透传同一份 `onWidgetStateWrite` 与 `onFollowUp`，全屏下交互微件能持久化状态，追问仍走同一个确认框；只读帧两侧都不注册写入回调。
 - **`entryId` 决定请求是否发出。** `entryId` 取 `message.info.entryID`（由 `turn_end.entryId` 回填）；流式未结束或围栏未闭合时只显示骨架，绝不向服务端发送前端合成的 `pi:...` ID。
@@ -155,6 +155,10 @@ iframe 侧的 `isTrusted` + `source` + `nonce` 检查证明消息来自父窗口
 ### Why the standalone export inlines only the modules the fragment imports
 
 下载文件要能直接双击打开，因此模块不能依赖 `/api/viz-assets/`；把全部模块都内联又会让每个文件多带上百 KB 的无用代码。`collectUsedVizSpecifiers` 只扫描 `<script type="module">` 中的真实静态与动态导入，忽略注释和普通字符串，导出时按这份清单从版本目录拉取并转成 `data:` URL。`srcdoc` 装配复用同一份清单，聊天内与下载后的模块集合因此一致。
+
+### Why a `<viz-chart>` element pre-imports the charts module
+
+模型照文档写 `<viz-chart>` 加一段 JSON 时最容易漏掉 import；漏了元素就不会升级，页面只剩空白。`collectUsedVizSpecifiers` 因此把剥掉注释后出现的 `<viz-chart>` 开标签视为对 `@pialo/viz/charts` 的导入，装配层在壳运行时之后追加 `<script type="module" data-pialo-charts>` 预导入，`check-viz --export` 做同样的补全。被否掉的做法是让壳运行时用动态 `import()` 加载：`vite.viz-assets.config.ts` 会拒绝任何带动态导入的产物，而且壳运行时不该知道片段里有哪些模块。
 
 ### Why the standalone export reuses the offline CSP instead of the online one
 

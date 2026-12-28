@@ -13,9 +13,6 @@ A box plot summarizes a numeric distribution per group. Use it when the median a
     <script type="application/json" data-viz-chart>{"type":"box-plot","title":"Latency by region","x":"region","value":"ms","valueFormat":{"style":"duration","unit":"ms"},"data":{"columns":["region","ms"],"rows":[["eu",42],["eu",55],["eu",61],["eu",120],["us",70],["us",85],["us",95],["us",180]]}}</script>
   </viz-chart>
 </div>
-<script type="module">
-  import '@pialo/viz/charts';
-</script>
 ```
 
 ## Edges

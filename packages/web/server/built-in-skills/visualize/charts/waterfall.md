@@ -14,9 +14,6 @@ A waterfall shows how sequential steps add up to a running total. Use it for cos
     <script type="application/json" data-viz-chart>{"type":"waterfall","title":"Latency budget","x":"step","value":"delta","kind":"kind","valueFormat":{"style":"duration","unit":"ms"},"data":{"columns":["step","delta","kind"],"rows":[["start",120,"total"],["cache",-25,"delta"],["database",80,"delta"],["render",15,"delta"]]}}</script>
   </viz-chart>
 </div>
-<script type="module">
-  import '@pialo/viz/charts';
-</script>
 ```
 
 ## Edges

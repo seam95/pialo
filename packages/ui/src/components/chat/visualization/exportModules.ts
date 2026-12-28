@@ -5,6 +5,8 @@ import { buildStandaloneExportDocument } from './visualizationDocument';
 import type { VisualizationThemePayload } from './visualizationTheme';
 
 const SCRIPT_BLOCK = /<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi;
+const VIZ_CHART_TAG = /<viz-chart(?=[\s/>])/i;
+const CHARTS_SPECIFIER = '@pialo/viz/charts';
 const RAW_TEXT_OPEN = /<(?:script|style|textarea)\b/i;
 const RAW_TEXT_BLOCK = /<(script|style|textarea)\b[^>]*>[\s\S]*?<\/\1\s*>/iy;
 const REGEX_KEYWORDS = new Set(['return', 'typeof', 'instanceof', 'in', 'of', 'new', 'delete', 'void', 'throw', 'case', 'do', 'else', 'yield', 'await']);
@@ -277,6 +279,7 @@ export function collectUsedVizSpecifiers(fragment: string): string[] {
     if (/\bsrc\s*=/i.test(attributes)) continue;
     collectSpecifiersFromCode(block[2] ?? '', specifiers, seen);
   }
+  if (VIZ_CHART_TAG.test(visible) && !seen.has(CHARTS_SPECIFIER)) specifiers.push(CHARTS_SPECIFIER);
   return specifiers;
 }
 

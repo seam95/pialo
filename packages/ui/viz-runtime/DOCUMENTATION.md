@@ -10,7 +10,7 @@
 - `theme.ts`：从宿主 CSS 变量读取图表调色板与动画偏好，并在 `pialo:set_globals` 或 `#pialo-viz-theme` 变化时通知订阅者。
 - `tweak.ts`：`@pialo/viz/tweak` 源码。`Tweak` 把一个 mockup 容器的滑块、取色器、开关与下拉框注册给宿主面板，接收 `tweak-preview` 并把值写回普通对象；通过 `MutationObserver` 上报 `.viz-carousel` 变体的可见性。
 - `widgets/`：`@pialo/viz/widgets/*` 的源码。`flame-chart-model.ts` 负责火焰图的样本合并与耗时统计，`flame-chart.ts` 注册 `<viz-flame-chart>`；`waterfall-model.ts` 负责请求瀑布的时间标尺、阶段分段与关键路径，`waterfall.ts` 注册 `<viz-waterfall>`；`stack-trace.ts` 注册 `<viz-stack-trace>` 并拥有堆栈折叠、源码上下文与精简复制；`calendar.ts` 注册 `<viz-calendar>` 并拥有日/周/月布局、重叠分列、全天事件与键盘导航；`widgets/theme.ts` 是微件共用的主题读取器。
-- `charts/`：`@pialo/viz/charts` 的源码。`element.ts` 拥有 `<viz-chart>` 与 `mountChart`，`specToOption.ts` 把已校验的 `SingleChartConfig` 转成 ECharts option，`themeAdapter.ts` 把 CSS 变量解析成具体颜色，`echartsRegistry.ts` 按需注册图表与组件，`echartsView.ts` 管理实例生命周期，`index.ts` 是构建入口并注册元素。
+- `charts/`：`@pialo/viz/charts` 的源码。`element.ts` 拥有 `<viz-chart>` 与 `mountChart`，`specToOption.ts` 把已校验的 `SingleChartConfig` 转成 ECharts option，`seriesDefaults.ts` 拥有柱状图数值标签与瀑布图期末合计柱，`formatValue.ts` 格式化数值与单位，`themeAdapter.ts` 把 CSS 变量解析成具体颜色，`echartsRegistry.ts` 按需注册图表与组件，`echartsView.ts` 管理实例生命周期，`index.ts` 是构建入口并注册元素。
 - 构建入口、CSP、`data:` `importmap`、`MessagePort` 握手与文档装配属于 `packages/ui/src/components/chat/visualization/` 和 `packages/ui/src/lib/pi/visualize-assets.ts`；本目录只提供被装配进 `srcdoc` 的字节。
 
 ## Invariants
@@ -25,6 +25,7 @@
 - **裸元素默认样式全部是 `:where()` 且位于 `pialo` 层。** 片段作者的 `<style>` 不在任何层，天然胜出；Tailwind 工具类在 `utilities` 层，同样胜出；同层的 `.tr-*`、标签页与轮播组件规则的特异性大于零，也胜出。把选择器改成 `button { }` 或移出层会反过来覆盖这些组件。
 - **表格包裹幂等且不替换 `table` 节点。** 只插入 `div.tr-table` 并把原来的 `table` 移进去，已有 `.tr-table` 祖先的表格跳过，挂载后插入的表格由 `MutationObserver` 补包。
 - **构建产物单文件。** 每个入口不产生 `chunk-*.js`，也不保留相对 `import`：`data:` `importmap` 无法解析相对路径。`vite.viz-assets.config.ts` 在 `generateBundle` 阶段直接报错。
+- **`<viz-chart>` 不要求片段自己 `import`。** 装配层与 `check-viz --export` 在片段出现 `<viz-chart>` 开标签时补上 `@pialo/viz/charts`，并在壳运行时之后注入预导入脚本；模块表里没有 charts 时不注入。
 - **图表颜色只从宿主变量派生。** `charts/themeAdapter.ts` 在每次绘制前用 `getComputedStyle` 读取 `--viz-series-1..6`、`--foreground`、`--muted-foreground`、`--border`、`--card` 与 `--font-sans`，ECharts 拿到的是具体颜色值；配置里的 `colors` 是显式覆盖，不是默认色。
 - **主题热更只触发重绘，不重建文档。** 图表订阅 `pialo:set_globals`，同时观察 `#pialo-viz-theme` 的文本变化；`pialo:set_globals` 尚未送达时，样式观察仍然保证主题生效。两种信号合并为一次微任务重绘。`prefers-reduced-motion: reduce` 时所有动画关闭。
 - **非法图表配置在元素内降级。** `<viz-chart>` 用 `validateChartConfig` 校验输入，失败时渲染 `[role="alert"]` 并派发 `viz-error` 事件，绝不向页面抛出未捕获异常；同一份错误只派发一次，主题重绘不会重复派发。

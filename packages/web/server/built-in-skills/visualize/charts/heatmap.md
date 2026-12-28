@@ -14,9 +14,6 @@ A heatmap shows intensity across two categorical axes. Use it for hour-by-day tr
     <script type="application/json" data-viz-chart>{"type":"heatmap","title":"Errors by hour and day","x":"hour","y":"day","value":"errors","data":{"columns":["hour","day","errors"],"rows":[[0,"Mon",2],[1,"Mon",5],[0,"Tue",1],[1,"Tue",null],[2,"Tue",7]]}}</script>
   </viz-chart>
 </div>
-<script type="module">
-  import '@pialo/viz/charts';
-</script>
 ```
 
 ## Edges

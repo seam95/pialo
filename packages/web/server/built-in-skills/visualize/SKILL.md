@@ -15,9 +15,9 @@ A visualization is one HTML fragment file plus one reference block in the reply.
 
 3. **Keep it a fragment.** Body markup only. The frame rejects `<!doctype>`, `<html>`, `<head>` and `<body>`. Inline the styles and scripts the view needs. Plain HTML, inline SVG, `<canvas>` and Tailwind utility classes all work.
 
-4. **Use the theme.** `var(--viz-series-1)` through `var(--viz-series-6)` for series colors, `currentColor` for text and borders. Fixed colors break dark mode.
+4. **Use the theme and keep the view unframed.** `var(--viz-series-1)` through `var(--viz-series-6)` for series colors, `currentColor` for text and borders. Fixed colors break dark mode. The card root carries no background, border, shadow, gradient or glow, no card sits inside a card, one view does one job, and a fragment stays near 40 KB.
 
-5. **Use the shell runtime** instead of writing your own: `[data-tooltip="text"]` for tooltips, `.nav[role="tablist"]` with `[role="tab"]` buttons for tabs, `.viz-carousel` with `[data-variant]` children for variants, `[data-lucide="name"]` for icons. Only these twelve icons ship: `check`, `chevron-down`, `chevron-left`, `chevron-right`, `circle-alert`, `copy`, `external-link`, `info`, `minus`, `plus`, `search`, `x`. Any other name renders nothing.
+5. **Use what the shell already styles** instead of writing your own. Bare `button`, `input`, `select`, `textarea`, `table`, `hr`, `fieldset`, `legend` and `summary` elements follow the theme without a class, and a bare `table` is wrapped in a horizontal scroll container. For more than the default look use the shell components: `.tr-box`, `.tr-button` (`data-variant="outline"` or `"destructive"`), `.tr-input`, `.tr-switch`, `.tr-segmented`, `.tr-badge` (`data-tone`), `.tr-bar`, `.tr-table`. Interactions ship with the shell runtime: `[data-tooltip="text"]` for tooltips, `.nav[role="tablist"]` with `[role="tab"]` buttons for tabs, `.viz-carousel` with `[data-variant]` children for variants, `[data-lucide="name"]` for icons. Only these twelve icons ship: `check`, `chevron-down`, `chevron-left`, `chevron-right`, `circle-alert`, `copy`, `external-link`, `info`, `minus`, `plus`, `search`, `x`. Any other name renders nothing.
 
 6. **Keep widget state in the frame.** Read `window.pialo.widgetState` for the state the host restored. Listen for `pialo:set_globals` only to learn that the host applied a new state (another window, a replay, a theme change), then re-read `window.pialo.widgetState`. Do not write state back from inside that listener, or the frame and the host keep echoing each other. When a filter, tab or selection changes, call `window.pialo.setWidgetState({ modelContent, privateContent })`: `modelContent` is the part the assistant should see on the next turn, `privateContent` stays in the frame. The promise resolves only after the host saved it; a rejection means the frame is read-only or the write failed. A frame holds at most 16 KiB.
 
@@ -39,7 +39,7 @@ A visualization is one HTML fragment file plus one reference block in the reply.
 
 9. **Check the view before replying:** the fragment renders with no console errors, nothing overflows horizontally at 360 px wide, every interaction works with the keyboard, and the numbers match the data you were given.
 
-10. **Reference it** as the last block of the reply, at the top level, never inside a list, a quote or another code block:
+10. **Reference it** at the top level right after the sentence that introduces it, before the explanation that follows. The frame starts rendering as soon as the block is complete, so a block left to the end of the reply waits for the whole turn. Never put it inside a list, a quote or another code block:
 
    ````markdown
    ```pialo-visualize
@@ -47,19 +47,33 @@ A visualization is one HTML fragment file plus one reference block in the reply.
    ```
    ````
 
-   `path` is absolute. `title` is optional and becomes the frame header. `mode` is `"regular"` (default) or `"wide"`, which widens the frame on desktop for timelines, dashboards and side-by-side comparisons; mobile and the `/btw` panel keep the column width.
+   `path` is absolute. `title` is optional and names the frame in the hover toolbar and the fullscreen dialog. `mode` is `"regular"` (default) or `"wide"`, which widens the frame on desktop for timelines, dashboards and side-by-side comparisons; mobile and the `/btw` panel keep the column width.
+
+## What the shell styles for you
+
+Bare `button`, `input`, `select`, `textarea`, `table`, `hr`, `fieldset`, `legend` and `summary` elements already follow the theme. For more than the default look use the shell components:
+
+| Element | Class |
+| --- | --- |
+| Grouped surface | `.tr-box`; a `.tr-box` inside another steps one tone deeper |
+| Button | `.tr-button`; `data-variant="outline"` for secondary, `"destructive"` for a dangerous action |
+| Text field | `.tr-input` on `input`, `textarea` or `select` |
+| Toggle | `.tr-switch` on a checkbox |
+| Choice of one | `.tr-segmented` with `aria-pressed` buttons |
+| Selectable cards | `.tr-options` with `.tr-option` buttons and `aria-pressed` |
+| Status pill | `.tr-badge`, optional `data-tone="success"`, `warning`, `error` or `info` |
+| Progress bar | `.tr-bar` with `style="--value:62%;--color:var(--viz-series-1)"` |
+| Table wrapper | `.tr-table`; a bare `table` gets the wrapper on its own |
+| Text helpers | `.tr-muted` for secondary text, `.tr-num` for tabular figures |
 
 ## Standard charts
 
-Import `@pialo/viz/charts` once and put one JSON config inside each `<viz-chart>`:
+Put one JSON config inside each `<viz-chart>`. The host loads `@pialo/viz/charts` as soon as the fragment has a `<viz-chart>` element, so no import is needed; import the module yourself only when a script calls `mountChart`:
 
 ```html
 <viz-chart>
   <script type="application/json" data-viz-chart>{"type":"bar","x":"route","y":"p99","data":{"columns":["route","p99"],"rows":[["/a",120],["/b",80]]}}</script>
 </viz-chart>
-<script type="module">
-  import '@pialo/viz/charts';
-</script>
 ```
 
 Read `charts/instructions.md` first: it covers the config shape, the 13 families and the limits. Then read only the family you use:

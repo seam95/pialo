@@ -78,6 +78,13 @@ describe("collectUsedVizSpecifiers", () => {
     ]);
   });
 
+  test("a viz-chart element collects the charts module even without an import", () => {
+    const html = '<div><viz-chart><script type="application/json" data-viz-chart>{"type":"bar","x":"x","y":"y","data":{"columns":["x","y"],"rows":[["a",1]]}}</script></viz-chart></div>';
+    expect(collectUsedVizSpecifiers(html)).toEqual(["@pialo/viz/charts"]);
+    expect(collectUsedVizSpecifiers('<!-- <viz-chart></viz-chart> --><div>plain</div>')).toEqual([]);
+    expect(collectUsedVizSpecifiers('<viz-chart></viz-chart><script type="module">import "@pialo/viz/charts";</script>')).toEqual(["@pialo/viz/charts"]);
+  });
+
   test("dynamic imports count in module and classic scripts", () => {
     const html = '<script type="module">void import("@pialo/viz/widgets/calendar");</script><script>void import("@pialo/viz/charts");</script>';
     expect(collectUsedVizSpecifiers(html)).toEqual(["@pialo/viz/widgets/calendar", "@pialo/viz/charts"]);
@@ -222,6 +229,23 @@ describe("buildSelfContainedExportDocument", () => {
       version: VERSION,
     });
 
+    const importmap = /<script type="importmap">([\s\S]*?)<\/script>/.exec(document)?.[1] ?? "";
+    // SAFETY: the test builds the importmap itself, so its shape is known.
+    const imports = (JSON.parse(importmap) as { imports: Record<string, string> }).imports;
+    expect(Object.keys(imports)).toEqual(["@pialo/viz/charts"]);
+  });
+
+  test("a fragment with a chart but no import gets the charts module and the pre-import", async () => {
+    const shell = await loadVisualizationShellAssets(VERSION);
+    const document = await buildSelfContainedExportDocument({
+      html: '<div><viz-chart><script type="application/json" data-viz-chart>{"type":"line","x":"x","y":"y","data":{"columns":["x","y"],"rows":[["a",1]]}}</script></viz-chart></div>',
+      title: "Chart",
+      theme,
+      shell,
+      version: VERSION,
+    });
+
+    expect(document).toContain('<script type="module" data-pialo-charts>import "@pialo/viz/charts";</script>');
     const importmap = /<script type="importmap">([\s\S]*?)<\/script>/.exec(document)?.[1] ?? "";
     // SAFETY: the test builds the importmap itself, so its shape is known.
     const imports = (JSON.parse(importmap) as { imports: Record<string, string> }).imports;

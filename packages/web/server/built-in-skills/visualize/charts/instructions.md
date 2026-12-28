@@ -4,7 +4,7 @@ Use `@pialo/viz/charts` when the answer is a standard chart. The module renders 
 
 ## Shape
 
-One chart is one JSON object inside a JSON script. The element reads the script and validates it before drawing:
+One chart is one JSON object inside a JSON script. The element reads the script and validates it before drawing. The host loads `@pialo/viz/charts` itself as soon as the fragment has a `<viz-chart>` element, so no import is needed; import the module only when a script calls `mountChart`:
 
 ```html
 <div class="tr-box p-4">
@@ -12,9 +12,6 @@ One chart is one JSON object inside a JSON script. The element reads the script 
     <script type="application/json" data-viz-chart>{"type":"line","x":"month","y":"p50","data":{"columns":["month","p50"],"rows":[["Jan",120],["Feb",140],["Mar",null],["Apr",160]]}}</script>
   </viz-chart>
 </div>
-<script type="module">
-  import '@pialo/viz/charts';
-</script>
 ```
 
 The `type` field selects the family; `data` holds the rows; the family's binding names (`x`, `y`, `label`, `value`, `source`, `target`) point at columns in `data`. Every binding must exist in the columns or the element shows an inline error and dispatches `viz-error`.

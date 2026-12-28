@@ -137,6 +137,20 @@ describe('visualization document', () => {
     expect(parsed).toEqual({ imports: modules });
   });
 
+  test('a charts module pre-imports right after the shell runtime in both documents', () => {
+    const modules = { '@pialo/viz/charts': 'data:text/javascript;base64,ZXhwb3J0IGNvbnN0IHggPSAxOw==' };
+    const document = buildVisualizationDocument({ ...documentInput, modules });
+    expect(document).toContain('<script type="module" data-pialo-charts>import "@pialo/viz/charts";</script>');
+    expect(document.indexOf('data-pialo-charts')).toBeGreaterThan(document.indexOf('data-pialo-runtime'));
+    expect(document.indexOf('data-pialo-charts')).toBeLessThan(document.indexOf('</head>'));
+    expect(buildVisualizationDocument(documentInput)).not.toContain('data-pialo-charts');
+
+    const standalone = buildStandaloneExportDocument({ html: documentInput.html, title: documentInput.title, theme, shell, modules });
+    expect(standalone).toContain('<script type="module" data-pialo-charts>import "@pialo/viz/charts";</script>');
+    expect(standalone.indexOf('data-pialo-charts')).toBeGreaterThan(standalone.indexOf('data-pialo-runtime'));
+    expect(buildStandaloneExportDocument({ html: documentInput.html, title: documentInput.title, theme, shell })).not.toContain('data-pialo-charts');
+  });
+
   test('offline mode builds a document without remote or eval sources', () => {
     const document = buildVisualizationDocument({ ...documentInput, offlineOnly: true });
 

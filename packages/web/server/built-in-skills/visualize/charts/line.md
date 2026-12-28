@@ -17,9 +17,6 @@ Line charts show a value over ordered categories or time. Bind `x` to the catego
     <script type="application/json" data-viz-chart>{"type":"line","title":"P99 latency","x":"month","y":["p50","p99"],"valueFormat":{"style":"duration","unit":"ms"},"data":{"columns":["month","p50","p99"],"rows":[["Jan",120,190],["Feb",140,null],["Mar",130,220],["Apr",150,210]]}}</script>
   </viz-chart>
 </div>
-<script type="module">
-  import '@pialo/viz/charts';
-</script>
 ```
 
 ## Edges

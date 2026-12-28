@@ -17,9 +17,6 @@ Bar charts compare categories. Use vertical bars by default and `horizontal: tru
     <script type="application/json" data-viz-chart>{"type":"bar","title":"Open issues","x":"team","y":["open","blocked"],"stacked":true,"data":{"columns":["team","open","blocked"],"rows":[["core",12,3],["web",18,2],["mobile",9,4]]}}</script>
   </viz-chart>
 </div>
-<script type="module">
-  import '@pialo/viz/charts';
-</script>
 ```
 
 ## Edges

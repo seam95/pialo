@@ -541,6 +541,8 @@ const insideVizChart = (html, index) => {
 };
 
 const hasVizChart = (html) => lastMatchIndex(html, VIZ_CHART_TAG) !== -1 || /\bdata-viz-chart\b/.test(html);
+const hasVizChartElement = (html) => /<viz-chart(?=[\s/>])/i.test(html);
+const CHARTS_SPECIFIER = '@pialo/viz/charts';
 
 const checkChartPayloads = (html, file, validator, chartStates) => {
   let count = 0;
@@ -643,6 +645,7 @@ const exportDocument = async (file, output) => {
   if (hasVizChart(html)) {
     checkChartPayloads(html, file, await loadValidator(), []);
   }
+  if (hasVizChartElement(html) && !specifiers.includes(CHARTS_SPECIFIER)) specifiers.push(CHARTS_SPECIFIER);
   const assets = assetsDirectoryOf();
   if (assets === null) {
     fail('cannot find the visualization assets; set PIALO_VIZ_ASSETS_DIR or build the web assets first');
@@ -680,6 +683,7 @@ const exportDocument = async (file, output) => {
     `<script data-pialo-tailwind>${escapeInlineScript(tailwind)}</script>`,
     `<script data-pialo-bridge="${BRIDGE_MARKER}">${escapeInlineScript(bridge)}</script>`,
     `<script type="module">${escapeInlineScript(shellRuntime)}</script>`,
+    ...(specifiers.includes(CHARTS_SPECIFIER) ? [`<script type="module">import "${CHARTS_SPECIFIER}";</script>`] : []),
     '</head>',
     '<body>',
     html,

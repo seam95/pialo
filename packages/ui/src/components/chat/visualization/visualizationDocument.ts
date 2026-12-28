@@ -93,6 +93,14 @@ const importmap = (modules: Record<string, string> | undefined): string => (
   `<script type="importmap">${escapeScriptText(JSON.stringify({ imports: modules ?? {} }))}</script>`
 );
 
+const CHARTS_SPECIFIER = '@pialo/viz/charts';
+
+const chartsImport = (modules: Record<string, string> | undefined): string => (
+  modules !== undefined && Object.hasOwn(modules, CHARTS_SPECIFIER)
+    ? `<script type="module" data-pialo-charts>import "${CHARTS_SPECIFIER}";</script>`
+    : ''
+);
+
 export function buildVisualizationDocument(input: VisualizationDocumentInput): string {
   const head = [
     headMeta(),
@@ -106,6 +114,7 @@ export function buildVisualizationDocument(input: VisualizationDocumentInput): s
     `<script data-pialo-bootstrap>${escapeInlineScript(buildVisualizationBootstrapScript({ nonce: input.nonce }))}</script>`,
     `<script data-pialo-tailwind>${escapeInlineScript(input.shell.tailwind)}</script>`,
     `<script type="module" data-pialo-runtime>${escapeInlineScript(input.shell.runtime)}</script>`,
+    chartsImport(input.modules),
   ].join('');
   return `<!doctype html><html><head>${head}</head><body>${input.html}</body></html>`;
 }
@@ -122,6 +131,7 @@ export function buildStandaloneExportDocument(input: StandaloneVisualizationDocu
     `<script data-pialo-tailwind>${escapeInlineScript(input.shell.tailwind)}</script>`,
     `<script data-pialo-bridge="standalone-host-bridge">${escapeInlineScript(input.shell.bridge)}</script>`,
     `<script type="module" data-pialo-runtime>${escapeInlineScript(input.shell.runtime)}</script>`,
+    chartsImport(input.modules),
   ].join('');
   return `<!doctype html><html><head>${head}</head><body>${input.html}</body></html>`;
 }

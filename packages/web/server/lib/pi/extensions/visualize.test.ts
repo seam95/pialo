@@ -133,6 +133,8 @@ describe('the visualize extension', () => {
     expect(section).toContain('"path"');
     expect(section).toContain(`${SKILL_DIR}/scripts/check-viz.mjs`);
     expect(section).toContain('mode');
+    expect(section).toContain('<viz-chart>');
+    expect(section).toContain('.tr-button');
     expect(section).not.toContain('offline mode is on');
   });
 

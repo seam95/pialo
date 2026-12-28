@@ -14,9 +14,6 @@ A sparkline is a tiny trend line without axes, intended to sit next to a number 
     <script type="application/json" data-viz-chart>{"type":"sparkline","title":"Requests, last 7 days","x":"day","y":"requests","height":140,"data":{"columns":["day","requests"],"rows":[["Mon",120],["Tue",134],["Wed",128],["Thu",160],["Fri",172],["Sat",90],["Sun",84]]}}</script>
   </viz-chart>
 </div>
-<script type="module">
-  import '@pialo/viz/charts';
-</script>
 ```
 
 ## Edges

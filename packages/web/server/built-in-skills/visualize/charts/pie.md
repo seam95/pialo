@@ -15,9 +15,6 @@ Pie charts show parts of one whole. Use them for a single composition with a sma
     <script type="application/json" data-viz-chart>{"type":"pie","title":"Traffic by browser","label":"browser","value":"share","donut":true,"sort":"desc","valueFormat":{"style":"percent","decimals":1},"data":{"rows":[{"browser":"Chrome","share":0.61},{"browser":"Safari","share":0.19},{"browser":"Other","share":0.2}]}}</script>
   </viz-chart>
 </div>
-<script type="module">
-  import '@pialo/viz/charts';
-</script>
 ```
 
 ## Edges

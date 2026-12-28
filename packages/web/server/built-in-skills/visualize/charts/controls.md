@@ -12,9 +12,6 @@ These fields change presentation without changing the data.
     <script type="application/json" data-viz-chart>{"type":"bar","height":360,"x":"route","y":"p99","data":{"columns":["route","p99"],"rows":[["/a",120],["/b",80],["/c",240]]}}</script>
   </viz-chart>
 </div>
-<script type="module">
-  import '@pialo/viz/charts';
-</script>
 ```
 
 ## Colors
@@ -59,9 +56,6 @@ At most 8 fields; each must be a column.
     <script type="application/json" data-viz-chart>{"type":"bar","horizontal":true,"x":"route","y":"p99","data":{"columns":["route","p99"],"rows":[["/a",120],["/b",80],["/c",240]]}}</script>
   </viz-chart>
 </div>
-<script type="module">
-  import '@pialo/viz/charts';
-</script>
 ```
 
 `title` and `subtitle` render above the plot; the frame header uses the reference title, not this one.

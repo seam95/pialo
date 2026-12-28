@@ -14,9 +14,6 @@ A scatter shows the relationship between two numeric columns. Use it for correla
     <script type="application/json" data-viz-chart>{"type":"scatter","title":"Payload size and duration","x":"sizeKb","y":"ms","series":"kind","size":"calls","data":{"columns":["sizeKb","ms","kind","calls"],"rows":[[12,40,"api",3],[48,90,"api",1],[8,25,"sql",12],[120,220,"sql",2]]}}</script>
   </viz-chart>
 </div>
-<script type="module">
-  import '@pialo/viz/charts';
-</script>
 ```
 
 ## Edges

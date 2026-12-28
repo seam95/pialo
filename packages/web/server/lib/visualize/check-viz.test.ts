@@ -424,6 +424,20 @@ describe('check-viz --export', () => {
     expect(Object.keys(JSON.parse(importmap).imports)).toEqual(['@pialo/viz/charts', '@pialo/viz/widgets/waterfall']);
   });
 
+  test('a fragment with a chart element but no import exports the charts module', () => {
+    const source = write('chart-no-import.html', chartFragment(lineConfig));
+    const out = path.join(root, 'chart-no-import-out.html');
+    const result = runWithAssets('--export', source, out);
+
+    expect(result.stderr).toBe('');
+    expect(result.status).toBe(0);
+    const html = fs.readFileSync(out, 'utf8');
+    const importmap = /<script type="importmap">([\s\S]*?)<\/script>/.exec(html)?.[1] ?? '';
+    expect(Object.keys(JSON.parse(importmap).imports)).toEqual(['@pialo/viz/charts']);
+    expect(html).toContain('<script type="module">import "@pialo/viz/charts";</script>');
+    expect(html.indexOf('import "@pialo/viz/charts";</script>')).toBeGreaterThan(html.indexOf('data-pialo-bridge'));
+  });
+
   test('a dynamic import inside a template expression is exported', () => {
     const source = write('template.html', [
       '<div>',

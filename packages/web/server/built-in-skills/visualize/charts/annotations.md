@@ -12,9 +12,6 @@ Reference lines, bands and annotations add context to a cartesian chart. They ma
     <script type="application/json" data-viz-chart>{"type":"line","x":"month","y":"p99","referenceLines":[{"axis":"y","value":200,"label":"SLO"}],"data":{"columns":["month","p99"],"rows":[["Jan",120],["Feb",180],["Mar",230]]}}</script>
   </viz-chart>
 </div>
-<script type="module">
-  import '@pialo/viz/charts';
-</script>
 ```
 
 ## Reference bands
@@ -39,9 +36,6 @@ Reference lines, bands and annotations add context to a cartesian chart. They ma
     <script type="application/json" data-viz-chart>{"type":"area","x":"day","y":"median","uncertainty":{"lower":"low","upper":"high"},"data":{"columns":["day","low","median","high"],"rows":[["Mon",90,120,150],["Tue",100,130,170],["Wed",110,150,190]]}}</script>
   </viz-chart>
 </div>
-<script type="module">
-  import '@pialo/viz/charts';
-</script>
 ```
 
 Reference and annotation fields are accepted only on cartesian families (`line`, `area`, `bar`, `sparkline`, `scatter`); other families reject them so a typo does not disappear silently. Reference values do not create extra data rows and do not affect the scale domain beyond their own values.

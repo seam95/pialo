@@ -14,9 +14,6 @@ A funnel shows drop-off between stages. Use it for signup flows, request pipelin
     <script type="application/json" data-viz-chart>{"type":"funnel","title":"Signup funnel","label":"stage","value":"people","data":{"rows":[{"stage":"Visit","people":12000},{"stage":"Signup","people":1800},{"stage":"Activate","people":640},{"stage":"Pay","people":120}]}}</script>
   </viz-chart>
 </div>
-<script type="module">
-  import '@pialo/viz/charts';
-</script>
 ```
 
 ## Edges

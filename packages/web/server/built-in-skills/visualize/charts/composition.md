@@ -8,9 +8,6 @@ A comparison puts two or three charts on one grid. Use it when the same measure 
     <script type="application/json" data-viz-chart>{"type":"comparison","title":"Before and after","height":320,"charts":[{"id":"before","type":"bar","x":"route","y":"p99","data":{"columns":["route","p99"],"rows":[["/a",180],["/b",120]]}},{"id":"after","type":"bar","x":"route","y":"p99","data":{"columns":["route","p99"],"rows":[["/a",120],["/b",80]]}}]}</script>
   </viz-chart>
 </div>
-<script type="module">
-  import '@pialo/viz/charts';
-</script>
 ```
 
 ## Rules

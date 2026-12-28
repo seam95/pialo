@@ -14,9 +14,6 @@ A Sankey shows flow between nodes. Use it for request paths, budget allocation o
     <script type="application/json" data-viz-chart>{"type":"sankey","title":"Request path","source":"from","target":"to","value":"requests","data":{"rows":[{"from":"edge","to":"api","requests":900},{"from":"api","to":"cache","requests":600},{"from":"api","to":"database","requests":300},{"from":"cache","to":"render","requests":580}]}}</script>
   </viz-chart>
 </div>
-<script type="module">
-  import '@pialo/viz/charts';
-</script>
 ```
 
 ## Edges
