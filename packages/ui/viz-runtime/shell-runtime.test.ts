@@ -197,6 +197,39 @@ describe('shell carousel', () => {
   });
 });
 
+describe('shell tables', () => {
+  test('a bare table is wrapped in a scroll container without replacing the table', () => {
+    const win = new Window({ url: 'http://localhost/' });
+    const doc = mount(win, '<table id="bare"><tbody><tr><td>Cell</td></tr></tbody></table>');
+    const table = doc.getElementById('bare');
+
+    expect(table?.parentElement?.classList.contains('tr-table')).toBe(true);
+    expect(doc.querySelector('.tr-table > table#bare')).toBe(table);
+  });
+
+  test('a table inside a .tr-table ancestor is left alone', () => {
+    const win = new Window({ url: 'http://localhost/' });
+    const doc = mount(win, '<div class="tr-table"><table id="styled"><tbody><tr><td>Cell</td></tr></tbody></table></div>');
+
+    expect(doc.querySelectorAll('.tr-table').length).toBe(1);
+    expect(doc.getElementById('styled')?.parentElement?.classList.contains('tr-table')).toBe(true);
+  });
+
+  test('a table inserted after mount is wrapped too', async () => {
+    const win = new Window({ url: 'http://localhost/' });
+    const doc = mount(win, '<div id="host"></div>');
+    const host = doc.getElementById('host');
+    if (!host) throw new Error('missing host');
+    const table = doc.createElement('table');
+    host.append(table);
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(table.parentElement?.classList.contains('tr-table')).toBe(true);
+    expect(doc.querySelectorAll('.tr-table').length).toBe(1);
+  });
+});
+
 describe('shell icons', () => {
   test('a data-lucide placeholder becomes an inline svg', () => {
     const win = new Window({ url: 'http://localhost/' });

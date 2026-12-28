@@ -146,6 +146,19 @@ const upgradeCarousels = (win: Window & typeof globalThis, scope: ParentNode): v
   for (const carousel of scope.querySelectorAll('.viz-carousel')) upgradeCarousel(win, carousel);
 };
 
+const upgradeTable = (win: Window & typeof globalThis, table: Element): void => {
+  if (table.closest('.tr-table') !== null) return;
+  const wrapper = table.ownerDocument.createElement('div');
+  wrapper.className = 'tr-table';
+  table.before(wrapper);
+  wrapper.append(table);
+};
+
+const upgradeTables = (win: Window & typeof globalThis, scope: ParentNode): void => {
+  if (scope instanceof win.Element && scope.localName === 'table') upgradeTable(win, scope);
+  for (const table of scope.querySelectorAll('table')) upgradeTable(win, table);
+};
+
 const activateTab = (win: Window & typeof globalThis, tab: Element, focus: boolean): void => {
   const list = tab.closest('[role="tablist"]');
   if (!list) return;
@@ -275,6 +288,7 @@ export function mountVisualizationShell(doc: Document): () => void {
 
   replaceIconPlaceholders(win, doc);
   upgradeCarousels(win, doc);
+  upgradeTables(win, doc);
   mountTabs(win, listeners);
   const hideTooltip = mountTooltips(win, listeners);
 
@@ -284,6 +298,7 @@ export function mountVisualizationShell(doc: Document): () => void {
         if (!(node instanceof win.Element)) continue;
         replaceIconPlaceholders(win, node);
         upgradeCarousels(win, node);
+        upgradeTables(win, node);
       }
     }
   });

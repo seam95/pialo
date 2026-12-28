@@ -41,6 +41,30 @@ test('inline scroll containers keep overscroll chaining open to the host transcr
   expect(inlineCss).not.toContain('overscroll-behavior');
 });
 
+test('bare element defaults keep zero specificity inside the shell layer', async () => {
+  const css = await read('./shell.css');
+  const pialoStart = css.indexOf('@layer pialo {');
+  expect(pialoStart).toBeGreaterThan(-1);
+  const pialo = css.slice(pialoStart);
+  for (const selector of [
+    ':where(button',
+    ':where(input:not(',
+    ':where(select)',
+    ':where(textarea)',
+    ':where(input[type="range"])',
+    ':where(input[type="checkbox"], input[type="radio"], progress)',
+    ':where(table)',
+    ':where(th, td)',
+    ':where(hr)',
+    ':where(fieldset)',
+    ':where(legend)',
+    ':where(summary)',
+  ]) {
+    expect(pialo).toContain(selector);
+  }
+  expect(/(^|\n)\s*(button|input|select|textarea|table|th|td|hr|fieldset|legend|summary)\s*[{,]/.test(css)).toBe(false);
+});
+
 test('carousel controls use neutral elevated surfaces and a custom RTL-aware select arrow', async () => {
   const css = await read('./shell.css');
   const step = /\.viz-carousel-step\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';

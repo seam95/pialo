@@ -5,6 +5,8 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 
+import { VIZ_ASSETS_VERSION } from '@pialo/contracts';
+
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
 
 const script = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'built-in-skills', 'visualize', 'scripts', 'check-viz.mjs');
@@ -34,7 +36,7 @@ const lineConfig: ChartFixture = {
 };
 
 const writeAssets = (directory: string): string => {
-  fs.mkdirSync(path.join(directory, '1.1.2'), { recursive: true });
+  fs.mkdirSync(path.join(directory, VIZ_ASSETS_VERSION), { recursive: true });
   const files = new Map([
     ['shell.css', '.export-shell{display:block}'],
     ['shell-runtime.js', 'globalThis.__exportShell = true;'],
@@ -43,7 +45,7 @@ const writeAssets = (directory: string): string => {
     ['charts.js', 'export const chart = "charts";'],
     ['widgets-waterfall.js', 'export const waterfall = "waterfall";'],
   ]);
-  for (const [name, content] of files) fs.writeFileSync(path.join(directory, '1.1.2', name), content);
+  for (const [name, content] of files) fs.writeFileSync(path.join(directory, VIZ_ASSETS_VERSION, name), content);
   return directory;
 };
 
@@ -55,7 +57,7 @@ const runWithAssets = (...args: string[]) => spawnSync(process.execPath, [script
 });
 
 const assetsWithoutBridge = (): string => {
-  const directory = path.join(root, 'assets-no-bridge', '1.1.2');
+  const directory = path.join(root, 'assets-no-bridge', VIZ_ASSETS_VERSION);
   fs.mkdirSync(directory, { recursive: true });
   const files: [string, string][] = [
     ['shell.css', '.export-shell{display:block}'],

@@ -318,6 +318,10 @@ test('the physical check requires every unpacked native asset beside the archive
   }
 });
 
+const VIZ_ASSETS_VERSION = /VIZ_ASSETS_VERSION = ['"]([^'"]+)['"]/.exec(
+  fs.readFileSync(path.join(__dirname, '..', '..', 'contracts', 'src', 'visualization.ts'), 'utf8'),
+)[1];
+
 const shippedAssets = [
   'charts.js',
   'shell.css',
@@ -358,7 +362,7 @@ test('the packaged viz assets must carry the version the server requests', () =>
     assert.throws(
       () => verifyPackagedAppContents(resources, architecture),
       (error) => {
-        assert.match(error.message, /viz-assets[\\/]1\.1\.2 is missing/);
+        assert.match(error.message, new RegExp(`viz-assets[\\\\/]${VIZ_ASSETS_VERSION.replaceAll('.', '\\.')} is missing`));
         return true;
       },
     );
@@ -371,7 +375,7 @@ test('the current viz asset version must hold every shipped file', () => {
   const architecture = target('darwin', 'arm64');
   const { directory, resources } = packagedResources(architecture);
   try {
-    writeShippedAssets(resources, '1.1.2', shippedAssets.filter((name) => name !== 'charts.js'));
+    writeShippedAssets(resources, VIZ_ASSETS_VERSION, shippedAssets.filter((name) => name !== 'charts.js'));
     assert.throws(
       () => verifyPackagedAppContents(resources, architecture),
       (error) => {

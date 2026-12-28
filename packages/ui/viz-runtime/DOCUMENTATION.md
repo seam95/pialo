@@ -4,8 +4,8 @@
 
 本模块是**在沙箱 iframe 内执行**的运行时代码，不属于 React 应用，也不在 `src/` 之下。
 
-- `shell-runtime.ts`：`[data-tooltip]` 工具提示、`.nav[role="tablist"]` 标签页、`.viz-carousel` 变体轮播、`[data-lucide]` 图标替换、浮层越界修正。
-- `shell.css`：iframe 的基础排版、滚动条、工具提示、标签、轮播、mockup 与 `.tr-*` 组件样式。
+- `shell-runtime.ts`：`[data-tooltip]` 工具提示、`.nav[role="tablist"]` 标签页、`.viz-carousel` 变体轮播、`[data-lucide]` 图标替换、裸 `table` 的 `.tr-table` 滚动包裹、浮层越界修正。
+- `shell.css`：iframe 的基础排版、滚动条、工具提示、标签、轮播、mockup、`.tr-*` 组件样式，以及裸控件的默认主题外观。
 - `standalone-host-bridge.ts`：独立导出（单文件 HTML）里代替宿主存在的最小桥：标记 `data-pialo-standalone`、外链新窗口打开，并提供 `window.pialo.widgetState` / `setWidgetState`（只更新内存并派发 `pialo:set_globals`）；在 iframe 中什么都不做。
 - `theme.ts`：从宿主 CSS 变量读取图表调色板与动画偏好，并在 `pialo:set_globals` 或 `#pialo-viz-theme` 变化时通知订阅者。
 - `tweak.ts`：`@pialo/viz/tweak` 源码。`Tweak` 把一个 mockup 容器的滑块、取色器、开关与下拉框注册给宿主面板，接收 `tweak-preview` 并把值写回普通对象；通过 `MutationObserver` 上报 `.viz-carousel` 变体的可见性。
@@ -22,6 +22,8 @@
 - **`shell.css` 的组件规则全部在 `@layer pialo`；`@layer base` 只放 `:root` 回退变量。** 装配时主题样式先于壳样式进入同一个 `pialo` 层，回退必须留在更低的层，否则会覆盖注入的主题；独立导出没有注入主题，只靠这里的回退。
 - **轮播升级幂等。** 已带 `data-viz-carousel-ready` 的节点不再插入工具栏；切换变体只切 `hidden`，从不摘除节点，表单状态在变体之间存活。
 - **图标只替换精选子集。** 未知的 `data-lucide` 名字保持原占位节点不动；已是 SVG 的节点不重复替换。
+- **裸元素默认样式全部是 `:where()` 且位于 `pialo` 层。** 片段作者的 `<style>` 不在任何层，天然胜出；Tailwind 工具类在 `utilities` 层，同样胜出；同层的 `.tr-*`、标签页与轮播组件规则的特异性大于零，也胜出。把选择器改成 `button { }` 或移出层会反过来覆盖这些组件。
+- **表格包裹幂等且不替换 `table` 节点。** 只插入 `div.tr-table` 并把原来的 `table` 移进去，已有 `.tr-table` 祖先的表格跳过，挂载后插入的表格由 `MutationObserver` 补包。
 - **构建产物单文件。** 每个入口不产生 `chunk-*.js`，也不保留相对 `import`：`data:` `importmap` 无法解析相对路径。`vite.viz-assets.config.ts` 在 `generateBundle` 阶段直接报错。
 - **图表颜色只从宿主变量派生。** `charts/themeAdapter.ts` 在每次绘制前用 `getComputedStyle` 读取 `--viz-series-1..6`、`--foreground`、`--muted-foreground`、`--border`、`--card` 与 `--font-sans`，ECharts 拿到的是具体颜色值；配置里的 `colors` 是显式覆盖，不是默认色。
 - **主题热更只触发重绘，不重建文档。** 图表订阅 `pialo:set_globals`，同时观察 `#pialo-viz-theme` 的文本变化；`pialo:set_globals` 尚未送达时，样式观察仍然保证主题生效。两种信号合并为一次微任务重绘。`prefers-reduced-motion: reduce` 时所有动画关闭。
@@ -101,6 +103,10 @@ ECharts 6 把 `grid.containLabel` 标为弃用，未安装 `LegacyGridContainLab
 ### Why widget assets are named `widgets-<name>.js` instead of living in a `widgets/` folder
 
 `GET /api/viz-assets/:version/:asset` 只接受单个文件名，文件名里不允许 `/`，否则路由无法在拼接前证明路径没有越出资产根目录。`@pialo/viz/widgets/flame-chart` 仍然以裸模块名暴露给片段，`visualize-assets.ts` 把 `/` 换成 `-` 得到 `widgets-flame-chart.js`；Vite 入口使用同名，路由白名单与构建产物保持一致。
+
+### Why bare controls are styled with `:where()` in the shell layer
+
+壳要给裸的 `button`、`input`、`select`、`textarea`、`table` 一层默认主题外观，模型不写 class 也得到和宿主一致的样子。规则必须零特异性且留在 `@layer pialo` 内，作者的 `<style>`、Tailwind 类和同层的 `.tr-*` 组件才能各自保持优先级。被否掉的做法是 `button:not([class])`：模型给按钮加了布局类却没写颜色类时，按钮又退回浏览器默认外观，而 `:where()` 下布局类和默认外观可以并存。
 
 ### Why `tweak.ts` keeps its own contract constants
 

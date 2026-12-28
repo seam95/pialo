@@ -596,4 +596,165 @@
     -webkit-user-select: none;
     box-shadow: 0 1px 2px color-mix(in srgb, var(--foreground) 14%, transparent);
   }
+
+  :where(button, input[type="button"], input[type="submit"], input[type="reset"]) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    height: calc(var(--tr-rem) * 2);
+    padding: 0 calc(var(--tr-rem) * 0.75);
+    border: 1px solid var(--tr-button-border);
+    border-radius: calc(var(--tr-rem) * 0.4375);
+    background-color: var(--tr-button-bg);
+    background-image: var(--tr-button-sheen);
+    box-shadow: var(--tr-button-shadow);
+    color: var(--tr-button-text);
+    font: inherit;
+    font-size: calc(var(--tr-rem) * 0.84375);
+    line-height: 1.45;
+    font-weight: 500;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color 0.15s;
+  }
+  :where(button, input[type="button"], input[type="submit"], input[type="reset"]):hover,
+  :where(button, input[type="button"], input[type="submit"], input[type="reset"]):focus-visible {
+    background-color: var(--tr-button-hover);
+  }
+  :where(button, input[type="button"], input[type="submit"], input[type="reset"]):focus-visible {
+    outline: 2px solid var(--primary, currentColor);
+    outline-offset: 2px;
+  }
+  :where(button, input[type="button"], input[type="submit"], input[type="reset"]):active {
+    background-color: var(--tr-button-active);
+    background-image: none;
+    box-shadow: none;
+  }
+  :where(button, input[type="button"], input[type="submit"], input[type="reset"]):disabled {
+    opacity: 0.5;
+    cursor: default;
+    pointer-events: none;
+  }
+
+  :where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="button"], [type="submit"], [type="reset"], [type="file"], [type="image"], [type="hidden"]), textarea) {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    height: calc(var(--tr-rem) * 2);
+    margin: 0;
+    padding: 0 calc(var(--tr-rem) * 0.625);
+    border: 0;
+    border-radius: calc(var(--tr-rem) * 0.4375);
+    background-color: var(--tr-field-bg);
+    box-shadow: inset 0 0 0 var(--tr-edge-width) var(--tr-edge), var(--tr-field-lift);
+    color: var(--card-foreground);
+    font: inherit;
+    font-size: calc(var(--tr-rem) * 0.84375);
+    font-weight: 400;
+    line-height: 1.45;
+    outline: none;
+    transition: background-color 0.15s;
+  }
+  :where(select) {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    height: calc(var(--tr-rem) * 2);
+    margin: 0;
+    padding-block: 0;
+    padding-inline-start: calc(var(--tr-rem) * 0.625);
+    padding-inline-end: calc(var(--tr-rem) * 1.75);
+    border: 0;
+    border-radius: calc(var(--tr-rem) * 0.4375);
+    background-color: var(--tr-field-bg);
+    box-shadow: inset 0 0 0 var(--tr-edge-width) var(--tr-edge), var(--tr-field-lift);
+    color: var(--card-foreground);
+    font: inherit;
+    font-size: calc(var(--tr-rem) * 0.84375);
+    font-weight: 400;
+    line-height: 1.45;
+    outline: none;
+    appearance: none;
+    -webkit-appearance: none;
+    background-image:
+      linear-gradient(45deg, transparent 50%, var(--muted-foreground) 50%),
+      linear-gradient(135deg, var(--muted-foreground) 50%, transparent 50%);
+    background-position: calc(100% - calc(var(--tr-rem) * 1.0625)) 50%, calc(100% - calc(var(--tr-rem) * 0.75)) 50%;
+    background-size: 5px 5px;
+    background-repeat: no-repeat;
+    cursor: pointer;
+    transition: background-color 0.15s;
+  }
+  :where(textarea) {
+    height: auto;
+    min-height: calc(var(--tr-rem) * 4);
+    padding: calc(var(--tr-rem) * 0.5) calc(var(--tr-rem) * 0.625);
+    resize: vertical;
+  }
+  :where(select:dir(rtl)) {
+    background-position: calc(var(--tr-rem) * 0.75) 50%, calc(var(--tr-rem) * 1.0625) 50%;
+  }
+  :where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="button"], [type="submit"], [type="reset"], [type="file"], [type="image"], [type="hidden"]), textarea)::placeholder {
+    color: var(--muted-foreground);
+  }
+  :where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="button"], [type="submit"], [type="reset"], [type="file"], [type="image"], [type="hidden"]), textarea, select):hover:not(:focus) {
+    background-color: color-mix(in srgb, var(--foreground) 4%, var(--tr-field-bg));
+  }
+  :where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="button"], [type="submit"], [type="reset"], [type="file"], [type="image"], [type="hidden"]), textarea, select):focus {
+    --tr-edge: color-mix(in srgb, var(--foreground) 26%, transparent);
+    --tr-edge-width: 1px;
+  }
+  :where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="button"], [type="submit"], [type="reset"], [type="file"], [type="image"], [type="hidden"]), textarea, select)[aria-invalid="true"] {
+    --tr-edge: var(--destructive);
+    --tr-edge-width: 1px;
+  }
+  :where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="button"], [type="submit"], [type="reset"], [type="file"], [type="image"], [type="hidden"]), textarea, select):disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+
+  :where(input[type="range"]) {
+    height: 20px;
+    accent-color: var(--primary);
+  }
+  :where(input[type="checkbox"], input[type="radio"], progress) {
+    accent-color: var(--primary);
+  }
+
+  :where(table) {
+    width: 100%;
+    border-collapse: collapse;
+  }
+  :where(th, td) {
+    padding: 0.625em 1em;
+    text-align: start;
+    vertical-align: middle;
+    border-bottom: 1px solid color-mix(in srgb, var(--border) 40%, transparent);
+  }
+  :where(th) {
+    font-weight: 600;
+  }
+  :where(td) {
+    color: color-mix(in srgb, var(--foreground) 90%, transparent);
+  }
+
+  :where(hr) {
+    border: 0;
+    border-top: 1px solid var(--border);
+  }
+  :where(fieldset) {
+    min-width: 0;
+    margin: 0;
+    padding: calc(var(--tr-rem) * 0.75) calc(var(--tr-rem) * 0.875);
+    border: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+    border-radius: var(--radius);
+  }
+  :where(legend) {
+    padding-inline: calc(var(--tr-rem) * 0.25);
+    font-weight: 600;
+  }
+  :where(summary) {
+    cursor: pointer;
+  }
 }
