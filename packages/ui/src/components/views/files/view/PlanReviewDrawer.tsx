@@ -41,7 +41,8 @@ interface DrawerLocalState {
 
 export const PlanReviewDrawer: React.FC<{
   state: PlanFileViewState;
-}> = ({ state }) => {
+  placement?: 'file' | 'card';
+}> = ({ state, placement = 'file' }) => {
   const { t } = useI18n();
   const [localState, setLocalState] = React.useState<DrawerLocalState | null>(null);
   const [stopping, setStopping] = React.useState(false);
@@ -150,7 +151,10 @@ export const PlanReviewDrawer: React.FC<{
   return (
     <section
       data-testid="plan-review-drawer"
-      className="flex shrink-0 flex-col border-b border-edge-muted bg-[var(--surface-muted)]"
+      className={cn(
+        'flex shrink-0 flex-col border-edge-muted bg-[var(--surface-muted)]',
+        placement === 'card' ? 'border-t' : 'border-b',
+      )}
     >
       <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5">
         <button

@@ -58,9 +58,13 @@ interface ReviewModelOption {
   variants: Array<{ id: string; label: string; thinking: ThinkingLevel }>;
 }
 
+export type PlanFileBarVariant = 'bar' | 'card-footer' | 'card-header';
+
 export const PlanFileBar: React.FC<{
   state: PlanFileViewState;
-}> = ({ state }) => {
+  variant?: PlanFileBarVariant;
+  leadingAction?: React.ReactNode;
+}> = ({ state, variant = 'bar', leadingAction = null }) => {
   const { t } = useI18n();
   const [pendingAction, setPendingAction] = React.useState<'review' | 'stop' | 'execute' | null>(null);
   const [pendingDirty, setPendingDirty] = React.useState<PendingDirtyDecision | null>(null);
@@ -201,16 +205,10 @@ export const PlanFileBar: React.FC<{
   };
 
   if (pluginDisabledOnlyStop) {
-    return (
-      <div
-        data-testid="plan-file-bar"
-        className="flex flex-wrap items-center justify-between gap-2 border-t border-edge-muted bg-[var(--surface-muted)] px-3 py-1.5 typography-meta"
-      >
-        <div className="flex min-w-0 items-center gap-2 text-[var(--status-warning-text)]">
-          <Icon name="alert" className="size-3.5 shrink-0" />
-          <span className="min-w-0">{t('files.plan.bar.pluginDisabledHint')}</span>
-        </div>
-        {runningReview ? (
+    if (variant === 'card-header') {
+      return runningReview ? (
+        <div data-testid="plan-file-bar" className="flex shrink-0 items-center gap-1.5">
+          {leadingAction}
           <Button
             size="xs"
             variant="outline"
@@ -221,43 +219,84 @@ export const PlanFileBar: React.FC<{
             <Icon name="stop" className="size-3" />
             <span>{t('files.plan.bar.stopReview')}</span>
           </Button>
-        ) : null}
+        </div>
+      ) : null;
+    }
+    return (
+      <div
+        data-testid="plan-file-bar"
+        className={
+          variant === 'card-footer'
+            ? 'flex flex-wrap items-center justify-between gap-2 rounded-b-lg border-t border-edge-muted bg-[var(--surface-muted)] px-3 py-2 typography-meta'
+            : 'flex flex-wrap items-center justify-between gap-2 border-t border-edge-muted bg-[var(--surface-muted)] px-3 py-1.5 typography-meta'
+        }
+      >
+        <div className="flex min-w-0 items-center gap-2 text-[var(--status-warning-text)]">
+          <Icon name="alert" className="size-3.5 shrink-0" />
+          <span className="min-w-0">{t('files.plan.bar.pluginDisabledHint')}</span>
+        </div>
+        <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+          {leadingAction}
+          {runningReview ? (
+            <Button
+              size="xs"
+              variant="outline"
+              disabled={pendingAction !== null}
+              onClick={handleStopReview}
+              data-testid="plan-stop-review-button"
+            >
+              <Icon name="stop" className="size-3" />
+              <span>{t('files.plan.bar.stopReview')}</span>
+            </Button>
+          ) : null}
+        </div>
       </div>
     );
   }
 
   const actionsBusy = pendingAction !== null;
+  const isCardHeader = variant === 'card-header';
+  const containerClassName = isCardHeader
+    ? 'flex shrink-0 flex-wrap items-center justify-end gap-1.5'
+    : variant === 'card-footer'
+      ? 'flex flex-wrap items-center justify-between gap-2 rounded-b-lg border-t border-edge-muted bg-[var(--surface-muted)] px-3 py-2 typography-meta'
+      : 'flex flex-wrap items-center justify-between gap-2 border-t border-edge-muted bg-[var(--surface-muted)] px-3 py-1.5 typography-meta';
 
   return (
     <>
       <div
         data-testid="plan-file-bar"
-        className="flex flex-wrap items-center justify-between gap-2 border-t border-edge-muted bg-[var(--surface-muted)] px-3 py-1.5 typography-meta"
+        className={containerClassName}
       >
-        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-          <span className="inline-flex shrink-0 items-center gap-1 font-medium text-foreground">
-            <Icon name="file-text" className="size-3.5 shrink-0" />
-            <span>{t('files.plan.bar.title')}</span>
-          </span>
-          {runningReview ? (
-            <span className="inline-flex items-center gap-1 text-[var(--status-info-text)]">
-              <Spinner className="size-3" />
-              <span>{t('files.plan.bar.reviewing')}</span>
-            </span>
-          ) : null}
-          {state.disabledReasonKey && !runningReview ? (
-            <span className="text-muted-foreground" data-testid="plan-disabled-reason">
-              {t(state.disabledReasonKey)}
-            </span>
-          ) : null}
-          {state.showAbortedHint ? (
-            <span className="text-[var(--status-warning-text)]" data-testid="plan-aborted-hint">
-              {t('files.plan.bar.abortedHint')}
-            </span>
-          ) : null}
-        </div>
+        {isCardHeader ? null : (
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+            {variant === 'bar' ? (
+              <span className="inline-flex shrink-0 items-center gap-1 font-medium text-foreground">
+                <Icon name="file-text" className="size-3.5 shrink-0" />
+                <span>{t('files.plan.bar.title')}</span>
+              </span>
+            ) : null}
+            {runningReview ? (
+              <span className="inline-flex items-center gap-1 text-[var(--status-info-text)]">
+                <Spinner className="size-3" />
+                <span>{t('files.plan.bar.reviewing')}</span>
+              </span>
+            ) : null}
+            {state.disabledReasonKey && !runningReview ? (
+              <span className="text-muted-foreground" data-testid="plan-disabled-reason">
+                {t(state.disabledReasonKey)}
+              </span>
+            ) : null}
+            {state.showAbortedHint ? (
+              <span className="text-[var(--status-warning-text)]" data-testid="plan-aborted-hint">
+                {t('files.plan.bar.abortedHint')}
+              </span>
+            ) : null}
+          </div>
+        )}
 
         <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+          {leadingAction}
           {runningReview ? (
             <Button
               size="xs"
