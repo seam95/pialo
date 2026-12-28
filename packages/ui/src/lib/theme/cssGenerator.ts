@@ -45,6 +45,7 @@ export class CSSVariableGenerator {
     cssVars.push(...this.generateSurfaceColors(theme.colors.surface));
     cssVars.push(...this.generateInteractiveColors(theme.colors.interactive));
     cssVars.push(...this.generateStatusColors(theme.colors.status));
+    cssVars.push(...this.generateChartColors(theme));
     cssVars.push(...this.generatePullRequestColors(theme));
 
     cssVars.push(...this.generateSyntaxColors(theme.colors.syntax));
@@ -237,6 +238,39 @@ const sidebarBaseRgb = hexToRgb(theme.colors.surface.muted);
     vars.push(`  --status-info-border: ${status.infoBorder};`);
 
     return vars;
+  }
+
+  private generateChartColors(theme: Theme): string[] {
+    const id = theme.metadata.id;
+    const isDark = theme.metadata.variant === 'dark';
+    let palette: [string, string, string, string, string, string];
+    if (id === 'pialo-light') {
+      palette = ['#2563eb', '#0d9488', '#64748b', '#0284c7', '#475569', '#bfcfe3'];
+    } else if (id === 'pialo-dark') {
+      palette = ['#60a5fa', '#2dd4bf', '#cbd5e1', '#38bdf8', '#94a3b8', '#476282'];
+    } else {
+      palette = [
+        theme.colors.primary.base,
+        theme.colors.syntax.base.type,
+        theme.colors.surface.mutedForeground,
+        theme.colors.status.info,
+        theme.colors.syntax.base.keyword,
+        mixColor(
+          theme.colors.primary.base,
+          theme.colors.surface.elevated,
+          isDark ? 0.3 : 0.24,
+          theme.colors.surface.background,
+        ),
+      ];
+    }
+    return [
+      `  --chart-1: ${palette[0]};`,
+      `  --chart-2: ${palette[1]};`,
+      `  --chart-3: ${palette[2]};`,
+      `  --chart-4: ${palette[3]};`,
+      `  --chart-5: ${palette[4]};`,
+      `  --chart-muted: ${palette[5]};`,
+    ];
   }
 
   private generatePullRequestColors(theme: Theme): string[] {

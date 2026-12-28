@@ -101,6 +101,17 @@ describe('rendered theme color pairs', () => {
     }
   });
 
+  test('emits theme-scoped chart palette variables including a muted base for every built-in theme', () => {
+    const generator = new CSSVariableGenerator();
+    for (const theme of themes) {
+      const css = generator.generate(theme);
+      for (const name of ['--chart-1', '--chart-2', '--chart-3', '--chart-4', '--chart-5', '--chart-muted']) {
+        expect(new RegExp(`${name}: [^;]+;`).test(css)).toBe(true);
+      }
+      expect(css).toContain(`--chart-1: ${theme.colors.primary.base};`);
+    }
+  });
+
   test('replaces existing alpha rather than appending another channel', () => {
     expect(withOpacity('#ffffff22', 0.5)).toBe('#ffffff80');
     expect(withOpacity('#abc', 0.5)).toBe('#aabbcc80');

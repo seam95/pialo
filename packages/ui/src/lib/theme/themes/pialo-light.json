@@ -3,7 +3,7 @@
     "id": "pialo-light",
     "name": "Pialo",
     "variant": "light",
-    "description": "Neutral cool-slate surfaces with crisp hairline borders, high-contrast ink controls, and restrained clay accents (light variant)",
+    "description": "Neutral cool-slate surfaces with crisp hairline borders, high-contrast ink controls, and restrained cobalt accents (light variant)",
     "version": "2.0.0",
     "author": "Pialo",
     "tags": [
@@ -16,10 +16,10 @@
   },
   "colors": {
     "primary": {
-      "base": "#c6613f",
-      "hover": "#b05232",
-      "active": "#984427",
-      "muted": "#c6613f80"
+      "base": "#2563eb",
+      "hover": "#1d4ed8",
+      "active": "#1e40af",
+      "muted": "#2563eb80"
     },
     "surface": {
       "background": "#fcfcfb",
@@ -34,7 +34,7 @@
       "border": "#16161617",
       "selection": "#16161612",
       "borderHover": "#1616162e",
-      "focusRing": "#c6613f59",
+      "focusRing": "#2563eb59",
       "cursor": "#161616",
       "hover": "#1616160a",
       "active": "#16161614"
@@ -73,7 +73,7 @@
       }
     },
     "pr": {
-      "blocked": "#c6613f",
+      "blocked": "#d97706",
       "merged": "#6d4db8"
     },
     "chat": {

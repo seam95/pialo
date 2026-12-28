@@ -24,6 +24,8 @@ retain their exact authored background. Bodies and gutters use the same fill.
 
 `color.ts` owns alpha composition and readable text selection. A solid status foreground is not the text for a tinted alert. `readableColors.ts` computes the palette used by `cssGenerator.ts` and the theme schematic, including the corrected selection foreground. Color calculations run when the theme changes, not on each button render or session update.
 
+`cssGenerator.ts` emits `--chart-1..5` and `--chart-muted` per active theme instead of relying on static fallbacks in `design-system.css`. Pialo defaults stay in a restrained blue, teal, and slate-grey ramp (`--chart-muted` is a soft fog-blue base for large-area fills like cache reads so the chart does not shout); other built-in and custom themes derive the same slots from their primary, syntax type, muted foreground, info, and keyword roles.
+
 For authoring and supported fields, see `docs/CUSTOM_THEMES.md`. Surface semantics belong to `.agents/skills/theme-system/references/tokens-and-examples.md`.
 
 Elevated surfaces scope `--foreground` to `surface.elevatedForeground`, so neutral
@@ -32,7 +34,8 @@ and secondary surfaces reset that context; code establishes its own syntax text.
 Palette files are not retuned to conceal incorrect role usage.
 
 Default Pialo palettes (`pialo-light` and `pialo-dark`) follow a four-step
-neutral cool-slate ladder with crisp 1px hairlines and restrained clay accents:
+neutral cool-slate ladder with crisp 1px hairlines and restrained cobalt accents
+(`#2563eb` light, `#60a5fa` dark; `pr.blocked` uses amber `#d97706` / `#f59e0b`):
 sidebar sits darkest (`#f5f5f4` light, `#111111` dark), canvas sits in the
 middle (`#fcfcfb` light, `#151515` dark), docked panels take the intermediate
 step (`#f9f9f8` light, `#181818` dark, synced through `hooks/usePageColors.ts`),
