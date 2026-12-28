@@ -189,7 +189,7 @@ describe('the usage stats view', () => {
     expect(bars).toHaveLength(4);
     expect(bars[0]?.getAttribute('aria-label')).toContain('Jan 1');
     expect(bars[0]?.getAttribute('aria-label')).toContain('tokens: 10');
-    expect(bars[0]?.getAttribute('aria-label')).toContain('steps: 1');
+    expect(bars[0]?.getAttribute('aria-label')).not.toContain('steps:');
     await act(async () => {
       bars[3]?.focus();
       bars[3]?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }));
@@ -294,6 +294,60 @@ describe('the usage stats view', () => {
     await act(flush);
     expect(host.textContent).toContain("This host doesn't support stats");
     expect(buttonByText('Try again')).toBeUndefined();
+  });
+
+  test('merges variants by default, folds past eight models, and hides zero-cost UI', async () => {
+    const manyModels = [
+      { providerID: 'magpie', modelID: 'model-0', variant: 'max', steps: 20, tokens: tokens({ total: 1000 }), cost: 0 },
+      { providerID: 'fallback-provider', modelID: 'model-0', variant: 'high', steps: 5, tokens: tokens({ total: 300 }), cost: 0 },
+      ...Array.from({ length: 9 }, (_, index) => ({
+        providerID: 'magpie',
+        modelID: `model-${index + 1}`,
+        variant: 'high',
+        steps: 1,
+        tokens: tokens({ total: 90 - index }),
+        cost: 0,
+      })),
+    ];
+    responses = [buildStats({
+      cost: 0,
+      models: manyModels,
+      activity: [
+        {
+          date: '2026-01-01',
+          steps: 3,
+          tokens: 100,
+          models: [
+            { providerID: 'magpie', modelID: 'model-0', tokens: 60 },
+            { providerID: 'magpie', modelID: 'model-1', tokens: 25 },
+            { providerID: 'magpie', modelID: 'model-2', tokens: 15 },
+          ],
+        },
+      ],
+    })];
+    await render(<UsageStatsView />);
+    await act(flush);
+
+    expect(host.textContent).toContain('No provider pricing');
+    expect(host.textContent).not.toContain('$0.00');
+    expect(buttonByText('Cost')).toBeUndefined();
+    expect(host.textContent).toContain('Other models');
+    expect(host.textContent).toContain('10 models from 11 entries');
+    expect(host.textContent).toContain('2 variants');
+    expect(host.textContent).not.toContain('Model 9');
+    expect(host.textContent).toContain('Show remaining 2');
+
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[aria-label="Toggle Model 0 breakdown"]')?.click();
+    });
+    expect(host.textContent).toContain('fallback-provider');
+
+    await act(async () => { buttonByText('Show remaining 2')?.click(); });
+    expect(host.textContent).toContain('Model 9');
+    expect(host.textContent).toContain('Show top 8');
+
+    await act(async () => { buttonByText('By variant')?.click(); });
+    expect(host.textContent).toContain('11 entries');
   });
 
   test('shows an empty state when the period has no activity', async () => {

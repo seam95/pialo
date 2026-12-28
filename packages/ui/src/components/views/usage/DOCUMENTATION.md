@@ -4,11 +4,11 @@
 
 ## Ownership
 
-- `UsageStatsView.tsx` 拥有页面入口、工具条、四种页面状态、顶部指标卡、Token 构成和效率指标。
-- `UsageActivityChart.tsx` 拥有每日/每周活动的 Token 与步骤双行柱状图、指针与键盘导航、悬浮提示。
-- `UsageBreakdownSections.tsx` 拥有模型排行和按需加载的工具调用明细。
+- `UsageStatsView.tsx` 拥有页面入口、工具条、四种页面状态、4 格紧凑 KPI 概览条、活动图标题行读数，以及 Token 构成与效率指标的 7:5 双栏布局。
+- `UsageActivityChart.tsx` 拥有每日/每周按 Token 展示的 Top 2 模型 + 其他 3 色堆叠柱状图、Y 轴刻度、首中尾日期、指针与键盘导航及悬浮提示。
+- `UsageBreakdownSections.tsx` 拥有模型排行（默认按 `modelID` 合并、原地展开子行、按最大值缩放条宽、默认展示前 8 项、全零成本隐藏金额列与成本排序）和按需加载的工具调用明细。
 - `UsageStatsPage.tsx` 是桌面包装：读 `isUsageStatsPageOpen`，关闭时返回 `null`。移动端直接用 `UsageStatsView`。
-- `usageStatsModel.ts` 是没有副作用的计算：范围起点、活动序列、Token 分段、比率和项目显示名。
+- `usageStatsModel.ts` 是没有副作用的计算：范围起点、活动序列与 Top 2 模型堆叠、模型合并、Token 分段、成本有无判断、比率和项目显示名。
 
 ## Invariants
 
@@ -18,9 +18,10 @@
 - `1d` 快照跨过本地午夜后先清除旧 `stats` 与工具明细，再发新请求。请求失败也不会把昨天的数据留在「今天」。
 - 工具明细在首次点击后保持请求状态。之后切换范围或刷新会按当前报表的 `range` 重新加载，晚到的旧响应被每键 `Symbol` 令牌丢弃。
 - 活动柱状图容器固定 `dir="ltr"`，时间轴始终从左到右。柱体提示只用逻辑定位类，页面其余横向布局使用 `ms-` / `me-` / `ps-` / `pe-` / `text-start`。
-- 活动图上半部按每日 Token 画柱，下半部按每日步骤画细柱。两行各自按本行最大值缩放，同一天的悬停提示同时给出两个数值。
+- 活动图只按 Token 展示，使用 `bg-chart-1`、`bg-chart-2` 与柔和底座 `bg-chart-muted` 呈现 Top 2 模型 + 其他模型；连向未返回 `activity[].models` 的旧宿主时平滑退化为单色总 Token 柱。
+- 模型排行中无论按 Token、成本还是步骤排序，条形总宽度都按相对最高项缩放；「缓存读取」始终使用低饱和 `bg-chart-muted`。
 - 持续等待使用共享 `Spinner`。只有刷新按钮在请求期间使用短时 `animate-spin`。
-- 所有颜色来自语义 token：`tr-tile`、`tr-glass-tooltip`、`bg-chart-1..4`、`bg-edge`、`bg-status-success`、`bg-status-error`。
+- 所有颜色来自语义 token：`tr-tile`、`tr-tile-inset`、`tr-glass-tooltip`、`bg-chart-1..3`、`bg-chart-muted`、`border-edge`、`border-edge-muted`、`bg-status-success`、`bg-status-error`。
 
 ## Decisions
 
@@ -28,21 +29,21 @@
 
 `MainLayout` 的 `OnDemand` 一旦加载组件就永久保留在 state 中，之后即使 `needed` 变回 `false` 也会继续渲染。移动端则用本地 `activeSurface` 控制显隐，不读 `useUIStore`。`UsageStatsPage` 承担桌面开关并在关闭时返回 `null`，`UsageStatsView` 只接收数据和回调。两个运行时因此共用同一份内容，又各自保留正确的关闭行为。
 
-### 为什么报表拆成三个文件
+### 为什么活动图只按 Token 做 Top 2 模型 + 其他堆叠，而不保留双轨步骤图
 
-单个产品源码文件的上限是 1000 行。柱状图的键盘与提示逻辑、模型排行的排序与工具明细的按需加载各自内聚，拆开后每个文件都能独立阅读和测试，不需要为了行数把无关逻辑挪来挪去。
+步骤副轨和双轨切换增加视觉噪音，用户排查用量首先关心的是哪一天消耗了多少 Token 以及主要由哪两个模型驱动。按全周期 `modelID` 合并后选出 Top 2，其余统一归为「其他模型」，既呈现多色对比又把每屏色阶控制在 3 个以内。
 
-### 为什么 store 不含 effect 和定时器
+### 为什么模型排行默认按 `modelID` 合并并折叠前 8 项
 
-`components/` 和 `apps/` 下的产品组件不允许新增 effect，`setInterval` / `setTimeout` 也只允许在 `lib/timing` 和 `useDebouncedValue` 里。把加载、跨天检查和运行时切换后的重拉全部放进 `hooks/useUsageStats.ts`，store 只保留纯状态与动作，测试可以直接调用 `load` / `loadTools` / `reset` 而不用挂载 React。
+同一模型常因思考档位和渠道不同拆出多条记录，全量摊开会让排行拉得很长且难以对比主力模型。默认按 `modelID` 汇总并保留点击展开子行、切换「按档位」和「展开其余 N 项」，在保持首屏紧凑的同时不丢失任何明细。
+
+### 为什么「缓存读取」使用 `--chart-muted`
+
+实际使用中缓存命中率常高达 90% 以上。若把缓存读取绑在高饱和品牌色或状态色上，整张 Token 构成和模型排行会被单一重色铺满。单独用低饱和雾蓝灰作为底座，能让新增输入、输出和缓存写入清晰跳出。
 
 ### 为什么工具明细用 `Symbol` 令牌而不是只靠 `AbortController`
 
 中止能停掉在途请求，但一个已经返回、正在等待微任务写入状态的响应仍然可能落地。每次 `loadTools` 生成新的 `Symbol`，只有当前令牌的响应能写进 `toolEntries`，旧范围的工具列表不会覆盖新范围的结果。
-
-### 为什么活动图同时保留 Token 和步骤
-
-步骤数反映模型往返次数，Token 反映实际处理量，两者在不同任务里会分叉：一次长上下文请求可能只有一步，却带来大量 Token。Token 与顶部指标同口径，步骤作为第二行细柱，读者既能对上总量，也保留原有的活动强度信号。两行各自按本行最大值缩放，单位不同的数值不共用一根轴，柱高只表达当天在本行里的相对位置。
 
 ### 为什么活动图超过 92 天按周合并
 

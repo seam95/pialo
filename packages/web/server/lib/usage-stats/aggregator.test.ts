@@ -121,9 +121,42 @@ describe('aggregating Pi usage records', () => {
     const timestamp = Date.UTC(2026, 0, 1, 20, 0, 0);
     const records = [session({ usageEvents: [usageEvent({ ts: timestamp })] })];
 
-    expect(aggregate(records, { to: timestamp + 1 }).activity).toEqual([{ date: '2026-01-01', steps: 1, tokens: 30 }]);
+    expect(aggregate(records, { to: timestamp + 1 }).activity).toEqual([{
+      date: '2026-01-01',
+      steps: 1,
+      tokens: 30,
+      models: [{ providerID: 'anthropic', modelID: 'claude-sonnet-4', tokens: 30 }],
+    }]);
     expect(aggregate(records, { to: timestamp + 1, timezone: 'Asia/Shanghai' }).activity)
-      .toEqual([{ date: '2026-01-02', steps: 1, tokens: 30 }]);
+      .toEqual([{
+        date: '2026-01-02',
+        steps: 1,
+        tokens: 30,
+        models: [{ providerID: 'anthropic', modelID: 'claude-sonnet-4', tokens: 30 }],
+      }]);
+  });
+
+  test('breaks daily activity tokens down by provider and model sorted descending', () => {
+    const day = Date.UTC(2026, 0, 2, 10, 0, 0);
+    const stats = aggregate([
+      session({
+        usageEvents: [
+          usageEvent({ ts: day, providerID: 'openai', modelID: 'gpt-5', input: 10, output: 10 }),
+          usageEvent({ ts: day + 1_000, providerID: 'anthropic', modelID: 'claude-sonnet-4', variant: 'high', input: 30, output: 20 }),
+          usageEvent({ ts: day + 2_000, providerID: 'anthropic', modelID: 'claude-sonnet-4', variant: 'low', input: 15, output: 15 }),
+        ],
+      }),
+    ], { to: day + 10_000 });
+
+    expect(stats.activity[0]).toEqual({
+      date: '2026-01-02',
+      steps: 3,
+      tokens: 100,
+      models: [
+        { providerID: 'anthropic', modelID: 'claude-sonnet-4', tokens: 80 },
+        { providerID: 'openai', modelID: 'gpt-5', tokens: 20 },
+      ],
+    });
   });
 
   test('keeps a streak across daylight-saving changes', () => {

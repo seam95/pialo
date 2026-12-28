@@ -43,10 +43,17 @@ export type UsageTools =
   | { mode: 'none' }
   | { mode: 'detail'; totals: UsageToolTotals; usage: UsageToolUsage[] };
 
+export interface UsageActivityModelTokens {
+  providerID: string;
+  modelID: string;
+  tokens: number;
+}
+
 export interface UsageActivityDay {
   date: string;
   steps: number;
   tokens: number;
+  models?: UsageActivityModelTokens[];
 }
 
 export interface UsageStats {

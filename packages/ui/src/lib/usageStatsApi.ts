@@ -63,6 +63,11 @@ const statsSchema = z.object({
     date: z.string(),
     steps: z.number().int().nonnegative(),
     tokens: z.number().int().nonnegative().default(0),
+    models: z.array(z.object({
+      providerID: z.string(),
+      modelID: z.string(),
+      tokens: z.number().nonnegative(),
+    }).strict()).optional(),
   }).strict()),
   models: z.array(modelSchema),
 }).strict();

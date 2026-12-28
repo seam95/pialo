@@ -7,6 +7,8 @@ import {
   buildActivitySeries,
   cacheHitRate,
   costPerMillionTokens,
+  groupModelsByModelID,
+  hasAnyCost,
   isEmptyReport,
   isSameLocalDay,
   projectDisplayName,
@@ -56,27 +58,107 @@ describe('the usage stats model', () => {
     expect(rangeStart('all', now)).toBeUndefined();
   });
 
-  test('fills empty days and folds long spans into weeks', () => {
+  test('fills empty days, folds long spans into weeks, and stacks top two models plus other', () => {
     const short = buildActivitySeries(stats());
     expect(short.weekly).toBe(false);
+    expect(short.hasBreakdown).toBe(false);
     expect(short.bars).toEqual([
-      { date: '2026-01-01', steps: 1, tokens: 10 },
-      { date: '2026-01-02', steps: 0, tokens: 0 },
-      { date: '2026-01-03', steps: 2, tokens: 20 },
-      { date: '2026-01-04', steps: 0, tokens: 0 },
+      { date: '2026-01-01', tokens: 10, segments: [{ key: 'top1', tokens: 10 }] },
+      { date: '2026-01-02', tokens: 0, segments: [] },
+      { date: '2026-01-03', tokens: 20, segments: [{ key: 'top1', tokens: 20 }] },
+      { date: '2026-01-04', tokens: 0, segments: [] },
     ]);
+
+    const stacked = buildActivitySeries(stats({
+      activity: [
+        {
+          date: '2026-01-01',
+          steps: 3,
+          tokens: 100,
+          models: [
+            { providerID: 'p1', modelID: 'm-alpha', tokens: 50 },
+            { providerID: 'p2', modelID: 'm-alpha', tokens: 10 },
+            { providerID: 'p1', modelID: 'm-beta', tokens: 25 },
+            { providerID: 'p1', modelID: 'm-gamma', tokens: 15 },
+          ],
+        },
+        {
+          date: '2026-01-03',
+          steps: 1,
+          tokens: 40,
+          models: [
+            { providerID: 'p1', modelID: 'm-beta', tokens: 30 },
+            { providerID: 'p1', modelID: 'm-delta', tokens: 10 },
+          ],
+        },
+      ],
+    }));
+    expect(stacked.hasBreakdown).toBe(true);
+    expect(stacked.hasOther).toBe(true);
+    expect(stacked.topModels).toEqual([
+      { key: 'top1', providerID: 'p1', modelID: 'm-alpha', tokens: 60 },
+      { key: 'top2', providerID: 'p1', modelID: 'm-beta', tokens: 55 },
+    ]);
+    expect(stacked.bars[0]).toEqual({
+      date: '2026-01-01',
+      tokens: 100,
+      segments: [
+        { key: 'top1', tokens: 60 },
+        { key: 'top2', tokens: 25 },
+        { key: 'other', tokens: 15 },
+      ],
+    });
+    expect(stacked.bars[2]).toEqual({
+      date: '2026-01-03',
+      tokens: 40,
+      segments: [
+        { key: 'top2', tokens: 30 },
+        { key: 'other', tokens: 10 },
+      ],
+    });
 
     const long = buildActivitySeries(stats({
       range: { from: new Date(2026, 0, 1).getTime(), to: new Date(2026, 5, 1).getTime() },
       activity: [
-        { date: '2026-01-01', steps: 1, tokens: 100 },
-        { date: '2026-01-08', steps: 2, tokens: 200 },
+        { date: '2026-01-01', steps: 1, tokens: 100, models: [{ providerID: 'p1', modelID: 'm-alpha', tokens: 100 }] },
+        { date: '2026-01-02', steps: 1, tokens: 50, models: [{ providerID: 'p1', modelID: 'm-beta', tokens: 50 }] },
+        { date: '2026-01-08', steps: 2, tokens: 200, models: [{ providerID: 'p1', modelID: 'm-alpha', tokens: 200 }] },
       ],
     }));
     expect(long.weekly).toBe(true);
-    expect(long.bars[0]).toEqual({ date: '2026-01-01', steps: 1, tokens: 100 });
-    expect(long.bars[1]).toEqual({ date: '2026-01-08', steps: 2, tokens: 200 });
+    expect(long.bars[0]).toEqual({
+      date: '2026-01-01',
+      tokens: 150,
+      segments: [
+        { key: 'top1', tokens: 100 },
+        { key: 'top2', tokens: 50 },
+      ],
+    });
+    expect(long.bars[1]).toEqual({
+      date: '2026-01-08',
+      tokens: 200,
+      segments: [{ key: 'top1', tokens: 200 }],
+    });
     expect(long.bars).toHaveLength(22);
+  });
+
+  test('groups model rows by modelID and detects whether any cost was reported', () => {
+    const grouped = groupModelsByModelID([
+      { providerID: 'p1', modelID: 'm-a', variant: 'high', steps: 5, tokens: tokens({ total: 200 }), cost: 1 },
+      { providerID: 'p2', modelID: 'm-a', variant: 'low', steps: 3, tokens: tokens({ input: 50, output: 10, cacheRead: 20, cacheWrite: 20, total: 100 }), cost: 0.5 },
+      { providerID: 'p1', modelID: 'm-b', variant: null, steps: 2, tokens: tokens({ total: 100 }), cost: 0 },
+    ]);
+    expect(grouped).toHaveLength(2);
+    expect(grouped[0]).toMatchObject({
+      modelID: 'm-a',
+      primaryProviderID: 'p1',
+      steps: 8,
+      cost: 1.5,
+      tokens: { input: 150, output: 60, cacheRead: 45, cacheWrite: 45, total: 300 },
+    });
+    expect(grouped[0]?.children).toHaveLength(2);
+    expect(hasAnyCost({ cost: 0, models: [] })).toBe(false);
+    expect(hasAnyCost({ cost: 0, models: [{ providerID: 'p1', modelID: 'm-a', variant: null, steps: 1, tokens: tokens(), cost: 0.1 }] })).toBe(true);
   });
 
   test('derives efficiency figures without counting reasoning twice', () => {

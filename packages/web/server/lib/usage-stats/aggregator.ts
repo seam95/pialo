@@ -1,5 +1,6 @@
 import type {
   UsageActivityDay,
+  UsageActivityModelTokens,
   UsageModel,
   UsageStats,
   UsageStatsToolsMode,
@@ -228,6 +229,7 @@ export function aggregateUsageStats(
   };
   const stepsByDay = new Map<string, number>();
   const tokensByDay = new Map<string, number>();
+  const modelsByDay = new Map<string, Map<string, UsageActivityModelTokens>>();
   const tokens = emptyTokens();
   const toolsEvents: ToolEventRecord[] = [];
   let sessions = 0;
@@ -253,11 +255,23 @@ export function aggregateUsageStats(
       if (event.kind === 'step') {
         steps += 1;
         const date = dayOf(event.ts);
+        const eventTokens = event.input + event.output + event.cacheRead + event.cacheWrite;
         stepsByDay.set(date, (stepsByDay.get(date) ?? 0) + 1);
-        tokensByDay.set(
-          date,
-          (tokensByDay.get(date) ?? 0) + event.input + event.output + event.cacheRead + event.cacheWrite,
-        );
+        tokensByDay.set(date, (tokensByDay.get(date) ?? 0) + eventTokens);
+        if (eventTokens > 0 && event.providerID !== undefined && event.modelID !== undefined) {
+          let dayModels = modelsByDay.get(date);
+          if (dayModels === undefined) {
+            dayModels = new Map<string, UsageActivityModelTokens>();
+            modelsByDay.set(date, dayModels);
+          }
+          const entryKey = `${event.providerID}\u0000${event.modelID}`;
+          const existing = dayModels.get(entryKey);
+          if (existing === undefined) {
+            dayModels.set(entryKey, { providerID: event.providerID, modelID: event.modelID, tokens: eventTokens });
+          } else {
+            existing.tokens += eventTokens;
+          }
+        }
       }
       if (event.reasoning !== undefined) {
         tokens.reasoning += event.reasoning;
@@ -281,8 +295,20 @@ export function aggregateUsageStats(
     }
   }
 
-  const activity = [...stepsByDay.entries()]
-    .map(([date, daySteps]) => ({ date, steps: daySteps, tokens: tokensByDay.get(date) ?? 0 }))
+  const activity: UsageActivityDay[] = [...stepsByDay.entries()]
+    .map(([date, daySteps]) => {
+      const dayModels = modelsByDay.get(date);
+      const models = dayModels === undefined
+        ? undefined
+        : [...dayModels.values()].sort((left, right) => right.tokens - left.tokens);
+      const entry: UsageActivityDay = {
+        date,
+        steps: daySteps,
+        tokens: tokensByDay.get(date) ?? 0,
+      };
+      if (models !== undefined && models.length > 0) entry.models = models;
+      return entry;
+    })
     .sort((left, right) => (left.date < right.date ? -1 : left.date > right.date ? 1 : 0));
   return {
     range: { from, to },

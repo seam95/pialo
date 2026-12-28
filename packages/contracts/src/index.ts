@@ -270,6 +270,7 @@ export { isWsErrorCode, WS_ERROR_CODES } from "./errors.js";
 
 export type {
   UsageActivityDay,
+  UsageActivityModelTokens,
   UsageModel,
   UsageStats,
   UsageStatsRequest,
