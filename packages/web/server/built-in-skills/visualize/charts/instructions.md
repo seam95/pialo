@@ -43,6 +43,33 @@ Read the family guide before writing its config: `line.md`, `area.md`, `bar.md`,
 - `annotations.md`: reference lines and bands, annotations, uncertainty.
 - `composition.md`: two or three charts side by side.
 
+## Custom charts in online mode
+
+For mixed series or polar plots, put a canvas in a parent with a fixed height and use Chart.js. For custom SVG scales or spatial layouts, use D3. The host recognizes inline `new Chart(` and `d3.` calls and loads the missing libraries before the fragment runs. Keep the data in the fragment. In offline mode use a bundled chart or draw with SVG or Canvas directly.
+
+```html
+<div style="height:220px;position:relative"><canvas id="mix" aria-label="Orders and capacity" role="img"></canvas></div>
+<p id="numbers">Orders: 12, 17, 15. Capacity: 16 per day.</p>
+<script>
+  if (window.Chart) {
+    const series = getComputedStyle(document.documentElement);
+    Chart.defaults.color = series.getPropertyValue('--foreground');
+    Chart.defaults.borderColor = series.getPropertyValue('--border');
+    new Chart(document.getElementById('mix'), {
+      type: 'bar',
+      data: { labels: ['Mon', 'Tue', 'Wed'], datasets: [
+        { label: 'Capacity', type: 'line', data: [16, 16, 16], borderColor: series.getPropertyValue('--viz-series-2') },
+        { label: 'Orders', data: [12, 17, 15], backgroundColor: series.getPropertyValue('--viz-series-1') }
+      ] },
+      options: { maintainAspectRatio: false, animation: false }
+    });
+    document.getElementById('numbers').hidden = true;
+  }
+</script>
+```
+
+For a custom SVG timeline, map values to pixels with `d3.scaleLinear().domain([0, 60]).range([8, width - 8])`. Recompute the range when the view resizes. Keep a readable initial state if the library fails to load.
+
 ## Rules
 
 - **One chart per JSON script.** Two charts mean two `<viz-chart>` elements.

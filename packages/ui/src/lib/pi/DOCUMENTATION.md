@@ -33,7 +33,7 @@ Enforced by `tools/oxlint/pialo/rules/pi-client-boundaries.ts`:
 | `tools.ts` | Tool name constants, Zod input/metadata parsers, diff and nested `execute`/`codemode` call extractors, descriptions, and directory-change inference. |
 | `image-url.ts` | Strict `/api/pi/images/<session>/<sha256>` validation, runtime-scoped LRU `PiImageCache` (32 entries / 64 MiB, ref-counted `retain`/`release` object URLs), authenticated `fetchPiImageBlob` (20 MiB cap, MIME whitelist, aborts on runtime switch), and `useResolvedPiImageSrc`. |
 | `image-attachment.ts` | Outgoing image resize (1568 px), stepped JPEG compression (`[0.86, 0.72, 0.6, 0.48, 0.36]`), 4.5 MiB single-image cap, and 12 MiB per-request budget check. |
-| `visualize-assets.ts` | 通过 `runtimeFetch` 拉取 `/api/viz-assets/<version>/` 的四个壳资产（`shell.css`、`shell-runtime.js`、`tailwind-browser.js`、`standalone-host-bridge.js`）与按裸模块名索取的 `@pialo/viz/*` 模块，按 `runtimeKey + version` 缓存 promise，并把模块源码编码成 `data:text/javascript;base64,` URL 供 `importmap` 使用。 |
+| `visualize-assets.ts` | 通过 `runtimeFetch` 拉取 `/api/viz-assets/<version>/` 的四个壳资产（`shell.css`、`shell-runtime.js`、`tailwind-browser.js`、`standalone-host-bridge.js`）与按裸模块名索取的 `@pialo/viz/*` 模块，按 `runtimeKey + version` 缓存 promise，并把模块源码编码成 `data:text/javascript;base64,` URL 供 `importmap` 使用。导出时单独拉取通过白名单的外部脚本，跳过实例鉴权，禁止重定向和发送凭据。 |
 | `visualize-client.ts` | `resolveVisualization`：用 `runtimeFetch` 向 `/api/pialo/sessions/<sessionId>/visualizations/resolve` 发送 `{ directory, entryId, refIndex, path }`，在边界用 Zod 区分 `ready` 与 `missing`/`invalid`/`disabled`；非 2xx 抛出带服务端 `error` 的异常，绝不把失败伪装成空快照。 |
 
 ## Key Invariants

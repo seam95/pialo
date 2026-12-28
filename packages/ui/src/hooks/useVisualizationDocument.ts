@@ -195,7 +195,7 @@ export function useVisualizationDocument({
   const [connected, setConnected] = React.useState(false);
   const [handshakeFailed, setHandshakeFailed] = React.useState(false);
   const loadedKeyRef = React.useRef<string | null>(provided ? `${sessionId}:${messageId}:${refIndex}:${path}` : null);
-  const assembledKeyRef = React.useRef<string | null>(provided ? `${provided.response.snapshotId}:${provided.response.vizAssetsVersion}` : null);
+  const assembledKeyRef = React.useRef<string | null>(null);
   const themeRef = React.useRef(theme);
   themeRef.current = theme;
   const quoteApi = useChatQuoteHighlightApi();
@@ -288,7 +288,7 @@ export function useVisualizationDocument({
     if (provided || !near) return;
     if (resolveState.kind !== 'ready' || !resolveState.response) return;
     const response = resolveState.response;
-    const assembledKey = `${response.snapshotId}:${response.vizAssetsVersion}`;
+    const assembledKey = `${response.snapshotId}:${response.vizAssetsVersion}:${response.offlineOnly}`;
     if (assembledKeyRef.current === assembledKey) return;
     const controller = new AbortController();
     setDocumentState({ kind: 'loading' });

@@ -1,5 +1,5 @@
-import { SUPPORTED_VIZ_MODULES, VIZ_MODULE_ASSET, VIZ_MODULE_SPECIFIER, type SupportedVizModule } from '@pialo/contracts';
-import { runtimeFetch } from '@/lib/runtime-fetch';
+import { SUPPORTED_VIZ_MODULES, needsVizScriptOrigin, VIZ_MODULE_ASSET, VIZ_MODULE_SPECIFIER, type SupportedVizModule } from '@pialo/contracts';
+import { fetchBypassingRuntimeBridge, runtimeFetch } from '@/lib/runtime-fetch';
 import { getRuntimeKey } from '@/lib/runtime-switch';
 
 export interface VisualizationShellAssets {
@@ -61,6 +61,36 @@ const bytesToBase64 = (bytes: Uint8Array): string => {
 const dataUrlOf = (source: string): string => (
   `data:text/javascript;base64,${bytesToBase64(new TextEncoder().encode(source))}`
 );
+
+export async function loadVisualizationScriptDataUrl(
+  script: { src: string; integrity: string },
+  signal: AbortSignal,
+): Promise<string | null> {
+  const response = await fetchBypassingRuntimeBridge(script.src, {
+    credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer', integrity: script.integrity, signal,
+  });
+  const reader = response.body?.getReader();
+  if (!reader) return null;
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    if (!response.ok || !/^(?:text|application)\/(?:x-)?(?:java|ecma)script\b/i.test(response.headers.get('content-type') ?? '')) return null;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > 2 * 1024 * 1024) return null;
+      chunks.push(value);
+    }
+  } finally {
+    await reader.cancel();
+  }
+  const bytes = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+  if (needsVizScriptOrigin(new TextDecoder().decode(bytes))) return null;
+  return size ? `data:text/javascript;base64,${bytesToBase64(bytes)}` : null;
+}
 
 export async function loadVisualizationShellAssets(version: string, signal?: AbortSignal): Promise<VisualizationShellAssets> {
   const cacheKey = `${getRuntimeKey()}::${version}`;

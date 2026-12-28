@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 
-import { validateVisualizationFragment } from './fragment-validator.js';
+import { validateVisualizationFragment } from '@pialo/contracts';
 
 const rejected = [
   '<!doctype html><div>page</div>',

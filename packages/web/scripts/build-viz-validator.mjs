@@ -10,7 +10,7 @@ const contractsRoot = path.join(webRoot, '..', 'contracts');
 const contractsSource = path.join(contractsRoot, 'src');
 const require = createRequire(import.meta.url);
 const compiler = path.join(path.dirname(require.resolve('typescript/package.json')), 'bin', 'tsc');
-const MODULES = ['vizChartShared', 'vizChartData', 'vizChartFields', 'vizChartBindings', 'vizCharts'];
+const MODULES = ['vizChartShared', 'vizChartData', 'vizChartFields', 'vizChartBindings', 'vizCharts', 'vizFragment', 'vizScriptCode', 'vizScripts'];
 const defaultOutput = path.join(
   webRoot,
   'build',
@@ -62,7 +62,7 @@ export async function buildVizValidator(output = defaultOutput) {
       || /\brequire\s*\(/.test(combined)) {
       throw new Error('Chart validator still contains module syntax after stripping imports');
     }
-    parts.push('export { validateChartConfig, expandChartRows };');
+    parts.push('export { validateChartConfig, expandChartRows, prepareVizScripts, embedVizScripts, needsVizScriptOrigin };');
     await fs.mkdir(path.dirname(output), { recursive: true });
     await fs.writeFile(output, parts.join('\n'), 'utf8');
   } finally {

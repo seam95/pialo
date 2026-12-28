@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 
@@ -250,6 +250,47 @@ describe("buildSelfContainedExportDocument", () => {
     // SAFETY: the test builds the importmap itself, so its shape is known.
     const imports = (JSON.parse(importmap) as { imports: Record<string, string> }).imports;
     expect(Object.keys(imports)).toEqual(["@pialo/viz/charts"]);
+  });
+
+  test("embeds downloaded scripts without credentials and limits the fallback to the failed CDN", async () => {
+    const shell = await loadVisualizationShellAssets(VERSION);
+    const html = '<script src="https://unpkg.com/demo.js"></script><script>new Chart(canvas, config)</script>';
+    const input = { html, shell, title: 'Plot', theme, version: VERSION };
+    const request = spyOn(globalThis, 'fetch').mockImplementation(async (url, options) => {
+      expect(options?.credentials).toBe('omit');
+      expect(options?.redirect).toBe('error');
+      expect(options?.referrerPolicy).toBe('no-referrer');
+      if (String(url).includes('unpkg')) return new Response('', { status: 404 });
+      return new Response('window.Chart = class {}', { headers: { 'Content-Type': 'application/javascript' } });
+    });
+    const warnings: string[] = [];
+    try {
+      await expect(buildSelfContainedExportDocument({ ...input, offlineOnly: true })).rejects.toThrow('offline');
+      expect(request).not.toHaveBeenCalled();
+      const document = await buildSelfContainedExportDocument({ ...input, offlineOnly: false, onNetworkRequired: () => warnings.push('online') });
+      expect(request).toHaveBeenCalledTimes(2);
+      expect(warnings).toEqual(['online']);
+      expect(document).toContain('src="data:text/javascript;base64,' + btoa('window.Chart = class {}'));
+      expect(document).toContain('src="https://unpkg.com/demo.js"');
+      expect(document).toContain('data: https://unpkg.com;');
+      expect(document).not.toContain('https://cdn.jsdelivr.net');
+      expect(document).not.toContain('unsafe-eval');
+      expect(document).toContain('connect-src blob: data:');
+    } finally {
+      request.mockRestore();
+    }
+  });
+
+  test('a classic script loading a relative module keeps its original base URL', async () => {
+    const shell = await loadVisualizationShellAssets(VERSION);
+    const html = '<script src="https://unpkg.com/library/index.js"></script>';
+    const request = spyOn(globalThis, 'fetch').mockResolvedValue(new Response('import("./chart.js")', { headers: { 'content-type': 'text/javascript' } }));
+    try {
+      const document = await buildSelfContainedExportDocument({ html, shell, title: 'Plot', theme, version: VERSION, offlineOnly: false });
+      expect(document).toContain('src="https://unpkg.com/library/index.js"');
+    } finally {
+      request.mockRestore();
+    }
   });
 
   test("the standalone document keeps modules out when nothing is imported", () => {

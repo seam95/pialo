@@ -376,6 +376,22 @@ describe('visualization store', () => {
     expect(resolved.hiddenImages?.map((image) => image.reason)).toEqual(['unreadable']);
   });
 
+  test('a saved script dependency follows the current policy without changing its snapshot', async () => {
+    let offlineOnly = false;
+    const store = createStore({ networkPolicy: () => ({ offlineOnly, locked: false, lockReason: null }) });
+    const file = path.join(await store.ensureSessionWorkDir(sessionId), 'page.html');
+    const html = '<script>new Chart(canvas, config)</script>';
+    await writeFragment(file, html);
+    messages.set('entry-cdn', assistantEntry('entry-cdn', fenceOf(file)));
+    const query = { sessionId, directory: projectDir, entryId: 'entry-cdn', refIndex: 0, path: file };
+    const saved = await store.resolveForMessage(query);
+    expect(saved).toMatchObject({ status: 'ready', html });
+    offlineOnly = true;
+    expect(await store.resolveForMessage(query)).toMatchObject({ status: 'invalid', reason: expect.stringContaining('offline') });
+    offlineOnly = false;
+    expect(await store.resolveForMessage(query)).toEqual(saved);
+  });
+
   test('the network policy travels with every ready answer', async () => {
     const store = createStore({
       networkPolicy: () => ({ offlineOnly: true, locked: true, lockReason: 'env' }),

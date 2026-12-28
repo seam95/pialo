@@ -32,6 +32,9 @@ test('emits server and CLI with declarations, inline source maps and runtime sib
     expect((await fs.stat(validatorPath)).isFile()).toBe(true);
     const validator = await import(pathToFileURL(validatorPath).href);
     expect(validator.validateChartConfig({}).ok).toBe(false);
+    const plan = validator.prepareVizScripts('<script>d3.select("svg")</script>', false);
+    expect(plan.scripts).toHaveLength(1);
+    expect(validator.embedVizScripts(plan, [null]).origins).toEqual(['https://cdn.jsdelivr.net']);
     const map = JSON.parse(await fs.readFile(path.join(output, 'server/index.js.map'), 'utf8'));
     expect(map.sourcesContent).toHaveLength(map.sources.length);
     expect(map.sourcesContent[0].length).toBeGreaterThan(0);

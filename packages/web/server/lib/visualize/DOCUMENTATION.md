@@ -6,12 +6,12 @@
 
 - `store.ts` 拥有磁盘布局、快照索引、按会话串行写队列、源文件安全校验和本地图片内联。
 - `state-store.ts` 拥有微件持久化状态：`states/<sessionId>.json`、每条状态的 revision 与已消费 revision、活跃分支的待回灌上下文、分叉克隆与删除清理。
-- `fragment-validator.ts` 判定一段 HTML 是否是可嵌入的片段。
+- `@pialo/contracts` 中的 `vizFragment.ts` 判定可嵌入的片段，`vizScriptCode.ts` 提取脚本实际使用的模块和代码，`vizScripts.ts` 负责脚本来源、自动补库和导出替换。
 - `routes.ts` 拥有 `POST /api/pialo/sessions/:sessionId/visualizations/resolve` 与 `.../preview` 的入参校验、状态码与路由级 body parser。
 - `ws-routes.ts` 拥有 `visualize.listStates` 与 `visualize.setState` 两个 WS RPC：参数校验、安全 id、错误码映射与 wire 形状。
 - `assets-routes.ts` 拥有 `GET /api/viz-assets/:version/:asset`：解析资产根目录、校验版本与文件名、返回明文 JS/CSS 和不可变缓存头。
 - `check-viz.test.ts` 归这里（Task 4 起），脚本测试不放进 `server/built-in-skills/`。
-- `packages/web/scripts/build-viz-validator.mjs` 把 `@pialo/contracts` 的图表校验器编译成单个零依赖 `.mjs`，由 `build-server.mjs` 写入 `build/server/built-in-skills/visualize/scripts/chart-validator.generated.mjs`。
+- `packages/web/scripts/build-viz-validator.mjs` 把 `@pialo/contracts` 的图表与脚本校验器编译成单个零依赖 `.mjs`，由 `build-server.mjs` 写入 `build/server/built-in-skills/visualize/scripts/chart-validator.generated.mjs`。
 - 网络策略（离线锁）在 `../security/visualize-policy.ts`；模型可见的技能文档与触发提示词在 `server/built-in-skills/visualize/` 与 `../pi/extensions/visualize.ts`；快照在什么时候触发、把哪条消息算作一轮，由 `../pi/` 的宿主层决定。
 
 ## 磁盘布局
@@ -46,10 +46,12 @@
 - **片段里的模板内容是惰性的，且不会被误判结束。** `<template>` 按嵌套深度跳过，未闭合的模板直接判为非法；内部的 `script`/`style`/`textarea` 按原始文本处理，`svg`/`math` 里的同名标签不按原始文本处理（它们是外来内容，浏览器不会把后面的标记当作文本），模板里的 `</template>` 字符串不会提前结束模板；`title` 不再当作原始文本，片段里单独的 `<title>` 没有合法用途；注释按 HTML5 规则在 `-->`、`--!>`、`<!-->`、`<!--->` 处闭合；`meta` 与 `base` 和文档级标签一样被拒绝。
 - **内联图片只取自会话工作目录或项目目录。** `inspectLocalImage` 对词法上位于项目外的绝对路径返回 `outsideWorkspace: true`，仍会通过签名与体积检查；`inlineImages` 只在该路径的 `realpath` 落在会话工作目录内时才继续读取，否则记进 `hiddenImages`（`outside-workspace`）并保留原始标记。
 - **图片引用先解成本地路径再检查。** `file://` URL 过 `fileURLToPath`，带空格或中文的路径按解码后的路径检查；不是本地文件的 URL、不存在的路径、符号链接、目录（包括名字以 `.png` 结尾的目录）都在写文件前失败。`--export` 内联时走同一个转换。
-- **注释里的脚本和图表不参与校验。** `check-viz.mjs` 与 UI 的 `exportModules.ts` 用同一套规则剥掉脚本之外的 HTML 注释，与 `fragment-validator.ts` 一致：开标签大小写不敏感且 `script` 后面必须是词边界，`script`/`style`/`textarea` 整块保留，注释在 `<!-->`、`<!--->`、`-->`、`--!>` 处闭合。脚本里的 `<!--` 是数据；`<scripting>` 不会被当成脚本的开头。文档标签检测先移除惰性元素再剥注释，未闭合在脚本里的 `<!--` 吞不掉后面的 `<html>`。注释中的 `import`、`data-viz-chart` 或备用 fragment 不会被收集、计数或触发资产加载。
+- **注释里的脚本和图表不参与校验。** `check-viz.mjs` 与 UI 的 `exportModules.ts` 用同一套规则剥掉脚本之外的 HTML 注释，与 `vizFragment.ts` 一致：开标签大小写不敏感且 `script` 后面必须是词边界，`script`/`style`/`textarea` 整块保留，注释在 `<!-->`、`<!--->`、`-->`、`--!>` 处闭合。脚本里的 `<!--` 是数据；`<scripting>` 不会被当成脚本的开头。文档标签检测先移除惰性元素再剥注释，未闭合在脚本里的 `<!--` 吞不掉后面的 `<html>`。注释中的 `import`、`data-viz-chart` 或备用 fragment 不会被收集、计数或触发资产加载。
 - **模块说明符由一个小型词法扫描器提取。** 它跳过字符串、模板字符串、注释与正则字面量；`export` 声明在行尾或分号结束，只有花括号深度为 0 的 `from` 后面才是说明符；识别 `import`/`export ... from`、`import "x"`、无空白的 `import"x"`、任意脚本里的动态 `import()` 以及 `export const load = () => import("x")`。UI 一侧只放行契约 `VIZ_MODULE_SPECIFIER` 列出的模块。`check-viz.mjs` 不能导入契约，收集所有 `@pialo/viz/<name>` 形状的说明符，再把白名单之外的报成错误；两份实现同步修改，`check-viz.test.ts` 与 `exportModules.test.ts` 用相同的片段各自约束。
 - **图表校验覆盖 `<viz-chart>` 内所有 JSON 脚本。** 不再依赖 `data-viz-chart` 拼写正确；元素会读取任意 `script[type="application/json"]`，校验器按同一规则校验，`--export` 也会先跑一遍图表校验，非法 payload 不会写出文件。元素名大小写不敏感，且必须恰好是 `viz-chart`：`<VIZ-CHART>` 内的脚本照样校验，`<viz-chartography>` 里的不会被当成图表。
-- **图表校验只有一份来源。** `check-viz.mjs --check` 用 `@pialo/contracts` 的 `validateChartConfig` 校验 `data-viz-chart` 负载和 `--chart-state` 外部配置；打包态读取脚本旁边的 `chart-validator.generated.mjs`，dev 态回落 `packages/contracts/dist/vizCharts.js`，两者都不在源码树留下生成文件。
+- **图表校验只有一份来源。** `check-viz.mjs --check` 用 `@pialo/contracts` 的 `validateChartConfig` 校验 `data-viz-chart` 负载和 `--chart-state` 外部配置；打包态读取脚本旁边的 `chart-validator.generated.mjs`，开发时从 `packages/contracts/dist/` 读取 `vizCharts.js` 和 `vizScripts.js`，两者都不在源码树留下生成文件。
+- 服务端按本次请求的策略校验预览和历史快照。外部脚本限于共享契约列出的 HTTPS CDN。离线时显式外链、自动补充的 Chart.js 和 D3 都返回无效片段，切回在线后可再次打开原快照。
+- `check-viz` 在校验和导出时读取 `--offline-only` 和环境锁 `PIALO_VISUALIZE_OFFLINE_ONLY`。校验不下载脚本。导出最多尝试 8 个，每个 2 MiB，总时限 8 秒。失败时保留原链接、在标准错误流提示联网，并只在 `script-src` 中追加所需的白名单来源。
 - **校验脚本只接受已知可视化模块。** `@pialo/viz/*` 导入必须在白名单内（charts、四个 widgets 与 `tweak`），未知模块、`data-viz-chart` 缺少 `type="application/json"`、非法 JSON 都在写文件前失败。`Tweak` 不挂在全局，脚本里写了 `new Tweak` 却没有 `import '@pialo/viz/tweak'` 时同样报错，字符串和注释里的这几个词不算。
 - **生成校验器写入前断言没有残留模块语法。** `build-viz-validator.mjs` 在合并后检查 `import`/`export ... from`、动态 `import()` 和 `require()`；命中直接让构建失败，`build-server.test.mjs` 再导入产物调一次 `validateChartConfig({})`。
 - **导出时内联的脚本与样式会被转义。** 壳运行时、Tailwind、桥脚本中的 `</script>`，以及壳 CSS 中的 `</style>`，在拼接前转义，避免资产内容提前闭合宿主标签。

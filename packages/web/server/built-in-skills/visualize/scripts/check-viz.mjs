@@ -11,8 +11,8 @@ const VIZ_ASSETS_VERSION = '1.2.1';
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const BRIDGE_MARKER = 'standalone-host-bridge';
 const USAGE = [
-  'check-viz --check <fragment.html> [--chart-state <config.json>]',
-  'check-viz --export <fragment.html> <out.html>',
+  'check-viz --check <fragment.html> [--chart-state <config.json>] [--offline-only]',
+  'check-viz --export <fragment.html> <out.html> [--offline-only]',
 ].join('\n');
 const DOCUMENT_TAG = /<(!doctype\b|html\b|head\b|body\b|meta\b|base\b)/i;
 const INERT_ELEMENTS = ['script', 'style', 'textarea', 'title', 'template'];
@@ -20,7 +20,6 @@ const BLOCKED = [
   [/\bfetch\s*\(/, 'a fetch call'],
   [/\bXMLHttpRequest\b/, 'an XMLHttpRequest'],
   [/\bnew\s+WebSocket\b|\bWebSocket\s*\(/, 'a WebSocket'],
-  [/<script\b[^>]*\bsrc\s*=/i, 'an external script source'],
 ];
 const IMAGE_REFERENCE = /(["'`])((?:file:\/\/|\/(?!\/)|[A-Za-z]:[\\/])(?:(?!\1)[^<>\n])*?\.(?:png|jpe?g|gif|webp))\1|url\(\s*((?:file:\/\/|\/(?!\/)|[A-Za-z]:[\\/])[^"'`<>()\s]*?\.(?:png|jpe?g|gif|webp))\s*\)/gi;
 const IMAGE_MIME = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp' };
@@ -510,10 +509,10 @@ const checkFragment = (file) => {
   return visible;
 };
 
-const loadValidator = async () => {
+const loadValidator = async (moduleName = 'vizCharts') => {
   const candidates = [
     path.join(SCRIPT_DIR, 'chart-validator.generated.mjs'),
-    path.resolve(SCRIPT_DIR, '../../../../../../packages/contracts/dist/vizCharts.js'),
+    path.resolve(SCRIPT_DIR, `../../../../../../packages/contracts/dist/${moduleName}.js`),
   ];
   for (const candidate of candidates) {
     if (!fs.existsSync(candidate)) continue;
@@ -639,8 +638,37 @@ const escapeInlineStyle = (value) => value.replace(/<\/style/gi, '<\\/style');
 
 const dataUrlOf = (source) => `data:text/javascript;base64,${Buffer.from(source, 'utf8').toString('base64')}`;
 
-const exportDocument = async (file, output) => {
+const checkScripts = async (html, offlineOnly) => {
+  if (!/\b(?:src|Chart|d3|https?)\b|\/\//i.test(html)) return { html, scripts: [] };
+  const { prepareVizScripts } = await loadValidator('vizScripts');
+  const plan = prepareVizScripts(html, offlineOnly);
+  if (!plan.ok) fail(plan.reason);
+  return plan;
+};
+
+const downloadScript = async (script, signal, needsVizScriptOrigin) => {
+  const response = await fetch(script.src, {
+    credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer', integrity: script.integrity, signal,
+  });
+  if (!response.ok || !/^(?:text|application)\/(?:x-)?(?:java|ecma)script\b/i.test(response.headers.get('content-type') ?? '')) {
+    await response.body?.cancel();
+    return null;
+  }
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of response.body) {
+    size += chunk.byteLength;
+    if (size > 2 * 1024 * 1024) return null;
+    chunks.push(chunk);
+  }
+  const bytes = Buffer.concat(chunks);
+  if (needsVizScriptOrigin(bytes.toString())) return null;
+  return size ? dataUrlOf(bytes) : null;
+};
+
+const exportDocument = async (file, output, offlineOnly) => {
   const html = inlineImages(checkFragment(file));
+  const plan = await checkScripts(html, offlineOnly);
   const specifiers = checkModuleImports(html, file);
   if (hasVizChart(html)) {
     checkChartPayloads(html, file, await loadValidator(), []);
@@ -666,6 +694,14 @@ const exportDocument = async (file, output) => {
   const importmap = specifiers.length === 0
     ? ''
     : `<script type="importmap">${escapeScriptText(JSON.stringify({ imports }))}</script>`;
+  let exported = { html, origins: [] };
+  if (plan.scripts.length) {
+    const { embedVizScripts, needsVizScriptOrigin } = await loadValidator('vizScripts');
+    const deadline = AbortSignal.timeout(8000);
+    const dataUrls = await Promise.all(plan.scripts.slice(0, 8).map((script) => downloadScript(script, deadline, needsVizScriptOrigin).catch(() => null)));
+    exported = embedVizScripts(plan, dataUrls);
+  }
+  const scriptSources = exported.origins.map((origin) => ` ${origin}`).join('');
   const title = escapeHtml(path.basename(file, path.extname(file)));
   const document = [
     '<!doctype html>',
@@ -675,7 +711,7 @@ const exportDocument = async (file, output) => {
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
     '<meta name="referrer" content="no-referrer">',
     '<meta http-equiv="x-dns-prefetch-control" content="off">',
-    '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\' blob: data:; style-src \'unsafe-inline\' blob: data:; img-src blob: data:; font-src blob: data:; media-src blob: data:; worker-src blob:; connect-src blob: data:; frame-src \'none\'; object-src \'none\'; base-uri \'none\'; form-action \'none\'">',
+    `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' blob: data:${scriptSources}; style-src 'unsafe-inline' blob: data:; img-src blob: data:; font-src blob: data:; media-src blob: data:; worker-src blob:; connect-src blob: data:; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">`,
     `<title>${title}</title>`,
     importmap,
     `<style id="pialo-viz-shell">${escapeInlineStyle(shellCss)}</style>`,
@@ -686,22 +722,26 @@ const exportDocument = async (file, output) => {
     ...(specifiers.includes(CHARTS_SPECIFIER) ? [`<script type="module">import "${CHARTS_SPECIFIER}";</script>`] : []),
     '</head>',
     '<body>',
-    html,
+    exported.html,
     '</body>',
     '</html>',
     '',
   ].join('\n');
   fs.writeFileSync(output, document, 'utf8');
+  if (exported.origins.length) console.warn('check-viz: some scripts could not be embedded. The saved page needs an internet connection.');
   console.log(`check-viz: wrote ${output}`);
 };
 
 const main = async () => {
   const [command, ...rest] = process.argv.slice(2);
   const positional = [];
+  let offlineOnly = /^(1|true)$/i.test(process.env.PIALO_VISUALIZE_OFFLINE_ONLY ?? '');
   const chartStates = [];
   for (let index = 0; index < rest.length; index += 1) {
     const argument = rest[index];
-    if (argument === '--chart-state') {
+    if (argument === '--offline-only') {
+      offlineOnly = true;
+    } else if (argument === '--chart-state') {
       const value = rest[index + 1];
       if (value === undefined) fail(`${USAGE}\n--chart-state requires a file`);
       chartStates.push(value);
@@ -714,13 +754,14 @@ const main = async () => {
   if (command === '--check' && positional[0] !== undefined) {
     const file = positional[0];
     const html = checkFragment(file);
+    await checkScripts(html, offlineOnly);
     checkModuleImports(html, file);
     if (hasVizChart(html) || chartStates.length > 0) {
       checkChartPayloads(html, file, await loadValidator(), chartStates);
     }
     console.log(`check-viz: ${file} is a valid fragment`);
   } else if (command === '--export' && positional[0] !== undefined && positional[1] !== undefined) {
-    await exportDocument(positional[0], positional[1]);
+    await exportDocument(positional[0], positional[1], offlineOnly);
   } else {
     fail(USAGE);
   }

@@ -9,6 +9,8 @@ import {
   VISUALIZATION_MAX_TITLE_LENGTH,
   VIZ_ASSETS_VERSION,
   extractVisualizationRefsFromBlocks,
+  prepareVizScripts,
+  validateVisualizationFragment,
   type TranscriptMessage,
   type VisualizationMode,
   type VisualizationResolveResponse,
@@ -20,7 +22,6 @@ import { isString } from '../shared/object-guards.js';
 import { inspectLocalImage, MAX_IMAGE_BYTES } from '../markdown-image-grants/inspect-image.js';
 import { fitRenderPageImages, renderPageImageMatches } from '../markdown-image-grants/render-page-images.js';
 import { getVisualizeNetworkPolicy, type VisualizeNetworkPolicy } from '../security/visualize-policy.js';
-import { validateVisualizationFragment } from './fragment-validator.js';
 import type { VisualizationStateStore } from './state-store.js';
 
 export const VISUALIZATION_ROOT_DIR = 'visualizations';
@@ -464,8 +465,10 @@ export const createVisualizationStore = (options: VisualizationStoreOptions): Vi
         return { status: 'missing', reason: 'The saved snapshot is no longer on disk' };
       }
     }
-    const inlined = await inlineImages(html, directory, sessionId);
     const policy = networkPolicy();
+    const scripts = prepareVizScripts(html, policy.offlineOnly);
+    if (!scripts.ok) return { status: 'invalid', reason: scripts.reason };
+    const inlined = await inlineImages(html, directory, sessionId);
     const response: Extract<VisualizationResolveResponse, { status: 'ready' }> = {
       status: 'ready',
       html: inlined.html,

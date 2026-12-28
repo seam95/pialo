@@ -19,6 +19,7 @@ import { Spinner } from '@/components/ui/spinner';
 import type { JsonValue } from '@/lib/pi/model';
 import { piClient } from '@/lib/pi/client';
 import { useConfigStore } from '@/stores/useConfigStore';
+import { useUIStore } from '@/stores/useUIStore';
 import { useSessionUIStore } from '@/sync/session-ui-store';
 import {
   useVisualizationStateEntry,
@@ -344,7 +345,11 @@ export function VisualizationFrame({
     downloadingRef.current = true;
     setDownloading(true);
     try {
+      let needsNetwork = false;
+      const { visualizeOfflineOnly, visualizeOfflineOnlyLocked } = useUIStore.getState();
       const html = await buildSelfContainedExportDocument({
+        offlineOnly: provided.response.offlineOnly || visualizeOfflineOnly || visualizeOfflineOnlyLocked,
+        onNetworkRequired: () => { needsNetwork = true; },
         html: provided.response.html,
         title: provided.response.title,
         theme: visualization.theme,
@@ -352,6 +357,7 @@ export function VisualizationFrame({
         version: provided.response.vizAssetsVersion,
       });
       await saveFile(new File([html], visualizationFileName(provided.response.title), { type: 'text/html' }));
+      if (needsNetwork) toast.warning(t('chat.visualize.downloadNeedsNetwork'));
     } catch {
       toast.error(t('chat.visualize.downloadFailed'));
     } finally {

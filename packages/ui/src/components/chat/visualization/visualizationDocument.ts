@@ -1,3 +1,4 @@
+import { prepareVizScripts } from '@pialo/contracts';
 import { sandboxStorageMarkup } from '@/lib/sandboxStorage';
 
 import { buildVisualizationBootstrapScript } from './visualizationBridge';
@@ -17,6 +18,7 @@ export interface VisualizationDocumentInput {
 }
 
 export interface StandaloneVisualizationDocumentInput {
+  exportScriptOrigins?: readonly string[] | undefined;
   html: string;
   title: string;
   theme: VisualizationThemePayload;
@@ -102,6 +104,7 @@ const chartsImport = (modules: Record<string, string> | undefined): string => (
 );
 
 export function buildVisualizationDocument(input: VisualizationDocumentInput): string {
+  const prepared = prepareVizScripts(input.html, input.offlineOnly);
   const head = [
     headMeta(),
     `<meta http-equiv="Content-Security-Policy" content="${escapeAttribute(buildVisualizationCsp({ offlineOnly: input.offlineOnly }))}">`,
@@ -116,13 +119,13 @@ export function buildVisualizationDocument(input: VisualizationDocumentInput): s
     `<script type="module" data-pialo-runtime>${escapeInlineScript(input.shell.runtime)}</script>`,
     chartsImport(input.modules),
   ].join('');
-  return `<!doctype html><html><head>${head}</head><body>${input.html}</body></html>`;
+  return `<!doctype html><html><head>${head}</head><body>${prepared.ok ? prepared.html : ''}</body></html>`;
 }
 
 export function buildStandaloneExportDocument(input: StandaloneVisualizationDocumentInput): string {
   const head = [
     headMeta(),
-    `<meta http-equiv="Content-Security-Policy" content="${escapeAttribute(buildVisualizationCsp({ offlineOnly: true }))}">`,
+    `<meta http-equiv="Content-Security-Policy" content="${escapeAttribute(buildVisualizationCsp({ offlineOnly: true, exportScriptOrigins: input.exportScriptOrigins }))}">`,
     `<title>${escapeAttribute(input.title)}</title>`,
     importmap(input.modules),
     `<style id="pialo-viz-theme">${themeCss(input.theme)}</style>`,

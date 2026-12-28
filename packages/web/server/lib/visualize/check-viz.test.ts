@@ -231,6 +231,25 @@ describe('check-viz --check', () => {
     expect(result.stderr).toContain('1000000');
   });
 
+  test('checks script origins and rejects explicit and inferred CDN dependencies offline', () => {
+    const allowed = write('allowed.html', '<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>');
+    expect(run('--check', allowed).status).toBe(0);
+    expect(run('--check', allowed, '--offline-only').stderr).toContain('offline');
+    for (const src of ['https://cdn.jsdelivr.net.example.org/a.js', 'http://esm.sh/a.js', 'https://unpkg.com@evil.example/a.js', '//esm.sh/vue', 'https://esm.sh:444/foo']) {
+      expect(run('--check', write('bad.html', `<script src="${src}"></script>`)).status).toBe(1);
+    }
+    const implicit = write('implicit.html', '<script>d3.select("svg"); new Chart(canvas, config)</script>');
+    const locked = spawnSync(process.execPath, [script, '--check', implicit], {
+      encoding: 'utf8', env: { ...process.env, PIALO_VISUALIZE_OFFLINE_ONLY: '1' },
+    });
+    expect(locked.status).toBe(1);
+    expect(locked.stderr).toContain('offline');
+    expect(run('--check', implicit, '--offline-only').status).toBe(1);
+    const remote = write('module.html', '<script type="module">import * as d3 from "https://esm.sh/d3@7"; d3.select("svg")</script>');
+    expect(run('--check', remote).status).toBe(0);
+    expect(run('--check', remote, '--offline-only').status).toBe(1);
+  });
+
   test('a script block that does not parse is refused', () => {
     const result = run('--check', write('broken.html', '<div><script type="module">const = ;</script></div>'));
     expect(result.status).toBe(1);
@@ -327,6 +346,26 @@ describe('check-viz --check', () => {
 });
 
 describe('check-viz --export', () => {
+  test('embeds an inferred library and warns about the one that still needs a connection', () => {
+    const mock = write('cdn.mjs', `globalThis.fetch = async (url, options) => {
+      if (options.credentials !== 'omit' || options.redirect !== 'error' || options.referrerPolicy !== 'no-referrer') throw Error('unsafe request');
+      if (url.includes('unpkg.com')) throw Error('offline');
+      return new Response('window.d3 = {}', {headers: {'Content-Type': 'text/javascript'}});
+    };`);
+    const source = write('cdn.html', '<script src="https://unpkg.com/three"></script><script>d3.select("svg")</script>');
+    const out = path.join(root, 'exported.html');
+    const result = spawnSync(process.execPath, ['--import', pathToFileURL(mock).href, script, '--export', source, out], {
+      encoding: 'utf8', env: { ...process.env, PIALO_VIZ_ASSETS_DIR: assetsDirectory() },
+    });
+    expect(result.status).toBe(0);
+    expect(result.stderr).toContain('internet connection');
+    const html = fs.readFileSync(out, 'utf8');
+    expect(html).toContain('src="data:text/javascript;base64,' + Buffer.from('window.d3 = {}').toString('base64'));
+    expect(html).toContain('src="https://unpkg.com/three"');
+    expect(html).toContain('data: https://unpkg.com;');
+    expect(html).not.toContain('https://cdn.jsdelivr.net');
+    expect(runWithAssets('--export', source, out, '--offline-only').status).toBe(1);
+  });
   test('writes one standalone document with the bridge, the fragment and its images', () => {
     const image = path.join(root, 'shot.png');
     fs.writeFileSync(image, Buffer.from(

@@ -431,6 +431,9 @@ export type {
   ValueFormat,
 } from "./vizCharts.js";
 export { expandChartRows, validateChartConfig } from "./vizCharts.js";
+export { vizCodeImports } from "./vizScriptCode.js";
+export { validateVisualizationFragment } from "./vizFragment.js";
+export { VIZ_CDN_ORIGINS, prepareVizScripts, embedVizScripts, needsVizScriptOrigin } from "./vizScripts.js";
 
 export {
   assistantToolCallsAreExecutable,

@@ -13,7 +13,7 @@ A visualization is one HTML fragment file plus one reference block in the reply.
 
 2. **Write one fragment** into this session's directory, for example `latency.html`. Use the normal file tools; on a later turn edit that file instead of writing it again. The directory is flat and never changes for the session.
 
-3. **Keep it a fragment.** Body markup only. The frame rejects `<!doctype>`, `<html>`, `<head>` and `<body>`. Inline the styles and scripts the view needs. Plain HTML, inline SVG, `<canvas>` and Tailwind utility classes all work.
+3. **Keep it a fragment.** Body markup only. The frame rejects `<!doctype>`, `<html>`, `<head>` and `<body>`. Inline the styles and application logic. Plain HTML, inline SVG, `<canvas>` and Tailwind utility classes all work.
 
 4. **Use the theme and keep the view unframed.** `var(--viz-series-1)` through `var(--viz-series-6)` for series colors, `currentColor` for text and borders. Fixed colors break dark mode. The card root carries no background, border, shadow, gradient or glow, no card sits inside a card, one view does one job, and a fragment stays near 40 KB.
 
@@ -25,9 +25,14 @@ A visualization is one HTML fragment file plus one reference block in the reply.
 
    In a downloaded standalone page (`window.pialo.standalone === true`) there is no host: `setWidgetState` keeps the state in memory and still resolves `true`, so a refresh loses it, and `sendFollowUpMessage` resolves `false` without asking anyone. Both calls keep their usual signature, so the same fragment works in the app and in the file.
 
-7. **Stay offline.** The frame blocks `fetch`, sockets and form posts. Keep data inline. Reference local images inside the session directory or the project directory by absolute path; the host inlines them and hides anything outside.
+7. **Follow this turn's network policy.** Keep data inline in both modes. The frame blocks remote `fetch`, XHR, sockets and form posts. Use absolute paths for local images in the session or project directory so the host can inline them.
 
-8. **Check the file:**
+   - `PIALO_VISUALIZE_OFFLINE_ONLY=1` or `PIALO_VISUALIZE_OFFLINE_ONLY=true` forces offline mode for both validation and export, even when online access is otherwise enabled.
+   - In offline mode use only inline assets, local images and bundled modules. External scripts and automatic CDN loading are blocked. If the policy is unclear, choose a self-contained view.
+   - In online mode use HTTPS script sources only on `esm.sh`, `cdn.jsdelivr.net`, `cdnjs.cloudflare.com`, `unpkg.com`, `fonts.googleapis.com`, `fonts.gstatic.com` or `fonts.bunny.net`. Leave credentials and referrer handling to the host.
+   - For online cards, the host detects `new Chart(` and `d3.` in inline code and can load missing Chart.js or D3 scripts before the fragment runs. If a specific version matters, place its pinned script before the code that uses it. Check for the global and leave a readable fallback if loading fails.
+
+8. **Check the file.** In offline mode append `--offline-only` to every `--check` command, including checks with `--chart-state`.
    ```bash
    node <skill-dir>/scripts/check-viz.mjs --check <session-dir>/latency.html
    ```
@@ -174,8 +179,10 @@ Only the modules `@pialo/viz/charts`, `@pialo/viz/widgets/flame-chart`, `@pialo/
 
 ## Export
 
+In offline mode append `--offline-only` to the `--export` command.
+
 ```bash
 node <skill-dir>/scripts/check-viz.mjs --export <session-dir>/latency.html <session-dir>/latency.standalone.html
 ```
 
-The exported file is a standalone document with the shell stylesheet, the Tailwind runtime, the shell runtime, the host bridge and the `@pialo/viz/*` modules the fragment imports inlined as `data:` URLs. It works without the service and without a network. Offer it only when asked.
+Offer an export only when asked. The standalone document includes the shell styles, Tailwind, the shell runtime, a standalone bridge and the bundled modules the view uses. Online export tries to inline allowed external scripts. If a script cannot be inlined, the export keeps its external reference and warns that it may need a connection. Tell the user about any remaining dependency. For a fully offline file, use only inline assets and bundled modules and test the result with networking disabled.

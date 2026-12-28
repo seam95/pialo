@@ -1,4 +1,4 @@
-export type VisualizationFragmentValidation = { ok: true } | { ok: false; reason: string };
+type VisualizationFragmentValidation = { ok: true } | { ok: false; reason: string };
 
 const DOCUMENT_TAGS: ReadonlySet<string> = new Set(['doctype', 'html', 'head', 'body', 'meta', 'base']);
 const RAW_TEXT_TAGS: ReadonlySet<string> = new Set(['script', 'style', 'textarea']);
@@ -94,7 +94,7 @@ const skipTemplate = (html: string, lower: string, from: number, foreign: boolea
       depth += tag.closing ? -1 : 1;
       if (depth === 0) return tag.end;
     } else if (FOREIGN_TAGS.has(tag.name)) {
-      foreignDepth = Math.max(0, foreignDepth + (tag.closing ? -1 : 1));
+      if (tag.closing || html[tag.end - 2] !== '/') foreignDepth = Math.max(0, foreignDepth + (tag.closing ? -1 : 1));
     } else if (foreignDepth === 0 && !tag.closing && RAW_TEXT_TAGS.has(tag.name)) {
       cursor = findRawTextEnd(lower, tag.end, tag.name);
       continue;
@@ -104,8 +104,11 @@ const skipTemplate = (html: string, lower: string, from: number, foreign: boolea
   return -1;
 };
 
-export const validateVisualizationFragment = (html: string): VisualizationFragmentValidation => {
-  const lower = html.toLowerCase();
+export const validateVisualizationFragment = (
+  html: string,
+  onScript?: (open: number, start: number, end: number) => void,
+): VisualizationFragmentValidation => {
+  const lower = html.replace(/[A-Z]+/g, (part) => part.toLowerCase());
   let cursor = 0;
   let foreignDepth = 0;
   while (cursor < lower.length) {
@@ -123,9 +126,12 @@ export const validateVisualizationFragment = (html: string): VisualizationFragme
     if (DOCUMENT_TAGS.has(tag.name)) {
       return { ok: false, reason: `The fragment must not contain a document-level ${tag.name} tag` };
     }
-    if (FOREIGN_TAGS.has(tag.name)) foreignDepth = Math.max(0, foreignDepth + (tag.closing ? -1 : 1));
+    if (FOREIGN_TAGS.has(tag.name) && (tag.closing || html[tag.end - 2] !== '/')) {
+      foreignDepth = Math.max(0, foreignDepth + (tag.closing ? -1 : 1));
+    }
     if (foreignDepth === 0 && !tag.closing && RAW_TEXT_TAGS.has(tag.name)) {
       cursor = findRawTextEnd(lower, tag.end, tag.name);
+      if (tag.name === 'script') onScript?.(open, tag.end, cursor);
       continue;
     }
     if (!tag.closing && tag.name === 'template') {

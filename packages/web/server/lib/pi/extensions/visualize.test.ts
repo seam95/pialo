@@ -136,6 +136,9 @@ describe('the visualize extension', () => {
     expect(section).toContain('<viz-chart>');
     expect(section).toContain('.tr-button');
     expect(section).not.toContain('offline mode is on');
+    expect(section).toContain('Chart.js');
+    expect(section).toContain('D3');
+    expect(section).not.toContain('--offline-only');
   });
 
   test('an offline-only host tells the model the frame loads nothing from the internet', async () => {
@@ -143,6 +146,7 @@ describe('the visualize extension', () => {
     const event = await harness.start();
 
     expect(event.systemPromptOptions.sections[VISUALIZE_SECTION]).toContain('offline mode is on');
+    expect(event.systemPromptOptions.sections[VISUALIZE_SECTION]).toContain('--offline-only');
   });
 
   test('a disabled turn leaves no section and no visualize skill behind', async () => {

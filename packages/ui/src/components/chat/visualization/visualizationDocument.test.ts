@@ -113,6 +113,15 @@ describe('visualization theme', () => {
 });
 
 describe('visualization document', () => {
+  test('loads only missing globals before the inline script and keeps offline frames local', () => {
+    const html = '<script src="https://unpkg.com/d3@7/dist/d3.min.js"></script><script>new Chart(canvas, config); d3.select("svg")</script>';
+    const document = buildVisualizationDocument({ ...documentInput, html });
+    expect(document.match(/<script [^>]*src="https:/g)).toHaveLength(2);
+    expect(document.indexOf('chart.js@4')).toBeGreaterThan(document.indexOf('data-pialo-runtime'));
+    expect(document.indexOf('chart.js@4')).toBeLessThan(document.indexOf('new Chart('));
+    expect(buildVisualizationDocument({ ...documentInput, html, offlineOnly: true })).not.toContain('src="https:');
+  });
+
   test('the head keeps the fixed order and turns off dns prefetch', () => {
     const document = buildVisualizationDocument(documentInput);
     const order = orderOf(document);
