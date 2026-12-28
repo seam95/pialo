@@ -2,22 +2,19 @@ import React from 'react';
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from '@/components/ui/context-menu';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { toast } from '@/components/ui';
 import { Icon } from "@/components/icon/Icon";
-import { copyTextToClipboard } from '@/lib/clipboard';
 import { cn } from '@/lib/utils';
 import { useWaitingBlink } from '@/hooks/useDurationTicker';
-import { isDesktopLocalOriginActive, isDesktopShell, openDesktopPath, openDesktopProjectInApp } from '@/lib/desktop';
-import { DEFAULT_OPEN_IN_APP_ID, OPEN_IN_APPS } from '@/lib/openInApps';
-import { useOpenInAppsStore, type OpenInAppOption } from '@/stores/useOpenInAppsStore';
+import type { OpenInAppOption } from '@/stores/useOpenInAppsStore';
 import { useI18n } from '@/lib/i18n';
+import { useOpenInApp } from './useOpenInApp';
 
 type OpenInAppButtonProps = {
   directory: string;
   buttonClassName: string;
 };
 
-type OpenInAppMenuItemsProps = {
+export type OpenInAppMenuItemsProps = {
   Item: React.ElementType;
   Separator: React.ElementType;
   availableApps: OpenInAppOption[];
@@ -27,7 +24,7 @@ type OpenInAppMenuItemsProps = {
   onRefresh?: () => void;
 };
 
-const OpenInAppMenuItems: React.FC<OpenInAppMenuItemsProps> = ({ Item, Separator, availableApps, selectedAppId, onSelect, onCopyPath, onRefresh }) => {
+export const OpenInAppMenuItems: React.FC<OpenInAppMenuItemsProps> = ({ Item, Separator, availableApps, selectedAppId, onSelect, onCopyPath, onRefresh }) => {
   const { t } = useI18n();
   return (
     <>
@@ -61,61 +58,12 @@ const OpenInAppMenuItems: React.FC<OpenInAppMenuItemsProps> = ({ Item, Separator
 
 const OpenInAppButtonComponent = ({ directory, buttonClassName }: OpenInAppButtonProps) => {
   const { t } = useI18n();
-  const selectedAppId = useOpenInAppsStore((state) => state.selectedAppId);
-  const availableApps = useOpenInAppsStore((state) => state.availableApps);
-  const isCacheStale = useOpenInAppsStore((state) => state.isCacheStale);
-  const isScanning = useOpenInAppsStore((state) => state.isScanning);
+  const { visible, selectedApp, isScanning, openSelected, menuProps } = useOpenInApp(directory);
   const blink = useWaitingBlink(isScanning);
-  const initialize = useOpenInAppsStore((state) => state.initialize);
-  const loadInstalledApps = useOpenInAppsStore((state) => state.loadInstalledApps);
-  const selectApp = useOpenInAppsStore((state) => state.selectApp);
 
-  React.useEffect(() => {
-    initialize();
-  }, [initialize]);
-
-  const isDesktopLocal = isDesktopShell() && isDesktopLocalOriginActive();
-
-  const selectedApp = React.useMemo(() => {
-    return availableApps.find((app) => app.id === selectedAppId)
-      ?? availableApps.find((app) => app.id === DEFAULT_OPEN_IN_APP_ID)
-      ?? availableApps[0]
-      ?? OPEN_IN_APPS[0];
-  }, [availableApps, selectedAppId]);
-
-  if (!isDesktopLocal || !directory || availableApps.length === 0) {
+  if (!visible) {
     return null;
   }
-
-  const handleOpen = async (app: OpenInAppOption) => {
-    const opened = await openDesktopProjectInApp(directory, app.id, app.appName);
-    if (!opened) {
-      await openDesktopPath(directory, app.appName);
-    }
-  };
-
-  const handleSelect = async (app: OpenInAppOption) => {
-    const persisted = selectApp(app.id);
-    await handleOpen(app);
-    await persisted;
-  };
-
-  const handleCopyPath = async () => {
-    const text = directory;
-    const result = await copyTextToClipboard(text);
-    if (!result.ok) {
-      return;
-    }
-    toast.success(t('openInApp.toast.pathCopied'));
-  };
-
-  const menuProps = {
-    availableApps,
-    selectedAppId: selectedApp.id,
-    onSelect: (app: OpenInAppOption) => void handleSelect(app),
-    onCopyPath: () => void handleCopyPath(),
-    onRefresh: isCacheStale ? () => void loadInstalledApps(true) : undefined,
-  };
 
   return (
     <ContextMenu>
@@ -124,7 +72,7 @@ const OpenInAppButtonComponent = ({ directory, buttonClassName }: OpenInAppButto
           <TooltipTrigger asChild>
             <button
               type="button"
-              onClick={() => void handleOpen(selectedApp)}
+              onClick={openSelected}
               className={cn(buttonClassName, blink)}
               aria-label={t('openInApp.actions.openInAria', { app: selectedApp.label })}
             >

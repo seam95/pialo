@@ -33,7 +33,7 @@ import { SessionMenuItemHint } from '@/components/session/SessionMenuItemHint';
 import { HeaderSessionActionsMenuItems } from './HeaderSessionActionsMenuItems';
 import { dropdownSessionMenuSlots } from '@/components/session/sidebar/sessions/sessionMenuSlots';
 import { useSessionMarkdownExport } from '@/components/session/sidebar/sessions/useSessionMarkdownExport';
-import { HeaderProjectControls } from './HeaderProjectControls'; import { HeaderSearchButton } from './HeaderSearchButton'; import { HeaderWorkspaceIndicator } from './HeaderWorkspaceIndicator'; import { HeaderWorkspaceToggles } from './HeaderWorkspaceToggles'; import { HeaderRightToolsHost } from './HeaderRightToolsHost';
+import { HeaderProjectControls } from './HeaderProjectControls'; import { HeaderSearchButton } from './HeaderSearchButton'; import { HeaderWorkspaceIndicator } from './HeaderWorkspaceIndicator'; import { HeaderWorkspaceToggles } from './HeaderWorkspaceToggles'; import { HeaderRightToolsHost } from './HeaderRightToolsHost'; import { HeaderOverflowMenu } from './HeaderOverflowMenu';
 import { useRightSlotStore } from './rightSlot';
 import { invokeDesktop, isDesktopShell, startDesktopWindowDrag } from '@/lib/desktop';
 import { Icon } from "@/components/icon/Icon";
@@ -413,6 +413,8 @@ export const Header: React.FC<HeaderProps> = ({ narrowSingleView = false }) => {
     }
     return null;
   }, [isArchiveSurfaceOpen, isScheduledSurfaceOpen, isUsageStatsSurfaceOpen, surfaceProjectLabel, t, worktreesSurfaceProjectId]);
+
+  const collapseHeaderControls = !activeSurfaceHeader && !isMobile && rightToolsHeaderVisible;
 
   const desktopHeaderIconButtonClass = DESKTOP_HEADER_ICON_BUTTON_CLASS;
 
@@ -872,15 +874,20 @@ export const Header: React.FC<HeaderProps> = ({ narrowSingleView = false }) => {
 
         {rightToolsFullHeader ? null : (
         <div className="flex h-full shrink-0 items-center gap-2">
-          {!activeSurfaceHeader ? (
+          {!activeSurfaceHeader ? <HeaderWorkspaceIndicator /> : null}
+          {collapseHeaderControls ? (
+            <HeaderOverflowMenu buttonClassName={DESKTOP_HEADER_ICON_BUTTON_CLASS} />
+          ) : (
             <>
-              <HeaderWorkspaceIndicator /><HeaderProjectControls buttonClassName={DESKTOP_HEADER_ICON_BUTTON_CLASS} />
+              {!activeSurfaceHeader ? (
+                <HeaderProjectControls buttonClassName={DESKTOP_HEADER_ICON_BUTTON_CLASS} />
+              ) : null}
+              <HeaderSearchButton className={DESKTOP_HEADER_ICON_BUTTON_CLASS} />
+              {!activeSurfaceHeader && !isMobile ? (
+                <HeaderWorkspaceToggles buttonClassName={DESKTOP_HEADER_ICON_BUTTON_CLASS} />
+              ) : null}
             </>
-          ) : null}
-          <HeaderSearchButton className={DESKTOP_HEADER_ICON_BUTTON_CLASS} />
-          {!activeSurfaceHeader && !isMobile ? (
-            <HeaderWorkspaceToggles buttonClassName={DESKTOP_HEADER_ICON_BUTTON_CLASS} />
-          ) : null}
+          )}
         </div>
         )}
 

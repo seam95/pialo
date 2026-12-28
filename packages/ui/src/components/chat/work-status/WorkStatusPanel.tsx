@@ -156,7 +156,7 @@ export const WorkStatusPanel: React.FC<Props> = ({
     const onPointerDown = (event: PointerEvent) => {
       const target = event.target instanceof Element ? event.target : null;
       if (overlayRef.current?.contains(target)) return;
-      if (target?.closest('[data-work-status-toggle]')) return;
+      if (target?.closest('[data-work-status-toggle], [data-header-overflow-toggle]')) return;
       if (target?.closest('[data-work-status-popup]')) return;
       setOverlayOpen(false);
     };

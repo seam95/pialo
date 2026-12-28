@@ -8,10 +8,49 @@ import { useUIStore } from '@/stores/useUIStore';
 import { useI18n } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import { useObserveProjectActionRuns, useProjectActions } from './projectActionsRunnerContext';
+import type { ProjectActionsRunner } from './useProjectActionsRunner';
 import { ProjectActionRunIndicator } from './ProjectActionRunIndicator';
 import { resolveProjectActionIconName } from '@/lib/projectActions';
 import { OpenInAppButton } from '@/components/desktop/OpenInAppButton';
 import { useProjectActionsContext } from '@/hooks/useProjectActionsContext';
+
+export type ProjectActionMenuItemsProps = {
+  Item: React.ElementType;
+  Separator: React.ElementType;
+  runner: ProjectActionsRunner;
+};
+
+export const ProjectActionMenuItems: React.FC<ProjectActionMenuItemsProps> = ({ Item, Separator, runner }) => {
+  const { t } = useI18n();
+  return (
+    <>
+      <Item className="flex items-center gap-2" onClick={runner.openSettings}>
+        <Icon name="add" className="h-4 w-4" />
+        <span className="typography-ui-label text-foreground">{t('projectActions.actions.addNewAction')}</span>
+      </Item>
+      <Separator />
+      {runner.actions.map((entry) => (
+        <Item
+          key={entry.id}
+          className="flex items-center gap-2"
+          onClick={() => {
+            runner.select(entry);
+            runner.toggle(entry);
+          }}
+        >
+          <Icon name={resolveProjectActionIconName(entry)} className="h-4 w-4" />
+          <span className="typography-ui-label text-foreground truncate">{entry.name}</span>
+          {entry.source === 'shared' ? (
+            <span className="shrink-0 typography-micro px-1 rounded leading-none pb-px text-muted-foreground bg-[var(--surface-subtle)]">
+              {t('projectActions.menu.sharedBadge')}
+            </span>
+          ) : null}
+          <ProjectActionRunIndicator run={runner.runOf(entry)} className="ms-auto" />
+        </Item>
+      ))}
+    </>
+  );
+};
 
 const HeaderProjectActionComponent: React.FC<{ buttonClassName: string }> = ({ buttonClassName }) => {
   const { t } = useI18n();
@@ -61,30 +100,7 @@ const HeaderProjectActionComponent: React.FC<{ buttonClassName: string }> = ({ b
           </TooltipContent>
         </Tooltip>
         <ContextMenuContent className="w-60 max-h-[70vh] overflow-y-auto">
-          <ContextMenuItem className="flex items-center gap-2" onClick={runner.openSettings}>
-            <Icon name="add" className="h-4 w-4" />
-            <span className="typography-ui-label text-foreground">{t('projectActions.actions.addNewAction')}</span>
-          </ContextMenuItem>
-          <ContextMenuSeparator />
-          {runner.actions.map((entry) => (
-            <ContextMenuItem
-              key={entry.id}
-              className="flex items-center gap-2"
-              onClick={() => {
-                runner.select(entry);
-                runner.toggle(entry);
-              }}
-            >
-              <Icon name={resolveProjectActionIconName(entry)} className="h-4 w-4" />
-              <span className="typography-ui-label text-foreground truncate">{entry.name}</span>
-              {entry.source === 'shared' ? (
-                <span className="shrink-0 typography-micro px-1 rounded leading-none pb-px text-muted-foreground bg-[var(--surface-subtle)]">
-                  {t('projectActions.menu.sharedBadge')}
-                </span>
-              ) : null}
-              <ProjectActionRunIndicator run={runner.runOf(entry)} className="ms-auto" />
-            </ContextMenuItem>
-          ))}
+          <ProjectActionMenuItems Item={ContextMenuItem} Separator={ContextMenuSeparator} runner={runner} />
         </ContextMenuContent>
       </ContextMenu>
     </>
