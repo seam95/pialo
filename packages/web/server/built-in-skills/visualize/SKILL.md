@@ -1,29 +1,44 @@
 ---
 name: visualize
-description: Build an interactive visualization (chart, diagram, dashboard, UI prototype, map, simulation) as a local HTML fragment file and reference it from the reply. Use when a picture answers the question better than prose or a Markdown table, or when the user asks to see, draw, prototype or chart something.
+description: Use for what-if calculations, comparing processes or stages, and explaining how parts connect or move, even without an explicit request for a visual. Also use for charts, diagrams, dashboards, UI prototypes, maps and simulations. Build a local HTML fragment and reference it in the reply. Keep simple fixed answers in text.
 ---
 
 # Visualize
 
 A visualization is one HTML fragment file plus one reference block in the reply. The app renders it in a sandboxed frame that supplies the CSP, the theme and a small shell runtime.
 
+## When to make a card
+
+For a single fixed result, a definition or a small lookup, answer in text or a Markdown table unless the user asks for a visual. For example, give the cost of 4 seats at $8 each in one line. If the user is choosing a seat count, let them change it and see the total.
+
+When the question depends on a variable, a path or a sequence, include the smallest useful interaction without waiting for the user to ask. Show the answer for the starting case before the first click. Use the user's values and units, and label any assumptions.
+
+| What the user wants to learn | What to build | Read first |
+| --- | --- | --- |
+| How an input changes a result | A labeled slider or preset that recalculates the result in place | [interactive.md](interactive.md) |
+| Where two processes differ or what changes between steps | A switch between cases or steps with a common scale and a visible consequence | [interactive.md](interactive.md) |
+| How parts connect, why a mechanism works or which path is active | An inline SVG with a choice that reveals the relevant part or route | [technical-illustrations.md](technical-illustrations.md) |
+| How timing, speed or order affects the outcome | A paused comparison the reader can play, inspect and reset | [motion.md](motion.md) |
+
+For a fixed dataset, use `charts/instructions.md` or the matching developer widget guide for profiles, requests, stacks or schedules. For UI prototypes read `mockups.md`. For geography read `maps.md`.
+
 ## Steps
 
-1. **Pick the output.** A standard chart for numbers, a developer widget for profiles, requests, stacks or schedules, a technical illustration for structure and flow, a prototype for UI, a simulation when the user should change inputs. Read the matching guide before drawing: `charts/instructions.md`, `widgets/flamechart.md`, `technical-illustrations.md`, `mockups.md`, `maps.md`.
+1. **Choose the initial view and the question each control answers.** Keep a static view when interaction would only decorate it.
 
-2. **Write one fragment** into this session's directory, for example `latency.html`. Use the normal file tools; on a later turn edit that file instead of writing it again. The directory is flat and never changes for the session.
+2. **Write one fragment** into this session's directory, for example `latency.html`. Use the normal file tools. Edit the same file on later turns for revisions to that view. The directory is flat and stays the same for the session.
 
-3. **Keep it a fragment.** Body markup only. The frame rejects `<!doctype>`, `<html>`, `<head>` and `<body>`. Inline the styles and application logic. Plain HTML, inline SVG, `<canvas>` and Tailwind utility classes all work.
+3. **Keep it a fragment.** Use body markup only. The frame rejects `<!doctype>`, `<html>`, `<head>`, `<body>`, `<meta>` and `<base>`. Plain HTML, inline SVG, `<canvas>` and Tailwind utilities work. Put the script after its markup. Use `<script type="module">` for imports. A classic script can run before the shell's module, so bind to the controls you wrote.
 
 4. **Use the theme and keep the view unframed.** `var(--viz-series-1)` through `var(--viz-series-6)` for series colors, `currentColor` for text and borders. Fixed colors break dark mode. The card root carries no background, border, shadow, gradient or glow, no card sits inside a card, one view does one job, and a fragment stays near 40 KB.
 
-5. **Use what the shell already styles** instead of writing your own. Bare `button`, `input`, `select`, `textarea`, `table`, `hr`, `fieldset`, `legend` and `summary` elements follow the theme without a class, and a bare `table` is wrapped in a horizontal scroll container. For more than the default look use the shell components: `.tr-box`, `.tr-button` (`data-variant="outline"` or `"destructive"`), `.tr-input`, `.tr-switch`, `.tr-segmented`, `.tr-badge` (`data-tone`), `.tr-bar`, `.tr-table`. Interactions ship with the shell runtime: `[data-tooltip="text"]` for tooltips, `.nav[role="tablist"]` with `[role="tab"]` buttons for tabs, `.viz-carousel` with `[data-variant]` children for variants, `[data-lucide="name"]` for icons. Only these twelve icons ship: `check`, `chevron-down`, `chevron-left`, `chevron-right`, `circle-alert`, `copy`, `external-link`, `info`, `minus`, `plus`, `search`, `x`. Any other name renders nothing.
+5. **Use native controls and the shell styles.** Group inputs in `.viz-controls` and related results in `.viz-grid`. Each `.stat` has a `span` label followed by a `strong` value. The shell automatically styles native `select` and `input[type="range"]`. Read their values and handle their events directly. See `interactive.md` for a working calculator.
 
-6. **Keep widget state in the frame.** Read `window.pialo.widgetState` for the state the host restored. Listen for `pialo:set_globals` only to learn that the host applied a new state (another window, a replay, a theme change), then re-read `window.pialo.widgetState`. Do not write state back from inside that listener, or the frame and the host keep echoing each other. When a filter, tab or selection changes, call `window.pialo.setWidgetState({ modelContent, privateContent })`: `modelContent` is the part the assistant should see on the next turn, `privateContent` stays in the frame. The promise resolves only after the host saved it; a rejection means the frame is read-only or the write failed. A frame holds at most 16 KiB.
+6. **Save choices the user will need again.** Read `window.pialo.widgetState` on startup and again on `pialo:set_globals`. That event can announce a restore, a theme change, a local write or a rollback. Only render in that listener. Save committed user changes with `window.pialo.setWidgetState({ modelContent, privateContent })`. The host stores both fields. Changed `modelContent` can reach the assistant on the next turn. Use `privateContent` for UI details the assistant should not receive. Use `null` for unused fields and keep the entire JSON payload within 16 KiB. Handle rejection on read-only frames or failed writes.
 
-   Call `window.pialo.sendFollowUpMessage({ prompt, title, context })` from a click or key handler when the user should ask the assistant about this view. `prompt` is limited to 4000 characters, `title` to 250 and `context` (JSON reference data) to 16 KiB. The host asks the user to confirm before sending; the promise resolves `false` when the frame is read-only or the user declined. Without a user gesture the call rejects with an error instead of resolving. Never call it without a user gesture.
+   For a follow-up question, call `window.pialo.sendFollowUpMessage({ prompt, title, context })` from a click or key handler. The call rejects without a user gesture. Limit `prompt` to 4000 characters, `title` to 250 and JSON `context` to 16 KiB. The host asks for confirmation and resolves `false` if the user declines or the frame is read-only.
 
-   In a downloaded standalone page (`window.pialo.standalone === true`) there is no host: `setWidgetState` keeps the state in memory and still resolves `true`, so a refresh loses it, and `sendFollowUpMessage` resolves `false` without asking anyone. Both calls keep their usual signature, so the same fragment works in the app and in the file.
+   In a standalone export, `window.pialo.standalone === true`. Valid `setWidgetState` calls resolve `true` and keep state in memory until refresh. `sendFollowUpMessage` resolves `false`.
 
 7. **Follow this turn's network policy.** Keep data inline in both modes. The frame blocks remote `fetch`, XHR, sockets and form posts. Use absolute paths for local images in the session or project directory so the host can inline them.
 
@@ -36,15 +51,15 @@ A visualization is one HTML fragment file plus one reference block in the reply.
    ```bash
    node <skill-dir>/scripts/check-viz.mjs --check <session-dir>/latency.html
    ```
-   Fix every error and run it again. For a chart whose config comes from an external state file, pass it too:
+   Fix every error and run it again. For a chart whose config comes from an external state file, pass it too.
    ```bash
    node <skill-dir>/scripts/check-viz.mjs --check <session-dir>/latency.html --chart-state <session-dir>/chart-state.json
    ```
-   The check rejects a document wrapper, the size limit, unparsable scripts, `fetch`, symlinks, malformed chart payloads and unknown `@pialo/viz/*` imports. In a fresh checkout, run `bun run build:contracts` once before the first chart check; the packaged app already carries the validator. It does not judge the design; check that yourself against step 9.
+   The check catches document wrappers, oversized files, script syntax errors, `fetch` calls, symlinks, malformed chart payloads and unknown `@pialo/viz/*` imports. In a fresh checkout, run `bun run build:contracts` once before the first chart check. The packaged app already carries the validator.
 
-9. **Check the view before replying:** the fragment renders with no console errors, nothing overflows horizontally at 360 px wide, every interaction works with the keyboard, and the numbers match the data you were given.
+9. **Check the view before replying.** Verify the starting result and one changed case against the data. Try the keyboard, reset and reduced motion where applicable. Check for console errors, clipped labels and horizontal overflow at 360 px. The file check does not run the interactions.
 
-10. **Reference it** at the top level right after the sentence that introduces it, before the explanation that follows. The frame starts rendering as soon as the block is complete, so a block left to the end of the reply waits for the whole turn. Never put it inside a list, a quote or another code block:
+10. **Reference it** at the top level right after the sentence that introduces it, before the explanation that follows. The frame starts rendering as soon as the block is complete, so a block left to the end of the reply waits for the whole turn. Keep it outside lists, quotes and other code blocks.
 
    ````markdown
    ```pialo-visualize
@@ -56,11 +71,15 @@ A visualization is one HTML fragment file plus one reference block in the reply.
 
 ## What the shell styles for you
 
-Bare `button`, `input`, `select`, `textarea`, `table`, `hr`, `fieldset`, `legend` and `summary` elements already follow the theme. For more than the default look use the shell components:
+Bare `button`, `input`, `select`, `textarea`, `table`, `hr`, `fieldset`, `legend` and `summary` elements already follow the theme.
 
 | Element | Class |
 | --- | --- |
-| Grouped surface | `.tr-box`; a `.tr-box` inside another steps one tone deeper |
+| Tabs | `.tabs[role="tablist"]` or `.nav[role="tablist"]` with `button[role="tab"]` and `aria-controls` pointing to panel IDs. See `technical-illustrations.md` for a working example. |
+| Variants | `.viz-carousel` with direct `[data-variant]` children |
+| Extra detail | `[data-tooltip="text"]` on a focusable control. Keep essential information visible on touch screens. |
+| Icons | `[data-lucide="name"]` supports `check`, `chevron-down`, `chevron-left`, `chevron-right`, `circle-alert`, `copy`, `external-link`, `info`, `minus`, `plus`, `search`, `x` |
+| Grouped surface | `.tr-box` |
 | Button | `.tr-button`; `data-variant="outline"` for secondary, `"destructive"` for a dangerous action |
 | Text field | `.tr-input` on `input`, `textarea` or `select` |
 | Toggle | `.tr-switch` on a checkbox |
@@ -166,16 +185,16 @@ Read `widgets/stacktrace.md`. Consecutive `vendor: true` frames collapse by defa
 
 Read `widgets/calendar.md`. `view` is `day`, `week` or `month`; arrow keys move the focused date and dispatch `viz-state-change`.
 
-Only the modules `@pialo/viz/charts`, `@pialo/viz/widgets/flame-chart`, `@pialo/viz/widgets/waterfall`, `@pialo/viz/widgets/stack-trace`, `@pialo/viz/widgets/calendar` and `@pialo/viz/tweak` exist. An unknown module fails the check.
+The bundled modules are `@pialo/viz/charts`, `@pialo/viz/widgets/flame-chart`, `@pialo/viz/widgets/waterfall`, `@pialo/viz/widgets/stack-trace`, `@pialo/viz/widgets/calendar` and `@pialo/viz/tweak`. Unknown `@pialo/viz/*` imports fail the check.
 
 ## Rules
 
 - **One view per file**, one reference per view. Two references to the same file share one snapshot; a second view means a second file.
 - **The snapshot is immutable.** The turn end saves the file; a later edit to the same file never changes an earlier reply, so write a new file when the meaning changes.
-- **Reference the file you validated.** A reference to a missing file shows a small "missing" card instead of the view.
-- **Do not paste the fragment into the reply.** The reply carries the reference block only; a fenced copy is shown as source code.
-- **Accessibility:** semantic elements, `aria-label` on icon-only controls, visible focus, 44 px touch targets, and `prefers-reduced-motion` for animation.
-- **Size:** a fragment is limited to 1 MB. Inline data beyond that belongs in a summary or an aggregation, not the file.
+- **Reference the file you validated.** A missing file produces a "missing" card.
+- **Keep the fragment out of the reply.** Include only the reference block. A fenced copy displays as source code.
+- **Keep controls accessible.** Use semantic elements, `aria-label` on icon-only controls, visible focus, 44 px touch targets and `prefers-reduced-motion` for animation.
+- **Stay under 1 MB per fragment.** Summarize or aggregate larger datasets.
 
 ## Export
 

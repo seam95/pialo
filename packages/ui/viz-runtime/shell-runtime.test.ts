@@ -103,6 +103,44 @@ describe('shell tabs', () => {
     expect(doc.getElementById('panel-a')?.hasAttribute('hidden')).toBe(true);
   });
 
+  test('tabs skip disabled choices on click, arrows, Home and End', () => {
+    const win = new Window({ url: 'http://localhost/' });
+    const doc = mount(win, `
+      <div class="tabs" role="tablist" dir="rtl">
+        <button role="tab" disabled>First</button>
+        <button role="tab" aria-controls="panel-a" aria-selected="true">A</button>
+        <button role="tab" disabled>Unavailable</button>
+        <button role="tab" aria-disabled="true" aria-controls="panel-b"><span>B</span></button>
+        <button role="tab" aria-controls="panel-c">C</button>
+        <button role="tab" aria-disabled="true">Last</button>
+      </div>
+      <section id="panel-a"></section>
+      <section id="panel-b" hidden></section>
+      <section id="panel-c" hidden></section>
+    `);
+    const tabs = doc.querySelectorAll('[role="tab"]');
+    const a = tabs.item(1);
+    const c = tabs.item(4);
+
+    click(doc.querySelector('span'));
+    expect(a.getAttribute('aria-selected')).toBe('true');
+    expect(doc.getElementById('panel-b')?.hidden).toBe(true);
+    keydown(a, 'ArrowLeft');
+    expect(doc.activeElement).toBe(c);
+    expect(c.getAttribute('tabindex')).toBe('0');
+    expect(c.hasAttribute('data-active')).toBe(true);
+    expect(doc.getElementById('panel-c')?.hidden).toBe(false);
+    expect(doc.getElementById('panel-a')?.hidden).toBe(true);
+    keydown(c, 'ArrowRight');
+    expect(doc.activeElement).toBe(a);
+    keydown(a, 'End');
+    expect(doc.activeElement).toBe(c);
+    keydown(c, 'Home');
+    expect(doc.activeElement).toBe(a);
+    keydown(a, 'ArrowRight');
+    expect(doc.activeElement).toBe(a);
+  });
+
   test('arrow keys follow a direction inherited from an ancestor', () => {
     const win = new Window({ url: 'http://localhost/' });
     const doc = mount(win, `<div style="direction:rtl">${tabMarkup()}</div>`);

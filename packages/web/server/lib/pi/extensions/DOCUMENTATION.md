@@ -58,7 +58,7 @@
 ## 可视化扩展的不变式
 
 - **开关是唯一门控。** `isEnabled()` 读的是 `security/visualize-policy.ts` 的进程标志，由设置读取刷新。开启与否不影响 `reply-command.ts`，两者互不依赖。
-- **段里只描述契约，不描述实现。** 提示词写会话目录、body-only fragment、主题变量、离线约束、校验命令和 `pialo-visualize` 围栏格式；壳运行时类名（`[data-tooltip]`、`.nav[role="tablist"]`、`.viz-carousel`、`[data-lucide]`）是前端壳的公开契约，改壳时同步改这段文本。在线时说明如何使用 CDN 库，离线时在校验命令中追加 `--offline-only`，并要求导出也传这个标志。
+- **段里只描述契约，不描述实现。** 提示词写会话目录、body-only fragment、主题变量、交互示例入口、网络策略、校验命令和 `pialo-visualize` 围栏格式；壳运行时类名（`[data-tooltip]`、`.nav` 或 `.tabs` 标签页、`.viz-grid`、`.stat`、`.viz-controls`、`.viz-carousel`、`[data-lucide]`）是前端壳的公开契约，改壳时同步改这段文本。在线时说明如何使用 CDN 库，离线时在校验命令中追加 `--offline-only`，并要求导出也传这个标志。
 - **关闭时清理，而不是只在开启时覆盖。** 关闭回合会 `delete sections[VISUALIZE_SECTION]` 并从 `systemPromptOptions.skills` 过滤 `visualize`，避免上一回合的段或技能索引残留。
 - **`turn_end` 用 `messageEntryId`，不用叶节点。** 快照的键必须是助手消息的持久化 entry id；该 id 由 Pi 的边界事件给出，宿主推送的 `turn_end.entryId` 用同一来源。
 - **状态回灌只读活跃分支。** `before_agent_start` 用 `ctx.sessionManager.getBranch()` 收集 message entry id，再让状态存储过滤 `modelRevision > consumedRevision` 且 `modelContent` 非空的条目；切到其他分支后，旧分支的状态不在集合内，不会被注入。

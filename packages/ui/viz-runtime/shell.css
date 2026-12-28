@@ -161,7 +161,7 @@
     pointer-events: none;
   }
 
-  .nav[role="tablist"] {
+  :is(.nav, .tabs)[role="tablist"] {
     display: inline-flex;
     max-width: 100%;
     gap: 2px;
@@ -172,7 +172,7 @@
     background-color: color-mix(in srgb, var(--foreground) 4%, transparent);
     box-shadow: var(--tr-recessed);
   }
-  .nav[role="tablist"] > [role="tab"] {
+  :is(.nav, .tabs)[role="tablist"] > [role="tab"] {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -190,9 +190,17 @@
     cursor: pointer;
     transition: color 0.15s;
   }
-  .nav[role="tablist"] > [role="tab"]:hover,
-  .nav[role="tablist"] > [role="tab"]:focus-visible { color: var(--foreground); outline: none; }
-  .nav[role="tablist"] > [role="tab"][aria-selected="true"] {
+  :is(.nav, .tabs)[role="tablist"] > [role="tab"]:hover:where(:not(:disabled, [disabled], [aria-disabled="true"])) { color: var(--foreground); }
+  :is(.nav, .tabs)[role="tablist"] > [role="tab"]:focus-visible {
+    color: var(--foreground);
+    outline: 2px solid var(--primary);
+    outline-offset: -2px;
+  }
+  :is(.nav, .tabs)[role="tablist"] > [role="tab"]:is(:disabled, [disabled], [aria-disabled="true"]) {
+    opacity: 0.5;
+    cursor: default;
+  }
+  :is(.nav, .tabs)[role="tablist"] > [role="tab"][aria-selected="true"] {
     background-color: var(--tr-raised-bg);
     box-shadow: inset 0 0 0 1px var(--tr-edge), var(--tr-raised-lift);
     color: var(--card-foreground);
@@ -267,6 +275,37 @@
     margin-inline: auto;
     max-width: 100%;
     overflow: auto;
+  }
+
+  .viz-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+    gap: calc(var(--tr-rem) * 0.75);
+  }
+  .viz-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: calc(var(--tr-rem) * 0.5);
+  }
+  :where(.viz-grid, .viz-controls) > * { min-inline-size: 0; max-inline-size: 100%; }
+  :where(.viz-controls) > :where(label, .tr-field, select, input[type="range"]) { flex: 1 1 10rem; }
+  .stat {
+    display: grid;
+    align-content: start;
+    gap: 2px;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+  :where(.stat) > :where(span) {
+    color: var(--muted-foreground);
+    font-size: calc(var(--tr-rem) * 0.8125);
+  }
+  :where(.stat) > :where(strong) {
+    font-size: calc(var(--tr-rem) * 1.5);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.25;
   }
 
   .tr-box {
@@ -377,21 +416,8 @@
     padding: calc(var(--tr-rem) * 0.5) calc(var(--tr-rem) * 0.625);
     resize: vertical;
   }
-  select.tr-input {
-    appearance: none;
-    -webkit-appearance: none;
-    padding-inline-end: calc(var(--tr-rem) * 1.75);
-    background-image:
-      linear-gradient(45deg, transparent 50%, var(--muted-foreground) 50%),
-      linear-gradient(135deg, var(--muted-foreground) 50%, transparent 50%);
-    background-position: calc(100% - calc(var(--tr-rem) * 1.0625)) 50%, calc(100% - calc(var(--tr-rem) * 0.75)) 50%;
-    background-size: 5px 5px;
-    background-repeat: no-repeat;
-    cursor: pointer;
-  }
-  select.tr-input:dir(rtl) {
-    background-position: calc(var(--tr-rem) * 0.75) 50%, calc(var(--tr-rem) * 1.0625) 50%;
-  }
+  select.tr-input:where(:not([multiple], [size]:not([size="1"]))) { padding-inline-end: calc(var(--tr-rem) * 1.75); }
+  select.tr-input:where([multiple], [size]:not([size="1"])) { height: auto; }
 
   .tr-switch {
     appearance: none;
@@ -660,11 +686,8 @@
     box-sizing: border-box;
     width: 100%;
     min-width: 0;
-    height: calc(var(--tr-rem) * 2);
     margin: 0;
-    padding-block: 0;
-    padding-inline-start: calc(var(--tr-rem) * 0.625);
-    padding-inline-end: calc(var(--tr-rem) * 1.75);
+    padding: 0 calc(var(--tr-rem) * 0.625);
     border: 0;
     border-radius: calc(var(--tr-rem) * 0.4375);
     background-color: var(--tr-field-bg);
@@ -675,6 +698,11 @@
     font-weight: 400;
     line-height: 1.45;
     outline: none;
+    transition: background-color 0.15s;
+  }
+  :where(select:not([multiple], [size]:not([size="1"]))) {
+    height: calc(var(--tr-rem) * 2);
+    padding-inline-end: calc(var(--tr-rem) * 1.75);
     appearance: none;
     -webkit-appearance: none;
     background-image:
@@ -684,7 +712,58 @@
     background-size: 5px 5px;
     background-repeat: no-repeat;
     cursor: pointer;
-    transition: background-color 0.15s;
+    text-overflow: ellipsis;
+  }
+  :where(select:focus-visible), select.tr-input:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: -2px;
+  }
+  @supports (appearance: base-select) and selector(::picker(select)) {
+    @media (hover: hover) and (pointer: fine) and (min-width: 360px) and (min-height: 240px) and (forced-colors: none) {
+      @media not (any-pointer: coarse) {
+        :where(select:not([multiple], [size]:not([size="1"]), .viz-carousel-select)),
+        :where(select:not([multiple], [size]:not([size="1"]), .viz-carousel-select))::picker(select) { appearance: base-select; }
+        :where(select:not([multiple], [size]:not([size="1"]), .viz-carousel-select)) {
+          align-items: center;
+          overflow: hidden;
+          white-space: nowrap;
+          text-align: start;
+
+          &::picker-icon { display: none; }
+          &::picker(select) {
+            box-sizing: border-box;
+            max-inline-size: calc(100vw - 16px);
+            max-block-size: min(18rem, 40vh);
+            overflow: auto;
+            padding: 4px;
+            margin-block: 4px;
+            border: 1px solid var(--tr-edge);
+            border-radius: calc(var(--tr-rem) * 0.875);
+            background-color: var(--card);
+            box-shadow: var(--tr-raised-lift), 0 4px 12px color-mix(in srgb, var(--foreground) 12%, transparent);
+            color: var(--card-foreground);
+            font: inherit;
+            white-space: normal;
+            overflow-wrap: anywhere;
+          }
+          & :where(option) {
+            padding: 0.375em 0.625em;
+            border-radius: calc(var(--tr-rem) * 0.375);
+            cursor: pointer;
+          }
+          & :where(option:enabled:hover) { background-color: var(--tr-hover); }
+          & :where(option:checked) {
+            background-color: var(--tr-selection);
+            color: var(--tr-selection-foreground);
+          }
+          & :where(option:focus-visible) {
+            outline: 2px solid var(--primary);
+            outline-offset: -2px;
+          }
+          & :where(option:disabled) { opacity: 0.5; cursor: default; }
+        }
+      }
+    }
   }
   :where(textarea) {
     height: auto;
@@ -715,8 +794,58 @@
   }
 
   :where(input[type="range"]) {
+    max-inline-size: min(100%, 100vw);
     height: 20px;
     accent-color: var(--primary);
+    cursor: pointer;
+  }
+  :where(input[type="range"]:disabled) { opacity: 0.5; cursor: default; }
+  :where(input[type="range"]:focus-visible) { outline: 2px solid var(--primary); outline-offset: 2px; }
+  @media (forced-colors: none) {
+    @supports selector(input::-webkit-slider-thumb) and selector(:dir(rtl)) {
+      :where(input[type="range"]) {
+        appearance: none;
+        background: transparent;
+        overflow: hidden;
+        border-radius: 7px;
+      }
+      :where(input[type="range"]:dir(rtl)) { --viz-range-direction: to left; }
+      :where(input[type="range"])::-webkit-slider-runnable-track { height: 14px; }
+      :where(input[type="range"])::-webkit-slider-thumb {
+        appearance: none;
+        width: 14px;
+        height: 14px;
+        border: 0 solid transparent;
+        border-radius: 50%;
+        background-color: var(--primary);
+        border-image: linear-gradient(var(--viz-range-direction, to right), var(--primary) 50%, var(--border) 50%)
+          0 1 / calc(50% - 2px) 100vw / 0 100vw;
+      }
+    }
+    @supports selector(input::-moz-range-progress) {
+      :where(input[type="range"]) { appearance: none; background: transparent; }
+    }
+    :where(input[type="range"])::-moz-range-track {
+      height: 4px;
+      border-radius: 999px;
+      background: var(--border);
+    }
+    :where(input[type="range"])::-moz-range-progress {
+      height: 4px;
+      border-radius: 999px;
+      background: var(--primary);
+    }
+    :where(input[type="range"])::-moz-range-thumb {
+      width: 14px;
+      height: 14px;
+      border: 0;
+      border-radius: 50%;
+      background: var(--primary);
+    }
+  }
+  @media (pointer: coarse) {
+    :is(.nav, .tabs)[role="tablist"] > [role="tab"],
+    :where(input[type="range"], select:not([multiple], [size]:not([size="1"]), .viz-carousel-select)) { min-height: 36px; }
   }
   :where(input[type="checkbox"], input[type="radio"], progress) {
     accent-color: var(--primary);

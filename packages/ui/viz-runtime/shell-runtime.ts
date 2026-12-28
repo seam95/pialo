@@ -159,7 +159,10 @@ const upgradeTables = (win: Window & typeof globalThis, scope: ParentNode): void
   for (const table of scope.querySelectorAll('table')) upgradeTable(win, table);
 };
 
+const isDisabledTab = (tab: Element): boolean => tab.matches(':disabled, [disabled], [aria-disabled="true"]');
+
 const activateTab = (win: Window & typeof globalThis, tab: Element, focus: boolean): void => {
+  if (isDisabledTab(tab)) return;
   const list = tab.closest('[role="tablist"]');
   if (!list) return;
   const doc = tab.ownerDocument;
@@ -186,6 +189,7 @@ const mountTabs = (win: Window & typeof globalThis, listeners: ShellListeners): 
   });
 
   listeners.onDocument('keydown', (event) => {
+    if (event.defaultPrevented || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
     const target = elementOf(win, event.target);
     const tab = target?.closest('[role="tab"]');
     if (!tab) return;
@@ -197,16 +201,13 @@ const mountTabs = (win: Window & typeof globalThis, listeners: ShellListeners): 
     const explicitDirection = list.closest('[dir]')?.getAttribute('dir') ?? win.document.documentElement.getAttribute('dir');
     const rtl = win.getComputedStyle(list).direction === 'rtl' || (explicitDirection ?? 'ltr').toLowerCase() === 'rtl';
     const forward = rtl ? 'ArrowLeft' : 'ArrowRight';
-    const backward = rtl ? 'ArrowRight' : 'ArrowLeft';
-    let next = index;
-    if (event.key === forward) next = Math.min(tabs.length - 1, index + 1);
-    else if (event.key === backward) next = Math.max(0, index - 1);
-    else if (event.key === 'Home') next = 0;
-    else if (event.key === 'End') next = tabs.length - 1;
-    else return;
+    const step = event.key === forward || event.key === 'Home' ? 1 : -1;
+    let next = index + step;
+    if (event.key === 'Home') next = 0;
+    if (event.key === 'End') next = tabs.length - 1;
+    while (tabs[next] && isDisabledTab(tabs[next])) next += step;
     event.preventDefault();
-    const targetTab = tabs[next];
-    if (targetTab) activateTab(win, targetTab, true);
+    activateTab(win, tabs[next] ?? tab, true);
   });
 };
 

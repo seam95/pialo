@@ -74,6 +74,14 @@ describe('visualize skill guides', () => {
     expect(failures).toEqual([]);
   });
 
+  test('the interaction references are linked and their examples pass validation', () => {
+    const skill = read('SKILL.md');
+    for (const file of ['interactive.md', 'technical-illustrations.md', 'motion.md']) {
+      expect(skill).toContain(file);
+      expect(check(read(file), file)).toEqual([]);
+    }
+  });
+
   test('every developer widget has a guide with a valid canonical example', () => {
     const failures: string[] = [];
     for (const name of WIDGETS) {

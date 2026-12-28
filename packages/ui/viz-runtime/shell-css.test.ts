@@ -1,7 +1,87 @@
 import { expect, test } from 'bun:test';
 import { readFile } from 'node:fs/promises';
+import { Window } from 'happy-dom';
 
 const read = (name: string): Promise<string> => readFile(new URL(name, import.meta.url), 'utf8');
+
+const shellWindow = async (width: number, height: number, markup: string, maxTouchPoints = 0): Promise<Window> => {
+  const win = new Window({ width, height, settings: { navigator: { maxTouchPoints } } });
+  const style = win.document.createElement('style');
+  const css = await read('./shell.css');
+  style.textContent = css.replace(/@layer [^;{]+;/g, '').replace(/@layer [^{]+\{/g, '@media all {');
+  win.document.head.append(style);
+  win.document.body.innerHTML = markup;
+  return win;
+};
+
+test('initial and inserted range tracks stay inside their inputs when the form value changes', async () => {
+  const win = await shellWindow(320, 240, '<form><input type="range" name="score" min="-20" max="20" value="-10"></form>');
+  try {
+    const form = win.document.querySelector('form');
+    const score = win.document.querySelector('input');
+    if (!form || !score) throw new Error('Missing range form');
+    expect(win.getComputedStyle(score).overflow).toBe('hidden');
+    score.value = '8';
+    expect(new win.FormData(form).get('score')).toBe('8');
+    const added = win.document.createElement('input');
+    added.type = 'range';
+    added.name = 'level';
+    added.dir = 'rtl';
+    form.append(added);
+    added.valueAsNumber = 75;
+    added.dispatchEvent(new win.Event('input', { bubbles: true }));
+    expect(win.getComputedStyle(added).overflow).toBe('hidden');
+    expect(new win.FormData(form).get('level')).toBe('75');
+  } finally {
+    await win.happyDOM.close();
+  }
+});
+
+test('only ordinary single selects opt into the themed picker in a roomy non-touch frame', async () => {
+  const markup = `
+    <select></select><select class="tr-input" size="1"></select>
+    <select multiple></select><select size="4"></select><select class="viz-carousel-select"></select>
+  `;
+  for (const [width, height, touchPoints, themed] of [
+    [640, 400, 0, true],
+    [640, 120, 0, false],
+    [240, 400, 0, false],
+    [640, 400, 5, false],
+  ] as const) {
+    const win = await shellWindow(width, height, markup, touchPoints);
+    try {
+      const enhanced = [...win.document.querySelectorAll('select')].map((select) => win.getComputedStyle(select).appearance === 'base-select');
+      expect(enhanced).toEqual([themed, themed, false, false, false]);
+    } finally {
+      await win.happyDOM.close();
+    }
+  }
+});
+
+test('card styles apply to semantic tabs, stat labels and values, and wrapping controls', async () => {
+  const win = await shellWindow(280, 400, `
+    <div class="tabs" role="tablist"><button role="tab" disabled>A</button></div>
+    <div class="tabs"></div>
+    <div class="viz-grid"><div class="stat"><span>Views</span><strong>1,234</strong></div></div>
+    <div class="viz-controls"></div>
+  `);
+  const style = (selector: string) => {
+    const element = win.document.querySelector(selector);
+    if (!element) throw new Error(`Missing ${selector}`);
+    return win.getComputedStyle(element);
+  };
+  try {
+    expect(style('[role="tablist"]').display).toBe('inline-flex');
+    expect(style('[role="tab"]').cursor).toBe('default');
+    expect(style('.tabs:not([role])').display).toBe('block');
+    expect(style('.viz-grid').display).toBe('grid');
+    expect(style('.stat > span').fontSize).not.toBe(style('.stat > strong').fontSize);
+    expect(style('.stat > strong').fontVariantNumeric).toBe('tabular-nums');
+    expect(style('.viz-controls').flexWrap).toBe('wrap');
+  } finally {
+    await win.happyDOM.close();
+  }
+});
 
 test('the shell defines series fallbacks so an offline export keeps its colors', async () => {
   const css = await read('./shell.css');

@@ -4,8 +4,8 @@
 
 本模块是**在沙箱 iframe 内执行**的运行时代码，不属于 React 应用，也不在 `src/` 之下。
 
-- `shell-runtime.ts`：`[data-tooltip]` 工具提示、`.nav[role="tablist"]` 标签页、`.viz-carousel` 变体轮播、`[data-lucide]` 图标替换、裸 `table` 的 `.tr-table` 滚动包裹、浮层越界修正。
-- `shell.css`：iframe 的基础排版、滚动条、工具提示、标签、轮播、mockup、`.tr-*` 组件样式，以及裸控件的默认主题外观。
+- `shell-runtime.ts` 负责 `[data-tooltip]` 工具提示、标签切换、`.viz-carousel` 变体轮播、`[data-lucide]` 图标替换、裸 `table` 的 `.tr-table` 滚动包裹与浮层越界修正。
+- `shell.css` 负责 iframe 的基础排版、滚动条、工具提示、标签、轮播、mockup、`.tr-*` 组件、卡片布局和原生控件的主题外观。
 - `standalone-host-bridge.ts`：独立导出（单文件 HTML）里代替宿主存在的最小桥：标记 `data-pialo-standalone`、外链新窗口打开，并提供 `window.pialo.widgetState` / `setWidgetState`（只更新内存并派发 `pialo:set_globals`）；在 iframe 中什么都不做。
 - `theme.ts`：从宿主 CSS 变量读取图表调色板与动画偏好，并在 `pialo:set_globals` 或 `#pialo-viz-theme` 变化时通知订阅者。
 - `tweak.ts`：`@pialo/viz/tweak` 源码。`Tweak` 把一个 mockup 容器的滑块、取色器、开关与下拉框注册给宿主面板，接收 `tweak-preview` 并把值写回普通对象；通过 `MutationObserver` 上报 `.viz-carousel` 变体的可见性。
@@ -20,6 +20,8 @@
 - **独立导出的状态只活在内存里。** 没有宿主可持久化，`setWidgetState` 校验输入后更新内存并 resolve `true`，刷新页面即丢失；它不抛异步错误，也不会尝试访问不存在的端口。
 - **`standalone-host-bridge.ts` 必须保持为无 `import`/`export` 的经典脚本。** 构建产物会被直接放进独立导出文档的 `<script>`（不是 `type="module"`），出现任何模块语法都会让导出的文件语法错误。
 - **`shell.css` 的组件规则全部在 `@layer pialo`；`@layer base` 只放 `:root` 回退变量。** 装配时主题样式先于壳样式进入同一个 `pialo` 层，回退必须留在更低的层，否则会覆盖注入的主题；独立导出没有注入主题，只靠这里的回退。
+- `.nav[role="tablist"]` 和 `.tabs[role="tablist"]` 共用样式与交互。直接子按钮用 `role="tab"` 和 `aria-controls` 指向面板，片段用 `aria-selected`、`tabindex` 和面板的 `hidden` 声明初始状态。点击、左右方向键、Home 和 End 跳过 `disabled` 与 `aria-disabled="true"` 的按钮。左右键随阅读方向切换，到边界停下。
+- `.viz-grid` 按可用宽度分列，`.viz-controls` 让表单控件在窄屏换行。`.stat` 的直接子元素 `span` 显示小标题，`strong` 显示使用等宽数字的大号数值。
 - **轮播升级幂等。** 已带 `data-viz-carousel-ready` 的节点不再插入工具栏；切换变体只切 `hidden`，从不摘除节点，表单状态在变体之间存活。
 - **图标只替换精选子集。** 未知的 `data-lucide` 名字保持原占位节点不动；已是 SVG 的节点不重复替换。
 - **裸元素默认样式全部是 `:where()` 且位于 `pialo` 层。** 片段作者的 `<style>` 不在任何层，天然胜出；Tailwind 工具类在 `utilities` 层，同样胜出。壳自带的按钮组件（`.tr-button`、`.tr-option`、`.tr-segmented > button`、`.viz-carousel-step`、`.tr-chat-quote-capsule` 与 `[role="tab"]`）显式排除在按钮裸规则之外，其他 `.tr-*` 规则的特异性也高于 `:where()`。只剩零特异性还不够：组件没有声明的属性（如 `.tr-option` 的 `height`、`white-space`）会被同层裸规则补上，所以壳组件必须留在排除列表里。
@@ -72,6 +74,14 @@
 ### Why the shell keeps its own CSS file and not Tailwind-in-JS
 
 模型片段可以用 Tailwind 工具类，但壳自己的组件（工具提示、标签、轮播、`.tr-*`）必须在不运行 Tailwind 的独立导出里也成立。壳样式是静态 CSS，随版本一起产出；Tailwind 浏览器编译器只负责片段里的工具类。
+
+### 滑轨填充为什么跟随原生滑块
+
+脚本给 `input[type="range"]` 的 `value` 赋值时，浏览器不会派发 `input`，也不一定改写 HTML 属性。Firefox 用 `::-moz-range-progress` 绘制进度，Chromium 和 WebKit 用滑块的 `border-image` 向两侧延伸轨道，再由输入框裁切。这样初始值、拖动、键盘、脚本赋值、表单重置和动态插入都以浏览器的滑块位置为准。`dir="rtl"` 可写在控件或祖先上，填充从右端开始。
+
+### 单选框为什么保留原生菜单
+
+浏览器负责焦点、键盘选择、表单提交和无障碍语义。支持 `appearance: base-select` 和 `::picker(select)` 的桌面浏览器在视口至少为 360 × 240 CSS 像素时为普通单选 `select` 和 `select.tr-input` 的弹出列表应用主题。触屏、较小的 iframe、强制颜色模式和不支持这些样式的浏览器使用系统菜单，避免列表在 iframe 边界被截断。多选框、列表框与轮播选择器保留各自的交互。
 
 ### Why only a curated Lucide subset ships
 
