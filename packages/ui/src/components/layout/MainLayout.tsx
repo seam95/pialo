@@ -4,6 +4,8 @@ import { Sidebar } from './Sidebar';
 import { SidebarTopBar } from './SidebarTopBar';
 import { useSidebarPeek } from './useSidebarPeek';
 import { useLayoutAnimationMs } from '@/hooks/useLayoutAnimationMs';
+import { LAYOUT_ANIMATION_EASING } from '@/lib/layoutAnimation';
+import { WORK_STATUS_COLUMN_WIDTH } from '@/components/chat/work-status/useWorkStatusVisibility';
 import { useElementSize } from '@/hooks/useElementSize';
 import { useContextPanelSessionSync } from '@/hooks/useContextPanelSession';
 import { TitlebarLeftControls } from './TitlebarLeftControls';
@@ -28,7 +30,7 @@ import { cn } from '@/lib/utils';
 import { useOnDemandComponent } from '@/hooks/useOnDemandComponent';
 import { usePaletteShortcuts } from '@/hooks/usePaletteShortcuts';
 import { useSessionListSync } from '@/components/session/sidebar/list/useSessionListSync';
-import { setChatCovered, setNarrowSingleView, setWorkStatusHost, setWorkStatusOverlayHost } from './rightSlot';
+import { setChatCovered, setNarrowSingleView, setWorkStatusHost, setWorkStatusOverlayHost, useRightSlotStore } from './rightSlot';
 import { ChatView } from '@/components/views/ChatView';
 import { DiagnosticDialogAvailableContext } from '@/lib/diagnostics/dialog-availability';
 import { registerCloseTabTarget } from '@/lib/closeTabTarget';
@@ -73,6 +75,28 @@ const LeftSidebar = React.memo<{ isMobile: boolean }>(({ isMobile }) => {
     );
 });
 LeftSidebar.displayName = 'LeftSidebar';
+
+export const WorkStatusInlineHost: React.FC<{ hidden?: boolean }> = ({ hidden = false }) => {
+    const workStatusReserved = useRightSlotStore((state) => state.workStatusReserved);
+    const workStatusAnimated = useRightSlotStore((state) => state.workStatusAnimated);
+    const layoutAnimationMs = useLayoutAnimationMs();
+    return (
+        <div
+            ref={setWorkStatusHost}
+            data-work-status-inline-host="true"
+            className={cn(
+                'relative flex min-h-0 shrink-0 overflow-hidden',
+                workStatusAnimated && 'transition-[width] motion-reduce:transition-none',
+                hidden && 'hidden',
+            )}
+            style={{
+                width: workStatusReserved ? WORK_STATUS_COLUMN_WIDTH : 0,
+                transitionDuration: workStatusAnimated ? `${layoutAnimationMs}ms` : undefined,
+                transitionTimingFunction: workStatusAnimated ? LAYOUT_ANIMATION_EASING : undefined,
+            }}
+        />
+    );
+};
 
 export const MainLayout: React.FC = () => {
     useContextPanelSessionSync();
@@ -258,14 +282,7 @@ export const MainLayout: React.FC = () => {
                                         <ErrorBoundary><OnDemand needed={Boolean(worktreesPageProjectId)} load={loadWorktreesView} onFailure={closeMainSurfaces} /></ErrorBoundary>
                                         <ErrorBoundary><OnDemand needed={isUsageStatsPageOpen} load={loadUsageStatsPage} onFailure={closeMainSurfaces} /></ErrorBoundary>
                                     </main>
-                                    <div
-                                        ref={setWorkStatusHost}
-                                        data-work-status-inline-host="true"
-                                        className={cn(
-                                            'relative flex min-h-0 shrink-0 overflow-hidden',
-                                            isSurfacePageOpen && 'hidden',
-                                        )}
-                                    />
+                                    <WorkStatusInlineHost hidden={isSurfacePageOpen} />
                                 </div>
                                 {!isSurfacePageOpen ? <BottomTerminalDock narrowSingleView={narrowSingleView} availableHeight={workspaceHeight} /> : null}
                             </div>

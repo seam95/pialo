@@ -6,7 +6,7 @@ import { ScrollShadow, ScrollShadowBands } from '@/components/ui/ScrollShadow';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { isIMECompositionEvent } from '@/lib/ime';
 import { useLayoutAnimationMs } from '@/hooks/useLayoutAnimationMs';
-import { useLayoutAnimationOnChange } from '@/hooks/useLayoutAnimationOnChange';
+import { useWorkStatusColumnSync } from '@/hooks/useWorkStatusColumnSync';
 import { useMcpSettings } from '@/hooks/useMcpSettings';
 import { DockedPanelSurfaceContext } from '@/hooks/usePageColors';
 import { useI18n } from '@/lib/i18n';
@@ -14,7 +14,6 @@ import { LAYOUT_ANIMATION_EASING } from '@/lib/layoutAnimation';
 import { cn } from '@/lib/utils';
 import { NARROW_SINGLE_VIEW_MAX_WIDTH } from '@/lib/workspace/zones';
 import { normalizeContextPanelDirectoryKey, useUIStore } from '@/stores/useUIStore';
-import { setWorkStatusColumn } from '@/components/layout/rightSlot';
 import { LeaveWorkStatusContext } from './leaveWorkStatus';
 import { WorkStatusPresenceProvider } from './presence';
 import { useReportWorkStatusPresence } from './presenceContext';
@@ -30,6 +29,7 @@ type Props = {
   directory: string | null;
   repositoryEnabled?: boolean;
   visible: boolean;
+  measured?: boolean;
   reserved?: boolean;
   besidePanel?: boolean;
   overlay?: boolean;
@@ -73,6 +73,7 @@ export const WorkStatusPanel: React.FC<Props> = ({
   sessionId,
   directory,
   visible,
+  measured = true,
   reserved = false,
   besidePanel = false,
   repositoryEnabled = true,
@@ -109,13 +110,13 @@ export const WorkStatusPanel: React.FC<Props> = ({
   const empty = contentMounted && renderedSections === 0 && !allSectionsHidden;
   const wantsColumn = !overlay && reserved && !empty;
   const wantsColumnBesidePanel = wantsColumn && besidePanel;
-  React.useLayoutEffect(() => {
-    if (overlay) return undefined;
-    setWorkStatusColumn(wantsColumn, wantsColumnBesidePanel);
-    return () => setWorkStatusColumn(false, false);
-  }, [overlay, wantsColumn, wantsColumnBesidePanel]);
-
-  useLayoutAnimationOnChange(!overlay && visible && wantsColumn, panelTransitionMs);
+  useWorkStatusColumnSync({
+    enabled: !overlay,
+    measured,
+    wantsColumn,
+    besidePanel: wantsColumnBesidePanel,
+    transitionMs: panelTransitionMs,
+  });
 
   const leaveWorkStatus = React.useCallback((target: 'tools' | 'chat' = 'tools') => {
     const ui = useUIStore.getState();

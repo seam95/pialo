@@ -78,14 +78,16 @@ const installMinimalDom = () => {
   };
 };
 
+const createRowNode = (upperEl: { getBoundingClientRect: () => { width: number } }, hasUpperContainer = true) => ({
+  getBoundingClientRect: () => ({ width: hasUpperContainer ? 0 : upperEl.getBoundingClientRect().width }),
+  closest: (selector: string) => (hasUpperContainer && selector === '[data-workspace-upper]' ? upperEl : null),
+}) as unknown as HTMLDivElement;
+
 const renderVisibility = (isMobile: boolean, upperWidth: number, hasUpperContainer = true) => {
   const dom = installMinimalDom();
   const root: Root = createRoot(dom.container);
   const upperEl = { getBoundingClientRect: () => ({ width: upperWidth }) };
-  const rowNode = {
-    getBoundingClientRect: () => ({ width: hasUpperContainer ? 0 : upperWidth }),
-    closest: (selector: string) => (hasUpperContainer && selector === '[data-workspace-upper]' ? upperEl : null),
-  } as unknown as HTMLDivElement;
+  const rowNode = createRowNode(upperEl, hasUpperContainer);
   const result = { visible: false, fits: false, roomy: false, roomyBesidePanel: false };
 
   const Probe: React.FC = () => {
@@ -169,5 +171,45 @@ describe('useWorkStatusVisibility', () => {
     expect(expanded.result.fits).toBe(false);
     expect(expanded.result.visible).toBe(false);
     expanded.teardown();
+  });
+
+  test('resets measured and fits when the row detaches so reattaching at a new width does not reuse stale state', () => {
+    let width = 1200;
+    const dom = installMinimalDom();
+    const root: Root = createRoot(dom.container);
+    const upperEl = { getBoundingClientRect: () => ({ width }) };
+    const rowNode = createRowNode(upperEl);
+    const snapshots: Array<{ measured: boolean; fits: boolean }> = [];
+
+    const Probe: React.FC<{ attached: boolean }> = ({ attached }) => {
+      const next = useWorkStatusVisibility({ isMobile: false });
+      snapshots.push({ measured: next.measured, fits: next.fits });
+      React.useLayoutEffect(() => {
+        if (!attached) {
+          next.rowRef(null);
+          return undefined;
+        }
+        next.rowRef(rowNode);
+        return () => next.rowRef(null);
+      }, [attached, next.rowRef]);
+      return null;
+    };
+
+    try {
+      act(() => { root.render(React.createElement(Probe, { attached: true })); });
+      expect(snapshots.at(-1)).toEqual({ measured: true, fits: true });
+
+      act(() => { root.render(React.createElement(Probe, { attached: false })); });
+      expect(snapshots.at(-1)).toEqual({ measured: false, fits: false });
+
+      width = 700;
+      snapshots.length = 0;
+      act(() => { root.render(React.createElement(Probe, { attached: true })); });
+      expect(snapshots[0]).toEqual({ measured: false, fits: false });
+      expect(snapshots.at(-1)).toEqual({ measured: true, fits: false });
+    } finally {
+      act(() => { root.unmount(); });
+      dom.restore();
+    }
   });
 });

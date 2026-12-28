@@ -32,6 +32,7 @@ export const useWorkStatusPlacement = ({
         rowRef: workStatusRowRef,
         visible: workStatusVisible,
         fits: workStatusFits,
+        measured: workStatusMeasured,
         roomy: workStatusRoomy,
         roomyBesidePanel: workStatusRoomyBesidePanel,
     } = useWorkStatusVisibility({
@@ -88,6 +89,7 @@ export const useWorkStatusPlacement = ({
         workStatusOverlayHost,
         workStatusOverlayMountable,
         showWorkStatusOverlay,
+        workStatusMeasured,
         workStatusReserved,
         workStatusRoomyBesidePanel,
         setWorkStatusOverlayOpen,

@@ -153,6 +153,7 @@ const SessionChatContainer: React.FC<Omit<ChatContainerProps, 'externalTranscrip
         workStatusOverlayHost,
         workStatusOverlayMountable,
         showWorkStatusOverlay,
+        workStatusMeasured,
         workStatusReserved,
         workStatusRoomyBesidePanel,
     } = useWorkStatusPlacement({
@@ -529,6 +530,7 @@ const SessionChatContainer: React.FC<Omit<ChatContainerProps, 'externalTranscrip
             {workStatusPanelMountable && workStatusHost ? createPortal(
                 <WorkStatusPanel
                     visible={showWorkStatusPanel}
+                    measured={workStatusMeasured}
                     reserved={workStatusReserved}
                     besidePanel={workStatusRoomyBesidePanel}
                     sessionId={currentSessionId ?? null}

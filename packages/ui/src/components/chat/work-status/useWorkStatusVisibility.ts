@@ -17,6 +17,7 @@ type Options = {
 
 type Result = {
   fits: boolean;
+  measured: boolean;
   roomy: boolean;
   roomyBesidePanel: boolean;
   rowRef: (node: HTMLDivElement | null) => void;
@@ -36,7 +37,10 @@ export const useWorkStatusVisibility = ({ isMobile }: Options): Result => {
   }, []);
 
   React.useEffect(() => {
-    if (!rowNode || typeof ResizeObserver === 'undefined') return undefined;
+    if (!rowNode || typeof ResizeObserver === 'undefined') {
+      setWideEnough(null);
+      return undefined;
+    }
 
     const measured = rowNode.closest<HTMLElement>('[data-workspace-upper]')
       ?? rowNode.closest<HTMLElement>('[data-chat-area]')
@@ -51,9 +55,10 @@ export const useWorkStatusVisibility = ({ isMobile }: Options): Result => {
     return () => observer.disconnect();
   }, [applyUpperWidth, rowNode]);
 
-  const fits = !isMobile && expandedZone === null && wideEnough === true;
+  const measured = rowNode !== null && wideEnough !== null;
+  const fits = !isMobile && expandedZone === null && rowNode !== null && wideEnough === true;
   const roomy = fits;
   const visible = panelEnabled && fits;
 
-  return { rowRef, visible, fits, roomy, roomyBesidePanel: fits };
+  return { rowRef, visible, fits, measured, roomy, roomyBesidePanel: fits };
 };

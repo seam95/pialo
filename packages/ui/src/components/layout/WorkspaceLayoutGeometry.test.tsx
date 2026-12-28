@@ -5,6 +5,9 @@ import { afterEach, beforeEach, describe, expect, mock, test } from 'bun:test';
 import { computeWorkspaceLayoutMode } from '@/lib/workspace/layoutMode';
 import { WorkspacePaneSizer } from './WorkspacePaneSizer';
 import { MaximizedQuickComposer } from './MaximizedQuickComposer';
+import { WorkStatusInlineHost } from './MainLayout';
+import { setWorkStatusColumn, useRightSlotStore } from './rightSlot';
+import { WORK_STATUS_COLUMN_WIDTH } from '@/components/chat/work-status/useWorkStatusVisibility';
 import { useConfigStore } from '@/stores/useConfigStore';
 import { useInputStore } from '@/sync/input-store';
 import { useMessageQueueStore } from '@/stores/messageQueueStore';
@@ -293,5 +296,76 @@ describe('MaximizedQuickComposer', () => {
       useSessionUIStore.setState({ sendMessage: origSend });
       useGlobalSessionStatusStore.setState({ statusById: origStatuses });
     }
+  });
+});
+
+describe('WorkStatusInlineHost', () => {
+  let env: ReturnType<typeof installHappyDom>;
+  let host: HTMLDivElement;
+  let root: Root;
+
+  beforeEach(() => {
+    env = installHappyDom();
+    host = document.createElement('div');
+    document.body.appendChild(host);
+    root = createRoot(host);
+    setWorkStatusColumn(false, false);
+  });
+
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    host.remove();
+    setWorkStatusColumn(false, false);
+    env.restore();
+  });
+
+  test('expands and collapses with class-based width transition only when animated, and clears host on unmount', async () => {
+    await act(async () => {
+      root.render(<WorkStatusInlineHost />);
+    });
+
+    const slot = host.querySelector<HTMLDivElement>('[data-work-status-inline-host="true"]');
+    expect(slot).not.toBeNull();
+    expect(useRightSlotStore.getState().workStatusHost).toBe(slot);
+    expect(slot?.style.width).toBe('0px');
+    expect(slot?.classList.contains('transition-[width]')).toBe(false);
+
+    await act(async () => {
+      setWorkStatusColumn(true, true, false);
+    });
+    expect(slot?.style.width).toBe(`${WORK_STATUS_COLUMN_WIDTH}px`);
+    expect(slot?.classList.contains('transition-[width]')).toBe(false);
+
+    await act(async () => {
+      setWorkStatusColumn(false, false, true);
+    });
+    expect(slot?.style.width).toBe('0px');
+    expect(slot?.classList.contains('transition-[width]')).toBe(true);
+    expect(slot?.classList.contains('motion-reduce:transition-none')).toBe(true);
+    expect(slot?.style.transitionProperty).toBe('');
+
+    await act(async () => {
+      setWorkStatusColumn(true, true, true);
+    });
+    expect(slot?.style.width).toBe(`${WORK_STATUS_COLUMN_WIDTH}px`);
+    expect(slot?.classList.contains('transition-[width]')).toBe(true);
+    expect(slot?.classList.contains('motion-reduce:transition-none')).toBe(true);
+
+    await act(async () => {
+      setWorkStatusColumn(false, false, false);
+    });
+    expect(slot?.style.width).toBe('0px');
+    expect(slot?.classList.contains('transition-[width]')).toBe(false);
+
+    await act(async () => {
+      root.render(<WorkStatusInlineHost hidden />);
+    });
+    expect(slot?.classList.contains('hidden')).toBe(true);
+
+    await act(async () => {
+      root.unmount();
+    });
+    expect(useRightSlotStore.getState().workStatusHost).toBeNull();
+    root = createRoot(host);
   });
 });

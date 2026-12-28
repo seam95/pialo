@@ -357,4 +357,81 @@ describe('HeaderWorkspaceToggles', () => {
     });
     expect(useUIStore.getState().workStatusPanelEnabled).toBe(true);
   });
+
+  test('settles docked column width immediately on first measurement and unmount, animating only subsequent toggles', async () => {
+    const { setWorkStatusColumn, useRightSlotStore } = await import('./rightSlot');
+    const { onLayoutAnimationStart } = await import('@/lib/layoutAnimation');
+    setWorkStatusColumn(false, false, false);
+    let animationStarts = 0;
+    const unsubscribe = onLayoutAnimationStart(() => { animationStarts += 1; });
+
+    const renderDocked = (props: { visible: boolean; measured: boolean; reserved: boolean }) => (
+      <RuntimeAPIContext.Provider value={runtimeAPIs}>
+        <SyncRuntimeContext.Provider value={syncRuntime}>
+          <I18nProvider>
+            <TooltipProvider>
+              <WorkStatusPanel
+                visible={props.visible}
+                measured={props.measured}
+                reserved={props.reserved}
+                besidePanel={props.reserved}
+                sessionId={null}
+                directory={null}
+                repositoryEnabled={false}
+              />
+            </TooltipProvider>
+          </I18nProvider>
+        </SyncRuntimeContext.Provider>
+      </RuntimeAPIContext.Provider>
+    );
+
+    try {
+      await act(async () => {
+        root.render(renderDocked({ visible: false, measured: false, reserved: false }));
+      });
+      expect(useRightSlotStore.getState()).toMatchObject({
+        workStatusReserved: false,
+        workStatusAnimated: false,
+      });
+      expect(animationStarts).toBe(0);
+
+      await act(async () => {
+        root.render(renderDocked({ visible: true, measured: true, reserved: true }));
+      });
+      expect(useRightSlotStore.getState()).toMatchObject({
+        workStatusReserved: true,
+        workStatusAnimated: false,
+      });
+      expect(animationStarts).toBe(0);
+
+      await act(async () => {
+        root.render(renderDocked({ visible: false, measured: true, reserved: false }));
+      });
+      expect(useRightSlotStore.getState()).toMatchObject({
+        workStatusReserved: false,
+        workStatusAnimated: true,
+      });
+      expect(animationStarts).toBe(1);
+
+      await act(async () => {
+        root.render(renderDocked({ visible: true, measured: true, reserved: true }));
+      });
+      expect(useRightSlotStore.getState()).toMatchObject({
+        workStatusReserved: true,
+        workStatusAnimated: true,
+      });
+
+      await act(async () => {
+        root.unmount();
+      });
+      expect(useRightSlotStore.getState()).toMatchObject({
+        workStatusReserved: false,
+        workStatusAnimated: false,
+      });
+      root = createRoot(host);
+    } finally {
+      unsubscribe();
+      setWorkStatusColumn(false, false, false);
+    }
+  });
 });

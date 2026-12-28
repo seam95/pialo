@@ -6,6 +6,7 @@ type RightSlotState = {
   workStatusOverlayHost: HTMLElement | null;
   workStatusReserved: boolean;
   workStatusBesidePanel: boolean;
+  workStatusAnimated: boolean;
   chatCovered: boolean;
   narrowSingleView: boolean;
 };
@@ -15,6 +16,7 @@ export const useRightSlotStore = create<RightSlotState>(() => ({
   workStatusOverlayHost: null,
   workStatusReserved: false,
   workStatusBesidePanel: false,
+  workStatusAnimated: false,
   chatCovered: false,
   narrowSingleView: false,
 }));
@@ -35,9 +37,17 @@ export const setNarrowSingleView = (narrow: boolean): void => {
   if (useRightSlotStore.getState().narrowSingleView !== narrow) useRightSlotStore.setState({ narrowSingleView: narrow });
 };
 
-export const setWorkStatusColumn = (reserved: boolean, besidePanel: boolean): void => {
+export const setWorkStatusColumn = (reserved: boolean, besidePanel: boolean, animated = false): void => {
   const state = useRightSlotStore.getState();
-  if (state.workStatusReserved !== reserved || state.workStatusBesidePanel !== besidePanel) {
-    useRightSlotStore.setState({ workStatusReserved: reserved, workStatusBesidePanel: besidePanel });
+  if (
+    state.workStatusReserved !== reserved
+    || state.workStatusBesidePanel !== besidePanel
+    || state.workStatusAnimated !== animated
+  ) {
+    useRightSlotStore.setState({
+      workStatusReserved: reserved,
+      workStatusBesidePanel: besidePanel,
+      workStatusAnimated: animated,
+    });
   }
 };
