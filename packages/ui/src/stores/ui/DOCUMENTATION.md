@@ -39,11 +39,16 @@ Neighbouring stores still own terminal state and the files view's open paths.
   directory-level surface keeps it; a remembered view that points at a
   directory-level tab is ignored, including views saved by builds before this
   rule. Otherwise it prefers the remembered session tab, then the panel's
-  default landing (the session's `/btw` or the fixed subagents summary), and
+  default landing (the session's `/btw` or an open subagents summary), and
   closes when nothing is left.
-- The subagents summary tab (`subagents`) sits first in its zone. It cannot be
-  closed, dragged, or evicted by the per-mode limit, and closing the last detail
-  activates it. Closing, batch close and the close shortcut all skip it.
+- The subagents summary tab (`subagents`) is a regular tab: it can be closed,
+  dragged, evicted by the per-mode limit, and restored from the closed-tab
+  stack. Opening a subagent detail, restoring a detail tab, switching sessions,
+  sanitizing persisted state, and running v35 migration do not recreate a
+  closed summary tab. Closing the last detail falls back to the summary tab
+  when it is still open; closing the last `subagents` tab collapses the zone.
+  The subagents entry always opens or toggles the summary tab instead of
+  treating an open detail tab as the summary.
 - Version 35 moves old `chat` Pi details into `subagents` and restores their
   parent and runtime owner from the key. It also moves an old read-only
   `session:` child into `subagent-session:` only after loaded metadata confirms

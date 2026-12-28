@@ -8,7 +8,7 @@ screen. Rows come from one projection (`useSubagentList` over
 session's live and archived child sessions that are subagents, meaning they
 carry a `parentID` and no `kind: 'subsession'` (`isSubagentChildSession`). A
 subsession the agent started with `start_session` is a session of its own and
-stays out. The fixed summary tab (`subagents`) is the only panel shell; every
+stays out. The summary tab (`subagents`) is the list shell; every
 row opens its own detail tab in the same zone. The work-status rows and the
 tool-row subtask button open that same detail instead of a `chat` tab.
 
@@ -34,8 +34,11 @@ summary body is mounted only while the summary tab is active.
   count as content. A saved summary shell alone is
   not content. The work-status section's heading and every detail row open the
   same surface, and the rail digit selects the summary tab.
-- The summary tab is first in its zone, cannot be closed, dragged, or evicted,
-  and gets activated when the last detail closes.
+- The summary tab behaves like any other right-panel tab: it can be closed,
+  dragged, evicted by the per-mode limit, and restored from the closed-tab
+  stack. Opening a detail tab does not force a closed summary tab back open;
+  closing the last detail returns to the summary tab only when it is still
+  open.
 - A subagent with a permission request or a question starts open, with the
   request cards above its tile, so the answer takes one click. The summary
   repeats those cards for each child that is waiting, so the panel can answer
@@ -94,6 +97,14 @@ summary body is mounted only while the summary tab is active.
   buttons, closes once the converted chat opened and stays open on a refusal.
 
 ## Decisions
+
+### Why the summary tab is closable and not fixed
+
+The summary tab used to be locked first in its own dedicated zone so the only
+list entry could not disappear. Now all right-panel tools share one tab strip
+with a `+` tools home launcher and work-status entry points, so the user can
+reopen the summary tab at any time and a permanently unclosable tab only gets
+in the way.
 
 ### Why the record's buttons stay enabled while a request is in flight
 

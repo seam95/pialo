@@ -218,10 +218,9 @@ export const ContextPanel: React.FC<{ narrowSingleView?: boolean; hiddenByBottom
         icon: getTabIcon(tab),
         title: tabPathLabel ? `${rawLabel}: ${tabPathLabel}` : rawLabel,
         closeLabel: t('contextPanel.tab.closeTabAria', { label }),
-        closeShortcut: tab.id === activeTab?.id && !isContextPanelSummaryTab(tab) && isDesktopShell()
+        closeShortcut: tab.id === activeTab?.id && isDesktopShell()
           ? formatShortcutForDisplay('mod+w', '')
           : undefined,
-        closable: !isContextPanelSummaryTab(tab),
         preview: tab.preview,
         accessory: unsavedMark(tab),
       };

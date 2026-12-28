@@ -152,7 +152,6 @@ export const isRestorableRightTab = (tab: {
 }): boolean =>
   tab.mode !== 'home'
   && tab.mode !== 'terminal'
-  && !isContextPanelSummaryTab(tab)
   && parseBtwTabDedupeKey(tab.dedupeKey) === null;
 
 export const isContextTabVisibleToSession = (
@@ -320,9 +319,6 @@ export const createContextPanelTab = (descriptor: ContextPanelTabDescriptor): Co
   };
 };
 
-export const isProtectedContextPanelTab = (tab: { mode: ContextPanelMode; dedupeKey: string }): boolean =>
-  isContextPanelSummaryTab(tab);
-
 export const clampContextPanelTabs = (
   tabs: ContextPanelTab[],
   maxTabsPerMode: number,
@@ -341,7 +337,6 @@ export const clampContextPanelTabs = (
       .sort((a, b) => a.touchedAt - b.touchedAt)
       .filter((tab) => (
         tab.id !== activeTabId
-        && !isProtectedContextPanelTab(tab)
         && !(tab.mode === 'file' && tab.targetPath && isDirtyFile?.(tab.targetPath))
       ));
     for (const tab of removable.slice(0, count - maxTabsPerMode)) removeSet.add(tab.id);

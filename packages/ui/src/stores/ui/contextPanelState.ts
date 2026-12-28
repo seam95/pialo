@@ -17,9 +17,6 @@ import type { BottomTerminalViewState, ContextPanelTab, ContextPanelTabDescripto
 import {
   CONTEXT_HOME_TAB_KEY,
   CONTEXT_PANEL_MAX_TABS,
-  CONTEXT_SUBAGENTS_SUMMARY_KEY,
-  isContextPanelSummaryTab,
-  isProtectedContextPanelTab,
   isToolsHomeTab,
   filterContextPanelTabsForOwner,
   normalizeDirectoryPath,
@@ -68,25 +65,6 @@ const sanitizeOwnerViews = (value: unknown): ContextPanelDirectoryState['ownerVi
     .sort((left, right) => right[1].touchedAt - left[1].touchedAt)
     .slice(0, MAX_CONTEXT_PANEL_OWNER_VIEWS),
 );
-
-export const ensureSubagentsSummaryTab = (
-  tabs: readonly ContextPanelTab[],
-  ownerSessionId: string | null,
-  ownerKey?: string | null,
-): ContextPanelTab[] => {
-  const current = tabs.find((tab) => tab.mode === 'subagents' && isContextPanelSummaryTab(tab));
-  if (current) {
-    const nextOwnerKey = ownerKey === undefined ? current.ownerKey : ownerKey;
-    const ownerChanged = current.ownerSessionId !== ownerSessionId || current.ownerKey !== nextOwnerKey;
-    return ownerChanged
-      ? tabs.map((tab) => (tab.id === current.id ? { ...tab, ownerSessionId, ownerKey: nextOwnerKey } : tab))
-      : [...tabs];
-  }
-  return [
-    createContextPanelTab({ mode: 'subagents', dedupeKey: CONTEXT_SUBAGENTS_SUMMARY_KEY, ownerSessionId, ownerKey }),
-    ...tabs,
-  ];
-};
 
 const persistedPixelsSchema = z.number().finite().optional().catch(undefined);
 
@@ -158,9 +136,6 @@ export const upsertContextPanelTab = (
   if (reveal && !isToolsHomeTab(nextTab)) {
     baseTabs = baseTabs.filter((tab) => !isToolsHomeTab(tab));
   }
-  if (nextTab.mode === 'subagents') {
-    baseTabs = ensureSubagentsSummaryTab(baseTabs, nextTab.ownerSessionId, nextTab.ownerKey);
-  }
   const existingIndex = baseTabs.findIndex((tab) => tab.id === nextTab.id);
   const replacedPreviewIndex = existingIndex === -1 && nextTab.preview
     ? baseTabs.findIndex((tab) => tab.preview)
@@ -221,10 +196,7 @@ export const closeContextPanelTabs = (
   owner: { ownerSessionId: string | null; ownerKey?: string | null },
 ): ContextPanelDirectoryState => {
   const requested = new Set(tabIds);
-  const closed = new Set([...requested].filter((id) => {
-    const tab = current.tabs.find((candidate) => candidate.id === id);
-    return tab ? !isProtectedContextPanelTab(tab) : false;
-  }));
+  const closed = new Set([...requested].filter((id) => current.tabs.some((candidate) => candidate.id === id)));
   if (closed.size === 0) return current;
   const closedTabs = current.tabs.filter((tab) => closed.has(tab.id));
   const nextTabs = current.tabs.filter((tab) => !closed.has(tab.id));
@@ -256,14 +228,6 @@ export const closeContextPanelTabs = (
     const nextSameModeTab = sameModeTabs.length > 0
       ? sameModeTabs.reduce((best, tab) => (tab.touchedAt >= best.touchedAt ? tab : best))
       : null;
-
-    if (activeMode === 'subagents') {
-      const summary = visibleAfter.find((tab) => tab.mode === 'subagents' && isContextPanelSummaryTab(tab));
-      views[zone] = summary
-        ? { activeTabId: summary.id, isOpen: true }
-        : { activeTabId: null, isOpen: false, expanded: false };
-      continue;
-    }
 
     if (activeMode === 'home') {
       const rememberedId = current.lastActiveRightTabId;
@@ -331,20 +295,13 @@ export const reorderContextPanelTabs = (
     return current;
   }
 
-  const movedTab = current.tabs[fromIndex];
-  if (isProtectedContextPanelTab(movedTab)) {
-    return current;
-  }
-
   const tabs = [...current.tabs];
   const [moved] = tabs.splice(fromIndex, 1);
   if (!moved) {
     return current;
   }
 
-  const summaryIndex = tabs.findIndex((tab) => tab.mode === moved.mode && isContextPanelSummaryTab(tab));
-  const insertAt = summaryIndex !== -1 && toIndex <= summaryIndex ? summaryIndex + 1 : toIndex;
-  tabs.splice(insertAt, 0, moved);
+  tabs.splice(toIndex, 0, moved);
 
   return {
     ...current,
@@ -487,26 +444,23 @@ export const sanitizeContextPanelByDirectory = (
     }
     const candidate = parsedState.data;
 
-    let tabs = sanitizeContextPanelTabs(candidate.tabs).filter((tab) => tab.mode !== 'terminal');
+    const tabs = sanitizeContextPanelTabs(candidate.tabs).filter((tab) => tab.mode !== 'terminal');
     let activeTabId = candidate.activeTabId ?? null;
-    if (tabs.some((tab) => tab.mode === 'subagents' && !isContextPanelSummaryTab(tab))) {
-      const detail = tabs.find((tab) => tab.mode === 'subagents' && !isContextPanelSummaryTab(tab));
-      tabs = ensureSubagentsSummaryTab(tabs, detail?.ownerSessionId ?? null, detail?.ownerKey);
-    }
 
-    if (tabs.length === 0 && (candidate.mode === 'home' || candidate.mode === 'diff' || candidate.mode === 'file' || candidate.mode === 'context' || candidate.mode === 'chat' || candidate.mode === 'tasks')) {
-      tabs = [createContextPanelTab({
+    let nextTabs = tabs;
+    if (nextTabs.length === 0 && (candidate.mode === 'home' || candidate.mode === 'diff' || candidate.mode === 'file' || candidate.mode === 'context' || candidate.mode === 'chat' || candidate.mode === 'tasks')) {
+      nextTabs = [createContextPanelTab({
         mode: candidate.mode,
         targetPath: candidate.targetPath ?? null,
         targetDirectory: candidate.targetDirectory,
         dedupeKey: candidate.dedupeKey ?? null,
         label: candidate.label ?? null,
       })];
-      activeTabId = tabs[0]?.id ?? null;
+      activeTabId = nextTabs[0]?.id ?? null;
     }
 
-    const resolvedActiveTabId = resolveActiveContextPanelTabID(tabs, activeTabId);
-    const clampedTabs = clampContextPanelTabs(tabs, CONTEXT_PANEL_MAX_TABS, resolvedActiveTabId);
+    const resolvedActiveTabId = resolveActiveContextPanelTabID(nextTabs, activeTabId);
+    const clampedTabs = clampContextPanelTabs(nextTabs, CONTEXT_PANEL_MAX_TABS, resolvedActiveTabId);
 
     const resolvedTabId = resolveActiveContextPanelTabID(clampedTabs, resolvedActiveTabId);
     const zones = keepZoneViewsOnTabs(zoneViewsSchema.parse(candidate.zones), new Set(clampedTabs.map((tab) => tab.id)));

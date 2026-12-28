@@ -65,13 +65,6 @@ export const pickContextPanelChatTab = (
     .reduce<ContextPanelTab | null>((best, tab) => (!best || tab.touchedAt >= best.touchedAt ? tab : best), null);
 };
 
-export const pickContextPanelSubagentsTab = (
-  tabs: readonly ContextPanelTab[],
-): ContextPanelTab | null => tabs.find((tab) => tab.mode === 'subagents' && isContextPanelSummaryTab(tab))
-  ?? tabs
-    .filter((tab) => tab.mode === 'subagents')
-    .reduce<ContextPanelTab | null>((best, tab) => (!best || tab.touchedAt >= best.touchedAt ? tab : best), null);
-
 export const pickContextPanelDefaultSessionTab = (
   tabs: readonly ContextPanelTab[],
   mode: ContextPanelSessionMode,

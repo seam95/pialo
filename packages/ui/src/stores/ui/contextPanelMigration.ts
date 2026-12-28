@@ -11,7 +11,7 @@ import {
   zoneOfMode,
 } from '@/lib/workspace/zones';
 import { migrateWorkStatusItemsV43 } from '@/components/chat/work-status/sections';
-import { ensureSubagentsSummaryTab, sanitizeContextPanelByDirectory } from './contextPanelState';
+import { sanitizeContextPanelByDirectory } from './contextPanelState';
 import {
   buildSubagentSessionTabDedupeKey,
   createContextPanelTab,
@@ -82,11 +82,7 @@ export const migrateContextPanelDirectoryV35 = (
     migratedTabs.push(migrated);
   }
 
-  const hasSubagentsDetail = migratedTabs.some((tab) => tab.mode === 'subagents' && tab.dedupeKey !== 'subagents');
-  const detailOwner = migratedTabs.find((tab) => tab.mode === 'subagents' && tab.dedupeKey !== 'subagents')?.ownerSessionId ?? null;
-  const tabs = hasSubagentsDetail ? ensureSubagentsSummaryTab(migratedTabs, detailOwner) : migratedTabs;
-
-  let next: ContextPanelDirectoryState = { ...panel, tabs };
+  let next: ContextPanelDirectoryState = { ...panel, tabs: migratedTabs };
   for (const zone of CONTEXT_ZONES) {
     const view = getZoneView(panel, zone);
     const migrated = view.activeTabId ? replacements.get(view.activeTabId) : undefined;

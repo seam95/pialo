@@ -9,7 +9,6 @@ import {
   contextPanelSessionTabs,
 } from './contextPanelSession';
 import { getRuntimeKey } from '@/lib/runtime-switch';
-import { ensureSubagentsSummaryTab } from './contextPanelState';
 import {
   buildBtwTabDedupeKey,
   buildContextPanelOwnerKey,
@@ -17,6 +16,7 @@ import {
   CLOSED_RIGHT_TABS_MAX,
   CONTEXT_HOME_TAB_KEY,
   CONTEXT_PANEL_MAX_TABS,
+  CONTEXT_SUBAGENTS_SUMMARY_KEY,
   contextTabKeyOwnerSessionId,
   filterContextPanelTabsForOwner,
   isContextTabVisibleToSession,
@@ -27,7 +27,7 @@ import {
 import { contextPanelOwnerSessionScope } from './contextPanelSession';
 import {
   pickContextPanelChatTab,
-  pickContextPanelSubagentsTab,
+  pickContextPanelDefaultSessionTab,
 } from '@/stores/ui/contextPanelSession';
 import { useBtwStore } from '@/stores/useBtwStore';
 import {
@@ -227,7 +227,7 @@ export const createContextTabActions: UIStoreSlice<
     let restoredTab: ContextPanelTab | null = null;
     set((prev) => {
       const panel = touchContextPanelState(prev.contextPanelByDirectory[normalizedDirectory], prev.contextSurfaceZones);
-      let withoutHome = panel.tabs.filter((tab) => !isToolsHomeTab(tab));
+      const withoutHome = panel.tabs.filter((tab) => !isToolsHomeTab(tab));
       const rebuilt = upsertContextPanelTab({ ...panel, tabs: [] }, chosen.descriptor, prev.contextSurfaceZones);
       const candidate = rebuilt.activeTabId
         ? rebuilt.tabs.find((tab) => tab.id === rebuilt.activeTabId) ?? null
@@ -236,9 +236,6 @@ export const createContextTabActions: UIStoreSlice<
         return {
           closedRightTabsByDirectory: { ...prev.closedRightTabsByDirectory, [normalizedDirectory]: nextStack },
         };
-      }
-      if (candidate.mode === 'subagents') {
-        withoutHome = ensureSubagentsSummaryTab(withoutHome, candidate.ownerSessionId, candidate.ownerKey);
       }
       restoredTab = candidate;
       const insertAt = Math.max(0, Math.min(chosen.index, withoutHome.length));
@@ -298,20 +295,20 @@ export const createContextTabActions: UIStoreSlice<
     const activeTabId = resolveZoneActiveTabId(tabs, placement, zone, zoneView?.activeTabId ?? null);
     const activeTab = tabs.find((tab) => tab.id === activeTabId) ?? null;
     if (mode === 'chat' || mode === 'subagents') {
-      const defaultTab = mode === 'chat' ? pickContextPanelChatTab(tabs) : pickContextPanelSubagentsTab(tabs);
+      const defaultTab = mode === 'chat'
+        ? pickContextPanelChatTab(tabs)
+        : pickContextPanelDefaultSessionTab(tabs, 'subagents');
       if (zoneView?.isOpen && activeTab && defaultTab && activeTab.id === defaultTab.id) {
         state.closeContextZone(normalizedDirectory, zone);
         return;
       }
       if (mode === 'subagents') {
-        const summary = defaultTab ?? ensureSubagentsSummaryTab(allTabs, ownerSessionId, ownerScope.ownerKey)[0];
-        if (summary) {
-          state.openContextPanelTab(normalizedDirectory, {
-            mode: 'subagents',
-            dedupeKey: summary.dedupeKey,
-            ownerSessionId,
-          });
-        }
+        state.openContextPanelTab(normalizedDirectory, {
+          mode: 'subagents',
+          dedupeKey: defaultTab?.dedupeKey ?? CONTEXT_SUBAGENTS_SUMMARY_KEY,
+          ownerSessionId,
+          ownerKey: ownerScope.ownerKey,
+        });
         return;
       }
       if (defaultTab) {
@@ -375,18 +372,10 @@ export const createContextTabActions: UIStoreSlice<
 
       const target = to.directory ? byDirectory[to.directory] : undefined;
       if (target) {
-        const targetUsesSubagents = Boolean(
-          target.ownerViews[to.ownerKey]?.subagents.isOpen
-          || target.tabs.some((tab) => tab.mode === 'subagents' && tab.ownerSessionId === to.ownerSessionId && tab.dedupeKey !== 'subagents'),
-        );
-        const tabs = targetUsesSubagents
-          ? ensureSubagentsSummaryTab(target.tabs, to.ownerSessionId, to.ownerKey)
-          : target.tabs;
-        const panel = tabs === target.tabs ? target : { ...target, tabs };
-        const visibleTabs = contextPanelSessionTabs(panel, to.ownerSessionId, to.ownerKey);
+        const visibleTabs = contextPanelSessionTabs(target, to.ownerSessionId, to.ownerKey);
         byDirectory = {
           ...byDirectory,
-          [to.directory]: restoreContextPanelOwnerView(panel, to.ownerKey, visibleTabs, placement),
+          [to.directory]: restoreContextPanelOwnerView(target, to.ownerKey, visibleTabs, placement),
         };
       }
 

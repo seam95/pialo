@@ -30,9 +30,10 @@ body, rail and digit shortcuts all resolve the same visible set
 panel view and restores the new one before paint, so another session's tabs
 never render or take focus.
 
-The subagents strip keeps its summary tab (`subagents`) first. It is not
-closable and cannot be dragged or evicted; closing the last detail activates
-it. The summary body lists the session's subagents, and every row opens a
+The subagents strip can keep a summary tab (`subagents`) alongside detail tabs,
+and it closes, drags, and evicts like any other tab. Opening a detail tab does
+not re-insert a closed summary tab; opening the subagents surface brings it
+back. The summary body lists the session's subagents, and every row opens a
 detail tab in the same zone. A pi detail renders `PiSubagentChatPane`, an
 archived read-only child renders the pinned `ChatView`. `/btw` renders
 `BtwTabView`, which mounts its own composer for the empty draft and returns to

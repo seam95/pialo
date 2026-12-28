@@ -1012,43 +1012,62 @@ describe('useUIStore session-scoped context tabs', () => {
     expect(visibleTabs('B').some((tab) => tab.mode === 'chat')).toBe(false);
   });
 
-  test('the fixed summary page survives close, batch close, reorder and eviction, and the last detail returns to it', () => {
+  test('the subagents summary page can be closed, reordered, evicted, and reopened without being forced back', () => {
     switchTo('A');
     useUIStore.getState().openContextSurface(directory, 'subagents');
     const summary = panel().tabs.find((tab) => tab.mode === 'subagents' && tab.dedupeKey === 'subagents');
     expect(summary).toBeDefined();
-    expect(panel().tabs[0]?.id).toBe(summary?.id);
 
     openPiDetail('A', 'child-1');
     openPiDetail('A', 'child-2');
-
-    useUIStore.getState().closeContextPanelTab(directory, summary!.id);
-    expect(panel().tabs.some((tab) => tab.id === summary!.id)).toBe(true);
-
     const detailIds = panel().tabs
       .filter((tab) => tab.mode === 'subagents' && tab.dedupeKey !== 'subagents')
       .map((tab) => tab.id);
+
+    useUIStore.getState().reorderContextPanelTabs(directory, detailIds[0], summary!.id);
+    expect(panel().tabs[0]?.id).toBe(detailIds[0]);
+
+    useUIStore.getState().closeContextPanelTab(directory, summary!.id);
+    expect(panel().tabs.some((tab) => tab.id === summary!.id)).toBe(false);
+    expect(panel().activeTabId).toBe(detailIds[1]);
+
+    // Opening the subagents entry while only details remain reopens the summary tab instead of collapsing the panel.
+    useUIStore.getState().openContextSurface(directory, 'subagents');
+    expect(panel().isOpen).toBe(true);
+    expect(resolveVisibleZoneActiveTab(panel(), placement(), 'right', 'A')?.dedupeKey).toBe('subagents');
+
+    // Closing the summary tab with no other details collapses the right panel, and restore brings it back.
     useUIStore.getState().closeContextPanelTabs(directory, [summary!.id, ...detailIds]);
+    expect(panel().tabs).toEqual([]);
+    expect(panel().isOpen).toBe(false);
 
-    expect(panel().tabs.map((tab) => tab.id)).toEqual([summary!.id]);
-    expect(panel().activeTabId).toBe(summary!.id);
+    // Closed stack is LIFO over the close request order [summary, child-1, child-2].
+    expect(useUIStore.getState().restoreClosedRightTab(directory)?.id).toBe(detailIds[1]);
+    expect(useUIStore.getState().restoreClosedRightTab(directory)?.id).toBe(detailIds[0]);
+    const restoredSummary = useUIStore.getState().restoreClosedRightTab(directory);
+    expect(restoredSummary?.id).toBe(summary!.id);
+    expect(panel().isOpen).toBe(true);
 
-    openPiDetail('A', 'child-3');
-    useUIStore.getState().reorderContextPanelTabs(directory, detailIds[0] ?? panel().tabs[1].id, summary!.id);
-    expect(panel().tabs[0]?.id).toBe(summary!.id);
-
+    // An old summary tab can be evicted when subagents tabs exceed the per-mode limit.
     for (let index = 0; index < 14; index += 1) {
       openPiDetail('A', `child-extra-${index}`);
     }
-    expect(panel().tabs[0]?.id).toBe(summary!.id);
+    expect(panel().tabs.some((tab) => tab.id === summary!.id)).toBe(false);
     expect(panel().tabs.length).toBeLessThanOrEqual(12);
+  });
 
-    const lastDetail = panel().activeTabId && panel().activeTabId !== summary!.id
-      ? panel().activeTabId!
-      : panel().tabs.find((tab) => tab.mode === 'subagents' && tab.dedupeKey !== 'subagents')?.id;
-    if (lastDetail && lastDetail !== summary!.id) useUIStore.getState().closeContextPanelTab(directory, lastDetail);
-    expect(panel().tabs.some((tab) => tab.id === summary!.id)).toBe(true);
-    expect(panel().activeTabId).toBe(summary!.id);
+  test('closing the last detail returns to the summary tab when it is still open', () => {
+    switchTo('A');
+    useUIStore.getState().openContextSurface(directory, 'subagents');
+    const summaryId = panel().tabs.find((tab) => tab.mode === 'subagents' && tab.dedupeKey === 'subagents')?.id;
+    expect(summaryId).toBeDefined();
+    openPiDetail('A', 'child-1');
+    const detailId = panel().activeTabId!;
+
+    useUIStore.getState().closeContextPanelTab(directory, detailId);
+
+    expect(panel().isOpen).toBe(true);
+    expect(panel().activeTabId).toBe(summaryId);
   });
 });
 
@@ -1349,7 +1368,7 @@ describe('useUIStore fixed dual-zone tools home and restore stack', () => {
     expect(restored?.turnId).toBe('turn-abc');
   });
 
-  test('restoreClosedRightTab restores subagent detail without duplicating summary tab and isolates sessions', () => {
+  test('restoreClosedRightTab restores subagent detail without duplicating or forcing summary tab and isolates sessions', () => {
     const store = useUIStore.getState();
     const scopeA = contextPanelSessionScope(getRuntimeKey(), 'ses-a');
     const scopeB = contextPanelSessionScope(getRuntimeKey(), 'ses-b');
@@ -1358,6 +1377,7 @@ describe('useUIStore fixed dual-zone tools home and restore stack', () => {
 
     setContextPanelOwnerSessionId('ses-a');
     store.openContextPanelTab(directory, { mode: 'subagents', dedupeKey: detailKey, ownerSessionId: 'ses-a', ownerKey: scopeA.ownerKey });
+    expect((useUIStore.getState().contextPanelByDirectory[directory]?.tabs ?? []).some((tab) => tab.id === 'subagents')).toBe(false);
     store.closeContextPanelTab(directory, detailId);
 
     setContextPanelOwnerSessionId('ses-b');
@@ -1368,7 +1388,7 @@ describe('useUIStore fixed dual-zone tools home and restore stack', () => {
     const restored = store.restoreClosedRightTab(directory);
     expect(restored?.id).toBe(detailId);
     const ids = (useUIStore.getState().contextPanelByDirectory[directory]?.tabs ?? []).map((tab) => tab.id);
-    expect(ids.filter((id) => id === 'subagents')).toHaveLength(1);
+    expect(ids.filter((id) => id === 'subagents')).toHaveLength(0);
     expect(ids.filter((id) => id === detailId)).toHaveLength(1);
     expect(scopeB.ownerKey).not.toBe(scopeA.ownerKey);
   });
