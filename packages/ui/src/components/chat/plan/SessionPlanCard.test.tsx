@@ -209,9 +209,9 @@ const renderElement = async (node: React.ReactNode): Promise<void> => {
 const renderCard = async (
   readFile: (path: string, options?: { directory?: string; fresh?: boolean }) => Promise<{ content: string; sha256?: string }>,
   sessionId: string | null = 'ses-1',
-): Promise<void> => {
+  syncRuntime: SyncRuntime = createSyncRuntime(),
+): Promise<SyncRuntime> => {
   const runtimeApis = makeRuntimeApis(readFile);
-  const syncRuntime = createSyncRuntime();
   await renderElement(
     React.createElement(
       RuntimeAPIContext.Provider,
@@ -227,6 +227,7 @@ const renderCard = async (
       ),
     ),
   );
+  return syncRuntime;
 };
 
 beforeEach(() => {
@@ -321,6 +322,8 @@ describe('SessionPlanCard', () => {
       expect(body).not.toBeNull();
       expect(bar).not.toBeNull();
       expect(card?.textContent).toContain('main-card.md');
+      expect(card?.textContent).toContain('docs/plans/');
+      expect(card?.textContent).not.toContain('docs/plans/main-card.md');
       expect(card?.textContent).toContain('· v2');
       expect(body?.textContent).toContain('My Plan');
       expect(bar?.className).toContain('border-t');
@@ -430,5 +433,61 @@ describe('SessionPlanCard', () => {
     expect(container?.querySelector('[data-testid="plan-review-button"]')).toBeNull();
     expect(container?.querySelector('[data-testid="plan-stop-review-button"]')).not.toBeNull();
     expect(container?.querySelector<HTMLButtonElement>('[data-testid="plan-execute-trigger"]')?.disabled).toBe(true);
+  });
+
+  test('stays hidden during the initial busy turn and appears expanded once idle', async () => {
+    let readCount = 0;
+    const syncRuntime = createSyncRuntime();
+    syncRuntime.childStores.ensureChild('/repo').setState({ session_status: { 'ses-1': { type: 'busy' } } });
+    usePlanModeStore.getState().applyPush(makePlanState({ planRevision: 1, planHash: 'hash-v1', revision: 1 }), getRuntimeKey());
+
+    await renderCard(async () => {
+      readCount += 1;
+      return { content: '# Draft Plan', sha256: 'hash-v1' };
+    }, 'ses-1', syncRuntime);
+
+    expect(container?.querySelector('[data-testid="session-plan-card"]')).toBeNull();
+    expect(readCount).toBe(0);
+
+    await act(async () => {
+      syncRuntime.childStores.ensureChild('/repo').setState({ session_status: { 'ses-1': { type: 'idle' } } });
+    });
+    await flush();
+
+    expect(container?.querySelector('[data-testid="session-plan-card"]')).not.toBeNull();
+    expect(container?.querySelector('#session-plan-card-body-ses-1')).not.toBeNull();
+    expect(readCount).toBe(1);
+  });
+
+  test('collapses and pauses reloads during follow-up turns for a previously settled plan', async () => {
+    let readCount = 0;
+    const syncRuntime = createSyncRuntime();
+    usePlanModeStore.getState().applyPush(makePlanState({ planRevision: 1, planHash: 'hash-v1', revision: 1 }), getRuntimeKey());
+
+    await renderCard(async () => {
+      readCount += 1;
+      return { content: `# Revision ${readCount}`, sha256: readCount === 1 ? 'hash-v1' : 'hash-v2' };
+    }, 'ses-1', syncRuntime);
+
+    expect(container?.querySelector('#session-plan-card-body-ses-1')).not.toBeNull();
+    expect(readCount).toBe(1);
+
+    await act(async () => {
+      syncRuntime.childStores.ensureChild('/repo').setState({ session_status: { 'ses-1': { type: 'busy' } } });
+      usePlanModeStore.getState().applyPush(makePlanState({ planRevision: 2, planHash: 'hash-v2', revision: 2 }), getRuntimeKey());
+    });
+    await flush();
+
+    expect(container?.querySelector('[data-testid="session-plan-card"]')).not.toBeNull();
+    expect(container?.querySelector('#session-plan-card-body-ses-1')).toBeNull();
+    expect(readCount).toBe(1);
+
+    await act(async () => {
+      syncRuntime.childStores.ensureChild('/repo').setState({ session_status: { 'ses-1': { type: 'idle' } } });
+    });
+    await flush();
+
+    expect(container?.querySelector('#session-plan-card-body-ses-1')).not.toBeNull();
+    expect(readCount).toBe(2);
   });
 });

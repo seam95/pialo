@@ -14,9 +14,10 @@ import { useSessionPlanCardState } from './useSessionPlanCardState';
 const splitPlanPath = (planPath: string) => {
   const normalized = planPath.replace(/\\/g, '/');
   const slashIndex = normalized.lastIndexOf('/');
-  if (slashIndex < 0) return { fileName: normalized, fullPath: normalized };
+  if (slashIndex < 0) return { fileName: normalized, parentDir: '', fullPath: normalized };
   return {
     fileName: normalized.slice(slashIndex + 1) || normalized,
+    parentDir: normalized.slice(0, slashIndex + 1),
     fullPath: normalized,
   };
 };
@@ -29,11 +30,17 @@ export const SessionPlanCard: React.FC<{
   const loadFailedMessage = t('chat.planMode.loadFailed');
   const cardState = useSessionPlanCardState(sessionId, directory, loadFailedMessage);
   const [collapseState, setCollapseState] = React.useState<{ key: string; expanded: boolean } | null>(null);
+  const [busyCollapseState, setBusyCollapseState] = React.useState<{ key: string; expanded: boolean } | null>(null);
+  if (!cardState.isSessionBusy && busyCollapseState !== null) {
+    setBusyCollapseState(null);
+  }
 
   const cardKey = cardState.visible && cardState.viewState.sessionId && cardState.planPath
     ? `${cardState.viewState.runtimeKey}\u0000${cardState.viewState.sessionId}\u0000${cardState.planPath}`
     : '';
-  const expanded = collapseState && collapseState.key === cardKey ? collapseState.expanded : true;
+  const expanded = cardState.isSessionBusy
+    ? (busyCollapseState && busyCollapseState.key === cardKey ? busyCollapseState.expanded : false)
+    : (collapseState && collapseState.key === cardKey ? collapseState.expanded : true);
 
   if (!cardState.visible || !cardState.planPath || !cardState.absolutePlanPath || !cardState.targetDirectory) {
     return null;
@@ -44,11 +51,14 @@ export const SessionPlanCard: React.FC<{
     return null;
   }
 
-  const { fileName, fullPath } = splitPlanPath(cardState.planPath);
+  const { fileName, parentDir, fullPath } = splitPlanPath(cardState.planPath);
   const contentId = `session-plan-card-body-${viewState.sessionId ?? 'active'}`;
-  const hasDifferentParentPath = fullPath !== fileName;
 
   const handleToggleExpanded = (): void => {
+    if (cardState.isSessionBusy) {
+      setBusyCollapseState({ key: cardKey, expanded: !expanded });
+      return;
+    }
     setCollapseState({ key: cardKey, expanded: !expanded });
   };
 
@@ -136,16 +146,16 @@ export const SessionPlanCard: React.FC<{
               )}
             />
             <Icon name="file-text" className="size-3.5 shrink-0 text-muted-foreground" />
-            <span className="truncate typography-meta font-medium text-foreground" dir="auto">
+            <span className="truncate typography-meta font-medium text-foreground" dir="auto" title={fullPath}>
               {fileName}
             </span>
-            {hasDifferentParentPath ? (
+            {parentDir ? (
               <span
-                className="hidden min-w-0 truncate font-mono typography-meta text-muted-foreground sm:inline"
+                className="hidden min-w-0 shrink-0 font-mono typography-meta text-muted-foreground sm:inline"
                 dir="ltr"
                 title={fullPath}
               >
-                {fullPath}
+                {parentDir}
               </span>
             ) : null}
             {cardState.planRevision > 0 ? (

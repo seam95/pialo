@@ -20,6 +20,7 @@ export interface LoadedPlanFileSnapshot {
 
 export interface UseSessionPlanFileInput {
   visible: boolean;
+  pauseRefresh?: boolean;
   runtimeKey: string;
   sessionId: string | null;
   targetDirectory: string | null;
@@ -38,6 +39,7 @@ export interface UseSessionPlanFileResult {
 
 export const useSessionPlanFile = ({
   visible,
+  pauseRefresh = false,
   runtimeKey,
   sessionId,
   targetDirectory,
@@ -70,7 +72,7 @@ export const useSessionPlanFile = ({
   }, [isDirty, runtimeKey, sessionId, targetDirectory, visible]);
 
   React.useEffect(() => {
-    if (!visible || !absolutePlanPath || !targetDirectory || !scopeKey) {
+    if (!visible || pauseRefresh || !absolutePlanPath || !targetDirectory || !scopeKey) {
       return;
     }
 
@@ -149,7 +151,7 @@ export const useSessionPlanFile = ({
     return () => {
       cancelled = true;
     };
-  }, [absolutePlanPath, files, loadFailedMessage, planHash, planRevision, reloadNonce, scopeKey, targetDirectory, visible]);
+  }, [absolutePlanPath, files, loadFailedMessage, pauseRefresh, planHash, planRevision, reloadNonce, scopeKey, targetDirectory, visible]);
 
   const retry = React.useCallback(() => {
     setReloadNonce((value) => value + 1);

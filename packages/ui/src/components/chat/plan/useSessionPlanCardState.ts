@@ -32,6 +32,7 @@ export interface SessionPlanCardDocument {
 
 export interface SessionPlanCardState {
   visible: boolean;
+  isSessionBusy: boolean;
   planPath: string | null;
   absolutePlanPath: string | null;
   targetDirectory: string | null;
@@ -67,7 +68,7 @@ export const useSessionPlanCardState = (
   const planPath = planState?.planPath ?? null;
   const targetDirectory = planState?.directory ?? directory ?? null;
   const pluginDisabledHidden = !agentPlanModeEnabled && runningReview === null;
-  const visible = Boolean(
+  const hasBoundPlan = Boolean(
     sessionId
     && planState
     && planPath
@@ -76,12 +77,28 @@ export const useSessionPlanCardState = (
     && !pluginDisabledHidden,
   );
 
-  const absolutePlanPath = visible && targetDirectory && planPath
+  const effectiveDir = planState?.directory ?? directory;
+  const sessionStatus = useSessionStatus(sessionId ?? '', effectiveDir);
+  const pendingPermissions = useScopedBlockingPermissions(sessionId, effectiveDir);
+  const pendingForms = useScopedBlockingForms(sessionId, effectiveDir);
+  const pendingQuestions = usePendingPiQuestions(sessionId);
+
+  const isSessionBusy = sessionStatus?.type === 'busy' || sessionStatus?.type === 'retry';
+  const hasPendingBlocking = pendingPermissions.length > 0 || pendingForms.length > 0 || pendingQuestions.length > 0;
+
+  const absolutePlanPath = hasBoundPlan && targetDirectory && planPath
     ? joinPlanPath(targetDirectory, planPath)
     : null;
-  const scopeKey = visible && sessionId && absolutePlanPath
+  const scopeKey = hasBoundPlan && sessionId && absolutePlanPath
     ? `${runtimeKey}\u0000${sessionId}\u0000${absolutePlanPath}`
     : '';
+
+  const [settledScopeKey, setSettledScopeKey] = React.useState('');
+  if (hasBoundPlan && !isSessionBusy && scopeKey && settledScopeKey !== scopeKey) {
+    setSettledScopeKey(scopeKey);
+  }
+  const hasSettledPlan = Boolean(scopeKey && (settledScopeKey === scopeKey || !isSessionBusy));
+  const visible = hasBoundPlan && (hasSettledPlan || runningReview !== null);
 
   const draftStorageKey = absolutePlanPath ? fileDraftKey(absolutePlanPath) : null;
   const isDirty = useFileDraftsStore((state) => (
@@ -90,6 +107,7 @@ export const useSessionPlanCardState = (
 
   const { snapshot: currentSnapshot, retry } = useSessionPlanFile({
     visible,
+    pauseRefresh: isSessionBusy && runningReview === null,
     runtimeKey,
     sessionId,
     targetDirectory,
@@ -100,15 +118,6 @@ export const useSessionPlanCardState = (
     isDirty,
     loadFailedMessage,
   });
-
-  const effectiveDir = planState?.directory ?? directory;
-  const sessionStatus = useSessionStatus(sessionId ?? '', effectiveDir);
-  const pendingPermissions = useScopedBlockingPermissions(sessionId, effectiveDir);
-  const pendingForms = useScopedBlockingForms(sessionId, effectiveDir);
-  const pendingQuestions = usePendingPiQuestions(sessionId);
-
-  const isSessionBusy = sessionStatus?.type === 'busy' || sessionStatus?.type === 'retry';
-  const hasPendingBlocking = pendingPermissions.length > 0 || pendingForms.length > 0 || pendingQuestions.length > 0;
 
   const gitDirectory = visible ? targetDirectory : null;
   const isGitRepoRaw = useIsGitRepo(gitDirectory);
@@ -149,6 +158,7 @@ export const useSessionPlanCardState = (
 
   return {
     visible,
+    isSessionBusy,
     planPath,
     absolutePlanPath,
     targetDirectory,
