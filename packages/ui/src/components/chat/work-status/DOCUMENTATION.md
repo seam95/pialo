@@ -671,10 +671,23 @@ animation frame.
 
 - Test/build/dev-server status and LSP diagnostics — a separate track.
 
-## 11 项单层摘要与明细弹窗
+## 11 项单层摘要与卡内原地展开
 
-工作状态卡（`WorkStatusFlatRows`、`WorkStatusDetailDialogs`）移除多层折叠组与原地展开子列表，采用 `WORK_STATUS_ITEM_IDS` 定义的 11 个同级单层摘要行（`project`、`branch`、`diff`、`context`、`cost`、`images`、`stats`、`plan`、`agents`、`jobs`、`pins`）。
+工作状态卡（`WorkStatusFlatRows`、`WorkStatusInlineDetails`）保留 `WORK_STATUS_ITEM_IDS` 定义的 11 个同级可排序摘要行（`project`、`branch`、`diff`、`context`、`cost`、`images`、`stats`、`plan`、`agents`、`jobs`、`pins`），并将原居中明细弹窗改为卡内原地展开。
 
-- **展示与点击路由**：`project` 只读无右箭头；`branch` 显示分支名及领先/落后提交数（`↑/↓`），与 `diff` 一并打开右侧更改（移动端通过 `useMobileAppActions` 打开更改页）；`context` 显示占用率与 `已用 / 上限`（占用 `>= 80%` 在行下方露出自动压缩余量与压缩按钮）并打开上下文概览；`agents` 在子智能体出现权限或提问阻塞时以警告色高亮图标与计数并打开右侧子智能体；`jobs` 打开右侧后台任务列表；移动端下无对应抽屉页签的 `context`、`agents`、`jobs` 保持只读且隐藏右箭头；`cost`、`images`、`stats`（含工具耗时、运行中实时已用时间与上一轮标识）、`plan`（识别项目文件路径可点击打开）、`pins`（支持取消固定与跳回消息并收起浮层/退出最大化）各自打开基于标准模态 `Dialog` 的明细弹窗（图片画廊复用 `ToolOutputDialog` 与 `ScrollableOverlay`）。
+- **展示与点击路由**：`project` 只读无箭头；`branch` 显示分支名及领先/落后提交数（`↑/↓`），与 `diff` 一并带 `arrow-right-s` 打开右侧更改（移动端通过 `useMobileAppActions` 打开更改页）；`context` 显示占用率与 `已用 / 上限`（占用 `>= 80%` 在行下方露出自动压缩余量与压缩按钮）并打开上下文概览；`agents` 在子智能体出现权限或提问阻塞时以警告色高亮图标与计数并打开右侧子智能体；`jobs` 打开右侧后台任务列表；移动端下无对应抽屉页签的 `context`、`agents`、`jobs` 保持只读且隐藏右箭头。`cost`、`images`、`stats`、`plan`、`pins` 行尾使用可旋转的 `arrow-down-s` 指示原地展开：
+  - `cost` 展开主会话、子智能体及逐项子智能体费用。
+  - `images` 默认收起并在切换会话时自动收起，展开后以 3 列（移动端 `sm:grid-cols-4`）限高滚动网格懒解码缩略图，点击单图打开 `ToolOutputDialog` 灯箱画廊，右键保留“跳回消息”。
+  - `stats` 收起态同时展示生成速率与耗时（例如 `~52 tok/s · 2m 27s`；生成中尚无已完成步骤时显示 `生成中 · 耗时`，无速率时退回耗时或缓存命中率）；若取到上一轮数据，行尾不拼前缀以免挤压 300px 窄栏，改在悬停提示与展开区首行标明“上一轮”。展开后展示速度、耗时、首字延迟、步骤数、Token 与缓存命中。
+  - `plan` 默认展开，最多先显示 5 条，超出时提供“再显示 N 项”/“收起”；收起后若存在进行中步骤，在行下方保留 1 行预览；加载失败时在展开区内提供重试，含项目文件路径的步骤可点击打开文件标签。
+  - `pins` 展开预览列表，点击文本跳回原消息，行尾图标按钮取消固定。
 - **按需请求与异常提醒**：`WorkStatusPanel` 仅在 `contentMounted` 为真时挂载 `WorkStatusMcpAlert` 订阅 `mcp.status`，并在服务处于 `failed` 或 `needs-auth` 时展示单/复数提醒条直达 MCP 设置；常规已连接 MCP 与 Skills 留在上下文页。`WorkStatusFlatRows` 按 `isVisible(...)` 跳过隐藏项的图片扫描、`session.todosGet` 与固定消息拉取。`WorkStatusSectionsDialog` 使用 `CSS.Translate` 与双传感器支持拖拽排序、上下移动按钮、`ArrowUp`/`ArrowDown` 键盘调序及一键恢复默认。
-- **状态清理**：旧版 `WorkStatusSessionSection`、`WorkStatusSectionList`、`WorkStatusImages`、`ContextRailUsage` 与 `workStatusExpandedSections` 已移除，并在 v43 迁移中清理旧存档字段；旧 9 项自定义排序与隐藏清单由 `migrateWorkStatusItemsV43` 无损展开至 11 项。
+- **状态清理**：旧版 `WorkStatusSessionSection`、`WorkStatusSectionList`、`WorkStatusImages`、`ContextRailUsage`、`WorkStatusDetailDialogs` 与持久化的 `workStatusExpandedSections` 已移除，并在 v43 迁移中清理旧存档字段；旧 9 项自定义排序与隐藏清单由 `migrateWorkStatusItemsV43` 无损展开至 11 项。当前原地展开状态为组件本地状态，避免重新引入持久化迁移负担。
+
+### Why 5 items expand inline while 5 route to the right panel
+
+之前全部改为居中模态框会打断用户对照聊天消息扫视费用、轮次统计、待办计划与固定消息的连贯性。改回原地展开并保持 `branch`、`diff`、`context`、`agents`、`jobs` 跳右侧面板，用 `arrow-down-s` 与 `arrow-right-s` 区分两种去向，既保留 11 行扁平排序能力，又避免把大面积 diff、上下文拆解与任务日志塞进 300px 窄栏。
+
+### Why collapsed turn stats omit the "Previous turn" prefix
+
+300px 卡片的可用行宽刚好容下标签、`~52 tok/s · 2m 27s` 与箭头；若在行尾再拼“上一轮”，会把速率或耗时挤出可视区域。现在行尾优先保留速率与耗时两个数字，把“上一轮”放进悬停提示和展开区首行。

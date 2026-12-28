@@ -60,12 +60,13 @@ import { WorkStatusTouchContext } from './touchContext';
 import { useSubagentCostRollup } from './useSubagentCostRollup';
 import { useSubagentRows } from './useSubagentRows';
 import {
-  WorkStatusCostDialog,
-  WorkStatusImagesDialog,
-  WorkStatusPinnedDialog,
-  WorkStatusPlanDialog,
-  WorkStatusStatsDialog,
-} from './WorkStatusDetailDialogs';
+  TodoStatusIcon,
+  WorkStatusCostDetail,
+  WorkStatusImagesDetail,
+  WorkStatusPinnedDetail,
+  WorkStatusPlanDetail,
+  WorkStatusStatsDetail,
+} from './WorkStatusInlineDetails';
 import { ContextRing, WorkStatusRow } from './WorkStatusPrimitives';
 
 type Props = {
@@ -120,6 +121,40 @@ const RowChevron: React.FC = () => (
   <Icon name="arrow-right-s" aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
 );
 
+const ExpandChevron: React.FC<{ expanded: boolean }> = ({ expanded }) => (
+  <Icon
+    name="arrow-down-s"
+    aria-hidden
+    className={cn(
+      'size-3.5 shrink-0 text-muted-foreground transition-transform duration-150 motion-reduce:transition-none',
+      expanded && 'rotate-180',
+    )}
+  />
+);
+
+type ExpandableItemId = 'cost' | 'stats' | 'plan' | 'pins';
+
+const INITIAL_EXPANDED = {
+  cost: false,
+  stats: false,
+  plan: true,
+  pins: false,
+} satisfies Record<ExpandableItemId, boolean>;
+
+const joinSummaryPieces = (pieces: readonly React.ReactNode[]): React.ReactNode => {
+  if (pieces.length === 0) return null;
+  return (
+    <span dir="auto" className="truncate">
+      {pieces.map((piece, index) => (
+        <React.Fragment key={index}>
+          {index > 0 ? ' · ' : null}
+          {piece}
+        </React.Fragment>
+      ))}
+    </span>
+  );
+};
+
 const useTreeIds = (sessionId: string, workingSessionIds: ReadonlySet<string>): ReadonlySet<string> => {
   const treeKey = useGlobalSessionsStore(React.useCallback((state) => (
     workingSessionIds.size === 0
@@ -150,8 +185,17 @@ export const WorkStatusFlatRows: React.FC<Props> = ({
   const piSettings = usePiSettingsStore((state) => state.settings);
   usePiSettingsLoad();
 
-  const [openDialog, setOpenDialog] = React.useState<'cost' | 'images' | 'stats' | 'plan' | 'pins' | null>(null);
+  const [expanded, setExpanded] = React.useState(INITIAL_EXPANDED);
+  const [imagesExpandedSession, setImagesExpandedSession] = React.useState<string | null>(null);
+  const [todosExpandedSession, setTodosExpandedSession] = React.useState<string | null>(null);
   const [compactingScope, setCompactingScope] = React.useState<string | null>(null);
+
+  const imagesExpanded = sessionId !== null && imagesExpandedSession === sessionId;
+  const showAllTodos = sessionId !== null && todosExpandedSession === sessionId;
+
+  const toggleExpanded = (id: ExpandableItemId) => {
+    setExpanded((current) => ({ ...current, [id]: !current[id] }));
+  };
 
   const isVisible = (id: WorkStatusItemId) => isWorkStatusItemVisible(hiddenItems, id);
 
@@ -480,58 +524,139 @@ export const WorkStatusFlatRows: React.FC<Props> = ({
         </div>
       );
     },
-    cost: () => cost !== null ? (
-      <WorkStatusRow
-        icon="sparkling-2"
-        label={t('chat.workStatus.item.cost')}
-        value={<><span>{formatCost(cost)}</span><RowChevron /></>}
-        onClick={() => setOpenDialog('cost')}
-      />
-    ) : null,
-    images: () => sessionId && sessionImages.length > 0 ? (
-      <WorkStatusRow
-        icon="image"
-        label={t('chat.workStatus.item.images')}
-        value={<><span>{sessionImages.length}</span><RowChevron /></>}
-        onClick={() => setOpenDialog('images')}
-      />
-    ) : null,
+    cost: () => {
+      if (cost === null) return null;
+      const isExpanded = expanded.cost;
+      return (
+        <>
+          <WorkStatusRow
+            icon="sparkling-2"
+            label={t('chat.workStatus.item.cost')}
+            value={<><span>{formatCost(cost)}</span><ExpandChevron expanded={isExpanded} /></>}
+            expanded={isExpanded}
+            onClick={() => toggleExpanded('cost')}
+          />
+          {isExpanded ? <WorkStatusCostDetail rollup={costRollup} touch={touch} /> : null}
+        </>
+      );
+    },
+    images: () => {
+      if (!sessionId || sessionImages.length === 0) return null;
+      return (
+        <>
+          <WorkStatusRow
+            icon="image"
+            label={t('chat.workStatus.item.images')}
+            value={<><span>{sessionImages.length}</span><ExpandChevron expanded={imagesExpanded} /></>}
+            expanded={imagesExpanded}
+            onClick={() => setImagesExpandedSession((current) => (current === sessionId ? null : sessionId))}
+          />
+          {imagesExpanded ? (
+            <WorkStatusImagesDetail
+              items={sessionImages}
+              sessionId={sessionId}
+              directory={directory}
+              touch={touch}
+              onLeave={leaveWorkStatus}
+            />
+          ) : null}
+        </>
+      );
+    },
     stats: () => {
       if (!sessionId || (!sessionBusy && !settledStats && lastReplyCacheHit === null)) return null;
-      const summary = sessionBusy
-        ? (activityStartedAt !== undefined ? <LiveElapsedSummary startedAt={activityStartedAt} /> : t('chat.workStatus.telemetry.generating'))
-        : (shownStats?.generationTokensPerSecond !== null && shownStats?.generationTokensPerSecond !== undefined
-          ? <span dir="ltr">{formatThroughputRate(shownStats.generationTokensPerSecond)}</span>
-          : elapsedMs !== null
-            ? <span dir="ltr">{formatTelemetryDuration(elapsedMs)}</span>
-            : lastReplyCacheHit !== null
-              ? `${lastReplyCacheHit.toFixed(1)}%`
-              : UNKNOWN_VALUE);
+      const isExpanded = expanded.stats;
+      let summary: React.ReactNode;
+      if (sessionBusy) {
+        const pieces: React.ReactNode[] = [];
+        const liveRate = liveTelemetry?.completed?.generationTokensPerSecond ?? null;
+        if (liveRate !== null) pieces.push(<span key="rate" dir="ltr">{formatThroughputRate(liveRate)}</span>);
+        else if (liveTelemetry?.completed === null || liveTelemetry === null) pieces.push(t('chat.workStatus.telemetry.generating'));
+        if (activityStartedAt !== undefined) pieces.push(<LiveElapsedSummary key="elapsed" startedAt={activityStartedAt} />);
+        summary = joinSummaryPieces(pieces);
+      } else {
+        const pieces: React.ReactNode[] = [];
+        if (shownStats?.generationTokensPerSecond !== null && shownStats?.generationTokensPerSecond !== undefined) {
+          pieces.push(<span key="rate" dir="ltr">{formatThroughputRate(shownStats.generationTokensPerSecond)}</span>);
+        }
+        if (elapsedMs !== null) {
+          pieces.push(<span key="elapsed" dir="ltr">{formatTelemetryDuration(elapsedMs)}</span>);
+        }
+        summary = pieces.length > 0
+          ? joinSummaryPieces(pieces)
+          : lastReplyCacheHit !== null
+            ? `${lastReplyCacheHit.toFixed(1)}%`
+            : UNKNOWN_VALUE;
+      }
       return (
-        <WorkStatusRow
-          icon="bar-chart-2"
-          label={t('chat.workStatus.item.stats')}
-          value={<>{summary}<RowChevron /></>}
-          onClick={() => setOpenDialog('stats')}
-        />
+        <>
+          <WorkStatusRow
+            icon="bar-chart-2"
+            label={t('chat.workStatus.item.stats')}
+            value={<>{summary}<ExpandChevron expanded={isExpanded} /></>}
+            expanded={isExpanded}
+            tooltip={!sessionBusy && settledStats?.previousTurn ? t('chat.workStatus.telemetry.previousTurn') : undefined}
+            onClick={() => toggleExpanded('stats')}
+          />
+          {isExpanded ? (
+            <WorkStatusStatsDetail
+              shown={shownStats}
+              elapsedMs={elapsedMs}
+              lastReplyCacheHit={lastReplyCacheHit}
+              previousTurn={Boolean(settledStats?.previousTurn)}
+              runningStartedAt={sessionBusy ? activityStartedAt : undefined}
+              touch={touch}
+            />
+          ) : null}
+        </>
       );
     },
     plan: () => {
       if (!todoScope || (todos.length === 0 && todoEntry.status !== 'error')) return null;
+      const isExpanded = expanded.plan;
+      const activeTodo = !isExpanded ? todos.find((todo) => todo.status === 'in_progress') ?? null : null;
       return (
-        <WorkStatusRow
-          icon="list-check-2"
-          label={t('chat.workStatus.item.plan')}
-          value={(
-            <>
-              <span className={cn(todoEntry.status === 'error' && 'text-[var(--status-error-text)]')}>
-                {todoEntry.status === 'error' ? t('chat.workStatus.tasks.loadFailed') : `${todoDone}/${todos.length}`}
-              </span>
-              <RowChevron />
-            </>
-          )}
-          onClick={() => setOpenDialog('plan')}
-        />
+        <>
+          <WorkStatusRow
+            icon="list-check-2"
+            label={t('chat.workStatus.item.plan')}
+            value={(
+              <>
+                <span className={cn(todoEntry.status === 'error' && 'text-[var(--status-error-text)]')}>
+                  {todoEntry.status === 'error' ? t('chat.workStatus.tasks.loadFailed') : `${todoDone}/${todos.length}`}
+                </span>
+                <ExpandChevron expanded={isExpanded} />
+              </>
+            )}
+            expanded={isExpanded}
+            onClick={() => toggleExpanded('plan')}
+          />
+          {!isExpanded && activeTodo ? (
+            <div data-work-status-plan-preview="">
+              <WorkStatusRow
+                leading={<TodoStatusIcon status={activeTodo.status} />}
+                label={activeTodo.activeForm}
+                labelDir="auto"
+                tooltip={activeTodo.content}
+                className={touch ? 'ps-7' : 'h-6 ps-5'}
+              />
+            </div>
+          ) : null}
+          {isExpanded ? (
+            <WorkStatusPlanDetail
+              scope={todoScope}
+              entry={todoEntry}
+              directory={directory}
+              showAll={showAllTodos}
+              onToggleShowAll={() => {
+                if (!sessionId) return;
+                setTodosExpandedSession((current) => (current === sessionId ? null : sessionId));
+              }}
+              touch={touch}
+              onLeave={leaveWorkStatus}
+            />
+          ) : null}
+        </>
       );
     },
     agents: () => {
@@ -576,14 +701,30 @@ export const WorkStatusFlatRows: React.FC<Props> = ({
         />
       );
     },
-    pins: () => pinned.length > 0 ? (
-      <WorkStatusRow
-        icon="pushpin"
-        label={t('chat.workStatus.item.pins')}
-        value={<><span>{pinned.length}</span><RowChevron /></>}
-        onClick={() => setOpenDialog('pins')}
-      />
-    ) : null,
+    pins: () => {
+      if (pinned.length === 0) return null;
+      const isExpanded = expanded.pins;
+      return (
+        <>
+          <WorkStatusRow
+            icon="pushpin"
+            label={t('chat.workStatus.item.pins')}
+            value={<><span>{pinned.length}</span><ExpandChevron expanded={isExpanded} /></>}
+            expanded={isExpanded}
+            onClick={() => toggleExpanded('pins')}
+          />
+          {isExpanded ? (
+            <WorkStatusPinnedDetail
+              sessionId={sessionId}
+              directory={directory}
+              pinned={pinned}
+              touch={touch}
+              onLeave={leaveWorkStatus}
+            />
+          ) : null}
+        </>
+      );
+    },
   } satisfies Record<WorkStatusItemId, () => React.ReactNode>;
 
   const renderedItems = itemOrder
@@ -606,53 +747,13 @@ export const WorkStatusFlatRows: React.FC<Props> = ({
   useReportWorkStatusPresence('flat', renderedItems.length > 0);
 
   return (
-    <>
-      <div className="flex flex-col" data-work-status-flat-rows="true">
-        {renderedItems}
-        {!sessionId ? (
-          <p className="px-2 py-2 typography-meta text-muted-foreground" data-work-status-empty-session="true">
-            {t('chat.workStatus.emptySessionHint')}
-          </p>
-        ) : null}
-      </div>
-
-      <WorkStatusCostDialog open={openDialog === 'cost'} onOpenChange={(open) => { if (!open) setOpenDialog(null); }} rollup={costRollup} />
-      <WorkStatusStatsDialog
-        open={openDialog === 'stats'}
-        onOpenChange={(open) => { if (!open) setOpenDialog(null); }}
-        shown={shownStats}
-        elapsedMs={elapsedMs}
-        lastReplyCacheHit={lastReplyCacheHit}
-        previousTurn={Boolean(settledStats?.previousTurn)}
-        runningStartedAt={sessionBusy ? activityStartedAt : undefined}
-      />
-      <WorkStatusPlanDialog
-        open={openDialog === 'plan'}
-        onOpenChange={(open) => { if (!open) setOpenDialog(null); }}
-        scope={todoScope}
-        entry={todoEntry}
-        directory={directory}
-        onLeave={leaveWorkStatus}
-      />
-      <WorkStatusPinnedDialog
-        open={openDialog === 'pins'}
-        onOpenChange={(open) => { if (!open) setOpenDialog(null); }}
-        sessionId={sessionId}
-        directory={directory}
-        pinned={pinned}
-        onLeave={leaveWorkStatus}
-      />
-      {sessionId ? (
-        <WorkStatusImagesDialog
-          open={openDialog === 'images'}
-          onOpenChange={(open) => { if (!open) setOpenDialog(null); }}
-          items={sessionImages}
-          sessionId={sessionId}
-          directory={directory}
-          touch={touch}
-          onLeave={leaveWorkStatus}
-        />
+    <div className="flex flex-col" data-work-status-flat-rows="true">
+      {renderedItems}
+      {!sessionId ? (
+        <p className="px-2 py-2 typography-meta text-muted-foreground" data-work-status-empty-session="true">
+          {t('chat.workStatus.emptySessionHint')}
+        </p>
       ) : null}
-    </>
+    </div>
   );
 };

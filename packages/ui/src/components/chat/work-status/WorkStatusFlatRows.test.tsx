@@ -63,7 +63,7 @@ const { piClient } = await import('@/lib/pi/client');
 const { WORK_STATUS_ITEM_IDS } = await import('./sections');
 const { WorkStatusFlatRows } = await import('./WorkStatusFlatRows');
 const { extractTodoFilePath } = await import('./todoFilePath');
-const { WorkStatusStatsDialog } = await import('./WorkStatusDetailDialogs');
+const { WorkStatusStatsDetail } = await import('./WorkStatusInlineDetails');
 const { WorkStatusSectionsDialog } = await import('./WorkStatusSectionsDialog');
 const { computeLastReplyCacheHit } = await import('./contextUsage');
 const { getLatestCompletedTurnStats } = await import('./telemetry');
@@ -79,7 +79,7 @@ const todoItem = (content: string, status: SessionTodoItem['status'], activeForm
   content, status, activeForm,
 });
 
-describe('WorkStatusFlatRows & detail dialogs', () => {
+describe('WorkStatusFlatRows & inline details', () => {
   let host: HTMLDivElement;
   let root: Root;
   let todoReads = 0;
@@ -163,13 +163,18 @@ describe('WorkStatusFlatRows & detail dialogs', () => {
     expect(extractTodoFilePath('Finalize copy review')).toBeNull();
   });
 
-  test('renders flat rows without nested collapsible headers and isolates todo errors from sibling rows', async () => {
+  test('expands plan inline by default, retries errors in place, folds beyond 5 steps, and previews active step when collapsed', async () => {
     todoResponses.push({ error: 'todo api offline' }, {
       snapshot: {
         revision: 2,
         todos: [
           todoItem('Fix src/main.ts crash', 'in_progress', 'Fixing src/main.ts crash'),
-          todoItem('Verify docs', 'completed', 'Verifying docs'),
+          todoItem('Step 2', 'pending', 'Running step 2'),
+          todoItem('Step 3', 'pending', 'Running step 3'),
+          todoItem('Step 4', 'pending', 'Running step 4'),
+          todoItem('Step 5', 'pending', 'Running step 5'),
+          todoItem('Step 6', 'pending', 'Running step 6'),
+          todoItem('Step 7', 'completed', 'Finished step 7'),
         ],
       },
     });
@@ -193,20 +198,40 @@ describe('WorkStatusFlatRows & detail dialogs', () => {
     });
     await act(async () => { await Promise.resolve(); });
 
-    expect(host.querySelectorAll('[aria-expanded]')).toHaveLength(0);
     expect(host.querySelector('[data-work-status-section="project"]')).not.toBeNull();
     expect(host.querySelector('[data-work-status-section="branch"]')?.textContent).toContain('↑2 ↓1');
-    expect(host.querySelector('[data-work-status-section="diff"]')).not.toBeNull();
-    expect(host.querySelector('[data-work-status-section="jobs"]')).not.toBeNull();
-    expect(host.querySelector('[data-work-status-section="plan"]')?.textContent).toContain('could not be loaded');
+    expect(host.querySelector('[data-work-status-section="branch"] [aria-expanded]')).toBeNull();
+    expect(host.querySelector('[data-work-status-section="diff"] [aria-expanded]')).toBeNull();
+    expect(host.querySelector('[data-work-status-section="jobs"] [aria-expanded]')).toBeNull();
+    expect(host.querySelector('[data-work-status-section="cost"] [aria-expanded="false"]')).not.toBeNull();
 
-    const planBtn = host.querySelector<HTMLButtonElement>('[data-work-status-section="plan"] button');
-    await act(async () => { planBtn?.click(); });
-    const retry = [...document.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.includes('Try again'));
+    const planToggle = host.querySelector<HTMLButtonElement>('[data-work-status-section="plan"] button[aria-expanded]');
+    expect(planToggle?.getAttribute('aria-expanded')).toBe('true');
+    expect(host.querySelector('[data-work-status-detail="plan"]')?.textContent).toContain('could not be loaded');
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+
+    const retry = [...host.querySelectorAll<HTMLButtonElement>('[data-work-status-detail="plan"] button')].find((b) => b.textContent?.includes('Try again'));
     expect(retry !== undefined).toBe(true);
     await act(async () => { retry?.click(); await Promise.resolve(); });
     expect(todoReads).toBe(2);
-    expect(document.body.textContent).toContain('Fixing src/main.ts crash');
+    expect(host.querySelector('[data-work-status-detail="plan"]')?.textContent).toContain('Fixing src/main.ts crash');
+    expect(host.querySelector('[data-work-status-detail="plan"]')?.textContent).not.toContain('Step 6');
+
+    const showMore = [...host.querySelectorAll<HTMLButtonElement>('[data-work-status-detail="plan"] button')].find((b) => b.textContent?.includes('Show 2 more'));
+    expect(showMore !== undefined).toBe(true);
+    await act(async () => { showMore?.click(); });
+    expect(host.querySelector('[data-work-status-detail="plan"]')?.textContent).toContain('Step 6');
+    expect(host.querySelector('[data-work-status-detail="plan"]')?.textContent).toContain('Show less');
+
+    const collapsePlanToggle = host.querySelector<HTMLButtonElement>('[data-work-status-section="plan"] button[aria-expanded]');
+    await act(async () => { collapsePlanToggle?.click(); });
+    expect(host.querySelector('[data-work-status-detail="plan"]')).toBeNull();
+    expect(host.querySelector('[data-work-status-plan-preview]')?.textContent).toContain('Fixing src/main.ts crash');
+
+    const costToggle = host.querySelector<HTMLButtonElement>('[data-work-status-section="cost"] button[aria-expanded]');
+    await act(async () => { costToggle?.click(); });
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(host.querySelector('[data-work-status-detail="cost"]')?.textContent).toContain('$0.42');
   });
 
   test('hiding jobs or emptying running shells hides only that row, and empty session shows hint', async () => {
@@ -221,10 +246,10 @@ describe('WorkStatusFlatRows & detail dialogs', () => {
     expect(host.querySelector('[data-work-status-section="project"]')).not.toBeNull();
   });
 
-  test('retains cache hit calculation, image collection, and stats dialog rendering', async () => {
+  test('shows both throughput and elapsed duration in collapsed stats row and expands inline details', async () => {
     const user: UserMessage = { id: 'u1', sessionID: SESSION_ID, role: 'user', time: { created: 1000 } };
     const a1: AssistantMessage = {
-      id: 'a1', sessionID: SESSION_ID, role: 'assistant', time: { created: 2000, firstToken: 2500, completed: 3500 },
+      id: 'a1', sessionID: SESSION_ID, role: 'assistant', time: { created: 2000, firstToken: 2500, completed: 4500 },
       agent: 'pi', providerID: 'anthropic', modelID: 'claude-sonnet-4', cost: 0.1,
       tokens: { input: 100, output: 100, reasoning: 0, cache: { read: 700, write: 0 } },
     };
@@ -237,15 +262,80 @@ describe('WorkStatusFlatRows & detail dialogs', () => {
     expect(collectSessionImages(messages, parts, DIR)).toHaveLength(1);
     const stats = getLatestCompletedTurnStats([{ info: user, parts: parts.u1 }, { info: a1, parts: [] }]);
 
+    await renderRows();
+    const childStore = getSyncChildStores().ensureChild(DIR, { bootstrap: false });
+    await act(async () => {
+      childStore.setState((state) => ({
+        ...state,
+        // SAFETY: minimal session summary fixture in child sync store.
+        session: [{ id: SESSION_ID, directory: DIR, title: 'Main', cost: 0.1 } as never],
+        sessionStatusReady: true,
+        session_status: { [SESSION_ID]: { type: 'idle' } },
+        message: { [SESSION_ID]: messages },
+        part: parts,
+      }));
+    });
+    await act(async () => { await Promise.resolve(); });
+
+    const statsSection = host.querySelector('[data-work-status-section="stats"]');
+    expect(statsSection?.textContent).toContain('~50 tok/s');
+    expect(statsSection?.textContent).toContain('·');
+    expect(statsSection?.textContent).toContain('3.5s');
+
+    const statsToggle = statsSection?.querySelector<HTMLButtonElement>('button[aria-expanded]');
+    await act(async () => { statsToggle?.click(); });
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(host.querySelector('[data-work-status-detail="stats"]')?.textContent).toContain('87.5%');
+
+    const imagesToggle = host.querySelector<HTMLButtonElement>('[data-work-status-section="images"] button[aria-expanded]');
+    await act(async () => { imagesToggle?.click(); });
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(host.querySelector('[data-work-status-detail="images"] button[aria-label="shot.png"]')).not.toBeNull();
+
     await act(async () => {
       root.render(
-        <I18nProvider>
-          <WorkStatusStatsDialog open onOpenChange={() => {}} shown={stats} elapsedMs={1500} lastReplyCacheHit={87.5} previousTurn />
-        </I18nProvider>,
+        <TooltipProvider>
+          <I18nProvider>
+            <WorkStatusStatsDetail shown={stats} elapsedMs={3500} lastReplyCacheHit={87.5} previousTurn />
+          </I18nProvider>
+        </TooltipProvider>,
       );
     });
-    expect(document.body.textContent).toContain('87.5%');
-    expect(document.body.textContent).toContain('Previous turn');
+    expect(host.querySelector('[data-work-status-detail="stats"]')?.textContent).toContain('87.5%');
+    expect(host.querySelector('[data-work-status-detail="stats"]')?.textContent).toContain('Previous turn');
+  });
+
+  test('shows generating summary while busy and expands pinned messages inline', async () => {
+    const user: UserMessage = { id: 'u-pin', sessionID: SESSION_ID, role: 'user', time: { created: 1000 } };
+    await renderRows();
+    const childStore = getSyncChildStores().ensureChild(DIR, { bootstrap: false });
+    await act(async () => {
+      childStore.setState((state) => ({
+        ...state,
+        // SAFETY: minimal session summary fixture with one pinned message.
+        session: [{
+          id: SESSION_ID,
+          directory: DIR,
+          title: 'Main',
+          cost: 0.1,
+          metadata: { pialo: { context_obligatory_messages: [{ id: 'u-pin', createdAt: 1000, role: 'user' }] } },
+        } as never],
+        sessionStatusReady: true,
+        session_status: { [SESSION_ID]: { type: 'busy' } },
+        message: { [SESSION_ID]: [user] },
+        part: {
+          'u-pin': [{ id: 'p-pin', sessionID: SESSION_ID, messageID: 'u-pin', type: 'text', text: 'Keep this constraint' }],
+        },
+      }));
+    });
+    await act(async () => { await Promise.resolve(); });
+
+    expect(host.querySelector('[data-work-status-section="stats"]')?.textContent).toContain('Generating');
+    const pinsToggle = host.querySelector<HTMLButtonElement>('[data-work-status-section="pins"] button[aria-expanded]');
+    expect(pinsToggle?.getAttribute('aria-expanded')).toBe('false');
+    await act(async () => { pinsToggle?.click(); });
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(host.querySelector('[data-work-status-detail="pins"]')?.textContent).toContain('Keep this constraint');
   });
 
   test('WorkStatusSectionsDialog supports button reorder and reset to default', async () => {
