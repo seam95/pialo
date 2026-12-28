@@ -63,6 +63,8 @@ test('bare element defaults keep zero specificity inside the shell layer', async
     expect(pialo).toContain(selector);
   }
   expect(/(^|\n)\s*(button|input|select|textarea|table|th|td|hr|fieldset|legend|summary)\s*[{,]/.test(css)).toBe(false);
+  expect(css).toContain(':where(button:not(.tr-button, .tr-option, .tr-segmented > button, .viz-carousel-step, .tr-chat-quote-capsule, [role="tab"]), input[type="button"]');
+  expect(css.includes(':where(button, ')).toBe(false);
 });
 
 test('carousel controls use neutral elevated surfaces and a custom RTL-aware select arrow', async () => {

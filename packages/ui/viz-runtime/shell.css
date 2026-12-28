@@ -597,7 +597,7 @@
     box-shadow: 0 1px 2px color-mix(in srgb, var(--foreground) 14%, transparent);
   }
 
-  :where(button, input[type="button"], input[type="submit"], input[type="reset"]) {
+  :where(button:not(.tr-button, .tr-option, .tr-segmented > button, .viz-carousel-step, .tr-chat-quote-capsule, [role="tab"]), input[type="button"], input[type="submit"], input[type="reset"]) {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -618,20 +618,20 @@
     cursor: pointer;
     transition: background-color 0.15s;
   }
-  :where(button, input[type="button"], input[type="submit"], input[type="reset"]):hover,
-  :where(button, input[type="button"], input[type="submit"], input[type="reset"]):focus-visible {
+  :where(button:not(.tr-button, .tr-option, .tr-segmented > button, .viz-carousel-step, .tr-chat-quote-capsule, [role="tab"]), input[type="button"], input[type="submit"], input[type="reset"]):hover,
+  :where(button:not(.tr-button, .tr-option, .tr-segmented > button, .viz-carousel-step, .tr-chat-quote-capsule, [role="tab"]), input[type="button"], input[type="submit"], input[type="reset"]):focus-visible {
     background-color: var(--tr-button-hover);
   }
-  :where(button, input[type="button"], input[type="submit"], input[type="reset"]):focus-visible {
+  :where(button:not(.tr-button, .tr-option, .tr-segmented > button, .viz-carousel-step, .tr-chat-quote-capsule, [role="tab"]), input[type="button"], input[type="submit"], input[type="reset"]):focus-visible {
     outline: 2px solid var(--primary, currentColor);
     outline-offset: 2px;
   }
-  :where(button, input[type="button"], input[type="submit"], input[type="reset"]):active {
+  :where(button:not(.tr-button, .tr-option, .tr-segmented > button, .viz-carousel-step, .tr-chat-quote-capsule, [role="tab"]), input[type="button"], input[type="submit"], input[type="reset"]):active {
     background-color: var(--tr-button-active);
     background-image: none;
     box-shadow: none;
   }
-  :where(button, input[type="button"], input[type="submit"], input[type="reset"]):disabled {
+  :where(button:not(.tr-button, .tr-option, .tr-segmented > button, .viz-carousel-step, .tr-chat-quote-capsule, [role="tab"]), input[type="button"], input[type="submit"], input[type="reset"]):disabled {
     opacity: 0.5;
     cursor: default;
     pointer-events: none;

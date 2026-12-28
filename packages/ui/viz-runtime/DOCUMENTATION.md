@@ -22,7 +22,7 @@
 - **`shell.css` 的组件规则全部在 `@layer pialo`；`@layer base` 只放 `:root` 回退变量。** 装配时主题样式先于壳样式进入同一个 `pialo` 层，回退必须留在更低的层，否则会覆盖注入的主题；独立导出没有注入主题，只靠这里的回退。
 - **轮播升级幂等。** 已带 `data-viz-carousel-ready` 的节点不再插入工具栏；切换变体只切 `hidden`，从不摘除节点，表单状态在变体之间存活。
 - **图标只替换精选子集。** 未知的 `data-lucide` 名字保持原占位节点不动；已是 SVG 的节点不重复替换。
-- **裸元素默认样式全部是 `:where()` 且位于 `pialo` 层。** 片段作者的 `<style>` 不在任何层，天然胜出；Tailwind 工具类在 `utilities` 层，同样胜出；同层的 `.tr-*`、标签页与轮播组件规则的特异性大于零，也胜出。把选择器改成 `button { }` 或移出层会反过来覆盖这些组件。
+- **裸元素默认样式全部是 `:where()` 且位于 `pialo` 层。** 片段作者的 `<style>` 不在任何层，天然胜出；Tailwind 工具类在 `utilities` 层，同样胜出。壳自带的按钮组件（`.tr-button`、`.tr-option`、`.tr-segmented > button`、`.viz-carousel-step`、`.tr-chat-quote-capsule` 与 `[role="tab"]`）显式排除在按钮裸规则之外，其他 `.tr-*` 规则的特异性也高于 `:where()`。只剩零特异性还不够：组件没有声明的属性（如 `.tr-option` 的 `height`、`white-space`）会被同层裸规则补上，所以壳组件必须留在排除列表里。
 - **表格包裹幂等且不替换 `table` 节点。** 只插入 `div.tr-table` 并把原来的 `table` 移进去，已有 `.tr-table` 祖先的表格跳过，挂载后插入的表格由 `MutationObserver` 补包。
 - **构建产物单文件。** 每个入口不产生 `chunk-*.js`，也不保留相对 `import`：`data:` `importmap` 无法解析相对路径。`vite.viz-assets.config.ts` 在 `generateBundle` 阶段直接报错。
 - **`<viz-chart>` 不要求片段自己 `import`。** 装配层与 `check-viz --export` 在片段出现 `<viz-chart>` 开标签时补上 `@pialo/viz/charts`，并在壳运行时之后注入预导入脚本；模块表里没有 charts 时不注入。
