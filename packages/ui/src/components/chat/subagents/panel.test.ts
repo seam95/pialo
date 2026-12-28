@@ -4,7 +4,6 @@ import { useUIStore } from '@/stores/useUIStore';
 import {
   buildPiSubagentTabDedupeKey,
   openPiSubagentTab,
-  openSubagentsPanel,
   parsePiSubagentTabDedupeKey,
   subagentModelLabel,
 } from './panel';
@@ -71,21 +70,19 @@ describe('subagentModelLabel', () => {
 });
 
 describe('openPiSubagentTab', () => {
-  test('opens one independent read-only chat tab per child', () => {
+  test('opens one independent read-only detail tab per child without inserting a summary tab', () => {
     openPiSubagentTab(DIRECTORY, { sessionId: 'ses-parent', childSessionId: 'child-1', label: 'Explore auth' });
     openPiSubagentTab(DIRECTORY, { sessionId: 'ses-parent', childSessionId: 'child-2', label: 'Write tests' });
 
     const tabs = tabsFor(DIRECTORY);
-    const details = tabs.filter((tab) => tab.dedupeKey.startsWith('pi-subagent:'));
-    expect(tabs[0]?.dedupeKey).toBe('subagents');
-    expect(details.map((tab) => tab.mode)).toEqual(['subagents', 'subagents']);
-    expect(details.map((tab) => tab.id)).toEqual([
+    expect(tabs.map((tab) => tab.mode)).toEqual(['subagents', 'subagents']);
+    expect(tabs.map((tab) => tab.id)).toEqual([
       `subagents:${buildPiSubagentTabDedupeKey('ses-parent', 'child-1')}`,
       `subagents:${buildPiSubagentTabDedupeKey('ses-parent', 'child-2')}`,
     ]);
-    expect(details.map((tab) => tab.label)).toEqual(['Explore auth', 'Write tests']);
-    expect(details.every((tab) => tab.readOnly)).toBe(true);
-    expect(activeTabIdFor(DIRECTORY)).toBe(details[1]?.id ?? null);
+    expect(tabs.map((tab) => tab.label)).toEqual(['Explore auth', 'Write tests']);
+    expect(tabs.every((tab) => tab.readOnly)).toBe(true);
+    expect(activeTabIdFor(DIRECTORY)).toBe(tabs[1]?.id ?? null);
   });
 
   test('opening the same child again activates its tab without adding a second one', () => {
@@ -96,7 +93,7 @@ describe('openPiSubagentTab', () => {
     openPiSubagentTab(DIRECTORY, { sessionId: 'ses-parent', childSessionId: 'child-1', label: 'Explore auth again' });
 
     const tabs = tabsFor(DIRECTORY);
-    expect(tabs).toHaveLength(3);
+    expect(tabs).toHaveLength(2);
     expect(activeTabIdFor(DIRECTORY)).toBe(firstId);
     expect(tabs.find((tab) => tab.id === firstId)?.label).toBe('Explore auth again');
   });
@@ -112,9 +109,8 @@ describe('openPiSubagentTab', () => {
     openPiSubagentTab(DIRECTORY, { sessionId: 'ses-parent', childSessionId: 'child-1', label: 'Explore auth' });
 
     const tabs = tabsFor(DIRECTORY);
-    expect(tabs).toHaveLength(3);
+    expect(tabs).toHaveLength(2);
     expect(tabs.map((tab) => tab.dedupeKey)).toEqual([
-      'subagents',
       'session:ses-child',
       buildPiSubagentTabDedupeKey('ses-parent', 'child-1'),
     ]);
@@ -126,15 +122,5 @@ describe('openPiSubagentTab', () => {
     openPiSubagentTab('', { sessionId: 'ses-parent', childSessionId: 'child-1' });
 
     expect(tabsFor(DIRECTORY)).toHaveLength(0);
-  });
-});
-
-describe('openSubagentsPanel', () => {
-  test('opens the subagents context panel tab', () => {
-    openSubagentsPanel(DIRECTORY);
-
-    const tabs = tabsFor(DIRECTORY);
-    expect(tabs.map((tab) => tab.mode)).toEqual(['subagents']);
-    expect(activeTabIdFor(DIRECTORY)).toBe(tabs[0]?.id ?? null);
   });
 });

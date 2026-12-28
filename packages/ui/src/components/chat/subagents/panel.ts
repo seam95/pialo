@@ -101,10 +101,3 @@ export const openSubagentSessionTab = (directory: string, options: OpenSubagentS
     ownerSessionId: parentSessionId,
   });
 };
-
-export const openSubagentsPanel = (directory: string, ownerSessionId?: string | null): void => {
-  useUIStore.getState().openContextPanelTab(directory, {
-    mode: 'subagents',
-    ownerSessionId: ownerSessionId ?? null,
-  });
-};

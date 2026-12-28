@@ -36,6 +36,8 @@ const { setSyncRefs } = await import('@/sync/sync-refs');
 const { keepFileDraft, useFileDraftsStore } = await import('@/lib/fileDrafts');
 const { useBtwStore } = await import('@/stores/useBtwStore');
 const { useFileSearchStore } = await import('@/stores/useFileSearchStore');
+const { usePiSubagentsStore } = await import('@/stores/usePiSubagentsStore');
+const { useBackgroundShellsStore } = await import('@/sync/background-shells');
 const { useUIStore } = await import('@/stores/useUIStore');
 const { useSessionUIStore } = await import('@/sync/session-ui-store');
 const { useGlobalSessionsStore } = await import('@/stores/useGlobalSessionsStore');
@@ -79,9 +81,11 @@ describe('ToolsHomeView, QuickOpenFileDialog & useGuardedTabClose', () => {
       contextPanelByDirectory: {},
       closedRightTabsByDirectory: {},
       recentFilesByDirectory: { [DIR]: ['/repo/tools-test/a.ts', '/repo/tools-test/b.ts'] },
-      toolsHomeSections: { tasks: true, recent: true },
-      toolsHomeCollapsedGroups: { tasks: false, recent: false },
+      toolsHomeSections: { subagents: true, tasks: true, recent: true },
+      toolsHomeCollapsedGroups: { subagents: false, tasks: false, recent: false },
     });
+    usePiSubagentsStore.setState({ bySession: {} });
+    useBackgroundShellsStore.setState({ byId: new Map(), ended: new Map() });
     useSessionUIStore.setState({ currentSessionId: 'ses_1' });
     // SAFETY: minimal session entity fixture for ToolsHomeView tests.
     useGlobalSessionsStore.setState({ entityById: new Map([['ses_1', { id: 'ses_1', directory: DIR, title: 'Main' } as never]]) });
@@ -251,6 +255,75 @@ describe('ToolsHomeView, QuickOpenFileDialog & useGuardedTabClose', () => {
       host.querySelector<HTMLButtonElement>('[data-close-btn="true"]')?.click();
     });
     expect(document.querySelector('[data-guarded-close-dialog="true"]')).not.toBeNull();
+  });
+
+  test('renders subagents and background tasks groups with View all controls', async () => {
+    const makeSubagent = (index: number, status: 'running' | 'completed') => ({
+      childSessionId: `child-${index}`,
+      executionId: `exec-${index}`,
+      name: `agent-${index}`,
+      role: 'Explore',
+      description: `Inspect step ${index}`,
+      status,
+      startedAt: 1000 + index,
+      background: true,
+      canResume: false,
+    });
+    usePiSubagentsStore.setState({
+      bySession: {
+        ses_1: {
+          subagents: [
+            makeSubagent(1, 'completed'),
+            makeSubagent(2, 'completed'),
+            makeSubagent(3, 'completed'),
+            makeSubagent(4, 'running'),
+          ],
+          resources: null,
+          loaded: true,
+          loading: false,
+          error: null,
+        },
+      },
+    });
+    useBackgroundShellsStore.setState({
+      byId: new Map([
+        ['sh_run', { id: 'sh_run', sessionID: 'ses_1', command: 'bun test', file: '/tmp/sh_run.log', background: true, source: 'background_command', startedAt: 10, directory: DIR }],
+      ]),
+      ended: new Map([
+        ['sh_1', { id: 'sh_1', sessionID: 'ses_1', command: 'echo 1', file: '/tmp/sh_1.log', background: true, status: 'exited', source: 'background_command', startedAt: 1, endedAt: 2, directory: DIR }],
+        ['sh_2', { id: 'sh_2', sessionID: 'ses_1', command: 'echo 2', file: '/tmp/sh_2.log', background: true, status: 'exited', source: 'background_command', startedAt: 3, endedAt: 4, directory: DIR }],
+        ['sh_3', { id: 'sh_3', sessionID: 'ses_1', command: 'echo 3', file: '/tmp/sh_3.log', background: true, status: 'exited', source: 'background_command', startedAt: 5, endedAt: 6, directory: DIR }],
+      ]),
+    });
+
+    await act(async () => {
+      root.render(
+        <SyncRuntimeContext.Provider value={syncRuntime}>
+          <I18nProvider>
+            <TooltipProvider>
+              <ToolsHomeView directoryKey={DIR} effectiveDirectory={DIR} visible openTabs={[]} tabLabels={new Map()} />
+            </TooltipProvider>
+          </I18nProvider>
+        </SyncRuntimeContext.Provider>,
+      );
+    });
+
+    expect(host.querySelector('[data-tools-home-count="subagents"]')?.textContent).toBe('4');
+    expect(host.querySelectorAll('[data-tools-home-group="subagents"] .space-y-0\\.5 > div')).toHaveLength(3);
+    expect(host.querySelector('[data-tools-home-count="tasks"]')?.textContent).toBe('4');
+    expect(host.querySelectorAll('[data-tools-home-group="tasks"] .space-y-0\\.5 > button')).toHaveLength(3);
+
+    const viewAllSubagents = host.querySelector<HTMLButtonElement>('[data-tools-home-view-all="subagents"]');
+    await act(async () => { viewAllSubagents?.click(); });
+    expect(host.querySelectorAll('[data-tools-home-group="subagents"] .space-y-0\\.5 > div')).toHaveLength(4);
+
+    const firstSubagentBtn = host.querySelector<HTMLButtonElement>('[data-tools-home-group="subagents"] .space-y-0\\.5 > div button');
+    await act(async () => { firstSubagentBtn?.click(); });
+    expect(useUIStore.getState().contextPanelByDirectory[DIR]?.tabs.some((tab) => tab.dedupeKey === 'pi-subagent:ses_1:child-4')).toBe(true);
+
+    const viewAllTasks = host.querySelector<HTMLButtonElement>('[data-tools-home-view-all="tasks"]');
+    await act(async () => { viewAllTasks?.click(); });
+    expect(useUIStore.getState().contextPanelByDirectory[DIR]?.tabs.some((tab) => tab.mode === 'tasks' && tab.dedupeKey === 'tasks')).toBe(true);
   });
 
   test('renders QuickOpenFileDialog and ToolsHomeView safely when recentFilesByDirectory has no entry for current directory', async () => {

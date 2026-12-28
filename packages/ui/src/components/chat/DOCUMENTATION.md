@@ -20,11 +20,12 @@ Pi host access.
   `deferred` hides it after `Review later` until a pending item outside the
   deferred snapshot appears; the snapshot is persisted per project on the
   server.
-- `SubagentsPanel` merges Pi subagents from `subagent.list` with the legacy
-  child-session rows. Pi rows read their transcript on demand and stop by
-  child session id. Pi work-status rows and `Agent` tool rows open a read-only
-  `chat` tab keyed `pi-subagent:` on web and desktop, while the phone keeps the transcript dialog and the panel stays the place that shows
-  the report and task.
+- `ToolsHomeView` merges Pi subagents from `subagent.list` with the legacy
+  child-session rows directly inside the right panel's tools home view. Pi rows
+  read their transcript on demand and stop by child session id. Pi work-status
+  rows and `Agent` tool rows open a read-only `subagents` tab keyed
+  `pi-subagent:` on web and desktop, while the phone keeps the transcript
+  dialog.
 
 - A column's composer and transcript follow the same shown session. Pinned
   columns keep navigation, selection, draft input and focus local; app-wide
@@ -326,7 +327,7 @@ step, because picking an option there may be followed by typing that answer.
 
 活动聊天列接管 `find_in_file`：焦点在文件编辑器、Diff 或其他查找表面时让渡。`useChatSearch` 按会话和目录隔离查询与游标，防抖 150 ms 调用单会话正文路由，上一条和下一条通过现有历史加载与消息滚动定位。消息滚到视野后，`scrollSearchMatch.ts` 会先滚内层可滚动容器：纵向始终居中，横向（宽表或未换行的代码块）仅在匹配片段被截断时移动并忽略 `overflow-x: hidden` 容器，避免把已经可见的列挤出视线。`ChatSearchBar` 在合成输入期间不处理 Enter。
 
-统一面板和归档页的子代理命中会发布实例隔离的聚焦请求。`SubagentsPanel` 消费请求，通过 `piClient` 读取目标窗口；重启后在线列表为空时仍可渲染历史窗口。目标被移除时显示过期提示。
+统一面板和归档页的子代理命中会发布实例隔离的聚焦请求，由子智能体详情视图消费并通过 `piClient` 读取目标窗口；重启后在线列表为空时仍可渲染历史窗口。目标被移除时显示过期提示。
 
 ## External transcripts
 

@@ -24,18 +24,37 @@ export type ToolsHomeTaskEntry = {
   kind: 'background_command' | 'shell' | 'image';
 };
 
+export type ToolsHomeSubagentEntry = {
+  key: string;
+  kind: 'pi' | 'session';
+  childSessionId: string;
+  title: string;
+  name?: string;
+  role?: string;
+  status?: 'queued' | 'running' | 'completed' | 'failed' | 'stopped' | 'interrupted';
+  running: boolean;
+  executionId?: string;
+  directory?: string;
+  label?: string | null;
+  error?: string;
+};
+
 export type ToolsHomeItem =
   | { kind: 'openTab'; key: string; id: string; label: string; targetPath?: string | null; mode: string }
   | { kind: 'tool'; key: string; tool: ToolsHomeToolEntry }
   | { kind: 'file'; key: string; path: string; label: string }
+  | { kind: 'subagent'; key: string; subagent: ToolsHomeSubagentEntry }
   | { kind: 'task'; key: string; task: ToolsHomeTaskEntry };
+
+export type ToolsHomeGroupId = 'openTabs' | 'tools' | 'files' | 'subagents' | 'tasks' | 'recent';
 
 export type ToolsHomeSections = {
   mode: 'empty' | 'search';
   groups: Array<{
-    id: 'openTabs' | 'tools' | 'files' | 'tasks' | 'recent';
+    id: ToolsHomeGroupId;
     items: ToolsHomeItem[];
     count: number;
+    hasMore?: boolean;
   }>;
   flatItems: ToolsHomeItem[];
 };
@@ -46,12 +65,17 @@ export type ToolsHomeInput = {
   tools: readonly ToolsHomeToolEntry[];
   files: readonly string[];
   recentFiles: readonly string[];
+  subagents?: readonly ToolsHomeSubagentEntry[];
   tasks: readonly ToolsHomeTaskEntry[];
+  showSubagents?: boolean;
   showTasks: boolean;
   showRecent: boolean;
-  collapsedGroups?: { tasks?: boolean; recent?: boolean };
+  collapsedGroups?: { subagents?: boolean; tasks?: boolean; recent?: boolean };
+  expandedSubagents?: boolean;
+  hasSubagentError?: boolean;
 };
 
+export const TOOLS_HOME_PREVIEW_LIMIT = 3;
 const MAX_RECENT_FILES = 5;
 const MAX_SEARCH_FILES = 20;
 
@@ -62,8 +86,14 @@ const matches = (needle: string, ...fields: Array<string | undefined | null>): b
   return fields.some((field) => field && field.toLowerCase().includes(needle));
 };
 
+const runningFirstTasks = (tasks: readonly ToolsHomeTaskEntry[]): ToolsHomeTaskEntry[] =>
+  [...tasks].sort((left, right) => Number(right.status === 'running') - Number(left.status === 'running'));
+
 export function buildToolsHomeSections(input: ToolsHomeInput): ToolsHomeSections {
   const needle = input.query.trim().toLowerCase();
+  const subagents = input.subagents ?? [];
+  const showSubagents = input.showSubagents !== false;
+  const sortedTasks = runningFirstTasks(input.tasks);
 
   if (!needle) {
     const groups: ToolsHomeSections['groups'] = [];
@@ -74,13 +104,29 @@ export function buildToolsHomeSections(input: ToolsHomeInput): ToolsHomeSections
     }));
     groups.push({ id: 'tools', items: toolItems, count: toolItems.length });
 
-    if (input.showTasks && input.tasks.length > 0) {
+    if (showSubagents && (subagents.length > 0 || input.hasSubagentError)) {
+      const collapsed = Boolean(input.collapsedGroups?.subagents);
+      const visible = collapsed
+        ? []
+        : input.expandedSubagents
+          ? subagents
+          : subagents.slice(0, TOOLS_HOME_PREVIEW_LIMIT);
+      groups.push({
+        id: 'subagents',
+        items: visible.map((subagent) => ({ kind: 'subagent', key: subagent.key, subagent })),
+        count: subagents.length,
+        hasMore: !collapsed && !input.expandedSubagents && subagents.length > TOOLS_HOME_PREVIEW_LIMIT,
+      });
+    }
+
+    if (input.showTasks && sortedTasks.length > 0) {
+      const collapsed = Boolean(input.collapsedGroups?.tasks);
+      const visible = collapsed ? [] : sortedTasks.slice(0, TOOLS_HOME_PREVIEW_LIMIT);
       groups.push({
         id: 'tasks',
-        items: input.collapsedGroups?.tasks
-          ? []
-          : input.tasks.map((task) => ({ kind: 'task', key: `task:${task.id}`, task })),
-        count: input.tasks.length,
+        items: visible.map((task) => ({ kind: 'task', key: `task:${task.id}`, task })),
+        count: sortedTasks.length,
+        hasMore: !collapsed && sortedTasks.length > TOOLS_HOME_PREVIEW_LIMIT,
       });
     }
 
@@ -130,7 +176,11 @@ export function buildToolsHomeSections(input: ToolsHomeInput): ToolsHomeSections
     .slice(0, MAX_SEARCH_FILES)
     .map((path) => ({ kind: 'file', key: `file:${path}`, path, label: fileName(path) }));
 
-  const taskItems: ToolsHomeItem[] = input.tasks
+  const subagentItems: ToolsHomeItem[] = subagents
+    .filter((subagent) => matches(needle, subagent.title, subagent.name, subagent.role, subagent.status, subagent.childSessionId, subagent.error))
+    .map((subagent) => ({ kind: 'subagent', key: subagent.key, subagent }));
+
+  const taskItems: ToolsHomeItem[] = sortedTasks
     .filter((task) => matches(needle, task.command, task.status, task.id))
     .map((task) => ({ kind: 'task', key: `task:${task.id}`, task }));
 
@@ -138,6 +188,7 @@ export function buildToolsHomeSections(input: ToolsHomeInput): ToolsHomeSections
   if (openTabItems.length > 0) groups.push({ id: 'openTabs', items: openTabItems, count: openTabItems.length });
   if (toolItems.length > 0) groups.push({ id: 'tools', items: toolItems, count: toolItems.length });
   if (fileItems.length > 0) groups.push({ id: 'files', items: fileItems, count: fileItems.length });
+  if (subagentItems.length > 0) groups.push({ id: 'subagents', items: subagentItems, count: subagentItems.length });
   if (taskItems.length > 0) groups.push({ id: 'tasks', items: taskItems, count: taskItems.length });
 
   return { mode: 'search', groups, flatItems: groups.flatMap((group) => group.items) };

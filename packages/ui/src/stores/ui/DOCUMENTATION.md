@@ -39,16 +39,11 @@ Neighbouring stores still own terminal state and the files view's open paths.
   directory-level surface keeps it; a remembered view that points at a
   directory-level tab is ignored, including views saved by builds before this
   rule. Otherwise it prefers the remembered session tab, then the panel's
-  default landing (the session's `/btw` or an open subagents summary), and
-  closes when nothing is left.
-- The subagents summary tab (`subagents`) is a regular tab: it can be closed,
-  dragged, evicted by the per-mode limit, and restored from the closed-tab
-  stack. Opening a subagent detail, restoring a detail tab, switching sessions,
-  sanitizing persisted state, and running v35 migration do not recreate a
-  closed summary tab. Closing the last detail falls back to the summary tab
-  when it is still open; closing the last `subagents` tab collapses the zone.
-  The subagents entry always opens or toggles the summary tab instead of
-  treating an open detail tab as the summary.
+  default landing (the session's `/btw`), and closes when nothing is left.
+- The standalone subagents summary tab (`subagents`) is gone. Persisted
+  `subagents` summary entries are stripped on sanitize and ignored by the
+  closed-tab restore stack; opening the `subagents` surface opens tools home,
+  where subagents and background tasks are grouped directly.
 - Version 35 moves old `chat` Pi details into `subagents` and restores their
   parent and runtime owner from the key. It also moves an old read-only
   `session:` child into `subagent-session:` only after loaded metadata confirms
@@ -75,4 +70,4 @@ and persistence behavior, so these modules only compose the original store.
 
 版本 43 迁移（`migrateWorkspaceV43`）在 `sanitizeContextPanelByDirectory` 之前执行，将旧 `zones.left` 与跨区 `terminal`/`file`/`diff` 标签归位到右侧统一标签栈或底部 `bottomTerminal`（保留旧终端 `targetDirectory` 与文件草稿），默认尺寸 `640`/`320` 升级至 `684`/`308` 并原样保留用户自定义尺寸，清理废弃 `contextZoneExpandedChatSizes` 与 `workStatusExpandedSections`，并将显式旧 9 项工作状态顺序无损展开为 11 项。
 
-新增 `closedRightTabsByDirectory`（每目录上限 20 条，排除 `home`/`terminal`/`btw:`/汇总页）支持 `restoreClosedRightTab` 按原索引恢复并跳过已打开同 ID 标签；新增 `recentFilesByDirectory`（最多 5 条）、`toolsHomeSections` 与 `toolsHomeCollapsedGroups`；`ContextPanelTab` 支持可选 `turnId` 字段以精确绑定轮次审查范围。
+新增 `closedRightTabsByDirectory`（每目录上限 20 条，排除 `home`/`terminal`/`btw:`/旧汇总页）支持 `restoreClosedRightTab` 按原索引恢复并跳过已打开同 ID 标签；新增 `recentFilesByDirectory`（最多 5 条）、`toolsHomeSections`（含 `subagents`/`tasks`/`recent`）与 `toolsHomeCollapsedGroups`；`ContextPanelTab` 支持可选 `turnId` 字段以精确绑定轮次审查范围。

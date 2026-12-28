@@ -8,9 +8,13 @@ screen. Rows come from one projection (`useSubagentList` over
 session's live and archived child sessions that are subagents, meaning they
 carry a `parentID` and no `kind: 'subsession'` (`isSubagentChildSession`). A
 subsession the agent started with `start_session` is a session of its own and
-stays out. The summary tab (`subagents`) is the list shell; every
-row opens its own detail tab in the same zone. The work-status rows and the
-tool-row subtask button open that same detail instead of a `chat` tab.
+stays out. There is no standalone summary tab or `SubagentsPanel`; tools home
+(`ToolsHomeView`) renders the session's subagents group directly with running
+rows first, pending request cards, retry on error, stop buttons, and an
+in-place "View all" toggle beyond 3 rows. Every row opens its own detail tab
+in the right panel. The work-status subagents summary row opens tools home,
+while individual work-status rows and the tool-row subtask button open the
+detail tab directly.
 
 A Pi record is never duplicated when the host marks it with
 `promotedSessionId`: the original history row stays and points at the writable
@@ -21,24 +25,20 @@ it is not stored as an empty success.
 
 Pi details use `subagent.transcript` projected by `projectSubagentTranscript`
 into the shared chat view. Archived children use the pinned read-only
-`ChatView`. Both detail kinds live in the `subagents` tab strip, and the
-summary body is mounted only while the summary tab is active.
+`ChatView`. Both detail kinds live in the `subagents` tab strip.
 
 ## Invariants
 
 - A row and the pane show the subagent's short `name` when the host reports one, and the retained worktree branch or path. The panel row, the detail header and the phone dialog show how long it has run right after the status (`PiSubagentStatusText`: `usePiSubagentDurationLabel` reads the client clock against `startedAt` while it runs and `durationMs` or `endedAt - startedAt` once it settles, and its one-second ticker redraws only that line), then the model and thinking level of its latest execution as `model · thinking` (`subagentModelLabel`: the model is named through its provider catalog and humanized from its id otherwise); the work-status row keeps the duration in its value column instead (`work-status/DOCUMENTATION.md`, *Subagent rows*). A row narrow enough to truncate drops the model before the status; a summary that carries neither shows neither. The stop button sends the execution id the row or pane is showing.
 - The detail reads only the child's own execution: the inherited fork prefix stays out of the transcript, target window and search.
 
-- The surface is `has-content`: its rail icon shows while the session has a
-  subagent record or one of its own detail tabs. A subsession alone does not
-  count as content. A saved summary shell alone is
-  not content. The work-status section's heading and every detail row open the
-  same surface, and the rail digit selects the summary tab.
-- The summary tab behaves like any other right-panel tab: it can be closed,
-  dragged, evicted by the per-mode limit, and restored from the closed-tab
-  stack. Opening a detail tab does not force a closed summary tab back open;
-  closing the last detail returns to the summary tab only when it is still
-  open.
+- The subagents list lives in tools home (`ToolsHomeView`) rather than a
+  standalone summary tab. Tools home hides the `subagents` group when the
+  session has neither subagent records nor a load error (or when the user
+  toggles it off from the `···` menu). The work-status section's summary row
+  opens tools home, and every detail row opens its own `subagents` detail tab.
+- The `subagents` tab strip holds detail tabs only; persisted legacy summary
+  shells are dropped on load.
 - A subagent with a permission request or a question starts open, with the
   request cards above its tile, so the answer takes one click. The summary
   repeats those cards for each child that is waiting, so the panel can answer
@@ -98,13 +98,13 @@ summary body is mounted only while the summary tab is active.
 
 ## Decisions
 
-### Why the summary tab is closable and not fixed
+### Why subagents live inside tools home instead of a dedicated summary tab
 
-The summary tab used to be locked first in its own dedicated zone so the only
-list entry could not disappear. Now all right-panel tools share one tab strip
-with a `+` tools home launcher and work-status entry points, so the user can
-reopen the summary tab at any time and a permanently unclosable tab only gets
-in the way.
+The dedicated summary tab duplicated the tools launcher and left an extra tab
+to open and close alongside detail tabs. Placing the subagents group directly
+under tools home next to background tasks lets the user scan active work,
+handle pending approvals, stop running children, or jump into a detail tab
+from one screen without managing a separate list tab.
 
 ### Why the record's buttons stay enabled while a request is in flight
 
@@ -135,10 +135,8 @@ than the main session store, so a `chat` tab keyed `session:<id>` would fail
 with `Unknown session`. The tab therefore carries its own `pi-subagent:` key,
 and `ContextSurfacePanes` renders `PiSubagentChatPane` for it, which reads
 `subagent.transcript` directly and keeps live updates streaming while the
-child runs. The `subagents` panel stays as the one place that lists every
-subagent with its report and task, because a tab strip cannot show the
-parent-level rollup and would leave the work-status section without a summary
-entry point.
+child runs. Tools home remains the single list view for every subagent of the
+session.
 
 ## 子代理 transcript 中的可视化
 

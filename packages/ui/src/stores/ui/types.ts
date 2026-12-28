@@ -83,6 +83,7 @@ export type ClosedRightTabEntry = {
 };
 
 export type ToolsHomeSectionsState = {
+  subagents: boolean;
   tasks: boolean;
   recent: boolean;
 };
@@ -310,8 +311,8 @@ export interface UIStore {
   toggleRightToolsPanel: (directory: string) => void;
   toggleBottomTerminal: (directory: string, options?: { targetDirectory?: string | null; open?: boolean }) => void;
   restoreClosedRightTab: (directory: string) => ContextPanelTab | null;
-  setToolsHomeSectionEnabled: (section: 'tasks' | 'recent', enabled: boolean) => void;
-  toggleToolsHomeGroupCollapsed: (group: 'tasks' | 'recent') => void;
+  setToolsHomeSectionEnabled: (section: keyof ToolsHomeSectionsState, enabled: boolean) => void;
+  toggleToolsHomeGroupCollapsed: (group: keyof ToolsHomeSectionsState) => void;
   switchContextPanelOwner: (input: {
     from: { directory: string; ownerKey: string } | null;
     to: { directory: string; ownerKey: string; ownerSessionId: string | null };

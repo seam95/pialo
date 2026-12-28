@@ -10,7 +10,6 @@ import type { ContextZone, ContextZonePlacement } from '@/lib/workspace/zones';
 import {
   buildContextPanelOwnerKey,
   filterContextPanelTabsForOwner,
-  isContextPanelSummaryTab,
   parseBtwTabDedupeKey,
   parseSessionTabDedupeKey,
 } from './contextTabs';
@@ -74,7 +73,7 @@ export const pickContextPanelDefaultSessionTab = (
       .filter((tab) => tab.mode === 'chat' && parseBtwTabDedupeKey(tab.dedupeKey) !== null)
       .reduce<ContextPanelTab | null>((best, tab) => (!best || tab.touchedAt >= best.touchedAt ? tab : best), null);
   }
-  return tabs.find((tab) => tab.mode === 'subagents' && isContextPanelSummaryTab(tab)) ?? null;
+  return null;
 };
 
 const isSessionTab = (tab: ContextPanelTab | null): boolean => tab !== null

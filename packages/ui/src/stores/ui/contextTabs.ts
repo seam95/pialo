@@ -61,8 +61,6 @@ const CONTEXT_BTW_TAB_PREFIX = 'btw:';
 const CONTEXT_PI_SUBAGENT_TAB_PREFIX = 'pi-subagent:';
 const CONTEXT_SUBAGENT_SESSION_TAB_PREFIX = 'subagent-session:';
 
-export const CONTEXT_SUBAGENTS_SUMMARY_KEY = 'subagents';
-
 export const normalizeContextPanelDirectoryKey = (value: string): string => normalizeDirectoryPath(value);
 
 const decodeTabSegment = (value: string): string | null => {
@@ -141,9 +139,6 @@ export const contextTabOwnerSessionId = (tab: {
   ownerSessionId: string | null;
 }): string | null => tab.ownerSessionId ?? contextTabKeyOwnerSessionId(tab.dedupeKey);
 
-export const isContextPanelSummaryTab = (tab: { mode: ContextPanelMode; dedupeKey: string }): boolean =>
-  tab.mode === 'subagents' && tab.dedupeKey === CONTEXT_SUBAGENTS_SUMMARY_KEY;
-
 export const isToolsHomeTab = (tab: { mode: ContextPanelMode }): boolean => tab.mode === 'home';
 
 export const isRestorableRightTab = (tab: {
@@ -152,6 +147,7 @@ export const isRestorableRightTab = (tab: {
 }): boolean =>
   tab.mode !== 'home'
   && tab.mode !== 'terminal'
+  && !(tab.mode === 'subagents' && tab.dedupeKey === 'subagents')
   && parseBtwTabDedupeKey(tab.dedupeKey) === null;
 
 export const isContextTabVisibleToSession = (
@@ -371,6 +367,9 @@ export const sanitizeContextPanelTabs = (tabs: unknown): ContextPanelTab[] => {
       targetPath,
       candidate.dedupeKey,
     );
+    if (candidate.mode === 'subagents' && dedupeKey === 'subagents') {
+      continue;
+    }
     const id = buildContextPanelTabID(candidate.mode, dedupeKey);
     if (!id || seen.has(id)) {
       continue;

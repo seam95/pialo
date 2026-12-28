@@ -16,34 +16,34 @@ describe('right tools surface registry', () => {
     expect(terminal?.target).toBe('bottom-terminal');
   });
 
-  test('hides side chat and subagents when the session has no messages or subagents', () => {
+  test('omits subagents always and hides tasks and empty side chat in empty tools home', () => {
     expect(visibleToolsHomeSurfaces([], {}).map((s) => s.id)).toEqual([
       'diff',
       'editor',
       'context',
-      'tasks',
       'plugins',
     ]);
   });
 
-  test('shows side chat and subagents when content exists or tabs are open', () => {
-    expect(visibleToolsHomeSurfaces([], { chat: true, subagents: true }).map((s) => s.id)).toEqual([
+  test('shows side chat when content exists and includes tasks only for search', () => {
+    expect(visibleToolsHomeSurfaces([], { chat: true }).map((s) => s.id)).toEqual([
       'diff',
       'editor',
       'context',
       'chat',
-      'subagents',
-      'tasks',
       'plugins',
     ]);
 
     expect(visibleToolsHomeSurfaces([
-      { mode: 'subagents', dedupeKey: 'subagents' },
-    ], {}).map((s) => s.id)).not.toContain('subagents');
-
-    expect(visibleToolsHomeSurfaces([
       { mode: 'chat', dedupeKey: 'btw:parent' },
       { mode: 'subagents', dedupeKey: 'pi-subagent:parent:child' },
-    ], {}).map((s) => s.id)).toContain('subagents');
+    ], {}, { includeSearchOnly: true }).map((s) => s.id)).toEqual([
+      'diff',
+      'editor',
+      'context',
+      'chat',
+      'tasks',
+      'plugins',
+    ]);
   });
 });

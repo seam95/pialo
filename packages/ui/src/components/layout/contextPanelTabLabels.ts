@@ -1,7 +1,7 @@
 import { useI18n } from '@/lib/i18n';
 import { CONTEXT_SURFACES } from '@/lib/surfaces/registry';
 import type { ContextPanelMode } from '@/stores/useUIStore';
-import { isContextPanelSummaryTab, parseSubagentSessionTabDedupeKey } from '@/stores/ui/contextTabs';
+import { parseSubagentSessionTabDedupeKey } from '@/stores/ui/contextTabs';
 import {
   getSessionIDFromDedupeKey,
   piSubagentTabLabel,
@@ -40,10 +40,6 @@ export const getTabLabel = (
   t: TranslateFn
 ): string => {
   if (tab.mode === 'chat' || tab.mode === 'subagents') {
-    if (tab.mode === 'subagents' && isContextPanelSummaryTab({ mode: 'subagents', dedupeKey: tab.dedupeKey ?? '' })) {
-      return tab.label || t('contextPanel.mode.subagents');
-    }
-
     const piLabel = piSubagentTabLabel(tab, piSubagentMetaByKey, t('chat.workStatus.subagent.untitled'));
     if (piLabel !== null) {
       return piLabel;

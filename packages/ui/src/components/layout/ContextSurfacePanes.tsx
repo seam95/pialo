@@ -9,7 +9,7 @@ import { ChatView } from '@/components/views/ChatView';
 import { Icon } from '@/components/icon/Icon';
 import { useEffectiveDirectory } from '@/hooks/useEffectiveDirectory';
 import { useContextPanelSessionScope } from '@/hooks/useContextPanelSession';
-import { filterContextPanelTabsForOwner, isContextPanelSummaryTab, parseBtwTabDedupeKey, parseSubagentSessionTabDedupeKey } from '@/stores/ui/contextTabs';
+import { filterContextPanelTabsForOwner, parseBtwTabDedupeKey, parseSubagentSessionTabDedupeKey } from '@/stores/ui/contextTabs';
 import { useI18n } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import { subscribePialoEvents } from '@/lib/pialoEvents';
@@ -131,9 +131,7 @@ export const ContextSurfacePanes: React.FC = () => {
     if (directoryKey) closeContextFile(directoryKey, filePath);
   }, [closeContextFile, directoryKey]);
 
-  const subagentsActiveTab = rightOpen
-    && rightActiveTab?.mode === 'subagents'
-    && !isContextPanelSummaryTab(rightActiveTab)
+  const subagentsActiveTab = rightOpen && rightActiveTab?.mode === 'subagents'
     ? rightActiveTab
     : null;
   const subagentsPiRef = subagentsActiveTab ? parsePiSubagentTabDedupeKey(subagentsActiveTab.dedupeKey) : null;

@@ -30,14 +30,16 @@ body, rail and digit shortcuts all resolve the same visible set
 panel view and restores the new one before paint, so another session's tabs
 never render or take focus.
 
-The subagents strip can keep a summary tab (`subagents`) alongside detail tabs,
-and it closes, drags, and evicts like any other tab. Opening a detail tab does
-not re-insert a closed summary tab; opening the subagents surface brings it
-back. The summary body lists the session's subagents, and every row opens a
-detail tab in the same zone. A pi detail renders `PiSubagentChatPane`, an
-archived read-only child renders the pinned `ChatView`. `/btw` renders
-`BtwTabView`, which mounts its own composer for the empty draft and returns to
-the fixed session view once the fork exists.
+The subagents tab strip holds only detail tabs; there is no standalone
+summary tab anymore. The tools home view lists the session's subagents and
+background tasks directly beneath the tool entries (running first, up to 3
+rows each with "View all" expanding subagents in place and opening the full
+tasks tab for background tasks), keeps pending permission/form cards and retry
+above the subagent rows, and opens each row's detail tab in the right panel.
+A pi detail renders `PiSubagentChatPane`, an archived read-only child renders
+the pinned `ChatView`. `/btw` renders `BtwTabView`, which mounts its own
+composer for the empty draft and returns to the fixed session view once the
+fork exists.
 
 ## Context inspector
 

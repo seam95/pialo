@@ -8,6 +8,7 @@ import {
   buildBtwTabDedupeKey,
   buildPiSubagentTabDedupeKey,
   buildSessionTabDedupeKey,
+  sanitizeContextPanelTabs,
 } from './ui/contextTabs';
 import { getRuntimeKey } from '@/lib/runtime-switch';
 import { getZoneView } from '@/lib/workspace/zones';
@@ -990,14 +991,14 @@ describe('useUIStore session-scoped context tabs', () => {
     useSessionUIStore.setState({ currentSessionId: null });
   });
 
-  test('the subagents entry activates the summary page while a detail is open', () => {
+  test('the subagents entry opens tools home instead of creating a standalone summary tab', () => {
     switchTo('A');
-    useUIStore.getState().openContextSurface(directory, 'subagents');
     openPiDetail('A', 'child-1');
 
     useUIStore.getState().openContextSurface(directory, 'subagents');
 
-    expect(resolveVisibleZoneActiveTab(panel(), placement(), 'right', 'A')?.dedupeKey).toBe('subagents');
+    expect(resolveVisibleZoneActiveTab(panel(), placement(), 'right', 'A')?.mode).toBe('home');
+    expect(panel().tabs.some((tab) => tab.id === 'subagents')).toBe(false);
   });
 
   test('a directory-level file panel stays visible across sessions', () => {
@@ -1012,62 +1013,41 @@ describe('useUIStore session-scoped context tabs', () => {
     expect(visibleTabs('B').some((tab) => tab.mode === 'chat')).toBe(false);
   });
 
-  test('the subagents summary page can be closed, reordered, evicted, and reopened without being forced back', () => {
+  test('legacy subagents summary tabs are stripped by sanitizeContextPanelTabs', () => {
     switchTo('A');
-    useUIStore.getState().openContextSurface(directory, 'subagents');
-    const summary = panel().tabs.find((tab) => tab.mode === 'subagents' && tab.dedupeKey === 'subagents');
-    expect(summary).toBeDefined();
+    useUIStore.setState((state) => ({
+      contextPanelByDirectory: {
+        ...state.contextPanelByDirectory,
+        [directory]: {
+          isOpen: true,
+          expanded: false,
+          activeTabId: 'subagents',
+          lastActiveRightTabId: null,
+          bottomTerminal: { isOpen: false, expanded: false, targetDirectory: null },
+          zones: { left: { isOpen: false, expanded: false, activeTabId: null }, bottom: { isOpen: false, expanded: false, activeTabId: null } },
+          ownerViews: {},
+          touchedAt: Date.now(),
+          tabs: [
+            { id: 'subagents', mode: 'subagents', dedupeKey: 'subagents', targetPath: null, targetDirectory: null, label: null, sessionTitleFallback: null, readOnly: false, stagedDiff: false, diffScope: null, turnId: null, preview: false, ownerSessionId: 'A', ownerKey: contextPanelSessionScope(getRuntimeKey(), 'A').ownerKey, touchedAt: Date.now() },
+            { id: `subagents:${buildPiSubagentTabDedupeKey('A', 'child-1')}`, mode: 'subagents', dedupeKey: buildPiSubagentTabDedupeKey('A', 'child-1'), targetPath: null, targetDirectory: null, label: 'Child 1', sessionTitleFallback: null, readOnly: true, stagedDiff: false, diffScope: null, turnId: null, preview: false, ownerSessionId: 'A', ownerKey: contextPanelSessionScope(getRuntimeKey(), 'A').ownerKey, touchedAt: Date.now() },
+          ],
+        },
+      },
+    }));
 
-    openPiDetail('A', 'child-1');
-    openPiDetail('A', 'child-2');
-    const detailIds = panel().tabs
-      .filter((tab) => tab.mode === 'subagents' && tab.dedupeKey !== 'subagents')
-      .map((tab) => tab.id);
-
-    useUIStore.getState().reorderContextPanelTabs(directory, detailIds[0], summary!.id);
-    expect(panel().tabs[0]?.id).toBe(detailIds[0]);
-
-    useUIStore.getState().closeContextPanelTab(directory, summary!.id);
-    expect(panel().tabs.some((tab) => tab.id === summary!.id)).toBe(false);
-    expect(panel().activeTabId).toBe(detailIds[1]);
-
-    // Opening the subagents entry while only details remain reopens the summary tab instead of collapsing the panel.
-    useUIStore.getState().openContextSurface(directory, 'subagents');
-    expect(panel().isOpen).toBe(true);
-    expect(resolveVisibleZoneActiveTab(panel(), placement(), 'right', 'A')?.dedupeKey).toBe('subagents');
-
-    // Closing the summary tab with no other details collapses the right panel, and restore brings it back.
-    useUIStore.getState().closeContextPanelTabs(directory, [summary!.id, ...detailIds]);
-    expect(panel().tabs).toEqual([]);
-    expect(panel().isOpen).toBe(false);
-
-    // Closed stack is LIFO over the close request order [summary, child-1, child-2].
-    expect(useUIStore.getState().restoreClosedRightTab(directory)?.id).toBe(detailIds[1]);
-    expect(useUIStore.getState().restoreClosedRightTab(directory)?.id).toBe(detailIds[0]);
-    const restoredSummary = useUIStore.getState().restoreClosedRightTab(directory);
-    expect(restoredSummary?.id).toBe(summary!.id);
-    expect(panel().isOpen).toBe(true);
-
-    // An old summary tab can be evicted when subagents tabs exceed the per-mode limit.
-    for (let index = 0; index < 14; index += 1) {
-      openPiDetail('A', `child-extra-${index}`);
-    }
-    expect(panel().tabs.some((tab) => tab.id === summary!.id)).toBe(false);
-    expect(panel().tabs.length).toBeLessThanOrEqual(12);
+    const sanitized = sanitizeContextPanelTabs(panel().tabs);
+    expect(sanitized.map((tab) => tab.dedupeKey)).toEqual([buildPiSubagentTabDedupeKey('A', 'child-1')]);
   });
 
-  test('closing the last detail returns to the summary tab when it is still open', () => {
+  test('closing the last detail tab collapses the right panel cleanly', () => {
     switchTo('A');
-    useUIStore.getState().openContextSurface(directory, 'subagents');
-    const summaryId = panel().tabs.find((tab) => tab.mode === 'subagents' && tab.dedupeKey === 'subagents')?.id;
-    expect(summaryId).toBeDefined();
     openPiDetail('A', 'child-1');
     const detailId = panel().activeTabId!;
 
     useUIStore.getState().closeContextPanelTab(directory, detailId);
 
-    expect(panel().isOpen).toBe(true);
-    expect(panel().activeTabId).toBe(summaryId);
+    expect(panel().isOpen).toBe(false);
+    expect(panel().tabs).toEqual([]);
   });
 });
 

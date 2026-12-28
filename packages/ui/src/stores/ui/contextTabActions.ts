@@ -16,7 +16,6 @@ import {
   CLOSED_RIGHT_TABS_MAX,
   CONTEXT_HOME_TAB_KEY,
   CONTEXT_PANEL_MAX_TABS,
-  CONTEXT_SUBAGENTS_SUMMARY_KEY,
   contextTabKeyOwnerSessionId,
   filterContextPanelTabsForOwner,
   isContextTabVisibleToSession,
@@ -27,7 +26,6 @@ import {
 import { contextPanelOwnerSessionScope } from './contextPanelSession';
 import {
   pickContextPanelChatTab,
-  pickContextPanelDefaultSessionTab,
 } from '@/stores/ui/contextPanelSession';
 import { useBtwStore } from '@/stores/useBtwStore';
 import {
@@ -279,7 +277,7 @@ export const createContextTabActions: UIStoreSlice<
       state.toggleBottomTerminal(normalizedDirectory);
       return;
     }
-    if (mode === 'home') {
+    if (mode === 'home' || mode === 'subagents') {
       state.openToolsHome(normalizedDirectory);
       return;
     }
@@ -294,28 +292,17 @@ export const createContextTabActions: UIStoreSlice<
     const zoneView = panelState ? getZoneView(panelState, zone) : null;
     const activeTabId = resolveZoneActiveTabId(tabs, placement, zone, zoneView?.activeTabId ?? null);
     const activeTab = tabs.find((tab) => tab.id === activeTabId) ?? null;
-    if (mode === 'chat' || mode === 'subagents') {
-      const defaultTab = mode === 'chat'
-        ? pickContextPanelChatTab(tabs)
-        : pickContextPanelDefaultSessionTab(tabs, 'subagents');
+    if (mode === 'chat') {
+      const defaultTab = pickContextPanelChatTab(tabs);
       if (zoneView?.isOpen && activeTab && defaultTab && activeTab.id === defaultTab.id) {
         state.closeContextZone(normalizedDirectory, zone);
-        return;
-      }
-      if (mode === 'subagents') {
-        state.openContextPanelTab(normalizedDirectory, {
-          mode: 'subagents',
-          dedupeKey: defaultTab?.dedupeKey ?? CONTEXT_SUBAGENTS_SUMMARY_KEY,
-          ownerSessionId,
-          ownerKey: ownerScope.ownerKey,
-        });
         return;
       }
       if (defaultTab) {
         state.setActiveContextPanelTab(normalizedDirectory, defaultTab.id);
         return;
       }
-      if (mode === 'chat' && ownerSessionId) {
+      if (ownerSessionId) {
         state.openContextPanelTab(normalizedDirectory, {
           mode: 'chat',
           dedupeKey: buildBtwTabDedupeKey(ownerSessionId),

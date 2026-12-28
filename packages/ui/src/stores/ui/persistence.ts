@@ -268,6 +268,19 @@ const uiStorePersistOptions = {
       );
     }
 
+    const toolsHomeSectionsSchema = z.object({
+      subagents: z.boolean().catch(true),
+      tasks: z.boolean().catch(true),
+      recent: z.boolean().catch(true),
+    }).catch({ subagents: true, tasks: true, recent: true });
+    const toolsHomeCollapsedSchema = z.object({
+      subagents: z.boolean().catch(false),
+      tasks: z.boolean().catch(false),
+      recent: z.boolean().catch(false),
+    }).catch({ subagents: false, tasks: false, recent: false });
+    state.toolsHomeSections = toolsHomeSectionsSchema.parse(state.toolsHomeSections);
+    state.toolsHomeCollapsedGroups = toolsHomeCollapsedSchema.parse(state.toolsHomeCollapsedGroups);
+
     return state;
   },
   partialize: (state) => ({

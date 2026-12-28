@@ -120,7 +120,10 @@ export const CORE_RIGHT_TOOLS: readonly ContextSurfaceDescriptor[] = CONTEXT_SUR
 
 export type ContextRailContentAvailability = {
   chat?: boolean;
-  subagents?: boolean;
+};
+
+export type ToolsHomeSurfaceOptions = {
+  includeSearchOnly?: boolean;
 };
 
 const modeHasContent = (
@@ -131,16 +134,15 @@ const modeHasContent = (
   if (mode === 'chat') {
     return content.chat === true || tabs.some((tab) => tab.mode === 'chat');
   }
-  if (mode === 'subagents') {
-    return content.subagents === true
-      || tabs.some((tab) => tab.mode === 'subagents' && tab.dedupeKey !== 'subagents');
-  }
   return tabs.some((tab) => tab.mode === mode);
 };
 
 export const visibleToolsHomeSurfaces = (
   tabs: readonly { mode: ContextPanelMode; dedupeKey?: string }[],
   content: ContextRailContentAvailability = {},
-): ContextSurfaceDescriptor[] => CORE_RIGHT_TOOLS.filter((surface) => (
-  surface.availability === 'always' || modeHasContent(surface.mode, tabs, content)
-));
+  options: ToolsHomeSurfaceOptions = {},
+): ContextSurfaceDescriptor[] => CORE_RIGHT_TOOLS.filter((surface) => {
+  if (surface.id === 'subagents') return false;
+  if (surface.id === 'tasks' && !options.includeSearchOnly) return false;
+  return surface.availability === 'always' || modeHasContent(surface.mode, tabs, content);
+});

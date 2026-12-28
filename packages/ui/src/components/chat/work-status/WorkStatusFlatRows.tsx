@@ -40,7 +40,6 @@ import { useSessionUIStore } from '@/sync/session-ui-store';
 import { useDirectorySync, useSession, useSessionMessageRecords, useSessionMessagesSelector } from '@/sync/sync-context';
 import type { State } from '@/sync/types';
 import { useMobileAppActions } from '@/apps/mobileAppContext';
-import { openSubagentsPanel } from '@/components/chat/subagents/panel';
 import { buildContextBreakdownView, formatPercentNumber } from './contextBreakdownView';
 import { computeContextUsage, computeLastReplyCacheHit, formatContextTokens } from './contextUsage';
 import { useLeaveWorkStatus } from './leaveWorkStatus';
@@ -181,6 +180,7 @@ export const WorkStatusFlatRows: React.FC<Props> = ({
   const { git } = useRuntimeAPIs();
   const openContextOverview = useUIStore((state) => state.openContextOverview);
   const openContextPanelTab = useUIStore((state) => state.openContextPanelTab);
+  const openToolsHome = useUIStore((state) => state.openToolsHome);
   const isMobile = useUIStore((state) => state.isMobile);
   const piSettings = usePiSettingsStore((state) => state.settings);
   usePiSettingsLoad();
@@ -681,7 +681,7 @@ export const WorkStatusFlatRows: React.FC<Props> = ({
             </>
           )}
           onClick={canOpenDesktop && directory ? () => {
-            openSubagentsPanel(directory, sessionId);
+            openToolsHome(directory);
             leaveWorkStatus?.('tools');
           } : undefined}
           className={!canOpenDesktop ? 'pe-[19px]' : undefined}

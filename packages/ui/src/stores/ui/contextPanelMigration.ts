@@ -449,10 +449,10 @@ export const migrateWorkspaceV43 = (state: Record<string, unknown>): void => {
 
   migrateWorkStatusItemsV43(state);
   if (!plainRecordSchema.safeParse(state.toolsHomeSections).success) {
-    state.toolsHomeSections = { tasks: true, recent: true };
+    state.toolsHomeSections = { subagents: true, tasks: true, recent: true };
   }
   if (!plainRecordSchema.safeParse(state.toolsHomeCollapsedGroups).success) {
-    state.toolsHomeCollapsedGroups = { tasks: false, recent: false };
+    state.toolsHomeCollapsedGroups = { subagents: false, tasks: false, recent: false };
   }
   if (!plainRecordSchema.safeParse(state.closedRightTabsByDirectory).success) {
     state.closedRightTabsByDirectory = {};

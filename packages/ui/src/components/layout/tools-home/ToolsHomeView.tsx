@@ -1,5 +1,10 @@
 import React from 'react';
+import { toast } from 'sonner';
 import type { WirePackageEntry } from '@pialo/contracts';
+import { FormCard } from '@/components/chat/FormCard';
+import { PermissionCard } from '@/components/chat/PermissionCard';
+import { openPiSubagentTab, openSubagentSessionTab, subagentStatusLabelKey } from '@/components/chat/subagents/panel';
+import { useSubagentRows } from '@/components/chat/work-status/useSubagentRows';
 import { Icon } from '@/components/icon/Icon';
 import type { IconName } from '@/components/icon/icons';
 import { FileTypeIcon } from '@/components/icons/FileTypeIcon';
@@ -10,7 +15,7 @@ import { ScrollableOverlay } from '@/components/ui/ScrollableOverlay';
 import { useWaitingBlink } from '@/hooks/useDurationTicker';
 import { sumGitDiffStats } from '@/lib/gitDiffStats';
 import { useEnsureGitRepoStatus } from '@/hooks/useEnsureGitRepoStatus';
-import { usePiSubagents } from '@/hooks/usePiSubagents';
+import { useSubagentList } from '@/hooks/useSubagentList';
 import { useI18n } from '@/lib/i18n';
 import { piClient } from '@/lib/pi/client';
 import { formatShortcutForDisplay, getEffectiveShortcutCombo } from '@/lib/shortcuts';
@@ -23,9 +28,18 @@ import { useUIStore } from '@/stores/useUIStore';
 import { useBackgroundImagesStore } from '@/sync/background-images';
 import { sessionTreeBackgroundTasks, useBackgroundShellsStore } from '@/sync/background-shells';
 import { useSessionUIStore } from '@/sync/session-ui-store';
-import { useSessionMessagesSelector } from '@/sync/sync-context';
+import { useDirectorySync, useSessionMessagesSelector } from '@/sync/sync-context';
+import type { State } from '@/sync/types';
 import { RuntimeAPIContext } from '@/contexts/runtimeAPIContext';
-import { buildToolsHomeSections, type ToolsHomeItem, type ToolsHomeTaskEntry, type ToolsHomeToolEntry } from './toolsHomeModel';
+import {
+  buildToolsHomeSections,
+  TOOLS_HOME_PREVIEW_LIMIT,
+  type ToolsHomeGroupId,
+  type ToolsHomeItem,
+  type ToolsHomeSubagentEntry,
+  type ToolsHomeTaskEntry,
+  type ToolsHomeToolEntry,
+} from './toolsHomeModel';
 import type { ContextPanelTab } from '@/stores/ui/types';
 
 type ToolsHomeViewProps = {
@@ -58,6 +72,7 @@ export const ToolsHomeView: React.FC<ToolsHomeViewProps> = ({
   const [query, setQuery] = React.useState('');
   const [activeIndex, setActiveIndex] = React.useState(-1);
   const [fileHits, setFileHits] = React.useState<string[]>([]);
+  const [expandedSubagentsSessionId, setExpandedSubagentsSessionId] = React.useState<string | null>(null);
   const [pluginsOpen, setPluginsOpen] = React.useState(false);
   const [pluginsState, setPluginsState] = React.useState<{
     loading: boolean;
@@ -100,17 +115,56 @@ export const ToolsHomeView: React.FC<ToolsHomeViewProps> = ({
   const endedById = useBackgroundShellsStore((state) => state.ended);
   const imagesById = useBackgroundImagesStore((state) => state.byId);
   const entityById = useGlobalSessionsStore((state) => state.entityById);
-  const piSubagents = usePiSubagents(currentSessionId);
-  const hasChildSessions = React.useMemo(
-    () => Boolean(currentSessionId && [...entityById.values()].some((session) => session.parentID === currentSessionId)),
-    [currentSessionId, entityById],
+  const subagentList = useSubagentList(currentSessionId);
+  const subagentRows = useSubagentRows(currentSessionId, effectiveDirectory || null);
+  const permissions = useDirectorySync(React.useCallback((state: State) => state.permission, []));
+  const forms = useDirectorySync(React.useCallback((state: State) => state.form, []));
+  const pendingSubagentRows = React.useMemo(
+    () => subagentRows.filter((row) => (
+      (permissions[row.child.id]?.length ?? 0) > 0 || (forms[row.child.id]?.length ?? 0) > 0
+    )),
+    [forms, permissions, subagentRows],
   );
+  const showSubagents = toolsHomeSections.subagents !== false;
+  const expandedSubagents = Boolean(currentSessionId && expandedSubagentsSessionId === currentSessionId);
 
   const hasMessages = useSessionMessagesSelector(
     currentSessionId ?? '',
     effectiveDirectory || undefined,
     (messages) => messages.length > 0,
   );
+
+  const subagents = React.useMemo<ToolsHomeSubagentEntry[]>(() => subagentList.entries.map((entry) => {
+    if (entry.kind === 'pi') {
+      const { summary } = entry;
+      const title = summary.name
+        ? `${summary.name} · ${summary.description || t('chat.workStatus.subagent.untitled')}`
+        : summary.description || t('chat.workStatus.subagent.untitled');
+      return {
+        key: entry.key,
+        kind: 'pi',
+        childSessionId: summary.childSessionId,
+        title,
+        name: summary.name,
+        role: summary.role,
+        status: summary.status,
+        running: summary.status === 'running' || summary.status === 'queued',
+        executionId: summary.executionId,
+        label: summary.description,
+        error: summary.error,
+      };
+    }
+    const title = entry.session.title?.trim() || t('chat.workStatus.subagent.untitled');
+    return {
+      key: entry.key,
+      kind: 'session',
+      childSessionId: entry.session.id,
+      title,
+      running: false,
+      directory: entry.session.directory,
+      label: entry.session.title,
+    };
+  }), [subagentList.entries, t]);
 
   const tasks = React.useMemo<ToolsHomeTaskEntry[]>(() => {
     if (!currentSessionId) return [];
@@ -119,22 +173,22 @@ export const ToolsHomeView: React.FC<ToolsHomeViewProps> = ({
       endedShells: endedById,
       imagesById,
       entityById,
-    })
-      .slice(0, 12)
-      .map((entry) => ({
-        id: entry.id,
-        command: entry.command,
-        status: entry.status,
-        ownerSessionId: entry.ownerSessionId,
-        kind: entry.kind,
-      }));
+    }).map((entry) => ({
+      id: entry.id,
+      command: entry.command,
+      status: entry.status,
+      ownerSessionId: entry.ownerSessionId,
+      kind: entry.kind,
+    }));
   }, [currentSessionId, endedById, entityById, imagesById, runningById]);
 
+  const hasQuery = query.trim().length > 0;
   const tools = React.useMemo<ToolsHomeToolEntry[]>(() => {
-    const surfaces = visibleToolsHomeSurfaces(openTabs, {
-      chat: hasMessages,
-      subagents: piSubagents.subagents.length > 0 || hasChildSessions,
-    });
+    const surfaces = visibleToolsHomeSurfaces(
+      openTabs,
+      { chat: hasMessages },
+      { includeSearchOnly: hasQuery },
+    );
     return surfaces.map((surface) => {
       const badge = surface.id === 'diff'
         ? diffBadge
@@ -154,7 +208,7 @@ export const ToolsHomeView: React.FC<ToolsHomeViewProps> = ({
         mode: surface.mode,
       };
     });
-  }, [diffBadge, hasChildSessions, hasMessages, openTabs, piSubagents.subagents.length, shortcutOverrides, t]);
+  }, [diffBadge, hasMessages, hasQuery, openTabs, shortcutOverrides, t]);
 
   const openPluginsView = () => {
     const requestId = ++pluginsRequestRef.current;
@@ -223,11 +277,15 @@ export const ToolsHomeView: React.FC<ToolsHomeViewProps> = ({
     tools,
     files: fileHits,
     recentFiles,
+    subagents,
     tasks,
+    showSubagents,
     showTasks: toolsHomeSections.tasks,
     showRecent: toolsHomeSections.recent,
     collapsedGroups: toolsHomeCollapsedGroups,
-  }), [fileHits, openTabs, query, recentFiles, tabLabels, tasks, tools, toolsHomeCollapsedGroups, toolsHomeSections.recent, toolsHomeSections.tasks]);
+    expandedSubagents,
+    hasSubagentError: Boolean(subagentList.error),
+  }), [expandedSubagents, fileHits, openTabs, query, recentFiles, showSubagents, subagentList.error, subagents, tabLabels, tasks, tools, toolsHomeCollapsedGroups, toolsHomeSections.recent, toolsHomeSections.tasks]);
 
   const effectiveActiveIndex = activeIndex < 0 || sections.flatItems.length === 0
     ? -1
@@ -241,6 +299,24 @@ export const ToolsHomeView: React.FC<ToolsHomeViewProps> = ({
     }
     if (item.kind === 'file') {
       openContextFile(directoryKey, item.path);
+      return;
+    }
+    if (item.kind === 'subagent') {
+      if (!currentSessionId) return;
+      if (item.subagent.kind === 'pi') {
+        openPiSubagentTab(directoryKey, {
+          sessionId: currentSessionId,
+          childSessionId: item.subagent.childSessionId,
+          label: item.subagent.label,
+        });
+      } else {
+        openSubagentSessionTab(directoryKey, {
+          parentSessionId: currentSessionId,
+          childSessionId: item.subagent.childSessionId,
+          directory: item.subagent.directory,
+          label: item.subagent.label,
+        });
+      }
       return;
     }
     if (item.kind === 'task') {
@@ -318,7 +394,7 @@ export const ToolsHomeView: React.FC<ToolsHomeViewProps> = ({
     );
   }
 
-  const groupLabel = (id: 'openTabs' | 'tools' | 'files' | 'tasks' | 'recent') => t(`toolsHome.group.${id}`);
+  const groupLabel = (id: ToolsHomeGroupId) => t(`toolsHome.group.${id}`);
   let flatCursor = 0;
 
   const clearSearch = () => {
@@ -383,6 +459,10 @@ export const ToolsHomeView: React.FC<ToolsHomeViewProps> = ({
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="min-w-48">
+                <DropdownMenuItem onSelect={() => setToolsHomeSectionEnabled('subagents', !showSubagents)}>
+                  <Icon name="check" className={cn('me-2 size-3.5 shrink-0', !showSubagents && 'invisible')} />
+                  <span>{t('toolsHome.sections.showSubagents')}</span>
+                </DropdownMenuItem>
                 <DropdownMenuItem onSelect={() => setToolsHomeSectionEnabled('tasks', !toolsHomeSections.tasks)}>
                   <Icon name="check" className={cn('me-2 size-3.5 shrink-0', !toolsHomeSections.tasks && 'invisible')} />
                   <span>{t('toolsHome.sections.showTasks')}</span>
@@ -406,9 +486,14 @@ export const ToolsHomeView: React.FC<ToolsHomeViewProps> = ({
             <div className={cn('flex flex-col @[28rem]/tools-content:pe-[38px]', sections.mode === 'empty' ? 'mt-3' : 'mt-3.5')}>
               {sections.groups.map((group, groupIndex) => {
                 const showHeader = !(sections.mode === 'empty' && group.id === 'tools');
-                const collapsible = sections.mode === 'empty' && (group.id === 'tasks' || group.id === 'recent');
-                const groupKey = group.id === 'tasks' ? 'tasks' : 'recent';
+                const collapsible = sections.mode === 'empty' && (group.id === 'subagents' || group.id === 'tasks' || group.id === 'recent');
+                const groupKey = group.id === 'subagents' ? 'subagents' : group.id === 'tasks' ? 'tasks' : 'recent';
                 const collapsed = collapsible && Boolean(toolsHomeCollapsedGroups[groupKey]);
+                const showSubagentFooter = sections.mode === 'empty'
+                  && group.id === 'subagents'
+                  && !collapsed
+                  && (group.hasMore || (expandedSubagents && subagents.length > TOOLS_HOME_PREVIEW_LIMIT));
+                const showTasksViewAll = sections.mode === 'empty' && group.id === 'tasks' && group.hasMore;
                 return (
                   <section
                     key={group.id}
@@ -446,10 +531,87 @@ export const ToolsHomeView: React.FC<ToolsHomeViewProps> = ({
                         ) : null}
                       </button>
                     ) : null}
+                    {group.id === 'subagents' && !collapsed ? (
+                      <>
+                        {pendingSubagentRows.map((row) => (
+                          <div key={row.child.id} className="mb-2 flex flex-col gap-2 px-1">
+                            {(forms[row.child.id] ?? []).map((form) => (
+                              <FormCard key={form.id} form={form} directory={effectiveDirectory || undefined} />
+                            ))}
+                            {(permissions[row.child.id] ?? []).map((permission) => (
+                              <PermissionCard key={permission.id} permission={permission} />
+                            ))}
+                          </div>
+                        ))}
+                        {subagentList.error ? (
+                          <div className="mb-1 flex items-center gap-2 rounded-lg bg-[var(--status-error)]/10 px-3.5 py-2">
+                            <span className="min-w-0 flex-1 typography-micro text-muted-foreground">
+                              {t('chat.container.sessionLoadError.title')}
+                            </span>
+                            <Button size="xs" variant="ghost" onClick={() => { void subagentList.retry(); }}>
+                              {t('chat.container.sessionLoadError.retry')}
+                            </Button>
+                          </div>
+                        ) : null}
+                      </>
+                    ) : null}
                     <div className="space-y-0.5">
                       {group.items.map((item) => {
                         const idx = flatCursor++;
                         const selected = idx === effectiveActiveIndex;
+                        if (item.kind === 'subagent') {
+                          const { subagent } = item;
+                          return (
+                            <div
+                              key={item.key}
+                              className={cn(
+                                'flex min-h-9 w-full items-center gap-1 rounded-lg pe-1.5 transition-colors',
+                                selected ? 'bg-interactive-selection text-interactive-selection-foreground' : 'hover:bg-interactive-hover',
+                              )}
+                            >
+                              <button
+                                ref={(node) => {
+                                  if (node) itemRefs.current.set(idx, node);
+                                  else itemRefs.current.delete(idx);
+                                }}
+                                type="button"
+                                onMouseEnter={() => setActiveIndex(idx)}
+                                onClick={() => activateItem(item)}
+                                title={subagent.error}
+                                className="flex min-h-9 min-w-0 flex-1 items-center gap-2.5 px-3.5 py-1.5 text-start typography-ui-label"
+                              >
+                                <Icon name="ai-agent" className="size-4 shrink-0 text-muted-foreground" />
+                                <span dir="auto" className="min-w-0 flex-1 truncate text-foreground">
+                                  {subagent.title}
+                                </span>
+                                {subagent.status ? (
+                                  <span className="inline-flex shrink-0 items-center gap-1.5 typography-micro text-muted-foreground">
+                                    {subagent.running ? (
+                                      <RunningTaskDot active={visible} />
+                                    ) : subagent.status === 'failed' ? (
+                                      <span className="size-1.5 shrink-0 rounded-full bg-[var(--status-error)]" aria-hidden="true" />
+                                    ) : null}
+                                    <span>{t(subagentStatusLabelKey(subagent.status))}</span>
+                                  </span>
+                                ) : null}
+                              </button>
+                              {subagent.kind === 'pi' && subagent.running && subagent.executionId ? (
+                                <Button
+                                  type="button"
+                                  size="xs"
+                                  variant="ghost"
+                                  className="shrink-0"
+                                  onClick={() => {
+                                    void subagentList.stop(subagent.childSessionId, subagent.executionId)
+                                      .catch(() => toast.error(t('chat.toolPart.subagent.stopFailed')));
+                                  }}
+                                >
+                                  {t('chat.toolPart.background.stopLabel')}
+                                </Button>
+                              ) : null}
+                            </div>
+                          );
+                        }
                         return (
                           <button
                             key={item.key}
@@ -498,6 +660,28 @@ export const ToolsHomeView: React.FC<ToolsHomeViewProps> = ({
                         );
                       })}
                     </div>
+                    {showSubagentFooter ? (
+                      <button
+                        type="button"
+                        data-tools-home-view-all="subagents"
+                        onClick={() => setExpandedSubagentsSessionId(
+                          expandedSubagents ? null : (currentSessionId ?? null),
+                        )}
+                        className="mt-0.5 rounded-md px-3.5 py-1.5 typography-meta text-muted-foreground transition-colors hover:text-foreground"
+                      >
+                        {t(expandedSubagents ? 'toolsHome.showLess' : 'toolsHome.viewAll')}
+                      </button>
+                    ) : null}
+                    {showTasksViewAll ? (
+                      <button
+                        type="button"
+                        data-tools-home-view-all="tasks"
+                        onClick={() => { if (directoryKey) openContextSurface(directoryKey, 'tasks'); }}
+                        className="mt-0.5 rounded-md px-3.5 py-1.5 typography-meta text-muted-foreground transition-colors hover:text-foreground"
+                      >
+                        {t('toolsHome.viewAll')}
+                      </button>
+                    ) : null}
                   </section>
                 );
               })}

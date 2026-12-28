@@ -2,7 +2,6 @@ import React from 'react';
 import { FileTypeIcon } from '@/components/icons/FileTypeIcon';
 import { Icon } from '@/components/icon/Icon';
 import { PauseClock } from '@/components/ui/pause-clock';
-import { SubagentsPanel } from '@/components/chat/subagents/SubagentsPanel';
 import { parsePiSubagentTabDedupeKey } from '@/components/chat/subagents/panel';
 import { useContextPanelSessionScope } from '@/hooks/useContextPanelSession';
 import { useEffectiveDirectory } from '@/hooks/useEffectiveDirectory';
@@ -21,7 +20,7 @@ import {
   RIGHT_TOOLS_MIN_WIDTH,
 } from '@/lib/workspace/zones';
 import { normalizeContextPanelDirectoryKey, useUIStore, type ContextPanelMode } from '@/stores/useUIStore';
-import { filterContextPanelTabsForOwner, isContextPanelSummaryTab, parseSubagentSessionTabDedupeKey } from '@/stores/ui/contextTabs';
+import { filterContextPanelTabsForOwner, parseSubagentSessionTabDedupeKey } from '@/stores/ui/contextTabs';
 import { useChildStoreManager } from '@/sync/sync-context';
 import { ChatTabIcon, PiSubagentTabIcon } from './contextPanelChatTabIcons';
 import { getRelativePathLabel } from './contextPanelPaths';
@@ -34,7 +33,7 @@ import { RightToolsHeader } from './RightToolsHeader';
 import { ToolsHomeView } from './tools-home/ToolsHomeView';
 import { useClosingZoneTab } from './useClosingZoneTab';
 import { useGuardedTabClose } from './useGuardedTabClose';
-import { useOpenUntilSettled, useOpenWhenSettled } from './useOpenUntilSettled';
+import { useOpenWhenSettled } from './useOpenUntilSettled';
 import { WorkspacePaneSizer } from './WorkspacePaneSizer';
 import { setZoneBody } from './zoneHosts';
 import { isZoneExposed } from './zoneInteractiveContext';
@@ -50,9 +49,6 @@ const getTabIcon = (
   if (tab.mode === 'home') return <Icon name="tools" className="h-3.5 w-3.5" />;
   if (tab.mode === 'tasks') return <Icon name="terminal-box" className="h-3.5 w-3.5" />;
   if (tab.mode === 'chat' || tab.mode === 'subagents') {
-    if (tab.mode === 'subagents' && isContextPanelSummaryTab({ mode: 'subagents', dedupeKey: tab.dedupeKey ?? '' })) {
-      return <Icon name="ai-agent" className="h-3.5 w-3.5" />;
-    }
     if (parsePiSubagentTabDedupeKey(tab.dedupeKey)) {
       return <PiSubagentTabIcon dedupeKey={tab.dedupeKey ?? ''} />;
     }
@@ -239,7 +235,6 @@ export const ContextPanel: React.FC<{ narrowSingleView?: boolean; hiddenByBottom
   }, [directoryKey, requestCloseTabs, shortcutClosableTabId]);
 
   const settledOpen = useOpenWhenSettled(isOpen);
-  const contentShown = useOpenUntilSettled(isOpen);
   const contentHidden = !isZoneExposed(isOpen, settledOpen, activeTab?.mode);
 
   const [contextOpened, setContextOpened] = React.useState(false);
@@ -318,9 +313,6 @@ export const ContextPanel: React.FC<{ narrowSingleView?: boolean; hiddenByBottom
                   tabLabels={tabLabels}
                 />
               </PauseClock>
-            ) : null}
-            {activeTab && isContextPanelSummaryTab(activeTab) && contentShown ? (
-              <SubagentsPanel directory={effectiveDirectory || null} />
             ) : null}
             {contextOpened ? (
               <div className={cn('absolute inset-0', activeTab?.mode === 'context' ? 'block' : 'hidden')}>
