@@ -35,6 +35,7 @@ export type ToolsHomeSections = {
   groups: Array<{
     id: 'openTabs' | 'tools' | 'files' | 'tasks' | 'recent';
     items: ToolsHomeItem[];
+    count: number;
   }>;
   flatItems: ToolsHomeItem[];
 };
@@ -71,7 +72,7 @@ export function buildToolsHomeSections(input: ToolsHomeInput): ToolsHomeSections
       key: `tool:${tool.id}`,
       tool,
     }));
-    groups.push({ id: 'tools', items: toolItems });
+    groups.push({ id: 'tools', items: toolItems, count: toolItems.length });
 
     if (input.showTasks && input.tasks.length > 0) {
       groups.push({
@@ -79,6 +80,7 @@ export function buildToolsHomeSections(input: ToolsHomeInput): ToolsHomeSections
         items: input.collapsedGroups?.tasks
           ? []
           : input.tasks.map((task) => ({ kind: 'task', key: `task:${task.id}`, task })),
+        count: input.tasks.length,
       });
     }
 
@@ -89,6 +91,7 @@ export function buildToolsHomeSections(input: ToolsHomeInput): ToolsHomeSections
         items: input.collapsedGroups?.recent
           ? []
           : recentSlice.map((path) => ({ kind: 'file', key: `recent:${path}`, path, label: fileName(path) })),
+        count: recentSlice.length,
       });
     }
 
@@ -132,10 +135,10 @@ export function buildToolsHomeSections(input: ToolsHomeInput): ToolsHomeSections
     .map((task) => ({ kind: 'task', key: `task:${task.id}`, task }));
 
   const groups: ToolsHomeSections['groups'] = [];
-  if (openTabItems.length > 0) groups.push({ id: 'openTabs', items: openTabItems });
-  if (toolItems.length > 0) groups.push({ id: 'tools', items: toolItems });
-  if (fileItems.length > 0) groups.push({ id: 'files', items: fileItems });
-  if (taskItems.length > 0) groups.push({ id: 'tasks', items: taskItems });
+  if (openTabItems.length > 0) groups.push({ id: 'openTabs', items: openTabItems, count: openTabItems.length });
+  if (toolItems.length > 0) groups.push({ id: 'tools', items: toolItems, count: toolItems.length });
+  if (fileItems.length > 0) groups.push({ id: 'files', items: fileItems, count: fileItems.length });
+  if (taskItems.length > 0) groups.push({ id: 'tasks', items: taskItems, count: taskItems.length });
 
   return { mode: 'search', groups, flatItems: groups.flatMap((group) => group.items) };
 }

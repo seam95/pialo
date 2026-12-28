@@ -29,8 +29,11 @@ describe('buildToolsHomeSections', () => {
 
     expect(result.mode).toBe('empty');
     expect(result.groups.map((g) => g.id)).toEqual(['tools', 'tasks', 'recent']);
+    expect(result.groups[0]?.count).toBe(5);
     expect(result.groups[1]?.items).toHaveLength(2);
+    expect(result.groups[1]?.count).toBe(2);
     expect(result.groups[2]?.items).toHaveLength(5);
+    expect(result.groups[2]?.count).toBe(5);
   });
 
   test('respects collapsed and hidden sections in empty mode', () => {
@@ -47,6 +50,7 @@ describe('buildToolsHomeSections', () => {
     });
     expect(hidden.groups.map((g) => g.id)).toEqual(['tools', 'recent']);
     expect(hidden.groups[1]?.items).toHaveLength(0);
+    expect(hidden.groups[1]?.count).toBe(1);
   });
 
   test('groups search hits into openTabs, tools, files, tasks and deduplicates open files', () => {

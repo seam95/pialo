@@ -110,7 +110,7 @@ describe('ToolsHomeView, QuickOpenFileDialog & useGuardedTabClose', () => {
     }
   });
 
-  test('clears search query on first Esc event and shows keyboard hints on tall viewport', async () => {
+  test('clears search query on first Esc event and hides empty-state tools heading and bottom hints', async () => {
     Object.defineProperty(window, 'innerHeight', { configurable: true, value: 800 });
     await act(async () => {
       root.render(
@@ -124,8 +124,23 @@ describe('ToolsHomeView, QuickOpenFileDialog & useGuardedTabClose', () => {
       );
     });
 
-    expect(host.querySelector('[data-tools-home-hints="true"]')).not.toBeNull();
+    expect(host.querySelector('[data-tools-home-hints="true"]')).toBeNull();
+    expect(host.querySelector('[data-tools-home-group="tools"] > button')).toBeNull();
+    expect(host.querySelectorAll('.bg-interactive-selection')).toHaveLength(0);
+    expect(host.querySelector('[data-tools-home-count="recent"]')?.textContent).toBe('2');
+
     const input = host.querySelector<HTMLInputElement>('input');
+    await act(async () => {
+      input?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+    });
+    expect(host.querySelectorAll('.bg-interactive-selection')).toHaveLength(1);
+
+    const recentHeader = host.querySelector<HTMLButtonElement>('[data-tools-home-group="recent"] > button');
+    await act(async () => { recentHeader?.click(); });
+    expect(host.querySelector('[data-tools-home-count="recent"]')?.textContent).toBe('2');
+    expect(host.querySelectorAll('[data-tools-home-group="recent"] .space-y-0\\.5 > button')).toHaveLength(0);
+    expect(host.querySelectorAll('.bg-interactive-selection')).toHaveLength(1);
+
     const setter = Object.getOwnPropertyDescriptor(dom.HTMLInputElement.prototype, 'value')?.set;
     await act(async () => {
       setter?.call(input, 'zzz-no-match');
@@ -133,10 +148,17 @@ describe('ToolsHomeView, QuickOpenFileDialog & useGuardedTabClose', () => {
     });
     expect(host.textContent).toContain('No matching items');
 
+    await act(async () => {
+      setter?.call(input, 'diff');
+      input?.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(host.querySelectorAll('.bg-interactive-selection')).toHaveLength(1);
+
     const escEvent = new CustomEvent('pialo:tools-home-escape', { cancelable: true });
     await act(async () => { window.dispatchEvent(escEvent); });
     expect(escEvent.defaultPrevented).toBe(true);
     expect(input?.value).toBe('');
+    expect(host.querySelectorAll('.bg-interactive-selection')).toHaveLength(0);
 
     const secondEsc = new CustomEvent('pialo:tools-home-escape', { cancelable: true });
     await act(async () => { window.dispatchEvent(secondEsc); });

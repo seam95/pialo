@@ -1,6 +1,7 @@
 import React from 'react';
 import { FileTypeIcon } from '@/components/icons/FileTypeIcon';
 import { Icon } from '@/components/icon/Icon';
+import { PauseClock } from '@/components/ui/pause-clock';
 import { SubagentsPanel } from '@/components/chat/subagents/SubagentsPanel';
 import { parsePiSubagentTabDedupeKey } from '@/components/chat/subagents/panel';
 import { useContextPanelSessionScope } from '@/hooks/useContextPanelSession';
@@ -308,13 +309,15 @@ export const ContextPanel: React.FC<{ narrowSingleView?: boolean; hiddenByBottom
           className="relative min-h-0 flex-1 overflow-hidden @container/tools-content"
         >
           {activeTab?.mode === 'home' ? (
-            <ToolsHomeView
-              directoryKey={directoryKey}
-              effectiveDirectory={effectiveDirectory}
-              visible={isOpen && activeTab.mode === 'home'}
-              openTabs={visibleTabs}
-              tabLabels={tabLabels}
-            />
+            <PauseClock paused={!isOpen || hiddenByBottomExpand}>
+              <ToolsHomeView
+                directoryKey={directoryKey}
+                effectiveDirectory={effectiveDirectory}
+                visible={isOpen && activeTab.mode === 'home'}
+                openTabs={visibleTabs}
+                tabLabels={tabLabels}
+              />
+            </PauseClock>
           ) : null}
           {activeTab && isContextPanelSummaryTab(activeTab) && contentShown ? (
             <SubagentsPanel directory={effectiveDirectory || null} />
