@@ -115,6 +115,20 @@ const renderItemOf = (series: RawSeries | undefined, dataIndex: number, value: (
 
 const textOf = (element: RenderedElement): string | undefined => element.textContent?.style.text;
 
+interface LabelSeries {
+  label?: { show?: boolean; position?: string; formatter?: (params: { value?: unknown }) => string };
+  labelLayout?: { hideOverlap?: boolean };
+}
+
+const labelSeriesOf = (option: EChartsCoreOption): LabelSeries[] => {
+  const series = option.series;
+  if (!Array.isArray(series)) throw new Error("expected a series array");
+  return series.map((entry) => {
+    // SAFETY: buildEChartsOption emits one plain object per series, and each test reads only the label fields it asserts on.
+    return entry as LabelSeries;
+  });
+};
+
 const line = (overrides: Partial<SingleChartConfig> = {}): SingleChartConfig => ({
   type: "line",
   x: "month",
@@ -373,6 +387,85 @@ describe("buildEChartsOption", () => {
     expect(tooltipTextFor(config, rows, { name: "start", data: { rawIndex: 0, total: true }, value: [0, 0, 5, 5, 5] })).toBe("<b>start</b><br/>delta: 5<br/>running: 5");
   });
 
+  test("a single series needs no legend and takes back the legend strip", () => {
+    const single: SingleChartConfig = { type: "bar", x: "team", y: "open", data: { columns: ["team", "open"], rows: [["core", 12], ["web", 18]] } };
+    const singleOption = jsonOf(buildEChartsOption(single, palette));
+    expect(singleOption.legend).toBeUndefined();
+    expect(isJsonObject(singleOption.grid) ? singleOption.grid.top : undefined).toBe(8);
+    const titled = jsonOf(buildEChartsOption({ ...single, title: "Open" }, palette));
+    expect(isJsonObject(titled.grid) ? titled.grid.top : undefined).toBe(32);
+
+    const two: SingleChartConfig = { ...single, y: ["open", "blocked"], data: { columns: ["team", "open", "blocked"], rows: [["core", 12, 3], ["web", 18, 2]] } };
+    const twoOption = jsonOf(buildEChartsOption(two, palette));
+    expect(isJsonObject(twoOption.legend) ? twoOption.legend.data : undefined).toEqual(["open", "blocked"]);
+    expect(isJsonObject(twoOption.grid) ? twoOption.grid.top : undefined).toBe(24);
+
+    const lineSingle = jsonOf(buildEChartsOption(line({ y: "p50" }), palette));
+    expect(lineSingle.legend).toBeUndefined();
+    const linePair = jsonOf(buildEChartsOption(line(), palette));
+    expect(isJsonObject(linePair.legend) ? linePair.legend.data : undefined).toEqual(["p50", "p99"]);
+  });
+
+  test("bars show value labels formatted by valueFormat and hide them on demand", () => {
+    const config: SingleChartConfig = {
+      type: "bar",
+      x: "route",
+      y: "p99",
+      valueFormat: { style: "duration", unit: "ms" },
+      data: { columns: ["route", "p99"], rows: [["/a", 1200], ["/b", 800]] },
+    };
+    const series = labelSeriesOf(buildEChartsOption(config, palette));
+    expect(series[0]?.label?.show).toBe(true);
+    expect(series[0]?.label?.position).toBe("top");
+    expect(series[0]?.labelLayout?.hideOverlap).toBe(true);
+    expect(series[0]?.label?.formatter?.({ value: 1200 })).toBe("1.2 s");
+    expect(series[0]?.label?.formatter?.({ value: 800 })).toBe("800 ms");
+    expect(series[0]?.label?.formatter?.({ value: null })).toBe("—");
+
+    const horizontal = labelSeriesOf(buildEChartsOption({ ...config, horizontal: true }, palette));
+    expect(horizontal[0]?.label?.position).toBe("right");
+
+    const silent = labelSeriesOf(buildEChartsOption({ ...config, valueLabels: false }, palette));
+    expect(silent[0]?.label).toBeUndefined();
+
+    const stacked: SingleChartConfig = {
+      type: "bar",
+      x: "team",
+      y: ["open", "blocked"],
+      stacked: true,
+      data: { columns: ["team", "open", "blocked"], rows: [["core", 12, 3], ["web", 18, 2]] },
+    };
+    const stackedSeries = labelSeriesOf(buildEChartsOption(stacked, palette));
+    expect(stackedSeries[0]?.label).toBeUndefined();
+    expect(stackedSeries[1]?.label?.show).toBe(true);
+  });
+
+  test("a waterfall without a total row ends with a synthetic total bar", () => {
+    const config: SingleChartConfig = {
+      type: "waterfall",
+      x: "step",
+      value: "delta",
+      data: { columns: ["step", "delta"], rows: [["start", 10], ["gain", 5], ["loss", -2]] },
+    };
+    const option = buildEChartsOption(config, palette);
+    const xAxis = jsonOf(option).xAxis;
+    expect(isJsonObject(xAxis) ? xAxis.data : undefined).toEqual(["start", "gain", "loss", "Total"]);
+    const items = rangeItemsOf(rawSeriesOf(option)[0]);
+    expect(items.length).toBe(4);
+    expect(items[3]?.value).toEqual([3, 0, 13, 13, 13]);
+    expect(items[3]?.rawIndex).toBe(-1);
+
+    const rows = expandChartRows(config.data);
+    expect(tooltipTextFor(config, rows, { name: "Total", data: { total: true, rawIndex: -1 }, value: [3, 0, 13, 13, 13] }))
+      .toBe("<b>Total</b><br/>delta: 13<br/>running: 13");
+
+    const labeled = jsonOf(buildEChartsOption({ ...config, totalLabel: "Summe" }, palette)).xAxis;
+    expect(isJsonObject(labeled) ? labeled.data : undefined).toEqual(["start", "gain", "loss", "Summe"]);
+
+    const withTotal: SingleChartConfig = { ...config, kind: "kind", data: { columns: ["step", "delta", "kind"], rows: [["start", 10, "total"], ["gain", 5, "delta"]] } };
+    expect(rangeItemsOf(rawSeriesOf(buildEChartsOption(withTotal, palette))[0]).length).toBe(2);
+  });
+
   test("an uncertainty band is drawn behind the lines and stays out of the legend", () => {
     const config = line({
       y: "p50",
@@ -382,7 +475,17 @@ describe("buildEChartsOption", () => {
     const option = buildEChartsOption(config, palette);
     const series = rawSeriesOf(option);
     expect(series.map((entry) => entry.type)).toEqual(["custom", "line"]);
-    expect(jsonOf(option).legend).toMatchObject({ data: ["p50"] });
+    expect(jsonOf(option).legend).toBeUndefined();
+
+    const twoSeries = line({
+      uncertainty: { lower: "lo", upper: "hi" },
+      data: {
+        columns: ["month", "p50", "p99", "lo", "hi"],
+        rows: [["Jan", 100, 190, 90, 200], ["Feb", 110, 210, 100, 220]],
+      },
+    });
+    const twoLegend = jsonOf(buildEChartsOption(twoSeries, palette)).legend;
+    expect(isJsonObject(twoLegend) ? twoLegend.data : undefined).toEqual(["p50", "p99"]);
 
     const band = rangeItemsOf(series[0]);
     expect(band.map((item) => item.value)).toEqual([[0, -2, 3, 1, 4], [1, 1, 4, null, null], [2, null, null, null, null]]);
@@ -486,6 +589,8 @@ describe("buildEChartsOption", () => {
     const radius = Number.parseFloat(String(pie?.radius)) / 100 * 60;
     expect(legendTop).toBeGreaterThanOrEqual(40);
     expect(centerY - radius).toBeGreaterThanOrEqual(legendTop + 14);
+    expect(pie?.label).toMatchObject({ edgeDistance: 6, overflow: "break", width: 96, lineHeight: 14 });
+    expect(pie?.labelLine).toMatchObject({ length: 10, length2: 8 });
   });
 
   test("a grouped uncertainty band follows its own series and breaks on a missing category", () => {

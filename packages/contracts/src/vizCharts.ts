@@ -108,6 +108,8 @@ export interface SingleChartConfig extends References {
   stacked?: boolean;
   horizontal?: boolean;
   donut?: boolean;
+  valueLabels?: boolean;
+  totalLabel?: string;
   sort?: ChartSort;
   colors?: ChartColors;
   valueFormat?: ValueFormat;
@@ -154,10 +156,10 @@ const COMMON_KEYS = [
 const TYPE_KEYS = {
   line: ["x", "y", "series", "uncertainty"],
   area: ["x", "y", "series", "stacked", "uncertainty"],
-  bar: ["x", "y", "series", "stacked", "horizontal"],
+  bar: ["x", "y", "series", "stacked", "horizontal", "valueLabels"],
   pie: ["label", "value", "donut", "sort"],
   histogram: ["value", "bins"],
-  waterfall: ["x", "value", "kind"],
+  waterfall: ["x", "value", "kind", "totalLabel"],
   heatmap: ["x", "y", "value"],
   scatter: ["x", "y", "series", "size"],
   funnel: ["label", "value", "sort"],
@@ -170,6 +172,7 @@ const TYPE_KEYS = {
 const COMPARISON_KEYS = ["type", "id", "title", "subtitle", "height", "charts"] as const;
 
 const CARTESIAN_TYPES: ReadonlySet<StandardChartType> = new Set(["line", "area", "bar", "sparkline", "scatter"]);
+const MAX_TOTAL_LABEL_LENGTH = 60;
 const isStandardType = (value: string): value is StandardChartType => STANDARD_TYPES.has(value);
 
 
@@ -228,6 +231,10 @@ const validateSingle = (
   if (horizontal !== undefined) config.horizontal = horizontal;
   const donut = readOptionalBoolean(record, "donut", path, errors);
   if (donut !== undefined) config.donut = donut;
+  const valueLabels = readOptionalBoolean(record, "valueLabels", path, errors);
+  if (valueLabels !== undefined) config.valueLabels = valueLabels;
+  const totalLabel = readOptionalString(record, "totalLabel", path, errors, MAX_TOTAL_LABEL_LENGTH);
+  if (totalLabel !== undefined) config.totalLabel = totalLabel;
   const sort = readSort(record, path, errors);
   if (sort !== undefined) config.sort = sort;
 

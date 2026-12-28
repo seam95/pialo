@@ -57,6 +57,10 @@
 - **主题变量缺失时有兜底色。** 独立导出单文件、测试或不完整主题下，图表与火焰图使用一小组固定兜底色，避免透明系列或黑块；宿主变量存在时始终以变量为准。
 - **内联滚动容器不阻断滚动传递。** `html`、`.viz-mockup` 与 `.tr-table` 不设置 `overscroll-behavior`，只在独立导出的 `html[data-pialo-standalone]` 上保留 `overscroll-behavior-x: none`。
 - **微件不新增共享打包模块。** 每个 `@pialo/viz/*` 资产必须单独成文件，两个入口共享一个模块会生成 `chunk-*.js`，而 `data:` `importmap` 无法解析它；主题读取器因此按 bundle 族各存一份。
+- **图例只在多系列时出现。** `line`、`area`、`bar`、`scatter` 的 `names.length > 1` 才设 `option.legend`；单系列时网格顶部从 24 降到 8（有标题再加 `TITLE_HEIGHT`）。不确定性带不计入图例。
+- **柱状图默认显示数值标签。** 竖柱在 `top`、横柱在 `right`，文字用 `valueFormat` 格式化；`valueLabels: false` 关闭；堆叠柱只在栈顶系列上显示，`labelLayout.hideOverlap` 隐藏放不下的标签。
+- **没有 `total` 行的瀑布图在类目轴末尾合成一根合计柱。** 值为最后一步的 running 累计，颜色与合计行一致，标签取 `totalLabel ?? "Total"`；tooltip 直接输出标签与合计值，不走 `rawIndex` 回查。数据自带 `total` 行（`kind` 列标 `total`）时不追加。
+- **饼图外侧标签收窄了边缘留白。** `label` 带 `edgeDistance: 6`、`overflow: "break"`、`width: 96`、`lineHeight: 14`，引导线 `length: 10`、`length2: 8`。不设 `edgeDistance` 时 ECharts 默认保留容器宽度的 25% 给边缘，两列并排的卡片里标签可用宽度为负，被截成省略号。
 
 ## Decisions
 
@@ -107,6 +111,22 @@ ECharts 6 把 `grid.containLabel` 标为弃用，未安装 `LegacyGridContainLab
 ### Why bare controls are styled with `:where()` in the shell layer
 
 壳要给裸的 `button`、`input`、`select`、`textarea`、`table` 一层默认主题外观，模型不写 class 也得到和宿主一致的样子。规则必须零特异性且留在 `@layer pialo` 内，作者的 `<style>`、Tailwind 类和同层的 `.tr-*` 组件才能各自保持优先级。被否掉的做法是 `button:not([class])`：模型给按钮加了布局类却没写颜色类时，按钮又退回浏览器默认外观，而 `:where()` 下布局类和默认外观可以并存。
+
+### Why a single series drops the legend
+
+图例只用来区分多个系列。单系列时它重复标题或唯一列名，还占掉 16 像素绘图区；`line`、`area`、`bar`、`scatter` 因此只在 `names.length > 1` 时设 `option.legend`，并把网格顶部从 24 降到 8。被否掉的做法是保留图例只调位置：它仍占一行，窄卡片里白白挤压图形。
+
+### Why bars carry value labels and stacked bars only on the top series
+
+柱顶数值省去对照 Y 轴的读图步骤；标签复用 `valueFormat`，单位与 tooltip 一致；`labelLayout.hideOverlap` 让 ECharts 按真实布局隐藏拥挤的标签。堆叠柱只在栈顶系列上显示，每段都写一个数会把柱子盖住。`valueLabels: false` 留给数值已写在旁边或表格里的场景。
+
+### Why a waterfall appends its own total bar
+
+瀑布图读者预期看到期末合计，模型却常只给增量行。没有 `kind` 列或没有任何 `total` 行时，`waterfallOption` 在类目轴末尾补一根合计柱，值为累计值；数据自带 `total` 行时不重复追加。被否掉的做法是要求模型自己补最后一行，那正是现状里经常缺失的部分。
+
+### Why pie labels reserve less edge width
+
+ECharts 默认把容器宽度的 25% 留给饼图边缘，96 像素宽的标签在两列并排的卡片里可用宽度为负，只剩省略号。把 `edgeDistance` 收到 6、标签宽度定在 96 并允许换行、引导线收到 10/8 后，窄卡片里仍能读出类别名。代价是极窄容器里标签与图形靠得更近。
 
 ### Why `tweak.ts` keeps its own contract constants
 

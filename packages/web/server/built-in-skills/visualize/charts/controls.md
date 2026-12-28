@@ -47,6 +47,8 @@ At most 8 fields; each must be a column.
 
 - `stacked`: `area` and `bar`; sums series within a category. `line` refuses it; use `area`.
 - `horizontal`: `bar`; swaps the category and value axes.
+- `valueLabels`: `bar`; shows the value on each bar by default, `false` hides it.
+- `totalLabel`: `waterfall`; names the ending total bar the chart adds when the data has no `total` row.
 - `donut`: `pie`; renders a ring instead of a filled circle.
 - `sort`: `pie`, `funnel`, `ranking`; `none`, `asc` or `desc`.
 - `bins`: `histogram`; 1 to 100, default 20.

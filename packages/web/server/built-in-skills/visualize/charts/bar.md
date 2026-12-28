@@ -9,6 +9,7 @@ Bar charts compare categories. Use vertical bars by default and `horizontal: tru
 - `series`: optional grouping column.
 - `stacked`: sums series within a category.
 - `horizontal`: swaps the axes.
+- `valueLabels`: bars show their value above each bar (right of horizontal bars) by default; set `false` to hide them.
 
 ```html
 <div class="tr-box p-4">

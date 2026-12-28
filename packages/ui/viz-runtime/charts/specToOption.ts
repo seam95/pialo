@@ -13,6 +13,12 @@ import type { EChartsCoreOption } from "echarts/core";
 import type { CustomSeriesRenderItemAPI, CustomSeriesRenderItemParams } from "echarts";
 
 import type { ResolvedChartPalette } from "./themeAdapter.js";
+import { formatValue } from "./formatValue.js";
+import { appendWaterfallTotal, barSeries, barValueLabelAt, withBarValueLabel } from "./seriesDefaults.js";
+import type { ChartSeriesPoint } from "./seriesDefaults.js";
+
+export { formatValue } from "./formatValue.js";
+export type { ChartSeriesPoint } from "./seriesDefaults.js";
 
 export interface ChartTooltipParam {
   dataIndex?: number;
@@ -21,11 +27,6 @@ export interface ChartTooltipParam {
   seriesName?: string;
   value?: WireJson;
   data?: WireJson;
-}
-
-export interface ChartSeriesPoint {
-  value: number | null;
-  rawIndex: number;
 }
 
 export const tooltipRowFor = (
@@ -111,64 +112,6 @@ const sankeyNodeTotal = (config: SingleChartConfig, rows: readonly ChartRow[], n
 };
 
 const uniqueLabels = (values: readonly string[]): string[] => [...new Set(values)];
-
-const clamp = (value: number, minimum: number | undefined, maximum: number | undefined): number => {
-  const aboveMinimum = minimum === undefined ? value : Math.max(minimum, value);
-  return maximum === undefined ? aboveMinimum : Math.min(maximum, aboveMinimum);
-};
-
-const decimalText = (value: number, decimals: number): string => value.toFixed(decimals);
-
-const byteText = (value: number, decimals: number): string => {
-  const units = ["B", "KB", "MB", "GB", "TB"];
-  let scaled = Math.abs(value);
-  let unit = 0;
-  while (scaled >= 1024 && unit < units.length - 1) {
-    scaled /= 1024;
-    unit += 1;
-  }
-  return `${value < 0 ? "-" : ""}${decimalText(scaled, unit === 0 ? 0 : decimals)} ${units[unit] ?? "B"}`;
-};
-
-const durationText = (value: number, format: ValueFormat & { style: "duration" }): string => {
-  const decimals = format.decimals ?? 1;
-  if (format.unit === "s") return `${decimalText(value, decimals)} s`;
-  if (Math.abs(value) < 1000) return `${decimalText(value, 0)} ms`;
-  return `${decimalText(value / 1000, decimals)} s`;
-};
-
-export function formatValue(value: number | null, format?: ValueFormat): string {
-  if (value === null) return "—";
-  if (format === undefined) return new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(value);
-  const clamped = clamp(value, format.min, format.max);
-  const decimals = format.decimals ?? 2;
-  switch (format.style) {
-    case "percent":
-      return new Intl.NumberFormat(undefined, {
-        style: "percent",
-        maximumFractionDigits: decimals,
-      }).format(clamped);
-    case "currency":
-      try {
-        return new Intl.NumberFormat(undefined, {
-          style: "currency",
-          currency: format.currency,
-          maximumFractionDigits: decimals,
-        }).format(clamped);
-      } catch {
-        return new Intl.NumberFormat(undefined, { maximumFractionDigits: decimals }).format(clamped);
-      }
-    case "bytes":
-      return byteText(clamped, format.decimals ?? 1);
-    case "duration":
-      return durationText(clamped, format);
-    case "number":
-      return new Intl.NumberFormat(undefined, {
-        maximumFractionDigits: decimals,
-        notation: format.compact === true ? "compact" : "standard",
-      }).format(clamped);
-  }
-}
 
 const seriesValueNames = (config: SingleChartConfig): string[] => {
   if (config.y !== undefined) return Array.isArray(config.y) ? config.y : [config.y];
@@ -457,16 +400,6 @@ const lineSeries = (
   stack,
 });
 
-const barSeries = (name: string, data: readonly (number | null | ChartSeriesPoint)[], color: string, stack: string | undefined) => ({
-  type: "bar",
-  name,
-  data,
-  color,
-  barMaxWidth: 42,
-  itemStyle: { color, borderRadius: [3, 3, 0, 0] },
-  stack,
-});
-
 const buildMarks = (config: SingleChartConfig, palette: ResolvedChartPalette) => {
   const horizontal = config.type === "bar" && config.horizontal === true;
   const axisKey = (axis: "x" | "y"): "xAxis" | "yAxis" => {
@@ -522,10 +455,16 @@ const cartesianOption = (
   const yColumns = config.y === undefined ? [] : Array.isArray(config.y) ? config.y : [config.y];
   const groupValues = groupName === undefined ? [] : uniqueLabels(rows.map((row) => labelOf(row[groupName])));
   const rowIndex = new Map(rows.map((row, index) => [row, index]));
+  const seriesCount = groupName === undefined ? yColumns.length : groupValues.length * yColumns.length;
 
-  const seriesAt = (name: string, data: readonly (number | null | ChartSeriesPoint)[], color: string) => (
+  const seriesAt = (
+    name: string,
+    data: readonly (number | null | ChartSeriesPoint)[],
+    color: string,
+    index: number,
+  ) => (
     config.type === "bar"
-      ? barSeries(name, data, color, undefined)
+      ? withBarValueLabel(barSeries(name, data, color, undefined), barValueLabelAt(config, palette, index, seriesCount))
       : lineSeries(name, data, color, config.type === "area", undefined)
   );
 
@@ -534,6 +473,7 @@ const cartesianOption = (
       column,
       rows.map((row) => numberOrNull(row[column])),
       colorAt(colors, index),
+      index,
     ))
     : groupValues.flatMap((group, groupIndex) => yColumns.map((column, columnIndex) => {
       const byCategory = new Map<string, ChartSeriesPoint>();
@@ -542,7 +482,8 @@ const cartesianOption = (
         byCategory.set(labelOf(row[xName]), { value: numberOrNull(row[column]), rawIndex: rowIndex.get(row) ?? -1 });
       }
       const data = categories.map((category) => byCategory.get(category) ?? null);
-      return seriesAt(`${group} · ${column}`, data, colorAt(colors, groupIndex * yColumns.length + columnIndex));
+      const index = groupIndex * yColumns.length + columnIndex;
+      return seriesAt(`${group} · ${column}`, data, colorAt(colors, index), index);
     }));
 
   const band = yColumns.length === 0
@@ -585,8 +526,8 @@ const pieSeries = (config: SingleChartConfig, rows: readonly ChartRow[], palette
       center: ["50%", `${Math.round(((plotTop + available / 2) / height) * 100)}%`],
       data: sorted,
       itemStyle: { borderColor: palette.card, borderWidth: 1 },
-      label: { color: palette.foreground, fontSize: 11 },
-      labelLine: { lineStyle: { color: palette.border } },
+      label: { color: palette.foreground, fontSize: 11, edgeDistance: 6, overflow: "break", width: 96, lineHeight: 14 },
+      labelLine: { lineStyle: { color: palette.border }, length: 10, length2: 8 },
     }],
   };
 };
@@ -679,8 +620,10 @@ const waterfallOption = (config: SingleChartConfig, rows: readonly ChartRow[], p
       color: colorAt(colors, total ? 0 : value >= 0 ? 1 : 4),
     };
   });
+  const categories = rows.map((row) => labelOf(row[xName]));
+  appendWaterfallTotal(config, rows, items, categories, running, colorAt(colors, 0));
   return {
-    xAxis: categoryAxis(rows.map((row) => labelOf(row[xName])), palette),
+    xAxis: categoryAxis(categories, palette),
     yAxis: valueAxis(palette, config.valueFormat),
     series: [{
       type: "custom",
@@ -904,8 +847,9 @@ export function buildEChartsOption(config: SingleChartConfig, palette: ResolvedC
       const cartesian = cartesianOption(config, rows, palette);
       option.xAxis = cartesian.xAxis;
       option.yAxis = cartesian.yAxis;
-      option.grid = gridOf(config.title !== undefined, 24);
-      option.legend = legendOf(cartesian.names);
+      const hasLegend = cartesian.names.length > 1;
+      option.grid = gridOf(config.title !== undefined, hasLegend ? 24 : 8);
+      if (hasLegend) option.legend = legendOf(cartesian.names);
       option.series = cartesian.series;
       return option;
     }
@@ -913,8 +857,9 @@ export function buildEChartsOption(config: SingleChartConfig, palette: ResolvedC
       const cartesian = cartesianOption(config, rows, palette);
       option.xAxis = config.horizontal === true ? valueAxis(palette, config.valueFormat) : cartesian.xAxis;
       option.yAxis = config.horizontal === true ? cartesian.xAxis : cartesian.yAxis;
-      option.grid = gridOf(config.title !== undefined, 24);
-      option.legend = legendOf(cartesian.names);
+      const hasLegend = cartesian.names.length > 1;
+      option.grid = gridOf(config.title !== undefined, hasLegend ? 24 : 8);
+      if (hasLegend) option.legend = legendOf(cartesian.names);
       option.series = cartesian.series;
       return option;
     }
@@ -973,8 +918,9 @@ export function buildEChartsOption(config: SingleChartConfig, palette: ResolvedC
       const scatter = scatterOption(config, rows, palette);
       option.xAxis = scatter.xAxis;
       option.yAxis = scatter.yAxis;
-      option.grid = gridOf(config.title !== undefined, 24);
-      option.legend = legendOf(scatter.names);
+      const hasLegend = scatter.names.length > 1;
+      option.grid = gridOf(config.title !== undefined, hasLegend ? 24 : 8);
+      if (hasLegend) option.legend = legendOf(scatter.names);
       option.series = scatter.series;
       return option;
     }

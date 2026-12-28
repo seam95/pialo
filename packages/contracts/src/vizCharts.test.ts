@@ -177,6 +177,20 @@ describe("validateChartConfig valid families", () => {
     expect(config.tooltipFields).toEqual(["month", "p50"]);
   });
 
+  test("bar value labels and the waterfall total label are accepted only where they apply", () => {
+    const bar = valid({ type: "bar", x: "team", y: "open", valueLabels: false, data: { columns: ["team", "open"], rows: [["core", 12]] } });
+    if (bar.type !== "bar") throw new Error("expected a bar chart");
+    expect(bar.valueLabels).toBe(false);
+
+    const waterfall = valid({ type: "waterfall", x: "step", value: "delta", totalLabel: "Summe", data: { columns: ["step", "delta"], rows: [["start", 10]] } });
+    if (waterfall.type !== "waterfall") throw new Error("expected a waterfall chart");
+    expect(waterfall.totalLabel).toBe("Summe");
+
+    expectError({ type: "bar", x: "team", y: "open", valueLabels: "yes", data: { columns: ["team", "open"], rows: [["core", 12]] } }, "valueLabels");
+    expectError({ type: "waterfall", x: "step", value: "delta", totalLabel: "x".repeat(61), data: { columns: ["step", "delta"], rows: [["start", 10]] } }, "totalLabel");
+    expectError({ type: "line", ...line(), totalLabel: "Total" }, "totalLabel");
+  });
+
   test("the gap marker stays null and zero stays zero", () => {
     const data: ChartData = {
       columns: ["x", "y"],
