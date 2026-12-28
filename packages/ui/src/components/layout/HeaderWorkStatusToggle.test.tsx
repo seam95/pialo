@@ -278,6 +278,12 @@ describe('HeaderWorkspaceToggles', () => {
 
     await pressToggleButton(button!);
     expect(useUIStore.getState().workStatusOverlayOpen).toBe(true);
+    const card = host.querySelector('.tr-work-status-card');
+    expect(card).not.toBeNull();
+    const header = host.querySelector<HTMLElement>('[data-work-status-header="true"]');
+    expect(header).not.toBeNull();
+    expect(header?.closest('.tr-work-status-card')).toBe(card);
+    expect(header?.querySelector('button[aria-label]')).not.toBeNull();
 
     await act(async () => {
       const PointerCtor = globalThis.PointerEvent;

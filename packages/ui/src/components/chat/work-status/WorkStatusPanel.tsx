@@ -212,23 +212,6 @@ export const WorkStatusPanel: React.FC<Props> = ({
               transitionTimingFunction: PANEL_TRANSITION_EASING,
             } : undefined}
           >
-            <div className="flex h-9 shrink-0 items-center justify-between border-b border-border/50 px-3" data-work-status-header="true">
-              <span className="truncate text-[0.8125rem] font-medium text-foreground">{t('chat.workStatus.title')}</span>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <button
-                    type="button"
-                    aria-label={t('chat.workStatus.sections.open')}
-                    onClick={() => setSectionsDialogOpen(true)}
-                    className="inline-flex h-6 w-6 items-center justify-center rounded text-muted-foreground transition-colors hover:text-foreground"
-                  >
-                    <Icon name="list-settings" className="size-[13px]" />
-                  </button>
-                </TooltipTrigger>
-                <TooltipContent side="bottom" sideOffset={6}>{t('chat.workStatus.sections.open')}</TooltipContent>
-              </Tooltip>
-            </div>
-
             {contentMounted ? (
               <WorkStatusPresenceProvider onChange={setRenderedSections}>
                 <WorkStatusMcpAlert
@@ -237,6 +220,22 @@ export const WorkStatusPanel: React.FC<Props> = ({
                 />
                 <ScrollShadow ref={restore} onScroll={handleScroll} size={24} className="tr-hide-scrollbar min-h-0 flex-1 overflow-y-auto overflow-x-hidden p-2">
                   <WorkStatusPanelCard settleKey={visible ? sessionId ?? '' : null}>
+                    <div className="flex h-7 shrink-0 items-center justify-between gap-2 px-1.5" data-work-status-header="true">
+                      <span className="truncate text-[0.8125rem] font-medium text-foreground">{t('chat.workStatus.title')}</span>
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <button
+                            type="button"
+                            aria-label={t('chat.workStatus.sections.open')}
+                            onClick={() => setSectionsDialogOpen(true)}
+                            className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:text-foreground"
+                          >
+                            <Icon name="list-settings" className="size-[13px]" />
+                          </button>
+                        </TooltipTrigger>
+                        <TooltipContent side="bottom" sideOffset={6}>{t('chat.workStatus.sections.open')}</TooltipContent>
+                      </Tooltip>
+                    </div>
                     <WorkStatusFlatRows
                       sessionId={sessionId}
                       directory={directory}
