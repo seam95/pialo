@@ -58,7 +58,7 @@ const OnDemand: React.FC<{
     return Component ? <Component /> : null;
 };
 
-const LeftSidebar = React.memo<{ isMobile: boolean }>(({ isMobile }) => {
+const LeftSidebar = React.memo<{ isMobile: boolean; insetWorkspacePane: boolean }>(({ isMobile, insetWorkspacePane }) => {
     const isSidebarOpen = useUIStore((state) => state.isSidebarOpen);
     const peek = useSidebarPeek({ enabled: !isSidebarOpen && !isMobile, layoutAnimationMs: useLayoutAnimationMs() });
     const [listControlsSlot, setListControlsSlot] = React.useState<HTMLDivElement | null>(null);
@@ -66,6 +66,7 @@ const LeftSidebar = React.memo<{ isMobile: boolean }>(({ isMobile }) => {
         <Sidebar
             isOpen={isSidebarOpen}
             isMobile={isMobile}
+            insetWorkspacePane={insetWorkspacePane}
             className="border-border"
             topBar={<SidebarTopBar actionsSlotRef={setListControlsSlot} />}
             peek={peek}
@@ -243,13 +244,13 @@ export const MainLayout: React.FC = () => {
 
                 <TitlebarLeftControls />
                 <div className="flex flex-1 overflow-hidden" data-page-scroll-lock="true">
-                    <LeftSidebar isMobile={isMobile} />
+                    <LeftSidebar isMobile={isMobile} insetWorkspacePane={insetWorkspacePane} />
                     <div
                         className="relative flex flex-1 min-w-0 flex-col overflow-hidden bg-sidebar"
                         data-page-scroll-lock="true"
                         style={{
                             // SAFETY: CSS custom property is valid in React inline style objects.
-                            ['--tr-workspace-pane-gutter' as string]: insetWorkspacePane ? '0.375rem' : '0px',
+                            ['--tr-workspace-pane-gutter' as string]: insetWorkspacePane ? 'calc(0.375rem * var(--padding-scale, 1))' : '0px',
                         }}
                     >
                         <Header narrowSingleView={narrowSingleView} />

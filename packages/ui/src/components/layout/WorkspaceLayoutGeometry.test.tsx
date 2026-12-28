@@ -4,11 +4,13 @@ import { Window } from 'happy-dom';
 import { afterEach, beforeEach, describe, expect, mock, test } from 'bun:test';
 import { computeWorkspaceLayoutMode } from '@/lib/workspace/layoutMode';
 import { WorkspacePaneSizer } from './WorkspacePaneSizer';
+import { Sidebar } from './Sidebar';
 import { MaximizedQuickComposer } from './MaximizedQuickComposer';
 import { WorkStatusInlineHost } from './MainLayout';
 import { setWorkStatusColumn, useRightSlotStore } from './rightSlot';
 import { WORK_STATUS_COLUMN_WIDTH } from '@/components/chat/work-status/useWorkStatusVisibility';
 import { useConfigStore } from '@/stores/useConfigStore';
+import { useUIStore } from '@/stores/useUIStore';
 import { useInputStore } from '@/sync/input-store';
 import { useMessageQueueStore } from '@/stores/messageQueueStore';
 import { useSessionUIStore } from '@/sync/session-ui-store';
@@ -367,5 +369,104 @@ describe('WorkStatusInlineHost', () => {
     });
     expect(useRightSlotStore.getState().workStatusHost).toBeNull();
     root = createRoot(host);
+  });
+});
+
+describe('Sidebar resize handle alignment', () => {
+  let env: ReturnType<typeof installHappyDom>;
+  let host: HTMLDivElement;
+  let root: Root;
+
+  beforeEach(() => {
+    env = installHappyDom();
+    host = document.createElement('div');
+    document.body.appendChild(host);
+    root = createRoot(host);
+    useUIStore.getState().setSidebarWidth(300);
+  });
+
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    host.remove();
+    env.restore();
+  });
+
+  test('aligns handle over the inset workspace pane border without clipping it, falls back flush when not inset, and ignores secondary clicks', async () => {
+    await act(async () => {
+      root.render(
+        <I18nProvider>
+          <Sidebar isOpen isMobile={false} insetWorkspacePane>
+            <div>content</div>
+          </Sidebar>
+        </I18nProvider>,
+      );
+    });
+
+    const sidebar = host.querySelector<HTMLDivElement>('[data-left-sidebar]');
+    const aside = host.querySelector<HTMLElement>('aside');
+    const handle = host.querySelector<HTMLDivElement>('[role="separator"]');
+    if (!sidebar || !aside || !handle) throw new Error('Expected sidebar, aside, and resize handle');
+
+    expect(sidebar.classList.contains('overflow-hidden')).toBe(false);
+    expect(sidebar.style.overflowX).toBe('');
+    expect(aside.parentElement).not.toBe(sidebar);
+    expect(aside.parentElement?.classList.contains('overflow-hidden')).toBe(true);
+    expect(aside.parentElement?.style.overflowX).toBe('clip');
+
+    expect(handle.style.insetInlineEnd).toBe('calc(-4px - 0.375rem * var(--padding-scale, 1))');
+    expect(handle.style.top).toBe('calc(var(--tr-header-height, 3rem) + var(--radius-lg, 0.75rem))');
+    expect(handle.style.bottom).toBe('calc(0.375rem * var(--padding-scale, 1) + var(--radius-lg, 0.75rem))');
+
+    const pointer = (type: string, clientX: number, button = 0) => new PointerEvent(type, { bubbles: true, pointerId: 1, clientX, button });
+    await act(async () => { handle.dispatchEvent(pointer('pointerdown', 100, 2)); });
+    await act(async () => { handle.dispatchEvent(pointer('pointermove', 180, 2)); });
+    expect(sidebar.style.width).toBe('300px');
+
+    await act(async () => { handle.dispatchEvent(pointer('pointerdown', 100, 0)); });
+    await act(async () => { handle.dispatchEvent(pointer('pointermove', 160, 0)); });
+    expect(sidebar.style.width).toBe('360px');
+    await act(async () => { handle.dispatchEvent(pointer('pointerup', 160, 0)); });
+    expect(useUIStore.getState().sidebarWidth).toBe(360);
+
+    await act(async () => {
+      root.render(
+        <I18nProvider>
+          <Sidebar isOpen isMobile={false} insetWorkspacePane={false}>
+            <div>content</div>
+          </Sidebar>
+        </I18nProvider>,
+      );
+    });
+
+    const flushHandle = host.querySelector<HTMLDivElement>('[role="separator"]');
+    if (!flushHandle) throw new Error('Expected flush resize handle');
+    expect(flushHandle.style.insetInlineEnd).toBe('-4px');
+    expect(flushHandle.style.top).toBe('var(--tr-header-height, 3rem)');
+    expect(flushHandle.style.bottom).toBe('0px');
+
+    const peek = {
+      state: 'in' as const,
+      animationMs: 0,
+      overlayRef: { current: null },
+      overlayHandlers: {
+        onPointerEnter: () => {},
+        onPointerLeave: () => {},
+        onAnimationEnd: () => {},
+      },
+    };
+    await act(async () => {
+      root.render(
+        <I18nProvider>
+          <Sidebar isOpen={false} isMobile={false} insetWorkspacePane peek={peek}>
+            <div>content</div>
+          </Sidebar>
+        </I18nProvider>,
+      );
+    });
+
+    const peekingAside = host.querySelector<HTMLElement>('aside');
+    expect(host.querySelector('[role="separator"]')).toBeNull();
+    expect(peekingAside?.parentElement?.classList.contains('overflow-hidden')).toBe(false);
+    expect(peekingAside?.parentElement?.style.overflowX).toBe('');
   });
 });

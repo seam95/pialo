@@ -16,13 +16,14 @@ const SIDEBAR_MAX_WIDTH = 500;
 interface SidebarProps {
     isOpen: boolean;
     isMobile: boolean;
+    insetWorkspacePane?: boolean;
     children: React.ReactNode;
     className?: string;
     topBar?: React.ReactNode;
     peek?: SidebarPeek;
 }
 
-export const Sidebar: React.FC<SidebarProps> = ({ isOpen, isMobile, children, className, topBar, peek }) => {
+export const Sidebar: React.FC<SidebarProps> = ({ isOpen, isMobile, insetWorkspacePane = false, children, className, topBar, peek }) => {
     const { t, direction } = useI18n();
     const sidebarWidth = useUIStore((state) => state.sidebarWidth);
     const setSidebarWidth = useUIStore((state) => state.setSidebarWidth);
@@ -160,7 +161,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, isMobile, children, cl
     }
 
     const handlePointerDown = (event: React.PointerEvent) => {
-        if (!isOpen) {
+        if (!isOpen || event.button !== 0) {
             return;
         }
 
@@ -216,14 +217,24 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, isMobile, children, cl
         releaseResizeHoldRef.current = null;
     };
 
+    const resizeHandleStyle: React.CSSProperties = insetWorkspacePane
+        ? {
+            insetInlineEnd: 'calc(-4px - 0.375rem * var(--padding-scale, 1))',
+            top: 'calc(var(--tr-header-height, 3rem) + var(--radius-lg, 0.75rem))',
+            bottom: 'calc(0.375rem * var(--padding-scale, 1) + var(--radius-lg, 0.75rem))',
+        }
+        : {
+            insetInlineEnd: '-4px',
+            top: 'var(--tr-header-height, 3rem)',
+            bottom: '0px',
+        };
+
     return (
         <div
             ref={sidebarRef}
             data-left-sidebar=""
             className={cn(
-                'relative flex h-full',
-                !peeking && 'overflow-hidden',
-                'bg-sidebar',
+                'relative flex h-full bg-sidebar',
                 className,
             )}
             style={{
@@ -231,15 +242,12 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, isMobile, children, cl
                 minWidth: `${currentWidth}px`,
                 maxWidth: `${currentWidth}px`,
                 ['--tr-left-sidebar-width' as string]: `${publishedWidth}px`,
-                overflowX: peeking ? undefined : 'clip',
             }}
         >
             {isOpen && (
                 <div
-                    className={cn(
-                        'absolute inset-e-0 inset-y-3 z-20 w-[4px] cursor-col-resize rounded-full transition-colors hover:bg-[var(--primary)]/55',
-                        isResizing && 'bg-[var(--primary)]'
-                    )}
+                    className="group/sizer absolute z-[35] flex w-[7px] cursor-col-resize touch-none select-none items-center justify-center"
+                    style={resizeHandleStyle}
                     onPointerDown={handlePointerDown}
                     onPointerMove={handlePointerMove}
                     onPointerUp={handlePointerEnd}
@@ -248,37 +256,55 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, isMobile, children, cl
                     role="separator"
                     aria-orientation="vertical"
                     aria-label={t('sidebar.resize.leftPanelAria')}
-                />
+                >
+                    <div
+                        aria-hidden="true"
+                        className={cn(
+                            'pointer-events-none h-full w-[2px] rounded-full transition-colors',
+                            isResizing
+                                ? 'bg-[var(--primary)]'
+                                : 'bg-transparent group-hover/sizer:bg-[var(--primary)]/60',
+                        )}
+                    />
+                </div>
             )}
-            <aside
-                ref={setAsideRef}
-                data-sidebar-peek={peeking ? peekState : undefined}
+            <div
                 className={cn(
-                    'flex h-full shrink-0 flex-col',
-                    peeking
-                        ? 'absolute inset-s-0 top-0 z-[25] bg-sidebar shadow-xl'
-                        : 'relative z-10',
-                    isResizing && 'pointer-events-none',
-                    !isOpen && !peeking && 'pointer-events-none select-none opacity-0'
+                    'relative flex h-full w-full min-w-0',
+                    !peeking && 'overflow-hidden',
                 )}
-                style={{
-                    width: 'var(--tr-left-sidebar-width)',
-                    overflowX: 'hidden',
-                    contentVisibility: contentSkipped && !peeking ? 'hidden' : undefined,
-                    animation: peekAnimation,
-                    // SAFETY: a CSS custom property, which `CSSProperties` has no key for.
-                    ['--tr-peek-offset' as string]: direction === 'rtl' ? '100%' : '-100%',
-                }}
-                inert={(contentSkipped && !peeking) || undefined}
-                onPointerEnter={peeking ? peek?.overlayHandlers.onPointerEnter : undefined}
-                onPointerLeave={peeking ? peek?.overlayHandlers.onPointerLeave : undefined}
-                onAnimationEnd={peeking ? peek?.overlayHandlers.onAnimationEnd : undefined}
+                style={{ overflowX: peeking ? undefined : 'clip' }}
             >
-                {topBar}
-                <ScrollableOverlay outerClassName="overlay-scrollbar-wrapper--no-gutter flex-1 min-h-0" disableHorizontal>
-                    <ErrorBoundary>{children}</ErrorBoundary>
-                </ScrollableOverlay>
-            </aside>
+                <aside
+                    ref={setAsideRef}
+                    data-sidebar-peek={peeking ? peekState : undefined}
+                    className={cn(
+                        'flex h-full shrink-0 flex-col',
+                        peeking
+                            ? 'absolute inset-s-0 top-0 z-[25] bg-sidebar shadow-xl'
+                            : 'relative z-10',
+                        isResizing && 'pointer-events-none',
+                        !isOpen && !peeking && 'pointer-events-none select-none opacity-0'
+                    )}
+                    style={{
+                        width: 'var(--tr-left-sidebar-width)',
+                        overflowX: 'hidden',
+                        contentVisibility: contentSkipped && !peeking ? 'hidden' : undefined,
+                        animation: peekAnimation,
+                        // SAFETY: a CSS custom property, which `CSSProperties` has no key for.
+                        ['--tr-peek-offset' as string]: direction === 'rtl' ? '100%' : '-100%',
+                    }}
+                    inert={(contentSkipped && !peeking) || undefined}
+                    onPointerEnter={peeking ? peek?.overlayHandlers.onPointerEnter : undefined}
+                    onPointerLeave={peeking ? peek?.overlayHandlers.onPointerLeave : undefined}
+                    onAnimationEnd={peeking ? peek?.overlayHandlers.onAnimationEnd : undefined}
+                >
+                    {topBar}
+                    <ScrollableOverlay outerClassName="overlay-scrollbar-wrapper--no-gutter flex-1 min-h-0" disableHorizontal>
+                        <ErrorBoundary>{children}</ErrorBoundary>
+                    </ScrollableOverlay>
+                </aside>
+            </div>
         </div>
     );
 };
