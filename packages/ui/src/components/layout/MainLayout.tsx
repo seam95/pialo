@@ -224,7 +224,10 @@ export const MainLayout: React.FC = () => {
     }, [isMobile, setIsMobile]);
 
     const bottomExpanded = !isSurfacePageOpen && !narrowSingleView && expandedContextZone === 'bottom' && bottomTerminalOpen;
-    const showQuickComposer = !isSurfacePageOpen && !narrowSingleView && expandedContextZone === 'right' && rightToolsOpen;
+    const rightExpanded = !narrowSingleView && expandedContextZone === 'right' && rightToolsOpen;
+    const showQuickComposer = !isSurfacePageOpen && rightExpanded;
+    const hasExpandedZone = bottomExpanded || rightExpanded;
+    const insetWorkspacePane = !narrowSingleView && !isMobile && !hasExpandedZone;
 
     return (
         <DiagnosticDialogAvailableContext.Provider value><DiffWorkerProvider>
@@ -250,59 +253,67 @@ export const MainLayout: React.FC = () => {
                             data-page-scroll-lock="true"
                             className={cn(
                                 'relative flex flex-1 min-h-0 overflow-hidden bg-sidebar',
-                                !narrowSingleView && !isMobile && 'px-1.5 pb-1.5',
+                                insetWorkspacePane && 'px-1.5 pb-1.5',
                             )}
                         >
                             <div
-                                data-workspace-main="true"
-                                data-workspace-row="true"
-                                inert={narrowSingleView && rightToolsOpen}
-                                className={cn(
-                                    'flex min-h-0 min-w-0 flex-1 flex-col bg-transparent',
-                                    !bottomExpanded && 'relative',
-                                    narrowSingleView && rightToolsOpen && 'invisible pointer-events-none',
-                                )}
+                                data-workspace-shell="true"
                                 data-page-scroll-lock="true"
+                                className={cn(
+                                    'relative flex min-h-0 min-w-0 flex-1 overflow-hidden bg-background',
+                                    insetWorkspacePane
+                                        ? 'tr-workspace-pane rounded-lg'
+                                        : !hasExpandedZone && isSidebarOpen && !isMobile && 'border-s border-edge-muted',
+                                )}
                             >
                                 <div
-                                    data-workspace-upper="true"
-                                    data-chat-area="true"
+                                    data-workspace-main="true"
+                                    data-workspace-row="true"
+                                    inert={narrowSingleView && rightToolsOpen}
                                     className={cn(
-                                        'relative flex min-h-0 min-w-0 flex-1 overflow-hidden bg-background',
-                                        !narrowSingleView && !isMobile ? 'tr-workspace-pane rounded-lg' : isSidebarOpen && !isMobile && 'border-s border-edge-muted',
+                                        'flex min-h-0 min-w-0 flex-1 flex-col bg-transparent',
+                                        !bottomExpanded && 'relative',
+                                        narrowSingleView && rightToolsOpen && 'invisible pointer-events-none',
                                     )}
                                     data-page-scroll-lock="true"
                                 >
-                                    <main ref={mainRef} className="relative min-h-0 min-w-0 flex-1 overflow-hidden bg-background" data-page-scroll-lock="true">
-                                        <div className={cn('absolute inset-0', isSurfacePageOpen && 'invisible')}>
-                                            <ErrorBoundary><ChatView active={!isSettingsDialogOpen && !isSurfacePageOpen} /></ErrorBoundary>
-                                        </div>
-                                        <ErrorBoundary><OnDemand needed={isScheduledTasksPageOpen} load={loadScheduledTasksDialog} onFailure={closeMainSurfaces} /></ErrorBoundary>
-                                        <ErrorBoundary><OnDemand needed={isArchivePageOpen} load={loadArchiveView} onFailure={closeMainSurfaces} /></ErrorBoundary>
-                                        <ErrorBoundary><OnDemand needed={Boolean(worktreesPageProjectId)} load={loadWorktreesView} onFailure={closeMainSurfaces} /></ErrorBoundary>
-                                        <ErrorBoundary><OnDemand needed={isUsageStatsPageOpen} load={loadUsageStatsPage} onFailure={closeMainSurfaces} /></ErrorBoundary>
-                                    </main>
-                                    <WorkStatusInlineHost hidden={isSurfacePageOpen} />
+                                    <div
+                                        data-workspace-upper="true"
+                                        data-chat-area="true"
+                                        className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden bg-background"
+                                        data-page-scroll-lock="true"
+                                    >
+                                        <main ref={mainRef} className="relative min-h-0 min-w-0 flex-1 overflow-hidden bg-background" data-page-scroll-lock="true">
+                                            <div className={cn('absolute inset-0', isSurfacePageOpen && 'invisible')}>
+                                                <ErrorBoundary><ChatView active={!isSettingsDialogOpen && !isSurfacePageOpen} /></ErrorBoundary>
+                                            </div>
+                                            <ErrorBoundary><OnDemand needed={isScheduledTasksPageOpen} load={loadScheduledTasksDialog} onFailure={closeMainSurfaces} /></ErrorBoundary>
+                                            <ErrorBoundary><OnDemand needed={isArchivePageOpen} load={loadArchiveView} onFailure={closeMainSurfaces} /></ErrorBoundary>
+                                            <ErrorBoundary><OnDemand needed={Boolean(worktreesPageProjectId)} load={loadWorktreesView} onFailure={closeMainSurfaces} /></ErrorBoundary>
+                                            <ErrorBoundary><OnDemand needed={isUsageStatsPageOpen} load={loadUsageStatsPage} onFailure={closeMainSurfaces} /></ErrorBoundary>
+                                        </main>
+                                        <WorkStatusInlineHost hidden={isSurfacePageOpen} />
+                                    </div>
+                                    {!isSurfacePageOpen ? <BottomTerminalDock narrowSingleView={narrowSingleView} availableHeight={workspaceHeight} /> : null}
                                 </div>
-                                {!isSurfacePageOpen ? <BottomTerminalDock narrowSingleView={narrowSingleView} availableHeight={workspaceHeight} /> : null}
-                            </div>
-                            <ContextPanel narrowSingleView={narrowSingleView} hiddenByBottomExpand={bottomExpanded} />
-                            <ContextSurfacePanes />
-                            {showQuickComposer ? (
-                                <MaximizedQuickComposer
-                                    sessionId={currentSessionId}
-                                    directory={effectiveDirectory || null}
-                                    onSent={() => useUIStore.setState({ expandedContextZone: null })}
+                                <ContextPanel narrowSingleView={narrowSingleView} hiddenByBottomExpand={bottomExpanded} />
+                                <ContextSurfacePanes />
+                                {showQuickComposer ? (
+                                    <MaximizedQuickComposer
+                                        sessionId={currentSessionId}
+                                        directory={effectiveDirectory || null}
+                                        onSent={() => useUIStore.setState({ expandedContextZone: null })}
+                                    />
+                                ) : null}
+                                <div
+                                    ref={setWorkStatusOverlayHost}
+                                    data-work-status-overlay-host="true"
+                                    className={cn(
+                                        'pointer-events-none absolute inset-0 z-40 overflow-hidden',
+                                        isSurfacePageOpen && 'hidden',
+                                    )}
                                 />
-                            ) : null}
-                            <div
-                                ref={setWorkStatusOverlayHost}
-                                data-work-status-overlay-host="true"
-                                className={cn(
-                                    'pointer-events-none absolute inset-0 z-40 overflow-hidden',
-                                    isSurfacePageOpen && 'hidden',
-                                )}
-                            />
+                            </div>
                         </div>
                     </div>
                 </div>

@@ -163,10 +163,10 @@ export const WorkspacePaneSizer: React.FC<WorkspacePaneSizerProps> = ({
         if (!dragging) setPreviewSize(null);
       }}
       className={cn(
-        'group/sizer absolute z-30 flex touch-none select-none items-center justify-center outline-none focus-visible:ring-1 focus-visible:ring-[var(--primary)]',
+        'group/sizer absolute z-30 flex touch-none select-none items-center justify-center outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[var(--primary)]',
         isVertical
-          ? 'inset-x-3 top-[-6px] h-[6px] cursor-row-resize'
-          : 'inset-y-3 inset-s-[-6px] w-[6px] cursor-col-resize',
+          ? 'inset-x-0 top-[-4px] h-[7px] cursor-row-resize'
+          : 'inset-y-0 inset-s-[-4px] w-[7px] cursor-col-resize',
         className,
       )}
     >

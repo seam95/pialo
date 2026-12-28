@@ -266,9 +266,8 @@ export const ContextPanel: React.FC<{ narrowSingleView?: boolean; hiddenByBottom
       style={panelStyle}
       className={cn(
         'relative flex h-full min-h-0 shrink-0 flex-col bg-background',
-        isOpen && !narrowSingleView && !isExpanded && 'tr-workspace-pane ms-1.5 rounded-lg',
+        isOpen && !isExpanded && !narrowSingleView && 'border-s border-edge-muted',
         isOpen && (narrowSingleView || isExpanded) && 'absolute inset-0 z-30 w-full',
-        isOpen && narrowSingleView && 'border-s border-edge-muted',
         (!isOpen || hiddenByBottomExpand) && 'overflow-hidden pointer-events-none select-none opacity-0',
         hiddenByBottomExpand && 'invisible',
       )}
@@ -288,7 +287,7 @@ export const ContextPanel: React.FC<{ narrowSingleView?: boolean; hiddenByBottom
         />
       ) : null}
       <DockedPanelSurfaceContext.Provider value>
-        <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-[inherit]">
+        <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
           <RightToolsHeader
             directoryKey={directoryKey}
             effectiveDirectory={effectiveDirectory}

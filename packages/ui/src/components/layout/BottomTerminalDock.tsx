@@ -206,8 +206,7 @@ export const BottomTerminalDock: React.FC<{
       style={!isOpen ? { height: 0 } : isExpanded ? undefined : { height: `${effectiveSize}px` }}
       className={cn(
         '@container/bottom-terminal relative flex w-full shrink-0 flex-col bg-background',
-        isOpen && !isExpanded && !narrowSingleView && 'tr-workspace-pane mt-1.5 rounded-lg',
-        isOpen && !isExpanded && narrowSingleView && 'border-t border-edge-muted',
+        isOpen && !isExpanded && 'border-t border-edge-muted',
         isExpanded && 'absolute inset-0 z-30 h-full',
         !isOpen && 'overflow-hidden pointer-events-none select-none opacity-0',
       )}
@@ -227,7 +226,7 @@ export const BottomTerminalDock: React.FC<{
       ) : null}
 
       <DockedPanelSurfaceContext.Provider value>
-        <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-[inherit]">
+        <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
           <header
             data-bottom-terminal-header="true"
             className={cn(
