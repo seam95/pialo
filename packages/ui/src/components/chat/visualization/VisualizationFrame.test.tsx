@@ -263,6 +263,25 @@ describe('visualization frame loading', () => {
     expect(host.querySelector('[role="status"]')).toBeNull();
   });
 
+  test('a preview carries the requested title and mode into the request and the frame', async () => {
+    previewPlan = () => ({ ...READY_RESPONSE, title: 'Preview title', mode: 'wide' });
+    await render(streamingFrame({ entryId: undefined, requestedTitle: 'Preview title', requestedMode: 'wide' }));
+    expect(previewBodies[0]).toEqual({
+      directory: '/project',
+      refIndex: 0,
+      path: '/tmp/chart.html',
+      title: 'Preview title',
+      mode: 'wide',
+    });
+    const iframe = iframeOf(host);
+    if (!iframe) throw new Error('Missing iframe');
+    await acceptReady(iframe);
+    const container = host.querySelector('[data-visualization-frame]');
+    const titles = [...(container?.querySelectorAll('[data-visualization-toolbar] span') ?? [])].filter((node) => node.textContent === 'Preview title');
+    expect(titles.length).toBe(1);
+    expect(container?.classList.contains('viz-wide-container')).toBe(true);
+  });
+
   test('swaps a preview for the settled snapshot without remounting an identical document', async () => {
     await render(streamingFrame({ entryId: undefined }));
     expect(previewBodies).toHaveLength(1);

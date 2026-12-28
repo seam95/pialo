@@ -2,6 +2,7 @@ import * as React from 'react';
 import type {
   TweakRegistrationMessage,
   TweakValue,
+  VisualizationMode,
   VisualizationResolveResponse,
   VisualizationStateRecord,
   VisualizationWidgetStatePayload,
@@ -68,6 +69,8 @@ export interface VisualizationDocumentOptions {
   path: string;
   enabled: boolean;
   preview?: boolean;
+  requestedTitle?: string | undefined;
+  requestedMode?: VisualizationMode | undefined;
   partId: string;
   quoteBridge: boolean;
   contained?: boolean;
@@ -154,6 +157,8 @@ export function useVisualizationDocument({
   path,
   enabled,
   preview = false,
+  requestedTitle,
+  requestedMode,
   partId,
   quoteBridge,
   contained = false,
@@ -216,7 +221,7 @@ export function useVisualizationDocument({
   const widgetSyncReadyRef = React.useRef(false);
   const tweakPreviewRef = React.useRef(tweakPreview);
   tweakPreviewRef.current = tweakPreview;
-  const resolveKey = `${runtimeKey}:${sessionId}:${messageId}:${entryId ?? (preview ? 'preview' : '')}:${refIndex}:${path}:${attempt}`;
+  const resolveKey = `${runtimeKey}:${sessionId}:${messageId}:${entryId ?? (preview ? `preview:${requestedMode ?? ''}:${requestedTitle ?? ''}` : '')}:${refIndex}:${path}:${attempt}`;
 
   React.useEffect(() => {
     if (!lazy) {
@@ -258,7 +263,7 @@ export function useVisualizationDocument({
       !provisional && current.kind === 'ready' && current.provisional === true ? current : { kind: 'loading' }
     ));
     const request = provisional
-      ? previewVisualization({ sessionId, directory, refIndex, path, signal: controller.signal })
+      ? previewVisualization({ sessionId, directory, refIndex, path, title: requestedTitle, mode: requestedMode, signal: controller.signal })
       : resolveVisualization({ sessionId, directory, entryId, refIndex, path, signal: controller.signal });
     request.then((response) => {
       if (controller.signal.aborted) return;
@@ -277,7 +282,7 @@ export function useVisualizationDocument({
       setResolveState({ kind: 'error', message: messageOf(error) });
     });
     return () => controller.abort();
-  }, [directory, enabled, entryId, near, path, preview, provided, refIndex, resolveKey, sessionId]);
+  }, [directory, enabled, entryId, near, path, preview, provided, refIndex, requestedMode, requestedTitle, resolveKey, sessionId]);
 
   React.useEffect(() => {
     if (provided || !near) return;

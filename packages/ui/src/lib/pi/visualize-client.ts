@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { VisualizationResolveResponse } from '@pialo/contracts';
+import type { VisualizationMode, VisualizationResolveResponse } from '@pialo/contracts';
 
 import { runtimeFetch, type RuntimeFetchOptions } from '@/lib/runtime-fetch';
 
@@ -17,6 +17,8 @@ export interface PreviewVisualizationParams {
   directory: string;
   refIndex: number;
   path: string;
+  title?: string | undefined;
+  mode?: VisualizationMode | undefined;
   signal?: AbortSignal;
 }
 
@@ -57,6 +59,8 @@ interface VisualizationRequest {
   refIndex: number;
   path: string;
   entryId?: string;
+  title?: string;
+  mode?: VisualizationMode;
 }
 
 const postVisualization = async (
@@ -97,7 +101,12 @@ export async function previewVisualization({
   directory,
   refIndex,
   path,
+  title,
+  mode,
   signal,
 }: PreviewVisualizationParams): Promise<VisualizationResolveResponse> {
-  return postVisualization(sessionId, 'preview', { directory, refIndex, path }, signal);
+  const body: VisualizationRequest = { directory, refIndex, path };
+  if (title !== undefined && title.length > 0) body.title = title;
+  if (mode !== undefined) body.mode = mode;
+  return postVisualization(sessionId, 'preview', body, signal);
 }

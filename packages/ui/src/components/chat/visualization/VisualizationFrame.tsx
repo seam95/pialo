@@ -295,6 +295,8 @@ export function VisualizationFrame({
     path,
     enabled,
     preview: !entryId,
+    requestedTitle,
+    requestedMode,
     partId,
     quoteBridge: !readOnly,
     lazy: true,
