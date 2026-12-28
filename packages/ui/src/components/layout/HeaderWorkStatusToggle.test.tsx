@@ -84,15 +84,12 @@ const { useUIStore } = await import('@/stores/useUIStore');
 const { WORK_STATUS_ITEM_IDS } = await import('@/components/chat/work-status/sections');
 const { WorkStatusPanel } = await import('@/components/chat/work-status/WorkStatusPanel');
 const { HeaderWorkspaceToggles } = await import('./HeaderWorkspaceToggles');
-const { SidebarPagesNav } = await import('@/components/session/sidebar/shell/SidebarPagesNav');
-const { useBackgroundShellsStore } = await import('@/sync/background-shells');
-const { useSessionUIStore } = await import('@/sync/session-ui-store');
 const { useDirectoryStore } = await import('@/stores/useDirectoryStore');
 const { SyncRuntimeContext } = await import('@/sync/sync-runtime-context');
 const { ChildStoreManager } = await import('@/sync/child-store');
 const { isEditableEventTarget } = await import('@/hooks/keyboard-shortcut-dom');
 
-// SAFETY: SidebarPagesNav and WorkStatusPanel only read childStores/runtimeKey in this test fixture.
+// SAFETY: WorkStatusPanel only reads childStores/runtimeKey in this test fixture.
 const syncRuntime: React.ComponentProps<typeof SyncRuntimeContext.Provider>['value'] = {
   childStores: new ChildStoreManager(),
   runtimeKey: 'test',
@@ -316,36 +313,6 @@ describe('HeaderWorkspaceToggles', () => {
     expect(buttons[1].getAttribute('aria-pressed')).toBe('true');
     await act(async () => { buttons[2].click(); });
     expect(buttons[2].getAttribute('aria-pressed')).toBe('true');
-  });
-
-  test('shows work status entry and running dot in SidebarPagesNav when current session has background shells', async () => {
-    useSessionUIStore.setState({ currentSessionId: 'session-running' });
-    useBackgroundShellsStore.setState({
-      sessionIds: new Set(['session-running']),
-      byId: new Map([
-        ['job-running', {
-          id: 'job-running',
-          sessionID: 'session-running',
-          directory: '/workspace-toggle-test',
-          command: 'bun test',
-          file: '',
-          startedAt: Date.now(),
-          background: true,
-          source: 'background_command',
-        }],
-      ]),
-    });
-    await act(async () => {
-      root.render(
-        <I18nProvider>
-          <TooltipProvider>
-            <SidebarPagesNav />
-          </TooltipProvider>
-        </I18nProvider>,
-      );
-    });
-    expect(host.querySelector('[data-sidebar-page="workStatus"]')).not.toBeNull();
-    expect(host.querySelector('[data-sidebar-running-dot="true"]')).not.toBeNull();
   });
 
   test('recognizes input, CodeMirror, and xterm targets as editable for Alt shortcut protection', () => {

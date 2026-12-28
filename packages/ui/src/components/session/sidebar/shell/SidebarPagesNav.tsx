@@ -4,11 +4,6 @@ import type { IconName } from '@/components/icon/icons';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { TooltipLabelWithShortcut } from '@/components/ui/action-toolbar';
 import { formatShortcutForDisplay, getEffectiveShortcutCombo, type ShortcutActionId } from '@/lib/shortcuts';
-import { useWorkStatusToggle } from '@/components/chat/work-status/useWorkStatusToggle';
-import { useBackgroundImagesStore } from '@/sync/background-images';
-import { sessionTreeBackgroundTasks, useBackgroundShellsStore } from '@/sync/background-shells';
-import { useSessionUIStore } from '@/sync/session-ui-store';
-import { useGlobalSessionsStore } from '@/stores/useGlobalSessionsStore';
 import { cn } from '@/lib/utils';
 import { useI18n, type I18nKey } from '@/lib/i18n';
 import { useUIStore } from '@/stores/useUIStore';
@@ -27,28 +22,9 @@ const SIDEBAR_PAGES: readonly SidebarPage[] = [
   { id: 'usageStats', icon: 'bar-chart-2', labelKey: 'usageStats.openAction', shortcut: null, setOpen: (open) => useUIStore.getState().setUsageStatsPageOpen(open) },
 ];
 
-const useSessionTreeHasRunningTasks = (): boolean => {
-  const currentSessionId = useSessionUIStore((state) => state.currentSessionId);
-  const shellsById = useBackgroundShellsStore((state) => state.byId);
-  const endedShells = useBackgroundShellsStore((state) => state.ended);
-  const imagesById = useBackgroundImagesStore((state) => state.byId);
-  const entityById = useGlobalSessionsStore((state) => state.entityById);
-  return React.useMemo(() => {
-    if (!currentSessionId) return false;
-    return sessionTreeBackgroundTasks(currentSessionId, {
-      shellsById,
-      endedShells,
-      imagesById,
-      entityById,
-    }).some((entry) => entry.status === 'running');
-  }, [currentSessionId, endedShells, entityById, imagesById, shellsById]);
-};
-
 export function SidebarPagesNav(): React.ReactNode {
   const { t } = useI18n();
   const shortcutOverrides = useUIStore((state) => state.shortcutOverrides);
-  const workStatus = useWorkStatusToggle(true);
-  const hasRunningTasks = useSessionTreeHasRunningTasks();
   const openPageId = useUIStore((state) => (
     state.isArchivePageOpen
       ? 'archive'
@@ -61,29 +37,6 @@ export function SidebarPagesNav(): React.ReactNode {
   return (
     <div className="shrink-0 pb-1" data-sidebar-pages="">
       <div className="px-2.5">
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <button
-              type="button"
-              onClick={workStatus.toggle}
-              aria-pressed={workStatus.active}
-              data-sidebar-page="workStatus"
-              className={cn(
-                'my-0.5 flex w-full cursor-pointer items-center gap-1.5 rounded-md py-[5px] ps-1.5 pe-2.5 text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50',
-                workStatus.active ? 'tr-selected text-interactive-selection-foreground' : 'hover:bg-interactive-hover/60',
-              )}
-            >
-              <Icon name="panel-card" className={cn('h-4 w-4 shrink-0', workStatus.active ? undefined : 'text-muted-foreground')} />
-              <span className="min-w-0 flex-1 truncate typography-ui-label">{t('header.workspaceToggles.workStatus')}</span>
-              {hasRunningTasks ? (
-                <span aria-hidden="true" data-sidebar-running-dot="true" className="size-1.5 shrink-0 rounded-full bg-[var(--status-info)]" />
-              ) : null}
-            </button>
-          </TooltipTrigger>
-          <TooltipContent side="top">
-            <TooltipLabelWithShortcut label={workStatus.label} shortcut={workStatus.shortcut} />
-          </TooltipContent>
-        </Tooltip>
         {SIDEBAR_PAGES.map((page) => {
           const open = page.id === openPageId;
           const label = t(page.labelKey);
