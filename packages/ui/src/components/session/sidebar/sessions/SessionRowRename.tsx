@@ -87,7 +87,7 @@ export function SessionRowRename({
         data-session-row-box=""
         style={{ paddingInlineStart: sessionDetailedRowPaddingLeft(depth) }}
         className={cn(
-          'group relative my-0.5 flex items-center rounded-md pe-2.5',
+          'group relative my-0.5 flex items-center rounded-md pe-2',
           'py-1.5',
           isActive && !repeat && 'tr-selected text-interactive-selection-foreground',
         )}
@@ -113,9 +113,9 @@ export function SessionRowRename({
     <div
           data-session-row-box=""
       style={{ paddingInlineStart: sessionTreeRowPaddingLeft(depth) }}
-      className="group relative my-0.5 flex items-center gap-1.5 rounded-md py-[5px] pe-2.5"
+      className="group relative my-0.5 flex items-center gap-2 rounded-md py-[5px] pe-2"
     >
-      <span aria-hidden className="h-3.5 w-3.5 flex-shrink-0" />
+      <span aria-hidden className="h-4 w-4 flex-shrink-0" />
       <div className="flex min-w-0 flex-1 flex-col gap-0">
         {renameForm}
       </div>

@@ -50,15 +50,15 @@ export function SessionDraftRow({ draft, depth, detailed: detailedRequested, mix
         if (isRowBoxClick(event)) open();
       }}
       className={cn(
-        'group/draft relative my-0.5 flex cursor-pointer select-none rounded-md pe-2.5',
+        'group/draft relative my-0.5 flex cursor-pointer select-none rounded-md pe-2',
         detailed ? 'py-1.5' : 'py-[5px]',
-        detailed ? 'flex-col gap-px' : 'items-center gap-1.5',
+        detailed ? 'flex-col gap-px' : 'items-center gap-2',
         isOpen ? 'tr-selected text-interactive-selection-foreground' : 'hover:bg-interactive-hover/60',
       )}
     >
-      <div className={cn('flex w-full min-w-0 flex-1 items-center gap-1.5', detailed && 'h-5')}>
+      <div className={cn('flex w-full min-w-0 flex-1 items-center gap-2', detailed && 'h-5')}>
       {detailed ? null : (
-        <span className="inline-flex size-3.5 flex-shrink-0 items-center justify-center text-muted-foreground">
+        <span className="inline-flex size-4 flex-shrink-0 items-center justify-center text-muted-foreground">
           <Icon name="edit" className="h-3 w-3" />
         </span>
       )}

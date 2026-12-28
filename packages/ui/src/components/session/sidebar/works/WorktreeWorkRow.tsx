@@ -208,7 +208,7 @@ export function WorktreeWorkRow(props: Props): React.ReactNode {
     />
   );
   const slotMark = (
-    <span className="inline-flex size-3.5 flex-shrink-0 items-center justify-center">
+    <span className="inline-flex size-4 flex-shrink-0 items-center justify-center">
       {workMark('size-3')}
     </span>
   );
@@ -267,7 +267,7 @@ export function WorktreeWorkRow(props: Props): React.ReactNode {
     </span>
   ) : leadIcon;
   const slot = (
-    <span className="relative inline-flex size-3.5 flex-shrink-0 items-center justify-center">
+    <span className="relative inline-flex size-4 flex-shrink-0 items-center justify-center">
       <span className={cn('inline-flex items-center justify-center', expandable && !alwaysShowActions && 'group-hover/work:opacity-0 group-has-[:focus-visible]/work:opacity-0')}>{slotMark}</span>
       {chevron}
     </span>
@@ -417,13 +417,13 @@ export function WorktreeWorkRow(props: Props): React.ReactNode {
           if (isRowBoxClick(event)) openWork(event);
         }}
         className={cn(
-          'group/work relative my-0.5 flex cursor-pointer select-none rounded-md pe-2.5',
+          'group/work relative my-0.5 flex cursor-pointer select-none rounded-md pe-2',
           detailed ? 'py-1.5' : 'py-[5px]',
-          detailed ? 'flex-col gap-px' : 'items-center gap-1.5',
+          detailed ? 'flex-col gap-px' : 'items-center gap-2',
           selected ? 'tr-selected' : 'hover:bg-interactive-hover/60',
         )}
       >
-        <div className={cn('flex w-full min-w-0 flex-1 items-center gap-1.5', detailed && 'h-5')}>
+        <div className={cn('flex w-full min-w-0 flex-1 items-center gap-2', detailed && 'h-5')}>
         {detailed ? null : slot}
         <HoverTooltip
           side="right"

@@ -62,7 +62,7 @@ const ProjectHeaderIdentity: React.FC<ProjectHeaderIdentityProps> = ({
     ? (alwaysShowActions ? 'hidden' : 'group-hover/project:opacity-0 group-has-[:focus-visible]/project:opacity-0')
     : undefined;
   const iconSizeClass = size === 'header' ? 'h-4 w-4' : 'h-3.5 w-3.5';
-  const labelTypographyClass = size === 'header' ? 'typography-ui-header' : 'typography-ui-label';
+  const labelTypographyClass = 'typography-ui-label';
 
   return (
     <>
@@ -333,7 +333,7 @@ export const SortableProjectItem: React.FC<SortableProjectItemProps> = ({
               render={
                 <CrossfadeZoneHeader
                   className={cn(
-                    '-ms-2.5 -me-2 text-start group/project select-none',
+                    '-ms-2 -me-0.5 text-start group/project select-none',
                     stickyZoneHeaders && 'sticky top-0 z-20',
                     stickyZoneHeaders && (mobileVariant ? 'bg-background' : 'bg-sidebar'),
                   )}
@@ -348,7 +348,7 @@ export const SortableProjectItem: React.FC<SortableProjectItemProps> = ({
             >
             <div
               ref={setActivatorNodeRef}
-              className={cn('relative flex items-center gap-1 py-2 ps-4 pe-3.5', !disabled && 'cursor-grab active:cursor-grabbing')}
+              className={cn('relative flex items-center gap-1 py-[5px] ps-4 pe-2', !disabled && 'cursor-grab active:cursor-grabbing')}
               {...attributes}
               {...listeners}
             >

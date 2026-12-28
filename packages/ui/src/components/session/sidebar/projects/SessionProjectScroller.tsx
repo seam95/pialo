@@ -123,7 +123,7 @@ export type SessionProjectScrollerActions = {
 
 export type SessionProjectListProps = { model: SessionProjectScrollerModel; view: SessionProjectScrollerView; actions: SessionProjectScrollerActions };
 
-const FLAT_TEXT_INSET_PX = 10;
+const FLAT_TEXT_INSET_PX = 8;
 
 const PROJECTS_SORT_GROUP = 'projects';
 const ROW_DRAG_MODIFIERS = [keepRowInList];
@@ -628,7 +628,7 @@ function SessionProjectScrollerComponent({ model, view, actions }: SessionProjec
       <ScrollableOverlay
         ref={setScrollContainer} useScrollShadow hideTopScrollShadow scrollShadowSize={40}
         scrollShadowSurface={view.mobileVariant ? 'var(--background)' : 'var(--sidebar)'}
-        outerClassName="flex-1 min-h-0" className="tr-sidebar-scroller pb-1 ps-2.5 pe-2 [overflow-anchor:none]"
+        outerClassName="flex-1 min-h-0" className="tr-sidebar-scroller pb-1 ps-2 pe-0.5 [overflow-anchor:none]"
       >
         <SessionFolderOwnersProvider ownerKeys={folderDropOwnerKeys}>
         <DndContext

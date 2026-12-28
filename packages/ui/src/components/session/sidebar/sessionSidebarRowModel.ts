@@ -168,9 +168,9 @@ const EMPTY_WORK_ENTRIES: readonly SessionSidebarWorkEntry[] = Object.freeze([])
 const SESSIONS_INITIAL_LIMIT = SIDEBAR_SESSION_BATCH_DEFAULT;
 const SESSIONS_INCREMENT = SIDEBAR_SESSION_BATCH_DEFAULT;
 
-const HEADER_ESTIMATE = 32;
+const HEADER_ESTIMATE = 28;
 const SECTION_HEADER_ESTIMATE = 34;
-const PROJECT_HEADER_ESTIMATE = 40;
+const PROJECT_HEADER_ESTIMATE = 32;
 const STATUS_ESTIMATE = 28;
 
 const treeLevelOf = (row: SessionSidebarRow): number | null => {

@@ -29,7 +29,7 @@ export const SessionActivityDuration: React.FC<{
     <span
       className={cn(
         'shrink-0 tabular-nums',
-        running ? 'text-[var(--status-info)]' : 'text-[var(--status-success)]',
+        running ? 'text-muted-foreground' : 'text-[var(--status-success)]',
         className,
       )}
       aria-label={description}

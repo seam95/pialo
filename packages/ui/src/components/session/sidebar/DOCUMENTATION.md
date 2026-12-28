@@ -734,12 +734,19 @@ the same Mark all as read.
   projects, never in single-project mode. The caption folds like a zone: closed, it
   hides every project (`PROJECTS_CAPTION_COLLAPSE_KEY` in the zones' saved
   collapse set); Expand all opens it, Collapse all leaves it as it is and
-  folds the projects one by one. One-line rows (sessions, works, drafts,
+  One-line rows (sessions, works, drafts,
   runs) take 5px of vertical padding (a 30px row) and two-line rows 6px, so the one-line
-  list reads denser (maintainer, 2026-10-28).
-  A zone's label is a bare muted word at the row's size, with no icon, and
+  list reads denser (maintainer, 2026-10-28). Sidebar chrome and list rows share
+  one 8px outer gutter and 16px / 40px icon-and-text rhythm: header controls and
+  `SidebarPagesNav` use 8px outer padding, the scroller balances its fixed 6px
+  overlay scrollbar gutter with `ps-2 pe-0.5` so row fills and the `+` button
+  end on the same 8px edge, `SidebarPagesNav` leaves 16px below it before the
+  first section, and top-level rows use a 16px leading slot with an 8px gap.
+  A zone's label is a bare muted word at the micro size (`typography-micro`), with no icon, and
   the widest gap above it (16px: with the user's sections there are more of
-  them, and 20px left wide empty bands, maintainer 2026-11-01); its chevron follows the word, always while
+  them, and 20px left wide empty bands, maintainer 2026-11-01); dropping zone
+  captions one step below navigation items keeps sections visually distinct from
+  the top pages nav (maintainer, 2026-12-28). Its chevron follows the word, always while
   the zone is closed and on hover while it is open. At a project's weight
   zones made the list read as a document of sections, and a quiet label with
   an icon in the projects' column read as one more row (maintainer,

@@ -233,14 +233,14 @@ function SessionNodeItemComponent(props: SessionNodeItemProps): React.ReactNode 
     ? null
     : slotActivityMark
       ? (
-        <span className="relative inline-flex h-3.5 w-3.5 flex-shrink-0 items-center justify-center">
+        <span className="relative inline-flex h-4 w-4 flex-shrink-0 items-center justify-center">
           <span className={cn('inline-flex items-center justify-center', treeChevron && 'group-hover:opacity-0 group-has-[:focus-visible]:opacity-0')}>
             {slotActivityMark}
           </span>
           {treeChevron}
         </span>
       )
-      : treeChevron ?? <span aria-hidden className="h-3.5 w-3.5 flex-shrink-0" />;
+      : treeChevron ?? <span aria-hidden className="h-4 w-4 flex-shrink-0" />;
 
   const streamingIndicator = isZombie
     ? <Icon name="error-warning" className="h-4 w-4 text-status-warning" />
@@ -308,8 +308,8 @@ function SessionNodeItemComponent(props: SessionNodeItemProps): React.ReactNode 
                 onClick={interactions.handleRowBackgroundClick}
                 style={{ paddingInlineStart: isTwoLineRow ? sessionDetailedRowPaddingLeft(depth) : sessionTreeRowPaddingLeft(depth) }}
                 className={cn(
-                  'group relative my-0.5 flex cursor-pointer items-center rounded-sm pe-2.5',
-                  !isTwoLineRow && 'gap-1.5',
+                  'group relative my-0.5 flex cursor-pointer items-center rounded-sm pe-2',
+                  !isTwoLineRow && 'gap-2',
                   isTwoLineRow ? 'py-1.5' : 'py-[5px]',
                   !(isRowSelected || (isActive && !repeat)) && 'hover:bg-interactive-hover/60',
                   (isRowSelected || (isActive && !repeat)) && 'tr-selected text-interactive-selection-foreground',

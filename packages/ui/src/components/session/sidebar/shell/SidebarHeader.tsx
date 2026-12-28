@@ -232,7 +232,7 @@ export function SidebarHeader(props: Props): React.ReactNode {
     </>
   );
 
-  const portaledControls = <div className="flex items-center gap-1.5 pe-2.5">{listControls}</div>;
+  const portaledControls = <div className="flex items-center gap-1.5 pe-2">{listControls}</div>;
 
   if (listControlsSlot) {
     return (

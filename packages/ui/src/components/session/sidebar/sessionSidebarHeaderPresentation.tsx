@@ -53,7 +53,7 @@ export const SessionSidebarActivityHeader: React.FC<{
   const { t } = useI18n();
   const chats = activityKey === 'chats';
   const timeline = activityKey === 'timeline';
-  return <div className="relative group/chats -ms-2.5 -me-2">
+  return <div className="relative group/chats -ms-2 -me-0.5">
     <button
       type="button"
       onClick={onToggle}
@@ -61,7 +61,7 @@ export const SessionSidebarActivityHeader: React.FC<{
       className={cn('group flex w-full items-center gap-1 py-1 ps-4 text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50', chats || timeline ? 'pe-10' : 'pe-3.5')}
       aria-expanded={!collapsed}
     >
-      <span className="min-w-0 truncate typography-ui-label font-medium text-muted-foreground" dir="auto">
+      <span className="min-w-0 truncate typography-micro font-medium text-muted-foreground" dir="auto">
         {label ?? (isBuiltinActivityKey(activityKey) ? t(ACTIVITY_TITLE_KEY[activityKey]) : '')}
       </span>
       {preview ? <PreviewMark /> : null}
@@ -95,7 +95,7 @@ export const SessionSidebarCaption: React.FC<{
   onToggle: () => void;
 }> = ({ label, preview = false, collapsed, alwaysShowActions, addsProjects, onToggle }) => {
   const { t } = useI18n();
-  return <div className="relative -ms-2.5 -me-2">
+  return <div className="relative -ms-2 -me-0.5">
     <button
       type="button"
       onClick={onToggle}
@@ -103,7 +103,7 @@ export const SessionSidebarCaption: React.FC<{
       className={cn('group flex w-full items-center gap-1 py-1 ps-4 text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50', addsProjects ? 'pe-10' : 'pe-3.5')}
       aria-expanded={!collapsed}
     >
-      <span className="min-w-0 truncate typography-ui-label font-medium text-muted-foreground" dir="auto">
+      <span className="min-w-0 truncate typography-micro font-medium text-muted-foreground" dir="auto">
         {label ?? t('sessions.sidebar.activity.projectsTitle')}
       </span>
       {preview ? <PreviewMark /> : null}

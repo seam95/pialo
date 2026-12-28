@@ -35,8 +35,8 @@ export function SidebarPagesNav(): React.ReactNode {
           : null
   ));
   return (
-    <div className="shrink-0 pb-1" data-sidebar-pages="">
-      <div className="px-2.5">
+    <div className="shrink-0 pb-4" data-sidebar-pages="">
+      <div className="px-2">
         {SIDEBAR_PAGES.map((page) => {
           const open = page.id === openPageId;
           const label = t(page.labelKey);
@@ -47,7 +47,7 @@ export function SidebarPagesNav(): React.ReactNode {
             aria-current={open ? 'page' : undefined}
             data-sidebar-page={page.id}
             className={cn(
-              'my-0.5 flex w-full cursor-pointer items-center gap-1.5 rounded-md py-[5px] ps-1.5 pe-2.5 text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50',
+              'my-0.5 flex w-full cursor-pointer items-center gap-2 rounded-md py-[5px] px-2 text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50',
               open ? 'tr-selected text-interactive-selection-foreground' : 'hover:bg-interactive-hover/60',
             )}
           >

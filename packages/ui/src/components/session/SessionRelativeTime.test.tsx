@@ -7,7 +7,9 @@ import type { Session } from '@/lib/pi/model';
 import { I18nProvider } from '@/lib/i18n';
 import { PauseClock } from '@/components/ui/pause-clock';
 import { useGlobalSessionsStore } from '@/stores/useGlobalSessionsStore';
+import { useSessionActivityTimingStore } from '@/sync/session-activity-timing';
 import { SessionRelativeTime } from './SessionRelativeTime';
+import { SessionActivityDuration } from './SessionActivityDuration';
 import { renderSessionRowTimeSlot, type SessionRowTimeSlotInput } from './sessionRowTimeSlot';
 
 const MINUTE = 60_000;
@@ -63,6 +65,7 @@ afterEach(() => {
   act(() => root?.unmount());
   root = null;
   useGlobalSessionsStore.setState({ entityById: new Map() });
+  useSessionActivityTimingStore.setState({ startedAt: new Map(), settledMs: new Map() });
   jest.useRealTimers();
   void testWindow?.close();
   testWindow = null;
@@ -195,5 +198,19 @@ describe('renderSessionRowTimeSlot', () => {
       />,
     );
     expect(host.textContent).toBe('');
+  });
+
+  test('renders running duration in muted foreground and unread settled duration in success color', async () => {
+    useGlobalSessionsStore.setState({ entityById: new Map([['s-unread', makeSession('s-unread', 38_000)]]) });
+    useSessionActivityTimingStore.setState({ startedAt: new Map([['s-running', Date.now() - 12_000]]) });
+
+    await render(<SessionActivityDuration sessionId="s-running" running />);
+    const runningSpan = host.querySelector('span');
+    expect(runningSpan?.className).toContain('text-muted-foreground');
+    expect(runningSpan?.className).not.toContain('status-info');
+
+    await render(<SessionActivityDuration sessionId="s-unread" running={false} />);
+    const settledSpan = host.querySelector('span');
+    expect(settledSpan?.className).toContain('text-[var(--status-success)]');
   });
 });

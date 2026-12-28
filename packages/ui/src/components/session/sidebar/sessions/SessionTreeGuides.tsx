@@ -2,12 +2,12 @@ import React from 'react';
 import { FILE_TREE_INDENT_PX } from '@/components/views/files/fileTreeRow';
 import type { SessionTreeGuide } from './sessionTreeGeometry';
 
-const CORNER_WIDTH_PX = FILE_TREE_INDENT_PX - 7;
+const CORNER_WIDTH_PX = FILE_TREE_INDENT_PX - 8;
 
 export const SessionTreeGuides: React.FC<{ guides: readonly SessionTreeGuide[]; slotStartPx: number }> = ({ guides, slotStartPx }) => (
   <>
     {guides.map(({ level, end }) => {
-      const inset = slotStartPx + (level - 1) * FILE_TREE_INDENT_PX + 7;
+      const inset = slotStartPx + (level - 1) * FILE_TREE_INDENT_PX + 8;
       return end ? (
         <span
           key={level}

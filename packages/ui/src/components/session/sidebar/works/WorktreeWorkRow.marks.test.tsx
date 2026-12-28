@@ -64,7 +64,7 @@ describe('WorktreeWorkRow leading marks', () => {
     document.body.innerHTML = '';
   });
 
-  test('keeps the 12px worktree mark visible inside a 14px box with an overlaid toggle on always-show-actions rows', async () => {
+  test('keeps the 12px worktree mark visible inside a 16px box with an overlaid toggle on always-show-actions rows', async () => {
     const host = document.createElement('div');
     document.body.appendChild(host);
     const root = createRoot(host);
@@ -96,7 +96,7 @@ describe('WorktreeWorkRow leading marks', () => {
     const mark = host.querySelector('[aria-label="Worktree"]');
     expect(mark).not.toBeNull();
     expect(mark?.getAttribute('class')).toContain('size-3');
-    expect(mark?.parentElement?.getAttribute('class')).toContain('size-3.5');
+    expect(mark?.parentElement?.getAttribute('class')).toContain('size-4');
     expect(mark?.parentElement?.parentElement?.getAttribute('class')).not.toContain('opacity-0');
 
     const toggle = host.querySelector('[aria-expanded="false"]');
@@ -110,7 +110,7 @@ describe('WorktreeWorkRow leading marks', () => {
     expect(toggled).toBe('wt-key');
   });
 
-  test('sizes the worktree mark at 12px inside a 14px box on hover-reveal rows', async () => {
+  test('sizes the worktree mark at 12px inside a 16px box on hover-reveal rows', async () => {
     const host = document.createElement('div');
     document.body.appendChild(host);
     const root = createRoot(host);
@@ -141,6 +141,6 @@ describe('WorktreeWorkRow leading marks', () => {
     const mark = host.querySelector('[aria-label="Worktree"]');
     expect(mark).not.toBeNull();
     expect(mark?.getAttribute('class')).toContain('size-3');
-    expect(mark?.parentElement?.getAttribute('class')).toContain('size-3.5');
+    expect(mark?.parentElement?.getAttribute('class')).toContain('size-4');
   });
 });
