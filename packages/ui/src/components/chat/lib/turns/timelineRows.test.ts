@@ -769,4 +769,44 @@ describe('buildTimelineRows row reuse', () => {
         const stepRows = openSplit.filter((row): row is Extract<TimelineRow, { kind: 'turn-message' }> => row.kind === 'turn-message' && row.groupKey === 'm:r1');
         expect(stepRows.map((row) => Boolean(row.lastInGroup))).toEqual([false, true]);
     });
+
+    test('keeps consecutive background command completion notices in a single row beyond PARTS_PER_ROW in standard and compact modes', () => {
+        const notices: ToolPart[] = Array.from({ length: 28 }, (_, index) => ({
+            type: 'tool',
+            id: `bg-notice-${index}`,
+            callID: `bg-notice-${index}`,
+            tool: 'pialo-session-notice',
+            sessionID: 'session',
+            messageID: 'm',
+            state: {
+                status: 'completed',
+                input: {},
+                output: `Background command bg-${index} exited.`,
+                metadata: {
+                    pialoSessionNotice: {
+                        kind: 'background-command-completion',
+                        status: index % 5 === 0 ? 'failed' : 'exited',
+                        commandId: `bg-${index}`,
+                        text: `Background command bg-${index} exited.`,
+                    },
+                },
+                time: { start: 1, end: 2 },
+            },
+        }));
+        const entry = turnEntry([
+            assistant('m', [textPart('intro', 'Started'), ...notices, textPart('outro', 'Finished')], 'stop'),
+        ]);
+        const standardRows = build(entry, { activityRenderMode: 'standard', expandedTurns: new Map([['user', true]]) })
+            .filter((row): row is Extract<TimelineRow, { kind: 'turn-message' }> => row.kind === 'turn-message');
+        expect(standardRows).toHaveLength(3);
+        expect(standardRows[1]?.slice?.from?.partId).toBe('bg-notice-0');
+        expect(standardRows[1]?.slice?.to?.partId).toBe('outro');
+
+        const compactRows = build(entry, { activityRenderMode: 'compact', expandedTurns: new Map([['user', true]]) })
+            .filter((row): row is Extract<TimelineRow, { kind: 'turn-message' }> => row.kind === 'turn-message');
+        expect(compactRows).toHaveLength(2);
+        expect(compactRows[0]?.slice?.from).toBeUndefined();
+        expect(compactRows[0]?.slice?.to?.partId).toBe('outro');
+        expect(compactRows[1]?.slice?.from?.partId).toBe('outro');
+    });
 });

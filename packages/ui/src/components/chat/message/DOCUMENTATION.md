@@ -80,6 +80,7 @@ turn projection and scroll-follow policy.
 - 图片灯箱批注层（`ImagePreview` / `useImageAnnotation` / `ImageAnnotationCanvas` / `ImageAnnotationTools`）仅在可导出图片（已有 `blob`、非受保护的 data/blob 或同源 URL）上显示入口，以 SVG 矢量形式叠加在原始图片之上并维护 100 步撤销/重做历史。导出时将原图与序列化 SVG 叠加层绘入 Canvas，优先输出 PNG，超过 `MAX_INLINE_ATTACHMENT_BYTES` 时自动转为白底 JPEG 并按 0.8 逐级缩小直至落入限制；若导出过程中切图、关闭或信号中止，立即丢弃结果不污染草稿。批注副本通过 `useAnnotationDelivery` 附加到当前聊天列草稿并写入 `[文件名]` 引用（不自动发送）；存在未保存批注时切换图片或关闭灯箱会弹出保留/放弃/添加确认弹窗，而 `closeAllBackLayers()` 触发的强制离开会直接关闭以避免阻塞全局导航。Escape 在批注模式中按“确认框 → 文字输入 → 颜色面板 → 绘制中笔划 → 选中图形 → 脏状态确认 → 退出批注 → 还原缩放/关闭灯箱”逐层退回，输入法合成期间不拦截 Escape。
 - 用户消息正文中已经以 `[文件名]` 或匹配附件名的本地路径链接 `[文件名](/path)` 引用的附件（包括文本附件与图片），顶部 `MessageFilesDisplay` 不再重复绘制卡片，统一通过正文或可见评论上下文中的可点击 chip 打开预览弹窗。未在可见正文或评论中引用的附件（以及仅出现在代码块或行内代码中的字面文本）仍显示在顶部卡片区。
 - 划词工具栏的快捷回复组最多读取 5 条 `selectionQuickReplies` 预设（忽略空白文本项，全空时整组不渲染）。点击预设把选中内容与对应回复文本作为 `chat-quote` 草稿附加到当前聊天列的评论作用域并保留已有草稿和附件，绝不自动发送或入队；目标缺失、运行时不匹配或草稿槽已满时保留当前选区并提示错误。桌面端附加后聚焦输入框，移动端不主动拉起键盘且在 1 至 2 条时显示文字标签、3 至 5 条时改为等宽单行纯图标。
+- 后台命令完成通知（`background-command-completion`）由 `BackgroundCommandNoticeRow` 与 `BackgroundCommandNoticeGroup` 渲染：连续 2 条及以上通知折叠为 1 行汇总（存在失败时标红显示失败计数，全部停止时显示已停止，否则显示已结束），展开后按左侧细竖线列出逐条结果；单条通知不套外层分组。收起态优先读取 `useBackgroundShellsStore` 中已缓存的命令首行、退出码与耗时，缺失时回退短 ID（如 `bg-9ea652`）并从原始文本提取退出码，完整 UUID 仅保留在 `title` 与展开详情中；展开态按需调用 `useBackgroundCommandOutput` 读取真实日志并复用 `BackgroundLogDialogContent` 查看完整日志，未读取到日志或记录已过期时回退显示历史原文。
 
 ## Decisions
 
@@ -190,6 +191,10 @@ native deep links. Web copies its own address.
 
 A chat preview's column is too narrow for side-by-side content. Dynamic layout
 therefore resolves to unified, matching the walkthrough.
+
+### 为什么后台命令通知使用独立行和分组组件
+
+`ReasoningTimelineBlock` 会把正文前 80 个字符拼接在右侧作为摘要，导致标题旁重复出现写给模型看的英文原句和完整 UUID，而且每条通知都会各自占满一行。使用独立的 `BackgroundCommandNoticeRow` 和 `BackgroundCommandNoticeGroup` 可以去掉重复摘要、把连续多条通知折叠成符合活动行样式的一行汇总，并仅在展开单条时按需拉取宿主日志。
 
 
 ## Web fonts in an exported message image

@@ -235,7 +235,7 @@ export const TimelineNotice: React.FC<{ message: Message; isFirstRow?: boolean }
     if (notice) {
         return (
             <NoticeRow>
-                <SessionNoticeBlock notice={notice} blockId={`notice:${message.id}`} />
+                <SessionNoticeBlock notice={notice} blockId={`notice:${message.id}`} sessionId={message.sessionID} />
             </NoticeRow>
         );
     }

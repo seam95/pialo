@@ -296,11 +296,23 @@ export function sessionNoticePart(
   }
 }
 
+export type BackgroundCommandCompletionNotice = Extract<SessionNotice, { kind: "background-command-completion" }>
+
 export function readSessionNoticePart(part: ToolPart): SessionNotice | undefined {
   if (part.tool !== SESSION_NOTICE_TOOL || part.state.status !== "completed") return undefined
   const parsed = noticePartMetadataSchema.safeParse(part.state.metadata ?? {})
   return parsed.success ? parsed.data[NOTICE_METADATA_KEY] : undefined
 }
+
+export function readBackgroundCommandNoticePart(part: Part): BackgroundCommandCompletionNotice | undefined {
+  if (part.type !== "tool") return undefined
+  const notice = readSessionNoticePart(part)
+  return notice?.kind === "background-command-completion" ? notice : undefined
+}
+
+export const isBackgroundCommandNoticePart = (part: Part): boolean => (
+  readBackgroundCommandNoticePart(part) !== undefined
+)
 
 export const isSessionNoticePart = (part: Part): boolean => part.type === "tool" && part.tool === SESSION_NOTICE_TOOL
 

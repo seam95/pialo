@@ -64,6 +64,7 @@ height estimates.
 - 标准档把连续的推理和普通工具调用交给 `activityGroups.ts` 的 `segmentActivity` 按活动阶段分组，直接渲染在主虚拟列表里，不套组内滚动框。
   Pi 的 `find`、`ls` 与现有探索、网页工具归为 `explore`，`edit`、`write`、`patch` 归为 `edit`，`bash`、`shell` 归为 `run`，其余归为 `other`。
   会话通知、独立工具、原位展示、提问和后台命令或后台 shell 属于独立边界，会截断分组。
+  同一条消息里连续出现的后台命令完成通知（`isBackgroundCommandNoticePart`）在 `buildStandardTurnRows` 中并入同一个 `standalone` 行，且在 `emitStandaloneItem` 与 `messageCuts` 中跳过 `PARTS_PER_ROW` 拆分，使渲染层始终将其折叠为一行汇总。
   不超过 5 次调用的 `explore` 组优先并入紧随其后的 `edit` 组，否则在已结束时并入前面的 `edit` 或 `run` 组，最后再合并相邻同阶段组；合并保留首组的 `key`，运行中末尾仍在进行的 `explore` 组保持可见。
   带有 `protectedRowKeys`（当前选区或评论模式）命中的 `key` 或 `messageId` 的组跳过吸收和相邻同阶段合并，防止受保护行被移出或重排。
 - 标准档运行中 `activityState` 默认为 `preview`，保留最后 6 个可折叠顶层项可见（`STANDARD_VISIBLE_ITEMS`），更早的项收进顶部无横线摘要并显示隐藏项数。

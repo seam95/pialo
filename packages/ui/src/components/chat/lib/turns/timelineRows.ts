@@ -1,4 +1,5 @@
 import { getLastConversationRecord, type Message, type Part } from '@/lib/pi/model';
+import { isBackgroundCommandNoticePart } from '@/lib/chat/session-notices';
 import { isStoppedAssistantMessage } from '@/lib/messages/assistantError';
 import { isQuestionTool, normalizeToolName } from '@/lib/pi/tools';
 import { isHiddenUserMessage } from '../../message/hiddenUserMessage';
@@ -158,14 +159,17 @@ const messageCuts = (
         .filter((part) => !isEmptyTextPart(part));
     const cuts: TextCut[] = [];
     let partsInRow = 0;
+    let prevBackgroundNotice = false;
     for (let index = 0; index < parts.length; index += 1) {
         const part = parts[index];
         if (replyOnly && !isReplyOnlyVisiblePart(part, turnCollapsed)) continue;
-        if (partsInRow === PARTS_PER_ROW) {
+        const isBackgroundNotice = isBackgroundCommandNoticePart(part);
+        if (partsInRow >= PARTS_PER_ROW && !(isBackgroundNotice && prevBackgroundNotice)) {
             cuts.push({ partId: part.id, offset: 0 });
             partsInRow = 0;
         }
         partsInRow += 1;
+        prevBackgroundNotice = isBackgroundNotice;
         if (!completed || part.type !== 'text' || part.time?.end === undefined) continue;
         const textCuts = answerChunkCuts(part.text);
         for (const offset of textCuts) cuts.push({ partId: part.id, offset });
@@ -223,6 +227,7 @@ type StandardItem =
         isTool: boolean;
         isMustShow: boolean;
         isTextRun: boolean;
+        isBackgroundCommandNoticeRun: boolean;
     };
 
 const buildStandardTurnRows = (
@@ -282,8 +287,13 @@ const buildStandardTurnRows = (
         if (!member) continue;
         const { messageId, part } = member;
         const isTextOrFile = part.type === 'text' || part.type === 'file';
+        const isBackgroundNotice = part.type === 'tool' && isBackgroundCommandNoticePart(part);
         const prev = items[items.length - 1];
         if (isTextOrFile && prev?.kind === 'standalone' && prev.isTextRun && prev.messageId === messageId) {
+            prev.parts.push(part);
+            continue;
+        }
+        if (isBackgroundNotice && prev?.kind === 'standalone' && prev.isBackgroundCommandNoticeRun && prev.messageId === messageId) {
             prev.parts.push(part);
             continue;
         }
@@ -294,6 +304,7 @@ const buildStandardTurnRows = (
             isTool: part.type === 'tool',
             isMustShow: false,
             isTextRun: isTextOrFile,
+            isBackgroundCommandNoticeRun: isBackgroundNotice,
         });
     }
 
@@ -489,7 +500,7 @@ const buildStandardTurnRows = (
         let partsInRow = 0;
 
         for (const part of parts) {
-            if (partsInRow === PARTS_PER_ROW) {
+            if (!item.isBackgroundCommandNoticeRun && partsInRow === PARTS_PER_ROW) {
                 cuts.push({ partId: part.id, offset: 0 });
                 partsInRow = 0;
             }

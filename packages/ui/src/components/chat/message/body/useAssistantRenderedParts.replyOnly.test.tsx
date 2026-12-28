@@ -24,6 +24,7 @@ Object.assign(globalThis, {
 });
 
 const { I18nProvider } = await import('@/lib/i18n');
+const { BackgroundCommandNoticeGroup } = await import('../BackgroundCommandNoticeGroup');
 const { FoldedActivityDivider } = await import('../../components/FoldedActivityDivider');
 const { MessageFoldedDividersContext } = await import('../messageFoldedDividersContext');
 const { MessageTurnCollapsedContext } = await import('../messageTurnCollapsedContext');
@@ -76,6 +77,29 @@ const sessionNoticePart = (id: string): ToolPart => ({
         input: {},
         output: 'Notice text',
         metadata: { pialoSessionNotice: { kind: 'plugin', label: 'Plugin', text: 'Notice text' } },
+        time: { start: 1, end: 2 },
+    },
+});
+
+const bgNoticePart = (id: string, commandId: string, status: 'exited' | 'failed' = 'exited'): ToolPart => ({
+    type: 'tool',
+    id,
+    callID: id,
+    tool: 'pialo-session-notice',
+    sessionID: 'session',
+    messageID: 'message',
+    state: {
+        status: 'completed',
+        input: {},
+        output: `Background command ${commandId} ${status}.`,
+        metadata: {
+            pialoSessionNotice: {
+                kind: 'background-command-completion',
+                status,
+                commandId,
+                text: `Background command ${commandId} ${status}.`,
+            },
+        },
         time: { start: 1, end: 2 },
     },
 });
@@ -271,6 +295,42 @@ describe('useAssistantRenderedParts reply-only rendering', () => {
         expect(ids.has('thought')).toBe(true);
         expect(ids.has('read')).toBe(true);
         expect(ids.has('answer-text')).toBe(true);
+    });
+
+    test('groups consecutive background command notices into one block, even across hidden reply-only parts', async () => {
+        await render({
+            parts: [
+                bgNoticePart('bg-1', 'bg-9ea652e9-3a58-4b6c-ba2a-0568d1d93466', 'exited'),
+                toolPart('read-between', 'read'),
+                bgNoticePart('bg-2', 'bg-dff37982-e3d3-43a1-bbb6-30e05cc66a74', 'failed'),
+                textPart('after', 'Done'),
+            ],
+            replyOnly: true,
+        }, null, null, true);
+
+        const groups: React.ReactElement<{ items?: unknown[] }>[] = [];
+        visitElements(latest, (element) => {
+            if (element.type === BackgroundCommandNoticeGroup) groups.push(element as React.ReactElement<{ items?: unknown[] }>);
+        });
+        expect(groups).toHaveLength(1);
+        expect(groups[0]?.props.items).toHaveLength(2);
+        expect(renderedIds().has('after')).toBe(true);
+    });
+
+    test('renders a single background command notice without wrapping it in a group', async () => {
+        await render({
+            parts: [
+                bgNoticePart('bg-only', 'bg-9ea652e9-3a58-4b6c-ba2a-0568d1d93466', 'exited'),
+            ],
+            replyOnly: false,
+        });
+
+        const groups: React.ReactElement[] = [];
+        visitElements(latest, (element) => {
+            if (element.type === BackgroundCommandNoticeGroup) groups.push(element);
+        });
+        expect(groups).toHaveLength(0);
+        expect(renderedIds().has('bg-only')).toBe(true);
     });
 
     test('each inline activity divider opens only its own work and keeps the following reply visible', async () => {

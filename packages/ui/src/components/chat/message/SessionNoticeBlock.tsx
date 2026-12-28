@@ -3,7 +3,11 @@ import React from 'react';
 
 import { useI18n } from '@/lib/i18n';
 import type { SessionNotice } from '@/lib/chat/session-notices';
+import type { ToolPopupContent } from './types';
+import { BackgroundCommandNoticeRow } from './BackgroundCommandNoticeGroup';
 import { ReasoningTimelineBlock } from './parts/ReasoningPart';
+
+type FoldedNoticeData = Exclude<SessionNotice, { kind: 'background-command-completion' }>;
 
 const folderName = (path: string): string => path.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || path;
 
@@ -28,22 +32,7 @@ const SUBAGENT_SINGLE_KEYS = {
     },
 } as const;
 
-const BACKGROUND_COMMAND_KEYS = {
-    exited: {
-        named: 'chat.sessionNotice.backgroundCommand.completed',
-        unnamed: 'chat.sessionNotice.backgroundCommand.completedUnnamed',
-    },
-    failed: {
-        named: 'chat.sessionNotice.backgroundCommand.failed',
-        unnamed: 'chat.sessionNotice.backgroundCommand.failedUnnamed',
-    },
-    stopped: {
-        named: 'chat.sessionNotice.backgroundCommand.stopped',
-        unnamed: 'chat.sessionNotice.backgroundCommand.stoppedUnnamed',
-    },
-} as const;
-
-const useNoticeTitle = (notice: SessionNotice): string => {
+const useNoticeTitle = (notice: FoldedNoticeData): string => {
     const { t } = useI18n();
     switch (notice.kind) {
         case 'plugin':
@@ -65,14 +54,10 @@ const useNoticeTitle = (notice: SessionNotice): string => {
             return notice.waiting
                 ? t('chat.sessionNotice.sideSessions.waiting')
                 : t('chat.sessionNotice.sideSessions.updated');
-        case 'background-command-completion': {
-            const keys = BACKGROUND_COMMAND_KEYS[notice.status];
-            return notice.commandId ? t(keys.named, { commandId: notice.commandId }) : t(keys.unnamed);
-        }
     }
 };
 
-const noticeVisual = (notice: SessionNotice) => {
+const noticeVisual = (notice: FoldedNoticeData) => {
     switch (notice.kind) {
         case 'command-failed':
             return { icon: 'error-warning' as const, failed: true };
@@ -82,16 +67,12 @@ const noticeVisual = (notice: SessionNotice) => {
             return { icon: 'robot-2' as const, failed: false };
         case 'side-sessions-event':
             return { icon: 'chat-ai-3' as const, failed: false };
-        case 'background-command-completion':
-            if (notice.status === 'failed') return { icon: 'error-warning' as const, failed: true };
-            if (notice.status === 'stopped') return { icon: 'close-circle' as const, failed: false };
-            return { icon: 'terminal-box' as const, failed: false };
         default:
             return { icon: 'information' as const, failed: false };
     }
 };
 
-const FoldedNotice: React.FC<{ notice: SessionNotice; blockId: string }> = ({ notice, blockId }) => {
+const FoldedNotice: React.FC<{ notice: FoldedNoticeData; blockId: string }> = ({ notice, blockId }) => {
     const { t } = useI18n();
     const title = useNoticeTitle(notice);
     const { icon, failed } = noticeVisual(notice);
@@ -112,6 +93,20 @@ const FoldedNotice: React.FC<{ notice: SessionNotice; blockId: string }> = ({ no
     );
 };
 
-export const SessionNoticeBlock: React.FC<{ notice: SessionNotice; blockId: string }> = ({ notice, blockId }) => (
-    <FoldedNotice notice={notice} blockId={blockId} />
+export const SessionNoticeBlock: React.FC<{
+    notice: SessionNotice;
+    blockId: string;
+    sessionId?: string | undefined;
+    onShowPopup?: ((content: ToolPopupContent) => void) | undefined;
+}> = ({ notice, blockId, sessionId, onShowPopup }) => (
+    notice.kind === 'background-command-completion'
+        ? (
+            <BackgroundCommandNoticeRow
+                notice={notice}
+                blockId={blockId}
+                sessionId={sessionId}
+                onShowPopup={onShowPopup}
+            />
+        )
+        : <FoldedNotice notice={notice} blockId={blockId} />
 );

@@ -8,7 +8,8 @@ import ReasoningPart from '../parts/ReasoningPart';
 import { isInvisibleText } from '@/lib/invisibleText';
 import { FadeInOnReveal } from '../FadeInOnReveal';
 import { SessionNoticeBlock } from '../SessionNoticeBlock';
-import { readSessionNoticePart } from '@/lib/chat/session-notices';
+import { BackgroundCommandNoticeGroup, type BackgroundCommandNoticeItem } from '../BackgroundCommandNoticeGroup';
+import { readBackgroundCommandNoticePart, readSessionNoticePart } from '@/lib/chat/session-notices';
 import { isExpandableTool } from '../parts/toolRenderUtils';
 import { FoldedActivityDivider } from '../../components/FoldedActivityDivider';
 import { isToolRowShown } from '../../lib/turns/activityRows';
@@ -157,9 +158,55 @@ export const useAssistantRenderedParts = ({
                 const notice = readSessionNoticePart(toolPart);
                 if (notice) {
                     pushFoldedDivider(toolPart.id);
+                    if (notice.kind === 'background-command-completion') {
+                        const run: BackgroundCommandNoticeItem[] = [{ id: toolPart.id, notice }];
+                        let j = i + 1;
+                        while (j < visibleParts.length) {
+                            const nextPart = visibleParts[j];
+                            if (slice?.to && (slice.to.offset === 0 ? nextPart.id === slice.to.partId : visibleParts[j - 1]?.id === slice.to.partId)) break;
+                            if (replyOnly && !isReplyOnlyVisiblePart(nextPart, turnCollapsed)) {
+                                j += 1;
+                                continue;
+                            }
+                            const nextNotice = readBackgroundCommandNoticePart(nextPart);
+                            if (!nextNotice) break;
+                            run.push({ id: nextPart.id, notice: nextNotice });
+                            j += 1;
+                        }
+                        if (run.length > 1) {
+                            rendered.push(
+                                <FadeInOnReveal key={`notice-group-${toolPart.id}`}>
+                                    <BackgroundCommandNoticeGroup
+                                        items={run}
+                                        blockId={toolPart.id}
+                                        sessionId={sessionId}
+                                        onShowPopup={onShowPopup}
+                                    />
+                                </FadeInOnReveal>
+                            );
+                        } else {
+                            rendered.push(
+                                <FadeInOnReveal key={`notice-${toolPart.id}`}>
+                                    <SessionNoticeBlock
+                                        notice={notice}
+                                        blockId={toolPart.id}
+                                        sessionId={sessionId}
+                                        onShowPopup={onShowPopup}
+                                    />
+                                </FadeInOnReveal>
+                            );
+                        }
+                        i = j;
+                        continue;
+                    }
                     rendered.push(
                         <FadeInOnReveal key={`notice-${toolPart.id}`}>
-                            <SessionNoticeBlock notice={notice} blockId={toolPart.id} />
+                            <SessionNoticeBlock
+                                notice={notice}
+                                blockId={toolPart.id}
+                                sessionId={sessionId}
+                                onShowPopup={onShowPopup}
+                            />
                         </FadeInOnReveal>
                     );
                     i++;
