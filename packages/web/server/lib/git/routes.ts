@@ -4,13 +4,12 @@ import { registerGitIntegrateRoutes, type IntegrateRoutesDependencies } from './
 import { registerGitLogRoute } from './log-filter.js';
 import { isPlainObject, isString } from '../shared/guards.js';
 import { createGitRedactor } from './redaction.js';
-import { runAsUserAction } from '../environment/refresh-scope.js';
 import { isDiskPathRemoteUrl, redactRemoteUrl } from '../shared/url-redaction.js';
 import { parsePublicGitIdentityProfile, toPublicGitIdentityProfile } from './identity-storage.js';
 import { createLocalGitRuntime } from './local-runtime.js';
 import { buildUnreachableProjectEntry, isDirectoryUnreachable, observeWorktreeTopologyIfReachable } from './project-reachability.js';
 import { WorktreeCreationError, createWorktreeCreation, hasClientContributorAuthority } from './worktree-creation.js';
-import type { Application, NextFunction, Request, Response } from '../shared/http-contracts.js';
+import type { Application, Request, Response } from '../shared/http-contracts.js';
 import type { JsonValue } from '../shared/json-values.js';
 import type { createManagedSshInventory } from './credentials.js';
 import type { createNetworkOperations } from './network-operations.js';
@@ -55,7 +54,6 @@ type ErrorFields = {
   readonly message?: unknown; readonly code?: unknown; readonly status?: unknown; readonly statusCode?: unknown;
   readonly reason?: unknown; readonly stderr?: unknown; readonly stdout?: unknown;
 };
-type RouteHandler = (req: Request, res: Response, next: NextFunction) => Promise<void | Response>;
 
 const hasFields = (value: unknown): value is UncheckedFields => value !== null && value !== undefined;
 const hasErrorFields = (value: unknown): value is ErrorFields => value !== null && value !== undefined;
@@ -124,7 +122,6 @@ export const createWorktreeInstanceDisposer = ({ disposeDirectoryTree }: Instanc
 const worktreeTitleBodySchema = z.object({ title: z.string(), by: z.enum(['user', 'agent']).default('user') });
 const worktreePinBodySchema = z.object({ pinned: z.boolean(), list: z.string().nullable().optional() });
 
-const userAction = (handler: RouteHandler) => (req: Request, res: Response, next: NextFunction) => runAsUserAction(() => handler(req, res, next));
 export function registerGitRoutes(app: Application, {
   networkOperations: injectedNetworkOperations, managedSshInventory: injectedSshInventory,
   errorRedactionSecrets = [], worktreeBootstrapStore, localGit, disposeDirectoryTree,
@@ -1152,7 +1149,7 @@ export function registerGitRoutes(app: Application, {
   });
 
 
-  app.post('/api/git/rebase', userAction(async (req, res) => {
+  app.post('/api/git/rebase', async (req, res) => {
     const { rebase } = await getGitLibraries();
     try {
       const directory = req.query.directory;
@@ -1167,7 +1164,7 @@ export function registerGitRoutes(app: Application, {
       console.error('Failed to rebase:', error);
       res.status(500).json({ error: messageOf(error) || 'Failed to rebase' });
     }
-  }));
+  });
 
   app.post('/api/git/rebase/abort', async (req, res) => {
     const { abortRebase } = await getGitLibraries();
@@ -1185,7 +1182,7 @@ export function registerGitRoutes(app: Application, {
     }
   });
 
-  app.post('/api/git/merge', userAction(async (req, res) => {
+  app.post('/api/git/merge', async (req, res) => {
     const { merge } = await getGitLibraries();
     try {
       const directory = req.query.directory;
@@ -1200,7 +1197,7 @@ export function registerGitRoutes(app: Application, {
       console.error('Failed to merge:', error);
       res.status(500).json({ error: messageOf(error) || 'Failed to merge' });
     }
-  }));
+  });
 
   app.post('/api/git/merge/abort', async (req, res) => {
     const { abortMerge } = await getGitLibraries();
@@ -1218,7 +1215,7 @@ export function registerGitRoutes(app: Application, {
     }
   });
 
-  app.post('/api/git/rebase/continue', userAction(async (req, res) => {
+  app.post('/api/git/rebase/continue', async (req, res) => {
     const { continueRebase } = await getGitLibraries();
     try {
       const directory = req.query.directory;
@@ -1232,9 +1229,9 @@ export function registerGitRoutes(app: Application, {
       console.error('Failed to continue rebase:', error);
       res.status(500).json({ error: messageOf(error) || 'Failed to continue rebase' });
     }
-  }));
+  });
 
-  app.post('/api/git/merge/continue', userAction(async (req, res) => {
+  app.post('/api/git/merge/continue', async (req, res) => {
     const { continueMerge } = await getGitLibraries();
     try {
       const directory = req.query.directory;
@@ -1248,7 +1245,7 @@ export function registerGitRoutes(app: Application, {
       console.error('Failed to continue merge:', error);
       res.status(500).json({ error: messageOf(error) || 'Failed to continue merge' });
     }
-  }));
+  });
 
   app.get('/api/git/conflict-details', async (req, res) => {
     const { getConflictDetails } = await getGitLibraries();
@@ -1266,7 +1263,7 @@ export function registerGitRoutes(app: Application, {
     }
   });
   registerCommitMessageRoute(app, generateCommitMessage);
-  app.post('/api/git/commit', userAction(async (req, res) => {
+  app.post('/api/git/commit', async (req, res) => {
     const { commit } = await getGitLibraries();
     try {
       const directory = req.query.directory;
@@ -1289,7 +1286,7 @@ export function registerGitRoutes(app: Application, {
       console.error('Failed to commit:', error);
       res.status(500).json({ error: messageOf(error) || 'Failed to create commit' });
     }
-  }));
+  });
 
   app.get('/api/git/branches', async (req, res) => {
     const { getBranches } = await getGitLibraries();
@@ -1324,7 +1321,7 @@ export function registerGitRoutes(app: Application, {
     }
   });
 
-  app.post('/api/git/branches', userAction(async (req, res) => {
+  app.post('/api/git/branches', async (req, res) => {
     const { createBranch } = await getGitLibraries();
     try {
       const directory = req.query.directory;
@@ -1344,7 +1341,7 @@ export function registerGitRoutes(app: Application, {
       console.error('Failed to create branch:', error);
       res.status(500).json({ error: messageOf(error) || 'Failed to create branch' });
     }
-  }));
+  });
 
   app.delete('/api/git/branches', async (req, res) => {
     const { deleteBranch } = await getGitLibraries();
@@ -1399,7 +1396,7 @@ export function registerGitRoutes(app: Application, {
     await rejectLegacyNetworkOperation(directory, res);
   });
 
-  app.post('/api/git/checkout', userAction(async (req, res) => {
+  app.post('/api/git/checkout', async (req, res) => {
     const { checkoutBranch } = await getGitLibraries();
     try {
       const directory = req.query.directory;
@@ -1418,9 +1415,9 @@ export function registerGitRoutes(app: Application, {
       console.error('Failed to checkout branch:', error);
       res.status(500).json({ error: messageOf(error) || 'Failed to checkout branch' });
     }
-  }));
+  });
 
-  app.post('/api/git/checkout-commit', userAction(async (req, res) => {
+  app.post('/api/git/checkout-commit', async (req, res) => {
     const { checkoutCommit } = await getGitLibraries();
     try {
       const directory = req.query.directory;
@@ -1437,9 +1434,9 @@ export function registerGitRoutes(app: Application, {
       console.error('Failed to checkout commit:', error);
       res.status(500).json({ error: messageOf(error) || 'Failed to checkout commit' });
     }
-  }));
+  });
 
-  app.post('/api/git/cherry-pick', userAction(async (req, res) => {
+  app.post('/api/git/cherry-pick', async (req, res) => {
     const { cherryPick } = await getGitLibraries();
     try {
       const directory = req.query.directory;
@@ -1456,9 +1453,9 @@ export function registerGitRoutes(app: Application, {
       console.error('Failed to cherry-pick:', error);
       res.status(500).json({ error: messageOf(error) || 'Failed to cherry-pick' });
     }
-  }));
+  });
 
-  app.post('/api/git/revert-commit', userAction(async (req, res) => {
+  app.post('/api/git/revert-commit', async (req, res) => {
     const { revertCommit } = await getGitLibraries();
     try {
       const directory = req.query.directory;
@@ -1475,7 +1472,7 @@ export function registerGitRoutes(app: Application, {
       console.error('Failed to revert commit:', error);
       res.status(500).json({ error: messageOf(error) || 'Failed to revert commit' });
     }
-  }));
+  });
 
   app.post('/api/git/reset-to-commit', async (req, res) => {
     const { resetToCommit } = await getGitLibraries();
@@ -1518,7 +1515,7 @@ export function registerGitRoutes(app: Application, {
     }
   });
 
-  app.put('/api/git/worktrees/title', userAction(async (req, res) => {
+  app.put('/api/git/worktrees/title', async (req, res) => {
     const { setWorktreeTaskTitle } = await getGitLibraries();
     try {
       const directory = resolveDirectoryQuery(req.query.directory);
@@ -1534,9 +1531,9 @@ export function registerGitRoutes(app: Application, {
       console.error('Failed to set the worktree task title:', error);
       res.status(statusOf(error) ?? 500).json({ error: messageOf(error) || 'Failed to set the task title' });
     }
-  }));
+  });
 
-  app.put('/api/git/worktrees/pin', userAction(async (req, res) => {
+  app.put('/api/git/worktrees/pin', async (req, res) => {
     const { setWorktreePinned } = await getGitLibraries();
     try {
       const directory = resolveDirectoryQuery(req.query.directory);
@@ -1552,7 +1549,7 @@ export function registerGitRoutes(app: Application, {
       console.error('Failed to pin the worktree:', error);
       res.status(statusOf(error) ?? 500).json({ error: messageOf(error) || 'Failed to pin the worktree' });
     }
-  }));
+  });
 
   app.post('/api/git/worktrees/validate', async (req, res) => {
     const { validateWorktreeCreate } = await getGitLibraries();
@@ -1576,7 +1573,7 @@ export function registerGitRoutes(app: Application, {
     }
   });
 
-  app.post('/api/git/worktrees', userAction(async (req, res) => {
+  app.post('/api/git/worktrees', async (req, res) => {
     try {
       const directory = req.query.directory;
       if (!directory || !isString(directory)) {
@@ -1593,7 +1590,7 @@ export function registerGitRoutes(app: Application, {
         code: errorFields(error)?.code,
       });
     }
-  }));
+  });
 
   app.post('/api/git/worktrees/preview', async (req, res) => {
     const { previewWorktreeCreate } = await getGitLibraries();
@@ -1632,7 +1629,7 @@ export function registerGitRoutes(app: Application, {
   });
 
   registerWorktreeSubmoduleWorkRoute(app, { resolveDirectoryQuery, loadRunGit: async () => (await getGitLibraries()).runGitCommand });
-  app.delete('/api/git/worktrees', userAction(async (req, res) => {
+  app.delete('/api/git/worktrees', async (req, res) => {
     const { removeWorktree } = await getGitLibraries();
     try {
       const directory = req.query.directory;
@@ -1647,7 +1644,7 @@ export function registerGitRoutes(app: Application, {
       console.error('Failed to remove worktree:', error);
       res.status(500).json({ error: messageOf(error) || 'Failed to remove worktree' });
     }
-  }));
+  });
 
   app.post('/api/git/worktrees/snapshot', async (req, res) => {
     const { snapshotWorktree } = await getGitLibraries();
@@ -1685,7 +1682,7 @@ export function registerGitRoutes(app: Application, {
     }
   });
 
-  app.post('/api/git/worktrees/archives', userAction(async (req, res) => {
+  app.post('/api/git/worktrees/archives', async (req, res) => {
     const { archiveWorktree } = await getGitLibraries();
     const directory = resolveDirectoryQuery(req.query.directory);
     if (!directory) return res.status(400).json({ error: 'directory parameter is required' });
@@ -1705,9 +1702,9 @@ export function registerGitRoutes(app: Application, {
     } catch (error) {
       sendArchiveError(res, error, 'Failed to archive worktree');
     }
-  }));
+  });
 
-  app.post('/api/git/worktrees/archives/restore', userAction(async (req, res) => {
+  app.post('/api/git/worktrees/archives/restore', async (req, res) => {
     const { restoreWorktreeArchive } = await getGitLibraries();
     const directory = resolveDirectoryQuery(req.query.directory);
     if (!directory) return res.status(400).json({ error: 'directory parameter is required' });
@@ -1716,9 +1713,9 @@ export function registerGitRoutes(app: Application, {
     } catch (error) {
       sendArchiveError(res, error, 'Failed to restore worktree archive');
     }
-  }));
+  });
 
-  app.delete('/api/git/worktrees/archives', userAction(async (req, res) => {
+  app.delete('/api/git/worktrees/archives', async (req, res) => {
     const { deleteWorktreeArchive } = await getGitLibraries();
     const directory = resolveDirectoryQuery(req.query.directory);
     if (!directory) return res.status(400).json({ error: 'directory parameter is required' });
@@ -1727,7 +1724,7 @@ export function registerGitRoutes(app: Application, {
     } catch (error) {
       sendArchiveError(res, error, 'Failed to delete worktree archive');
     }
-  }));
+  });
 
   app.get('/api/git/worktree-type', async (req, res) => {
     const { isLinkedWorktree } = await getGitLibraries();

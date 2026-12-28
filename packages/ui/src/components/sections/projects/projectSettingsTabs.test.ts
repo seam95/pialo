@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { SETTINGS_ANCHOR_PAGES } from '@/lib/settings/search';
 import {
-  projectCapabilityViewForSearchTarget,
   projectSettingsTabAnchors,
   projectSettingsTabForSearchTarget,
 } from './projectSettingsTabs';
@@ -17,17 +16,20 @@ describe('project settings search targets', () => {
     expect(projectSettingsTabAnchors('general')).toContain('projects.trust.alias-skills');
   });
 
-  test('project capability targets open Capability and select matching sub-views', () => {
-    expect(projectSettingsTabForSearchTarget('projects.capability.plugins')).toBe('capability');
-    expect(projectCapabilityViewForSearchTarget('projects.capability.plugins')).toBe('plugins');
-    expect(projectSettingsTabForSearchTarget('projects.capability.instructions')).toBe('capability');
-    expect(projectCapabilityViewForSearchTarget('projects.capability.instructions')).toBe('instructions');
+  test('project capability targets open matching top-level tabs', () => {
+    expect(projectSettingsTabForSearchTarget('projects.capability.skills')).toBe('skills');
+    expect(projectSettingsTabForSearchTarget('projects.capability.mcp')).toBe('mcp');
+    expect(projectSettingsTabForSearchTarget('mcp.reload')).toBe('mcp');
+    expect(projectSettingsTabForSearchTarget('projects.capability.agents')).toBe('agents');
+    expect(projectSettingsTabForSearchTarget('projects.capability.plugins')).toBe('plugins');
+    expect(projectSettingsTabForSearchTarget('projects.capability.instructions')).toBeNull();
   });
 
-  test('actions and worktree targets open the Workflow tab', () => {
-    expect(projectSettingsTabForSearchTarget('projects.actions')).toBe('workflow');
-    expect(projectSettingsTabForSearchTarget('projects.worktree')).toBe('workflow');
-    expect(projectSettingsTabForSearchTarget('projects.worktree.create')).toBe('workflow');
+  test('actions, worktree, and plan mode targets open the General tab', () => {
+    expect(projectSettingsTabForSearchTarget('projects.actions')).toBe('general');
+    expect(projectSettingsTabForSearchTarget('projects.worktree')).toBe('general');
+    expect(projectSettingsTabForSearchTarget('projects.worktree.create')).toBe('general');
+    expect(projectSettingsTabForSearchTarget('projects.planMode.directory')).toBe('general');
   });
 
   test('every project search target below the header opens a tab', () => {

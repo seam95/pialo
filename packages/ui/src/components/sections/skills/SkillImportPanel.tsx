@@ -48,10 +48,7 @@ const matchesQuery = (candidate: SkillImportCandidate, query: string): boolean =
     .some((value) => value !== undefined && value.toLowerCase().includes(normalized));
 };
 
-const selectedStyle: React.CSSProperties = {
-  backgroundColor: 'color-mix(in srgb, var(--primary) 7%, var(--surface-elevated))',
-  boxShadow: 'inset 0 0 0 1px color-mix(in srgb, var(--primary) 45%, transparent)',
-};
+const selectedCardClass = 'bg-interactive-selection border-[var(--interactive-border)]';
 
 interface CandidateCardProps {
   candidate: SkillImportCandidate;
@@ -94,9 +91,9 @@ const CandidateCard: React.FC<CandidateCardProps> = ({
     className={cn(
       'tr-tile tr-tile-hover flex cursor-pointer items-start gap-2.5 rounded-lg px-3.5 py-2.5 transition-colors',
       'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--interactive-focus-ring)]',
+      checked && selectedCardClass,
       disabled && 'pointer-events-none opacity-60',
     )}
-    style={checked ? selectedStyle : undefined}
   >
     <span className="mt-0.5">
       <Checkbox checked={checked} onChange={onToggle} disabled={disabled} ariaLabel={candidate.name} />
@@ -351,8 +348,8 @@ export const SkillImportPanel: React.FC<SkillImportPanelProps> = ({ directory, o
     if (result !== null) {
       return (
         <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[var(--interactive-border)] px-5 py-3.5">
-          <Button variant="ghost" onClick={continueImporting}>{t('settings.skills.import.result.continue')}</Button>
-          <Button onClick={() => setOpen(false)}>{t('settings.skills.import.result.done')}</Button>
+          <Button size="sm" variant="ghost" onClick={continueImporting}>{t('settings.skills.import.result.continue')}</Button>
+          <Button size="sm" onClick={() => setOpen(false)}>{t('settings.skills.import.result.done')}</Button>
         </div>
       );
     }
@@ -374,13 +371,13 @@ export const SkillImportPanel: React.FC<SkillImportPanelProps> = ({ directory, o
           ) : null}
         </div>
         <div className="flex items-center justify-end gap-2">
-          <Button variant="ghost" onClick={() => setOpen(false)}>{t('settings.skills.import.close')}</Button>
+          <Button size="sm" variant="ghost" onClick={() => setOpen(false)}>{t('settings.skills.import.close')}</Button>
           {tab === 'local' ? (
-            <Button variant="ghost" disabled={tabScanning || running} onClick={() => void scanLocal()}>
+            <Button size="sm" variant="ghost" disabled={tabScanning || running} onClick={() => void scanLocal()}>
               {t('settings.skills.import.rescan')}
             </Button>
           ) : null}
-          <Button disabled={activeScanId === undefined || selected.size === 0 || running || tabScanning} onClick={() => void run()}>
+          <Button size="sm" disabled={activeScanId === undefined || selected.size === 0 || running || tabScanning} onClick={() => void run()}>
             {running ? (
               <span className="inline-flex items-center gap-1.5">
                 <Spinner className="size-3.5" aria-hidden />
@@ -404,7 +401,7 @@ export const SkillImportPanel: React.FC<SkillImportPanelProps> = ({ directory, o
           setOpen(true);
         }}
       >
-        <Icon name="download" className="me-1.5 size-3.5" />
+        <Icon name="download" className="size-3.5" />
         {t('settings.skills.import.action')}
       </Button>
       <Dialog open={open} onOpenChange={(next: boolean) => {

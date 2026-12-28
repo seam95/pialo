@@ -1,13 +1,13 @@
 import React from 'react';
 import { Button } from '@/components/ui/button';
-import { SettingsCardPill } from '@/components/sections/shared/SettingsCards';
+import { SettingsCardChip } from '@/components/sections/shared/SettingsCards';
 import { SETTINGS_HELPER_CLASS } from '@/components/sections/shared/SettingsSection';
 import { useI18n } from '@/lib/i18n';
 import type { ProjectSetupState } from './useProjectSetup';
 
 export const ProjectTeamChip: React.FC = () => {
   const { t } = useI18n();
-  return <SettingsCardPill tone="info">{t('settings.projects.scope.team')}</SettingsCardPill>;
+  return <SettingsCardChip>{t('settings.projects.scope.team')}</SettingsCardChip>;
 };
 
 export const ProjectSetupUnavailable: React.FC<{ setupState: ProjectSetupState }> = ({ setupState }) => {

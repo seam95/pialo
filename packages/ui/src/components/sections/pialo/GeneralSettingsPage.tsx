@@ -20,6 +20,7 @@ import { LanguageSettings } from './LanguageSettings';
 import { NotificationSettings } from './NotificationSettings';
 import { isKnownGeneralSettingsTab, settingsTabAnchors, type GeneralSettingsTab } from '@/lib/settings/pageTabs';
 import { useSettingsTabsStore } from '@/stores/settingsTabsStore';
+import { SettingsDataCacheProvider } from '@/lib/settings/SettingsDataCacheProvider';
 
 const TAB_LABEL_KEYS = {
   regular: 'settings.layout.general.tab.regular',
@@ -55,48 +56,50 @@ export const GeneralSettingsPage: React.FC = () => {
   const activeTab = tabs.some((tab) => tab.id === storedTab) ? storedTab : 'regular';
 
   return (
-    <SettingsPageLayout
-      title={t('settings.page.general.title')}
-      namedBySidebar
-      showSaveStatus
-      className="pialo-page-body"
-    >
-      <div className="mb-6">
-        <SortableTabsStrip
-          items={tabs}
-          activeId={activeTab}
-          onSelect={(id) => {
-            if (isKnownGeneralSettingsTab(id)) setTab(id);
-          }}
-          layoutMode="scrollable"
-          variant="active-pill"
-          intrinsicWidth
-          pillSize="form"
-          className="h-8 w-fit max-w-[32rem]"
-        />
-      </div>
+    <SettingsDataCacheProvider inherit>
+      <SettingsPageLayout
+        title={t('settings.page.general.title')}
+        namedBySidebar
+        showSaveStatus
+        className="pialo-page-body"
+      >
+        <div className="mb-6">
+          <SortableTabsStrip
+            items={tabs}
+            activeId={activeTab}
+            onSelect={(id) => {
+              if (isKnownGeneralSettingsTab(id)) setTab(id);
+            }}
+            layoutMode="scrollable"
+            variant="active-pill"
+            intrinsicWidth
+            pillSize="form"
+            className="h-8 w-fit max-w-[32rem]"
+          />
+        </div>
 
-      {activeTab === 'regular' ? (
-        <>
-          {isDesktopShell() && <DesktopAppSettings />}
-          <MobileAppSettings />
-          {showPasskeySettings && <PasskeySettings />}
-          <GeneralInterfaceSettings />
-          <LanguageSettings />
-          <NotificationSettings />
-        </>
-      ) : null}
+        {activeTab === 'regular' ? (
+          <>
+            {isDesktopShell() && <DesktopAppSettings />}
+            <MobileAppSettings />
+            {showPasskeySettings && <PasskeySettings />}
+            <GeneralInterfaceSettings />
+            <LanguageSettings />
+            <NotificationSettings />
+          </>
+        ) : null}
 
-      {activeTab === 'development' ? (
-        <>
-          <EnvironmentVariablesSettings key={runtimeEndpointEpoch} />
-          <GeneralFilesAndTerminalSettings />
-          <GitIdentitiesSection />
-          <AppLinkSecuritySettings />
-        </>
-      ) : null}
+        {activeTab === 'development' ? (
+          <>
+            <EnvironmentVariablesSettings key={runtimeEndpointEpoch} />
+            <GeneralFilesAndTerminalSettings />
+            <GitIdentitiesSection />
+            <AppLinkSecuritySettings />
+          </>
+        ) : null}
 
-      {activeTab === 'diagnostics' ? <DesktopDiagnosticsSettings /> : null}
-    </SettingsPageLayout>
+        {activeTab === 'diagnostics' ? <DesktopDiagnosticsSettings /> : null}
+      </SettingsPageLayout>
+    </SettingsDataCacheProvider>
   );
 };

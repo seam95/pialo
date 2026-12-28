@@ -2,6 +2,8 @@ import React from 'react';
 import type { PiResourceTrust, ProjectTrustSummary } from '@pialo/contracts';
 
 import { piClient } from '@/lib/pi/client';
+import { captureRuntimeInstance, subscribeRuntimeEndpointChanged } from '@/lib/runtime-switch';
+import { useSettingsDataCache } from '@/lib/settings/settingsDataCache';
 
 export interface ProjectTrustController {
   summary: ProjectTrustSummary | null;
@@ -15,60 +17,112 @@ export interface ProjectTrustController {
   deferReview: () => Promise<void>;
 }
 
+interface ListedTrustSummary {
+  directory: string;
+  summary: ProjectTrustSummary;
+}
+
+interface DirectoryError {
+  directory: string | null;
+  message: string;
+}
+
 const messageOf = (cause: unknown): string => (cause instanceof Error ? cause.message : String(cause));
 
 export function useProjectTrust(directory: string | null): ProjectTrustController {
-  const [summary, setSummary] = React.useState<ProjectTrustSummary | null>(null);
+  const cache = useSettingsDataCache();
+  const cacheKey = directory ? `project-trust:${directory}` : null;
+  const [listed, setListed] = React.useState<ListedTrustSummary | null>(() => {
+    if (!directory || !cacheKey) return null;
+    const cached = cache?.get<ProjectTrustSummary>(cacheKey);
+    return cached ? { directory, summary: cached } : null;
+  });
+  const [settled, setSettled] = React.useState<{ set: boolean; directory: string | null }>({
+    set: directory === null,
+    directory,
+  });
   const [loading, setLoading] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
-  const [error, setError] = React.useState<string | null>(null);
+  const [errorState, setErrorState] = React.useState<DirectoryError | null>(null);
   const requestSeq = React.useRef(0);
 
-  const refresh = React.useCallback(async () => {
+  const summary = directory && cacheKey
+    ? (listed !== null && listed.directory === directory
+      ? listed.summary
+      : (cache?.get<ProjectTrustSummary>(cacheKey) ?? null))
+    : null;
+  const isSettled = settled.set && settled.directory === directory;
+  const effectiveLoading = directory !== null && (loading || (summary === null && !isSettled));
+  const error = errorState !== null && errorState.directory === directory ? errorState.message : null;
+
+  const fetchSummary = React.useCallback(async (options?: { silent?: boolean }) => {
     const seq = ++requestSeq.current;
+    const isCurrent = captureRuntimeInstance();
     setBusy(false);
-    if (!directory) {
-      setSummary(null);
+    if (!directory || !cacheKey) {
+      setListed(null);
       setLoading(false);
-      setError(null);
+      setErrorState(null);
+      setSettled({ set: true, directory });
       return;
     }
-    setLoading(true);
+    if (!options?.silent) setLoading(true);
     try {
       const next = await piClient.projectTrustSummary(directory);
-      if (seq !== requestSeq.current) return;
-      setSummary(next);
-      setError(null);
+      if (seq !== requestSeq.current || !isCurrent()) return;
+      cache?.set(cacheKey, next);
+      setListed({ directory, summary: next });
+      setErrorState(null);
+      setSettled({ set: true, directory });
     } catch (cause) {
-      if (seq !== requestSeq.current) return;
-      setError(messageOf(cause));
+      if (seq !== requestSeq.current || !isCurrent()) return;
+      setErrorState({ directory, message: messageOf(cause) });
+      setSettled({ set: true, directory });
     } finally {
-      if (seq === requestSeq.current) setLoading(false);
+      if (seq === requestSeq.current && isCurrent()) setLoading(false);
     }
-  }, [directory]);
+  }, [cache, cacheKey, directory]);
 
+  const refresh = React.useCallback(() => fetchSummary(), [fetchSummary]);
+
+  const latestFetch = React.useRef(fetchSummary);
   React.useEffect(() => {
-    void refresh();
-  }, [refresh]);
+    latestFetch.current = fetchSummary;
+    const hasCached = cacheKey !== null && cache?.get<ProjectTrustSummary>(cacheKey) !== undefined;
+    void fetchSummary({ silent: hasCached });
+  }, [cache, cacheKey, fetchSummary]);
+
+  React.useEffect(() => subscribeRuntimeEndpointChanged(() => {
+    requestSeq.current += 1;
+    setListed(null);
+    setSettled({ set: false, directory: null });
+    setErrorState(null);
+    setBusy(false);
+    setLoading(false);
+    void latestFetch.current({ silent: false });
+  }), []);
 
   const mutate = React.useCallback(async (
     action: (target: string) => Promise<ProjectTrustSummary>,
   ): Promise<void> => {
-    if (!directory) return;
+    if (!directory || !cacheKey) return;
     const seq = ++requestSeq.current;
+    const isCurrent = captureRuntimeInstance();
     setBusy(true);
     try {
       const next = await action(directory);
-      if (seq !== requestSeq.current) return;
-      setSummary(next);
-      setError(null);
+      if (seq !== requestSeq.current || !isCurrent()) return;
+      cache?.set(cacheKey, next);
+      setListed({ directory, summary: next });
+      setErrorState(null);
+      setSettled({ set: true, directory });
     } catch (cause) {
-      if (seq !== requestSeq.current) return;
-      setError(messageOf(cause));
+      if (seq !== requestSeq.current || !isCurrent()) return;
+      setErrorState({ directory, message: messageOf(cause) });
     } finally {
-      if (seq === requestSeq.current) setBusy(false);
+      if (seq === requestSeq.current && isCurrent()) setBusy(false);
     }
-  }, [directory]);
+  }, [cache, cacheKey, directory]);
 
   const setPiResourceTrust = React.useCallback(
     (trust: PiResourceTrust) => mutate((target) => piClient.setPiResourceTrust(target, trust)),
@@ -92,7 +146,7 @@ export function useProjectTrust(directory: string | null): ProjectTrustControlle
 
   return {
     summary,
-    loading,
+    loading: effectiveLoading,
     busy,
     error,
     refresh,

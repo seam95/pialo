@@ -10,7 +10,6 @@ import { isDesktopLocalOriginActive, openDesktopPath } from '@/lib/desktop';
 import { useI18n } from '@/lib/i18n';
 
 interface AgentsMdEditorProps {
-  directory?: string | null;
   title: string;
   info: (path: string) => React.ReactNode;
   placeholder: string;
@@ -19,7 +18,6 @@ interface AgentsMdEditorProps {
 }
 
 export const AgentsMdEditor: React.FC<AgentsMdEditorProps> = ({
-  directory = null,
   title,
   info,
   placeholder,
@@ -35,7 +33,7 @@ export const AgentsMdEditor: React.FC<AgentsMdEditorProps> = ({
     isLoading,
     loadError,
     onBlurCapture,
-  } = useAgentsMdDocument(directory);
+  } = useAgentsMdDocument();
   const canOpenExternally = isDesktopLocalOriginActive();
 
   const handleOpenExternal = React.useCallback(async () => {

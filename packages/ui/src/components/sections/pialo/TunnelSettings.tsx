@@ -19,278 +19,44 @@ import { SettingsChipGroup, SettingsFieldRow, SettingsSection, SettingsStackedFi
 import { SettingsInfoHint } from '@/components/sections/shared/SettingsInfoHint';
 import { SETTINGS_LINK_CLASS } from '@/components/sections/shared/SettingsInlineLink';
 import { requireOkTunnelStatus, useSavedTunnelLoad } from '@/hooks/useSavedTunnelLoad';
-
-type TunnelState =
-  | 'checking'
-  | 'not-available'
-  | 'idle'
-  | 'starting'
-  | 'active'
-  | 'stopping'
-  | 'error';
-
-type TtlOption = { value: string; label: string; ms: number | null };
-type TunnelMode = 'quick' | 'managed-remote' | 'managed-local' | 'serve' | 'funnel';
-type ApiTunnelMode = TunnelMode;
-
-interface ManagedRemoteTunnelPreset {
-  id: string;
-  name: string;
-  hostname: string;
-}
-
-const BOOTSTRAP_TTL_OPTIONS: TtlOption[] = [
-  { value: '180000', label: '3m', ms: 3 * 60 * 1000 },
-  { value: '1800000', label: '30m', ms: 30 * 60 * 1000 },
-  { value: '7200000', label: '2h', ms: 2 * 60 * 60 * 1000 },
-  { value: '28800000', label: '8h', ms: 8 * 60 * 60 * 1000 },
-  { value: '86400000', label: '24h', ms: 24 * 60 * 60 * 1000 },
-];
-
-const SESSION_TTL_OPTIONS: TtlOption[] = [
-  { value: '3600000', label: '1h', ms: 60 * 60 * 1000 },
-  { value: '28800000', label: '8h', ms: 8 * 60 * 60 * 1000 },
-  { value: '43200000', label: '12h', ms: 12 * 60 * 60 * 1000 },
-  { value: '86400000', label: '24h', ms: 24 * 60 * 60 * 1000 },
-  { value: '604800000', label: '1w', ms: 7 * 24 * 60 * 60 * 1000 },
-  { value: '2592000000', label: '30d', ms: 30 * 24 * 60 * 60 * 1000 },
-];
-
-const MANAGED_REMOTE_TUNNEL_DOC_URL = 'https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/get-started/create-remote-tunnel/';
-const MANAGED_LOCAL_TUNNEL_DOC_URL = 'https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/do-more-with-tunnels/local-management/configuration-file/';
-
-const TUNNEL_MODE_OPTIONS: Array<{ value: TunnelMode; labelKey: string; tooltipKey: string }> = [
-  {
-    value: 'quick',
-    labelKey: 'settings.pialo.tunnel.option.mode.quick.label',
-    tooltipKey: 'settings.pialo.tunnel.option.mode.quick.tooltip',
-  },
-  {
-    value: 'managed-remote',
-    labelKey: 'settings.pialo.tunnel.option.mode.managedRemote.label',
-    tooltipKey: 'settings.pialo.tunnel.option.mode.managedRemote.tooltip',
-  },
-  {
-    value: 'managed-local',
-    labelKey: 'settings.pialo.tunnel.option.mode.managedLocal.label',
-    tooltipKey: 'settings.pialo.tunnel.option.mode.managedLocal.tooltip',
-  },
-  {
-    value: 'serve',
-    labelKey: 'settings.pialo.tunnel.option.mode.serve.label',
-    tooltipKey: 'settings.pialo.tunnel.option.mode.serve.tooltip',
-  },
-  {
-    value: 'funnel',
-    labelKey: 'settings.pialo.tunnel.option.mode.funnel.label',
-    tooltipKey: 'settings.pialo.tunnel.option.mode.funnel.tooltip',
-  },
-];
-
-const FALLBACK_TUNNEL_MODES: TunnelMode[] = ['quick', 'managed-remote', 'managed-local'];
-
-const BADGE_TONE_CLASSES = {
-  warning: {
-    badge: 'border-[var(--status-warning-border)] bg-[var(--status-warning-background)] text-[var(--status-warning)]',
-    dot: 'text-[var(--status-warning)]',
-  },
-  info: {
-    badge: 'border-[var(--status-info-border)] bg-[var(--status-info-background)] text-[var(--status-info)]',
-    dot: 'text-[var(--status-info)]',
-  },
-  success: {
-    badge: 'border-[var(--status-success-border)] bg-[var(--status-success-background)] text-[var(--status-success)]',
-    dot: 'text-[var(--status-success)]',
-  },
-};
-
-const SESSION_BADGES = {
-  quick: { labelKey: 'settings.pialo.tunnel.badge.quick', tone: 'warning' },
-  'managed-remote': { labelKey: 'settings.pialo.tunnel.badge.remote', tone: 'info' },
-  'managed-local': { labelKey: 'settings.pialo.tunnel.badge.local', tone: 'success' },
-  serve: { labelKey: 'settings.pialo.tunnel.badge.serve', tone: 'success' },
-  funnel: { labelKey: 'settings.pialo.tunnel.badge.funnel', tone: 'warning' },
-} as const satisfies Record<TunnelMode, { labelKey: string; tone: keyof typeof BADGE_TONE_CLASSES }>;
-
-const isTunnelMode = (value: string): value is TunnelMode => TUNNEL_MODE_OPTIONS.some((option) => option.value === value);
-
-const MANAGED_LOCAL_CONFIG_ALLOWED_EXTENSIONS = ['.yml', '.yaml', '.json'];
-const MANAGED_LOCAL_CONFIG_EXTENSION_ERROR_KEY = 'settings.pialo.tunnel.error.invalidConfigExtension';
-
-const hasAllowedManagedLocalConfigExtension = (filePath: string): boolean => {
-  const normalized = filePath.trim().toLowerCase();
-  return MANAGED_LOCAL_CONFIG_ALLOWED_EXTENSIONS.some((extension) => normalized.endsWith(extension));
-};
-
-interface TunnelInfo {
-  url: string;
-  connectUrl: string | null;
-  bootstrapExpiresAt: number | null;
-}
-
-interface TunnelSessionRecord {
-  sessionId: string;
-  mode: TunnelMode | null;
-  status: 'active' | 'inactive';
-  inactiveReason?: string | null;
-  createdAt: number;
-  lastSeenAt: number;
-  expiresAt: number;
-  publicUrl?: string | null;
-}
-
-interface TunnelStatusResponse {
-  active: boolean;
-  enterpriseMode?: boolean;
-  url: string | null;
-  mode?: ApiTunnelMode;
-  hasManagedRemoteTunnelToken?: boolean;
-  managedRemoteTunnelHostname?: string | null;
-  hasBootstrapToken?: boolean;
-  bootstrapExpiresAt?: number | null;
-  managedRemoteTunnelTokenPresetIds?: string[];
-  managedRemoteTunnelPresets?: ManagedRemoteTunnelPreset[];
-  activeTunnelMode?: ApiTunnelMode | null;
-  providerMetadata?: {
-    configPath?: string | null;
-    resolvedHostname?: string | null;
-  };
-  activeSessions?: TunnelSessionRecord[];
-  localPort?: number;
-  policy?: string;
-  ttlConfig?: {
-    bootstrapTtlMs?: number | null;
-    sessionTtlMs?: number;
-  };
-}
-
-interface TunnelStartResponse {
-  ok?: boolean;
-  error?: string;
-  url?: string;
-  connectUrl?: string | null;
-  bootstrapExpiresAt?: number | null;
-  activeTunnelMode?: ApiTunnelMode | null;
-  mode?: ApiTunnelMode;
-  activeSessions?: TunnelSessionRecord[];
-  managedRemoteTunnelTokenPresetIds?: string[];
-  localPort?: number;
-  replacedTunnel?: boolean;
-  revokedBootstrapCount?: number;
-  invalidatedSessionCount?: number;
-  approvalUrl?: string;
-}
-
-interface TunnelProviderModeDescriptor {
-  key: TunnelMode;
-  label: string;
-  httpsPorts?: number[];
-}
-
-interface TunnelProviderCapability {
-  provider: string;
-  modes?: TunnelProviderModeDescriptor[];
-}
-
-interface TunnelCheckResponse {
-  available?: boolean;
-  provider?: string | null;
-  version?: string | null;
-  dependency?: string | null;
-  installCommand?: string | null;
-  platform?: string | null;
-}
-
-interface TunnelDependencyInstallInfo {
-  provider: string;
-  dependency: string;
-  installCommand: string;
-}
-
-const getProviderDependencyName = (provider: string): string => {
-  if (provider === 'ngrok' || provider === 'tailscale') {
-    return provider;
-  }
-  return 'cloudflared';
-};
-
-const getClientInstallPlatform = (): string => {
-  if (typeof window !== 'undefined' && typeof window.__PIALO_PLATFORM__ === 'string') {
-    const platform = window.__PIALO_PLATFORM__;
-    if (platform === 'win32' || platform === 'darwin' || platform === 'linux') {
-      return platform;
-    }
-  }
-
-  const browserPlatform = typeof navigator !== 'undefined'
-    ? `${navigator.platform || ''} ${navigator.userAgent || ''}`.toLowerCase()
-    : '';
-  if (browserPlatform.includes('win')) {
-    return 'win32';
-  }
-  if (browserPlatform.includes('mac')) {
-    return 'darwin';
-  }
-  return 'linux';
-};
-
-const getFallbackInstallCommand = (provider: string, platform = getClientInstallPlatform()): string => {
-  if (provider === 'ngrok') {
-    if (platform === 'win32') {
-      return 'winget install ngrok -s msstore';
-    }
-    if (platform === 'darwin') {
-      return 'brew install ngrok';
-    }
-    return 'https://ngrok.com/download';
-  }
-
-  if (provider === 'tailscale') {
-    return 'https://tailscale.com/download';
-  }
-
-  if (platform === 'win32') {
-    return 'winget install --id Cloudflare.cloudflared';
-  }
-  if (platform === 'darwin') {
-    return 'brew install cloudflared';
-  }
-  return 'https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/downloads/';
-};
-
-const createTunnelDependencyInstallInfo = (provider: string, checkData?: TunnelCheckResponse): TunnelDependencyInstallInfo => {
-  const responseProvider = typeof checkData?.provider === 'string' && checkData.provider.trim().length > 0
-    ? checkData.provider.trim().toLowerCase()
-    : provider;
-  const dependency = typeof checkData?.dependency === 'string' && checkData.dependency.trim().length > 0
-    ? checkData.dependency.trim()
-    : getProviderDependencyName(responseProvider);
-  const platform = typeof checkData?.platform === 'string' && checkData.platform.trim().length > 0
-    ? checkData.platform.trim()
-    : getClientInstallPlatform();
-  const installCommand = typeof checkData?.installCommand === 'string' && checkData.installCommand.trim().length > 0
-    ? checkData.installCommand.trim()
-    : getFallbackInstallCommand(responseProvider, platform);
-
-  return {
-    provider: responseProvider,
-    dependency,
-    installCommand,
-  };
-};
-
-const getProviderLabel = (provider: string): string => {
-  if (provider === 'cloudflare') {
-    return 'Cloudflare';
-  }
-  if (provider === 'ngrok') {
-    return 'Ngrok';
-  }
-  if (provider === 'tailscale') {
-    return 'Tailscale';
-  }
-  return provider;
-};
+import { useSettingsDataCache } from '@/lib/settings/settingsDataCache';
+import {
+  BADGE_TONE_CLASSES,
+  BOOTSTRAP_TTL_OPTIONS,
+  FALLBACK_TUNNEL_MODES,
+  MANAGED_LOCAL_CONFIG_EXTENSION_ERROR_KEY,
+  MANAGED_LOCAL_TUNNEL_DOC_URL,
+  MANAGED_REMOTE_TUNNEL_DOC_URL,
+  SESSION_BADGES,
+  SESSION_TTL_OPTIONS,
+  TUNNEL_MODE_OPTIONS,
+  TUNNEL_STATUS_CACHE_KEY,
+  createPresetId,
+  createTunnelDependencyInstallInfo,
+  formatRemaining,
+  getProviderLabel,
+  hasAllowedManagedLocalConfigExtension,
+  httpsPortOfUrl,
+  isCachedTunnelState,
+  isTunnelMode,
+  normalizePresetHostname,
+  sanitizePresets,
+  toUiTunnelMode,
+  ttlOptionLabel,
+  ttlOptionValue,
+  type CachedTunnelSnapshot,
+  type CachedTunnelState,
+  type ManagedRemoteTunnelPreset,
+  type TunnelCheckResponse,
+  type TunnelDependencyInstallInfo,
+  type TunnelInfo,
+  type TunnelMode,
+  type TunnelProviderCapability,
+  type TunnelSessionRecord,
+  type TunnelStartResponse,
+  type TunnelState,
+  type TunnelStatusResponse,
+} from './tunnelSettingsModel';
 
 const ProviderOptionLabel: React.FC<{ provider: string }> = ({ provider }) => {
   const label = getProviderLabel(provider);
@@ -305,133 +71,70 @@ const ProviderOptionLabel: React.FC<{ provider: string }> = ({ provider }) => {
   );
 };
 
-const httpsPortOfUrl = (url: string | undefined): number | null => {
-  try {
-    return url ? Number(new URL(url).port || 443) : null;
-  } catch {
-    return null;
-  }
-};
-
-const toUiTunnelMode = (mode: string | null | undefined): TunnelMode => (mode && isTunnelMode(mode) ? mode : 'quick');
-
-const ttlOptionValue = (options: TtlOption[], ttlMs: number | null, fallback: string) => {
-  const matched = options.find((entry) => entry.ms === ttlMs);
-  return matched?.value || fallback;
-};
-
-const ttlOptionLabel = (options: TtlOption[], ttlMs: number | null, fallback: string) => {
-  const value = ttlOptionValue(options, ttlMs, fallback);
-  return options.find((entry) => entry.value === value)?.label || value;
-};
-
-const formatRemaining = (remainingMs: number): string => {
-  const safeMs = Math.max(0, remainingMs);
-  const totalSeconds = Math.floor(safeMs / 1000);
-  const hours = Math.floor(totalSeconds / 3600);
-  const minutes = Math.floor((totalSeconds % 3600) / 60);
-  const seconds = totalSeconds % 60;
-
-  if (hours > 0) {
-    return `${hours}h ${minutes}m`;
-  }
-  if (minutes > 0) {
-    return `${minutes}m ${seconds}s`;
-  }
-  return `${seconds}s`;
-};
-
 const formatAbsoluteTime = (timestamp: number): string => {
   return formatTime(timestamp, { hour: '2-digit', precision: 'second' });
 };
 
-const normalizePresetHostname = (value: string): string => {
-  const trimmed = value.trim();
-  if (!trimmed) {
-    return '';
-  }
-
-  try {
-    const parsed = trimmed.includes('://') ? new URL(trimmed) : new URL(`https://${trimmed}`);
-    return parsed.hostname.trim().toLowerCase();
-  } catch {
-    return trimmed.toLowerCase();
-  }
-};
-
-const sanitizePresets = (value: unknown): ManagedRemoteTunnelPreset[] => {
-  if (!Array.isArray(value)) {
-    return [];
-  }
-
-  const seenIds = new Set<string>();
-  const seenHosts = new Set<string>();
-  const result: ManagedRemoteTunnelPreset[] = [];
-
-  for (const entry of value) {
-    if (!entry || typeof entry !== 'object') {
-      continue;
-    }
-    const candidate = entry as Record<string, unknown>;
-    const id = typeof candidate.id === 'string' ? candidate.id.trim() : '';
-    const name = typeof candidate.name === 'string' ? candidate.name.trim() : '';
-    const hostname = normalizePresetHostname(typeof candidate.hostname === 'string' ? candidate.hostname : '');
-    if (!id || !name || !hostname) {
-      continue;
-    }
-    if (seenIds.has(id) || seenHosts.has(hostname)) {
-      continue;
-    }
-    seenIds.add(id);
-    seenHosts.add(hostname);
-    result.push({ id, name, hostname });
-  }
-
-  return result;
-};
-
-const createPresetId = (): string => {
-  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-    return crypto.randomUUID();
-  }
-  return `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-};
-
 export const TunnelSettings: React.FC = () => {
   const { t } = useI18n();
+  const cache = useSettingsDataCache();
+  const initialCached = React.useMemo(() => cache?.get<CachedTunnelSnapshot>(TUNNEL_STATUS_CACHE_KEY), [cache]);
+  const hasInitialCacheRef = React.useRef(initialCached !== undefined);
   const tUnsafe = React.useCallback((key: string) => t(key as Parameters<typeof t>[0]), [t]);
-  const [state, setState] = React.useState<TunnelState>('checking');
+  const [state, setState] = React.useState<TunnelState>(() => initialCached?.state ?? 'checking');
   const checkingBlink = useWaitingBlink(state === 'checking');
-  const [enterpriseLocked, setEnterpriseLocked] = React.useState(false);
-  const [tunnelInfo, setTunnelInfo] = React.useState<TunnelInfo | null>(null);
-  const [activeTunnelMode, setActiveTunnelMode] = React.useState<TunnelMode | null>(null);
+  const [enterpriseLocked, setEnterpriseLocked] = React.useState(() => initialCached?.enterpriseLocked ?? false);
+  const [tunnelInfo, setTunnelInfo] = React.useState<TunnelInfo | null>(() => initialCached?.tunnelInfo ?? null);
+  const [activeTunnelMode, setActiveTunnelMode] = React.useState<TunnelMode | null>(() => initialCached?.activeTunnelMode ?? null);
   const [qrDataUrl, setQrDataUrl] = React.useState<string | null>(null);
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
   const [managedRemoteValidationError, setManagedRemoteValidationError] = React.useState<string | null>(null);
   const [copied, setCopied] = React.useState(false);
   const [isSavingTtl, setIsSavingTtl] = React.useState(false);
   const [isSavingMode, setIsSavingMode] = React.useState(false);
-  const [tunnelProvider, setTunnelProvider] = React.useState<string>('cloudflare');
-  const [dependencyInstallInfo, setDependencyInstallInfo] = React.useState<TunnelDependencyInstallInfo>(() => createTunnelDependencyInstallInfo('cloudflare'));
-  const [providerCapabilities, setProviderCapabilities] = React.useState<TunnelProviderCapability[]>([]);
-  const [tunnelMode, setTunnelMode] = React.useState<TunnelMode>('quick');
-  const [httpsPort, setHttpsPort] = React.useState<number | null>(null);
+  const [tunnelProvider, setTunnelProvider] = React.useState<string>(() => initialCached?.tunnelProvider ?? 'cloudflare');
+  const [dependencyInstallInfo, setDependencyInstallInfo] = React.useState<TunnelDependencyInstallInfo>(
+    () => initialCached?.dependencyInstallInfo ?? createTunnelDependencyInstallInfo('cloudflare'),
+  );
+  const [providerCapabilities, setProviderCapabilities] = React.useState<TunnelProviderCapability[]>(
+    () => initialCached?.providerCapabilities ?? [],
+  );
+  const [tunnelMode, setTunnelMode] = React.useState<TunnelMode>(() => initialCached?.tunnelMode ?? 'quick');
+  const [httpsPort, setHttpsPort] = React.useState<number | null>(() => initialCached?.httpsPort ?? null);
   const [approvalUrl, setApprovalUrl] = React.useState<string | null>(null);
-  const [managedLocalConfigPath, setManagedLocalConfigPath] = React.useState<string | null>(null);
-  const [managedRemoteTunnelPresets, setManagedRemoteTunnelPresets] = React.useState<ManagedRemoteTunnelPreset[]>([]);
+  const [managedLocalConfigPath, setManagedLocalConfigPath] = React.useState<string | null>(
+    () => initialCached?.managedLocalConfigPath ?? null,
+  );
+  const [managedRemoteTunnelPresets, setManagedRemoteTunnelPresets] = React.useState<ManagedRemoteTunnelPreset[]>(
+    () => initialCached?.managedRemoteTunnelPresets ?? [],
+  );
   const [expandedManagedRemoteTunnels, setExpandedManagedRemoteTunnels] = React.useState<Record<string, boolean>>({});
-  const [selectedPresetId, setSelectedPresetId] = React.useState<string>('');
+  const [selectedPresetId, setSelectedPresetId] = React.useState<string>(() => initialCached?.selectedPresetId ?? '');
   const [sessionTokensByPresetId, setSessionTokensByPresetId] = React.useState<Record<string, string>>({});
-  const [savedTokenPresetIds, setSavedTokenPresetIds] = React.useState<Set<string>>(new Set());
+  const [savedTokenPresetIds, setSavedTokenPresetIds] = React.useState<Set<string>>(
+    () => new Set(initialCached?.savedTokenPresetIds ?? []),
+  );
   const [isAddingPreset, setIsAddingPreset] = React.useState(false);
   const [newPresetName, setNewPresetName] = React.useState('');
   const [newPresetHostname, setNewPresetHostname] = React.useState('');
   const [newPresetToken, setNewPresetToken] = React.useState('');
-  const [bootstrapTtlMs, setBootstrapTtlMs] = React.useState<number | null>(30 * 60 * 1000);
-  const [sessionTtlMs, setSessionTtlMs] = React.useState<number>(8 * 60 * 60 * 1000);
-  const [sessionRecords, setSessionRecords] = React.useState<TunnelSessionRecord[]>([]);
+  const [bootstrapTtlMs, setBootstrapTtlMs] = React.useState<number | null>(() => (
+    initialCached ? initialCached.bootstrapTtlMs : 30 * 60 * 1000
+  ));
+  const [sessionTtlMs, setSessionTtlMs] = React.useState<number>(() => (
+    initialCached ? initialCached.sessionTtlMs : 8 * 60 * 60 * 1000
+  ));
+  const [sessionRecords, setSessionRecords] = React.useState<TunnelSessionRecord[]>(
+    () => initialCached?.sessionRecords ?? [],
+  );
   const nowTs = useDurationTickerNow(Boolean(tunnelInfo?.bootstrapExpiresAt) || sessionRecords.length > 0);
-  const [localPort, setLocalPort] = React.useState<number | null>(null);
+  const [localPort, setLocalPort] = React.useState<number | null>(() => initialCached?.localPort ?? null);
+  const patchCache = React.useCallback((patch: Partial<CachedTunnelSnapshot>) => {
+    if (!cache) return;
+    const current = cache.get<CachedTunnelSnapshot>(TUNNEL_STATUS_CACHE_KEY);
+    if (!current) return;
+    cache.set(TUNNEL_STATUS_CACHE_KEY, { ...current, ...patch });
+  }, [cache]);
   const managedLocalConfigExtensionError = t(MANAGED_LOCAL_CONFIG_EXTENSION_ERROR_KEY);
   const managedLocalConfigFileInputRef = React.useRef<HTMLInputElement>(null);
   const isManagedLocalConfigPathInvalid = React.useMemo(() => {
@@ -558,13 +261,20 @@ export const TunnelSettings: React.FC = () => {
         if (current === 'checking' || current === 'starting' || current === 'active' || current === 'stopping') {
           return current;
         }
-        return available ? 'idle' : 'not-available';
+        const next = available ? 'idle' : 'not-available';
+        if (isCachedTunnelState(next)) {
+          patchCache({
+            state: next,
+            dependencyInstallInfo: createTunnelDependencyInstallInfo(provider, checkData),
+          });
+        }
+        return next;
       });
       return available;
     } catch {
       return null;
     }
-  }, [applyDependencyCheck]);
+  }, [applyDependencyCheck, patchCache]);
 
   const savedTunnelModeRef = React.useRef<TunnelMode | null>(null);
 
@@ -609,47 +319,83 @@ export const TunnelSettings: React.FC = () => {
 
       const selectedId = presets[0]?.id || '';
 
-      setEnterpriseLocked(statusData.enterpriseMode === true);
+      const nextDependencyInfo = createTunnelDependencyInstallInfo(loadedProvider, checkData);
+      const nextCapabilities: TunnelProviderCapability[] = Array.isArray(providersData?.providers) ? providersData.providers : [];
+      const nextSessions: TunnelSessionRecord[] = Array.isArray(statusData.activeSessions) ? statusData.activeSessions : [];
+      const nextActiveMode = statusData.activeTunnelMode
+        ? toUiTunnelMode(statusData.activeTunnelMode)
+        : (statusData.active && statusData.mode ? toUiTunnelMode(statusData.mode) : null);
+      const nextTokenPresetIds = Array.isArray(statusData.managedRemoteTunnelTokenPresetIds)
+        ? statusData.managedRemoteTunnelTokenPresetIds
+        : [];
+      const nextLocalPort = typeof statusData.localPort === 'number' ? statusData.localPort : null;
+      const nextEnterpriseLocked = statusData.enterpriseMode === true;
+      const nextHttpsPort = settingsData.tunnelHttpsPort ?? null;
+      const nextTunnelInfo = statusData.active && statusData.url
+        ? {
+            url: statusData.url,
+            connectUrl: null,
+            bootstrapExpiresAt: typeof statusData.bootstrapExpiresAt === 'number' ? statusData.bootstrapExpiresAt : null,
+          }
+        : null;
+      const nextState: CachedTunnelState = nextTunnelInfo
+        ? 'active'
+        : (dependencyAvailable ? 'idle' : 'not-available');
+
+      setEnterpriseLocked(nextEnterpriseLocked);
       setBootstrapTtlMs(loadedBootstrapTtl);
       setSessionTtlMs(loadedSessionTtl);
       setTunnelProvider(loadedProvider);
-      setProviderCapabilities(Array.isArray(providersData?.providers) ? providersData.providers : []);
+      setProviderCapabilities(nextCapabilities);
       setTunnelMode(loadedMode);
-      setHttpsPort(settingsData.tunnelHttpsPort ?? null);
+      setHttpsPort(nextHttpsPort);
       setManagedLocalConfigPath(loadedManagedLocalConfigPath);
       setManagedRemoteTunnelPresets(presets);
       setSelectedPresetId(selectedId);
-      setSessionRecords(Array.isArray(statusData.activeSessions) ? statusData.activeSessions : []);
-      setActiveTunnelMode(
-        statusData.activeTunnelMode
-          ? toUiTunnelMode(statusData.activeTunnelMode)
-          : (statusData.active && statusData.mode ? toUiTunnelMode(statusData.mode) : null)
-      );
-      setSavedTokenPresetIds(new Set(Array.isArray(statusData.managedRemoteTunnelTokenPresetIds) ? statusData.managedRemoteTunnelTokenPresetIds : []));
-      setLocalPort(typeof statusData.localPort === 'number' ? statusData.localPort : null);
+      setSessionRecords(nextSessions);
+      setActiveTunnelMode(nextActiveMode);
+      setSavedTokenPresetIds(new Set(nextTokenPresetIds));
+      setLocalPort(nextLocalPort);
 
-      if (statusData.active && statusData.url) {
-        setTunnelInfo({
-          url: statusData.url,
-          connectUrl: null,
-          bootstrapExpiresAt: typeof statusData.bootstrapExpiresAt === 'number' ? statusData.bootstrapExpiresAt : null,
-        });
+      cache?.set(TUNNEL_STATUS_CACHE_KEY, {
+        state: nextState,
+        enterpriseLocked: nextEnterpriseLocked,
+        tunnelInfo: nextTunnelInfo,
+        activeTunnelMode: nextActiveMode,
+        tunnelProvider: loadedProvider,
+        dependencyInstallInfo: nextDependencyInfo,
+        providerCapabilities: nextCapabilities,
+        tunnelMode: loadedMode,
+        httpsPort: nextHttpsPort,
+        managedLocalConfigPath: loadedManagedLocalConfigPath,
+        managedRemoteTunnelPresets: presets,
+        selectedPresetId: selectedId,
+        savedTokenPresetIds: nextTokenPresetIds,
+        bootstrapTtlMs: loadedBootstrapTtl,
+        sessionTtlMs: loadedSessionTtl,
+        sessionRecords: nextSessions,
+        localPort: nextLocalPort,
+      } satisfies CachedTunnelSnapshot);
+      hasInitialCacheRef.current = true;
+
+      if (nextTunnelInfo) {
+        setTunnelInfo(nextTunnelInfo);
         setState('active');
         return true;
       }
 
-      setState(dependencyAvailable ? 'idle' : 'not-available');
+      setState(nextState);
       return true;
     } catch {
       if (!signal.aborted) {
-        setState('error');
+        if (!hasInitialCacheRef.current) setState('error');
         setErrorMessage(t('settings.pialo.tunnel.toast.checkAvailabilityFailed'));
       }
       return false;
     }
-  }, [applyDependencyCheck, t]);
+  }, [applyDependencyCheck, cache, t]);
 
-  const { hasLoaded, isReloading, reloadIfUnread } = useSavedTunnelLoad(checkAvailabilityAndStatus);
+  const { hasLoaded, isReloading, reloadIfUnread } = useSavedTunnelLoad(checkAvailabilityAndStatus, initialCached !== undefined);
 
   React.useEffect(() => {
     if (!tunnelInfo?.connectUrl) {
@@ -697,6 +443,11 @@ export const TunnelSettings: React.FC = () => {
         setSessionRecords(Array.isArray(statusData.activeSessions) ? statusData.activeSessions : []);
         setSavedTokenPresetIds(new Set(Array.isArray(statusData.managedRemoteTunnelTokenPresetIds) ? statusData.managedRemoteTunnelTokenPresetIds : []));
         setLocalPort(typeof statusData.localPort === 'number' ? statusData.localPort : null);
+        patchCache({
+          sessionRecords: Array.isArray(statusData.activeSessions) ? statusData.activeSessions : [],
+          savedTokenPresetIds: Array.isArray(statusData.managedRemoteTunnelTokenPresetIds) ? statusData.managedRemoteTunnelTokenPresetIds : [],
+          localPort: typeof statusData.localPort === 'number' ? statusData.localPort : null,
+        });
       } catch {
         // ignore transient refresh failures
       }
@@ -713,7 +464,7 @@ export const TunnelSettings: React.FC = () => {
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [state]);
+  }, [patchCache, state]);
 
   const saveTunnelSettings = React.useCallback(async (payload: {
     tunnelProvider?: string;
@@ -728,28 +479,42 @@ export const TunnelSettings: React.FC = () => {
     setIsSavingMode(true);
     try {
       if (!(await updateDesktopSettings(payload)).ok) throw new Error('Tunnel settings write failed');
+      const cachePatch: Partial<CachedTunnelSnapshot> = {};
       if (Object.prototype.hasOwnProperty.call(payload, 'tunnelMode') && payload.tunnelMode) {
         savedTunnelModeRef.current = payload.tunnelMode;
         setTunnelMode(payload.tunnelMode);
+        cachePatch.tunnelMode = payload.tunnelMode;
       }
       if (payload.tunnelHttpsPort !== undefined) {
         setHttpsPort(payload.tunnelHttpsPort);
+        cachePatch.httpsPort = payload.tunnelHttpsPort;
       }
       if (Object.prototype.hasOwnProperty.call(payload, 'tunnelProvider') && typeof payload.tunnelProvider === 'string') {
         setTunnelProvider(payload.tunnelProvider);
+        cachePatch.tunnelProvider = payload.tunnelProvider;
       }
       if (Object.prototype.hasOwnProperty.call(payload, 'managedLocalTunnelConfigPath')) {
-        setManagedLocalConfigPath(payload.managedLocalTunnelConfigPath ?? null);
+        const nextPath = payload.managedLocalTunnelConfigPath ?? null;
+        setManagedLocalConfigPath(nextPath);
+        cachePatch.managedLocalConfigPath = nextPath;
       }
       if (Object.prototype.hasOwnProperty.call(payload, 'managedRemoteTunnelPresets') && payload.managedRemoteTunnelPresets) {
         setManagedRemoteTunnelPresets(payload.managedRemoteTunnelPresets);
+        cachePatch.managedRemoteTunnelPresets = payload.managedRemoteTunnelPresets;
       }
+      if (Object.prototype.hasOwnProperty.call(payload, 'tunnelBootstrapTtlMs')) {
+        cachePatch.bootstrapTtlMs = payload.tunnelBootstrapTtlMs ?? null;
+      }
+      if (payload.tunnelSessionTtlMs !== undefined) {
+        cachePatch.sessionTtlMs = payload.tunnelSessionTtlMs;
+      }
+      patchCache(cachePatch);
     } catch {
       toast.error(t('settings.pialo.tunnel.toast.saveSettingsFailed'));
     } finally {
       setIsSavingMode(false);
     }
-  }, [t]);
+  }, [patchCache, t]);
 
   const saveTtlSettings = React.useCallback(async (nextBootstrapTtlMs: number | null, nextSessionTtlMs: number) => {
     setIsSavingTtl(true);
@@ -758,12 +523,16 @@ export const TunnelSettings: React.FC = () => {
         tunnelBootstrapTtlMs: nextBootstrapTtlMs,
         tunnelSessionTtlMs: nextSessionTtlMs,
       });
+      patchCache({
+        bootstrapTtlMs: nextBootstrapTtlMs,
+        sessionTtlMs: nextSessionTtlMs,
+      });
     } catch {
       toast.error(t('settings.pialo.tunnel.toast.saveTtlFailed'));
     } finally {
       setIsSavingTtl(false);
     }
-  }, [t]);
+  }, [patchCache, t]);
 
   const persistManagedRemoteTunnelToken = React.useCallback(async (payload: {
     presetId: string;
@@ -789,10 +558,18 @@ export const TunnelSettings: React.FC = () => {
         next.add(payload.presetId);
         return next;
       });
+      if (cache) {
+        const current = cache.get<CachedTunnelSnapshot>(TUNNEL_STATUS_CACHE_KEY);
+        if (current) {
+          const nextIds = new Set(current.savedTokenPresetIds);
+          nextIds.add(payload.presetId);
+          cache.set(TUNNEL_STATUS_CACHE_KEY, { ...current, savedTokenPresetIds: [...nextIds] });
+        }
+      }
     } catch {
       toast.error(t('settings.pialo.tunnel.toast.saveTokenFailed'));
     }
-  }, [sessionTokensByPresetId, t]);
+  }, [cache, sessionTokensByPresetId, t]);
 
   const handleProviderChange = React.useCallback(async (provider: string) => {
     setManagedRemoteValidationError(null);
@@ -936,26 +713,38 @@ export const TunnelSettings: React.FC = () => {
         return;
       }
 
-      setTunnelInfo({
+      const nextInfo: TunnelInfo = {
         url: startedUrl,
         connectUrl: typeof data.connectUrl === 'string' ? data.connectUrl : null,
         bootstrapExpiresAt: typeof data.bootstrapExpiresAt === 'number' ? data.bootstrapExpiresAt : null,
-      });
-      setActiveTunnelMode(
-        data.activeTunnelMode
-          ? toUiTunnelMode(data.activeTunnelMode)
-          : (data.mode ? toUiTunnelMode(data.mode) : tunnelMode)
-      );
-      setSessionRecords(Array.isArray(data.activeSessions) ? data.activeSessions : []);
+      };
+      const nextActiveMode = data.activeTunnelMode
+        ? toUiTunnelMode(data.activeTunnelMode)
+        : (data.mode ? toUiTunnelMode(data.mode) : tunnelMode);
+      const nextSessions = Array.isArray(data.activeSessions) ? data.activeSessions : [];
+      const nextMode = typeof data.mode === 'string' ? toUiTunnelMode(data.mode) : tunnelMode;
+      const cachePatch: Partial<CachedTunnelSnapshot> = {
+        state: 'active',
+        tunnelInfo: nextInfo,
+        activeTunnelMode: nextActiveMode,
+        sessionRecords: nextSessions,
+        tunnelMode: nextMode,
+      };
+      setTunnelInfo(nextInfo);
+      setActiveTunnelMode(nextActiveMode);
+      setSessionRecords(nextSessions);
       if (Array.isArray(data.managedRemoteTunnelTokenPresetIds)) {
         setSavedTokenPresetIds(new Set(data.managedRemoteTunnelTokenPresetIds));
+        cachePatch.savedTokenPresetIds = data.managedRemoteTunnelTokenPresetIds;
       }
       if (typeof data.localPort === 'number') {
         setLocalPort(data.localPort);
+        cachePatch.localPort = data.localPort;
       }
       if (typeof data.mode === 'string') {
-        setTunnelMode(toUiTunnelMode(data.mode));
+        setTunnelMode(nextMode);
       }
+      patchCache(cachePatch);
       setState('active');
       if (data.replacedTunnel) {
         const revokedBootstrapCount = typeof data.revokedBootstrapCount === 'number' ? data.revokedBootstrapCount : 0;
@@ -980,6 +769,7 @@ export const TunnelSettings: React.FC = () => {
   }, [
     managedLocalConfigExtensionError,
     managedRemoteTunnelPresets,
+    patchCache,
     saveTunnelSettings,
     selectedPreset,
     sessionTokensByPresetId,
@@ -996,15 +786,29 @@ export const TunnelSettings: React.FC = () => {
     try {
       await runtimeFetch('/api/pialo/tunnel/stop', { method: 'POST' });
       const statusRes = await runtimeFetch('/api/pialo/tunnel/status');
+      const cachePatch: Partial<CachedTunnelSnapshot> = {
+        state: 'idle',
+        tunnelInfo: null,
+        activeTunnelMode: null,
+      };
       if (statusRes.ok) {
         const statusData = (await statusRes.json()) as TunnelStatusResponse;
-        setSessionRecords(Array.isArray(statusData.activeSessions) ? statusData.activeSessions : []);
-        setSavedTokenPresetIds(new Set(Array.isArray(statusData.managedRemoteTunnelTokenPresetIds) ? statusData.managedRemoteTunnelTokenPresetIds : []));
-        setLocalPort(typeof statusData.localPort === 'number' ? statusData.localPort : null);
+        const nextSessions = Array.isArray(statusData.activeSessions) ? statusData.activeSessions : [];
+        const nextTokenPresetIds = Array.isArray(statusData.managedRemoteTunnelTokenPresetIds)
+          ? statusData.managedRemoteTunnelTokenPresetIds
+          : [];
+        const nextLocalPort = typeof statusData.localPort === 'number' ? statusData.localPort : null;
+        setSessionRecords(nextSessions);
+        setSavedTokenPresetIds(new Set(nextTokenPresetIds));
+        setLocalPort(nextLocalPort);
+        cachePatch.sessionRecords = nextSessions;
+        cachePatch.savedTokenPresetIds = nextTokenPresetIds;
+        cachePatch.localPort = nextLocalPort;
       }
       setTunnelInfo(null);
       setActiveTunnelMode(null);
       setQrDataUrl(null);
+      patchCache(cachePatch);
       setState('idle');
       toast.success(t('settings.pialo.tunnel.toast.stopped'));
     } catch {
@@ -1012,7 +816,7 @@ export const TunnelSettings: React.FC = () => {
       setErrorMessage(t('settings.pialo.tunnel.toast.stopFailed'));
       toast.error(t('settings.pialo.tunnel.toast.stopFailed'));
     }
-  }, [t]);
+  }, [patchCache, t]);
 
   const handleCopyUrl = React.useCallback(async () => {
     if (!tunnelInfo?.connectUrl) {

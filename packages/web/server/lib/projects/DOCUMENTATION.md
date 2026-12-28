@@ -22,8 +22,6 @@ that writes it:
 | `version`, `scheduledTasks`, `scheduledWorktreeCleanups` | `project-config.js` (scheduled-task runtime) | `/api/projects/:projectId/scheduled-tasks/*` and internal cleanup recovery |
 | `setup-worktree`, `setup-worktree-wait`, `createWorktreeCommand`, `projectActions`, `projectActionsPrimaryId`, `projectPath` | `project-setup.js` via `readProjectSetup` / `updateProjectSetup` on the same runtime | `GET/PUT /api/projects/:projectId/config` (`routes.js`) |
 
-A project's environment variables and environment command are not in this file either: values can be secrets, so they live in `environment.json` (mode 0600, `packages/web/server/lib/environment`).
-
 A second, optional source is the team's shared file, `<repo>/.pialo/project.json`
 (`version: 1`; `setupWorktree`, `setupWorktreeWait`, `projectActions`,
 and `magicPrompts`, which `../magic-prompts` owns). The server reads it from the checkout the project id names

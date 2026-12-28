@@ -1,6 +1,5 @@
 import React from 'react';
 import type {
-  ManagedPromptView,
   ManagedSkillView,
   SkillUpdateCheckItem,
   SkillUpdateFromSourceResult,
@@ -10,13 +9,13 @@ import type {
 import { Icon } from '@/components/icon/Icon';
 import { Button } from '@/components/ui/button';
 import { useConfirmDialog } from '@/components/ui/confirm-dialog';
-import { SortableTabsStrip, type SortableTabsStripItem } from '@/components/ui/sortable-tabs-strip';
 import { Spinner } from '@/components/ui/spinner';
 import { Switch } from '@/components/ui/switch';
 import { useCapabilityDetailReset, useRuntimeKey } from '@/hooks/useCapabilityDetail';
 import {
   CapabilityEmptyState,
   CapabilityGroupHeader,
+  CapabilityRefreshButton,
   CapabilityToolbar,
   ProjectTrustNotice,
   type CapabilityFilterOption,
@@ -33,16 +32,13 @@ import { SkillDetail, type SkillDetailTarget } from './SkillDetail';
 import { SkillImportPanel } from './SkillImportPanel';
 import { shortCommit, skillAnchorIcon, skillStatusOf } from './skillMeta';
 import { useSkillsSettings } from '@/hooks/useSkillsSettings';
-import { useSkillsTab, type SkillsTab } from '@/hooks/useSkillsTab';
 import { useI18n } from '@/lib/i18n';
-import { useUIStore } from '@/stores/useUIStore';
 
 type ScopeFilter = 'all' | 'builtin' | 'user' | 'project';
 
 interface SkillDetailSelection {
   directory: string | null;
   runtimeKey: string;
-  tab: SkillsTab;
   target: SkillDetailTarget;
 }
 
@@ -59,17 +55,9 @@ const errorMessage = (cause: unknown): string => (cause instanceof Error ? cause
 
 export interface SkillsWorkbenchProps {
   directory: string | null;
-  tab: SkillsTab;
-  onTabChange: (tab: SkillsTab) => void;
-  showTabStrip?: boolean;
 }
 
-export const SkillsWorkbench: React.FC<SkillsWorkbenchProps> = ({
-  directory,
-  tab,
-  onTabChange: setTab,
-  showTabStrip = true,
-}) => {
+export const SkillsWorkbench: React.FC<SkillsWorkbenchProps> = ({ directory }) => {
   const { t } = useI18n();
   const controller = useSkillsSettings(directory);
   const { confirm, dialog: confirmDialog } = useConfirmDialog();
@@ -86,14 +74,13 @@ export const SkillsWorkbench: React.FC<SkillsWorkbenchProps> = ({
   const runtimeKey = useRuntimeKey();
 
   const backToList = (): void => { setSelection(null); };
-  useCapabilityDetailReset(backToList, `${directory ?? ''}\0${runtimeKey}\0${tab}`);
+  useCapabilityDetailReset(backToList, `${directory ?? ''}\0${runtimeKey}`);
 
   const openDetail = (target: SkillDetailTarget): void => {
-    setSelection({ directory, runtimeKey, tab, target });
+    setSelection({ directory, runtimeKey, target });
   };
 
   const skills = controller.skills;
-  const prompts = controller.prompts;
   const counts = {
     all: skills.length,
     builtin: skills.filter((skill) => skill.scope === 'builtin').length,
@@ -114,21 +101,6 @@ export const SkillsWorkbench: React.FC<SkillsWorkbenchProps> = ({
   const filtered = skills.filter((skill) => (
     visibleScopes.includes(skill.scope)
     && matchesCapabilityQuery(search, skill.name, skill.description, skill.path, skill.scope, skill.packageSource)
-  ));
-  const promptCounts = {
-    all: prompts.length,
-    builtin: 0,
-    user: prompts.filter((prompt) => prompt.scope === 'user').length,
-    project: prompts.filter((prompt) => prompt.scope === 'project').length,
-  };
-  const promptFilterOptions: CapabilityFilterOption<ScopeFilter>[] = [
-    { value: 'all', label: t('settings.capability.filter.all'), count: promptCounts.all },
-    { value: 'user', label: t('settings.capability.filter.user'), count: promptCounts.user },
-    { value: 'project', label: t('settings.capability.filter.project'), count: promptCounts.project },
-  ];
-  const visiblePrompts = prompts.filter((prompt) => (
-    (scopeFilter === 'all' || scopeFilter === 'builtin' || prompt.scope === scopeFilter)
-    && matchesCapabilityQuery(search, prompt.name, prompt.description, prompt.path, prompt.scope)
   ));
   const piResourcesUntrusted = controller.trust != null && controller.trust.piResourceTrust !== 'granted';
   const hasTrustNotice = controller.trust != null
@@ -213,33 +185,17 @@ export const SkillsWorkbench: React.FC<SkillsWorkbenchProps> = ({
   const activeTarget = selection !== null
     && selection.directory === directory
     && selection.runtimeKey === runtimeKey
-    && selection.tab === tab
     ? selection.target
     : null;
 
-  const selectedSkill = activeTarget?.kind === 'skill' && activeTarget.mode !== 'create'
+  const selectedSkill = activeTarget !== null && activeTarget.mode !== 'create'
     ? skills.find((entry) => entry.id === activeTarget.skillId) ?? null
     : null;
-  const selectedPrompt = activeTarget?.kind === 'prompt' && activeTarget.mode !== 'create'
-    ? prompts.find((entry) => entry.id === activeTarget.promptId) ?? null
-    : null;
 
-  const detailReady = activeTarget !== null && (
-    activeTarget.mode === 'create'
-    || (activeTarget.kind === 'skill' ? selectedSkill !== null : selectedPrompt !== null)
-  );
-
-  const tabItems = React.useMemo<Array<SortableTabsStripItem & { id: 'skills' | 'prompts' }>>(() => [
-    { id: 'skills', label: t('settings.skills.workbench.tab.skills') },
-    { id: 'prompts', label: t('settings.skills.workbench.tab.prompts') },
-  ], [t]);
+  const detailReady = activeTarget !== null && (activeTarget.mode === 'create' || selectedSkill !== null);
 
   if (detailReady && activeTarget !== null) {
-    const detailKey = activeTarget.mode === 'create'
-      ? `${activeTarget.kind}:create`
-      : activeTarget.kind === 'skill'
-        ? `skill:${activeTarget.skillId}`
-        : `prompt:${activeTarget.promptId}`;
+    const detailKey = activeTarget.mode === 'create' ? 'skill:create' : `skill:${activeTarget.skillId}`;
     return (
       <>
         <SkillDetail
@@ -247,18 +203,14 @@ export const SkillsWorkbench: React.FC<SkillsWorkbenchProps> = ({
           target={activeTarget}
           directory={directory}
           skillEntry={selectedSkill}
-          promptEntry={selectedPrompt}
           updateItem={selectedSkill ? updateItems.get(selectedSkill.id) : undefined}
           updating={selectedSkill !== null && updatingId === selectedSkill.id}
           error={controller.error}
           updateError={updateError}
           onBack={backToList}
           onReadSkill={controller.readSkill}
-          onReadPrompt={controller.readPrompt}
           onSaveSkill={controller.saveSkill}
-          onSavePrompt={controller.savePrompt}
           onRemoveSkill={controller.removeSkill}
-          onRemovePrompt={controller.removePrompt}
           onSetSkillEnabled={controller.setSkillEnabled}
           onUpdateFromSource={updateFromSource}
         />
@@ -285,7 +237,6 @@ export const SkillsWorkbench: React.FC<SkillsWorkbenchProps> = ({
     );
     const secondaryChips = skill.disableModelInvocation || skill.readOnly || skill.packageSource !== undefined;
     const open = () => openDetail({
-      kind: 'skill',
       mode: skill.readOnly ? 'preview' : 'edit',
       skillId: skill.id,
       scope: skill.scope === 'project' || skill.scope === 'alias' ? 'project' : 'user',
@@ -372,83 +323,26 @@ export const SkillsWorkbench: React.FC<SkillsWorkbenchProps> = ({
     );
   };
 
-  const renderPrompt = (prompt: ManagedPromptView) => {
-    const open = () => openDetail({
-      kind: 'prompt',
-      mode: prompt.readOnly ? 'preview' : 'edit',
-      promptId: prompt.id,
-      scope: prompt.scope,
-    });
-    return (
-      <button
-        key={prompt.id}
-        type="button"
-        className="tr-tile tr-tile-hover group flex w-full cursor-pointer items-center gap-3 rounded-lg px-3.5 py-2.5 text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--interactive-focus-ring)]"
-        onClick={open}
-      >
-        <span className="tr-tile-inset flex size-8 shrink-0 items-center justify-center rounded-md">
-          <Icon name="file-text" className="size-4 text-muted-foreground" />
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="flex min-w-0 flex-wrap items-center gap-1.5">
-            <span title={prompt.name} className="min-w-0 truncate typography-ui-label font-medium text-foreground">{prompt.name}</span>
-            {prompt.readOnly ? (
-              <SettingsCardChip>{t('settings.prompts.workbench.readOnly')}</SettingsCardChip>
-            ) : null}
-            {prompt.packageSource ? (
-              <SettingsCardChip>{prompt.packageSource}</SettingsCardChip>
-            ) : null}
-          </span>
-          {prompt.description ? (
-            <span title={prompt.description} className="mt-0.5 block truncate typography-micro text-muted-foreground">{prompt.description}</span>
-          ) : null}
-        </span>
-        <span className="flex shrink-0 items-center text-muted-foreground group-hover:text-foreground">
-          <Icon name="arrow-right-s" className="size-3.5" />
-        </span>
-      </button>
-    );
-  };
-
   return (
     <>
-      {showTabStrip ? (
-        <div className="mb-5">
-          <SortableTabsStrip
-            items={tabItems}
-            activeId={tab}
-            onSelect={(id) => {
-              if (id === 'skills' || id === 'prompts') setTab(id);
-            }}
-            layoutMode="fit"
-            variant="active-pill"
-            intrinsicWidth
-            pillSize="form"
-            className="h-8 w-fit max-w-[20rem]"
-          />
-        </div>
-      ) : null}
-
       <CapabilityToolbar
         showProjectSelector={false}
         filterValue={scopeFilter}
-        filterOptions={tab === 'skills' ? filterOptions : promptFilterOptions}
+        filterOptions={filterOptions}
         onFilterChange={setScopeFilter}
         filterAriaLabel={t('settings.capability.filterAria')}
         search={search}
         onSearchChange={setSearch}
-        searchPlaceholder={tab === 'skills'
-          ? t('settings.skills.workbench.searchPlaceholder')
-          : t('settings.prompts.workbench.searchPlaceholder')}
-        searchAriaLabel={tab === 'skills'
-          ? t('settings.skills.workbench.searchPlaceholder')
-          : t('settings.prompts.workbench.searchPlaceholder')}
+        searchPlaceholder={t('settings.skills.workbench.searchPlaceholder')}
+        searchAriaLabel={t('settings.skills.workbench.searchPlaceholder')}
         actions={(
           <>
-            <Button size="sm" variant="ghost" disabled={controller.loading} onClick={() => void controller.refresh()}>
-              {t('settings.capability.actions.refresh')}
-            </Button>
-            {tab === 'skills' && hasTrackedSkills ? (
+            <CapabilityRefreshButton
+              label={t('settings.capability.actions.refresh')}
+              loading={controller.loading}
+              onClick={() => void controller.refresh()}
+            />
+            {hasTrackedSkills ? (
               <Button
                 size="sm"
                 variant="ghost"
@@ -456,25 +350,21 @@ export const SkillsWorkbench: React.FC<SkillsWorkbenchProps> = ({
                 onClick={() => void checkForUpdates()}
               >
                 {checkingUpdates ? (
-                  <Spinner className="me-1.5 size-3.5" aria-hidden />
+                  <Spinner className="size-3.5" aria-hidden />
                 ) : (
-                  <Icon name="refresh" className="me-1.5 size-3.5" />
+                  <Icon name="refresh" className="size-3.5" />
                 )}
                 {t('settings.skills.updates.check')}
               </Button>
             ) : null}
-            {tab === 'skills' ? (
-              <SkillImportPanel directory={directory} onImported={() => void controller.refresh()} />
-            ) : null}
+            <SkillImportPanel directory={directory} onImported={() => void controller.refresh()} />
             <Button
               size="sm"
-              data-settings-item={tab === 'skills' ? 'skills.create' : 'prompts.create'}
-              onClick={() => openDetail(tab === 'skills'
-                ? { kind: 'skill', mode: 'create', scope: directory ? 'project' : 'user' }
-                : { kind: 'prompt', mode: 'create', scope: directory ? 'project' : 'user' })}
+              data-settings-item="skills.create"
+              onClick={() => openDetail({ mode: 'create', scope: directory ? 'project' : 'user' })}
             >
-              <Icon name="add" className="me-1.5 size-3.5" />
-              {tab === 'skills' ? t('settings.skills.workbench.create') : t('settings.prompts.workbench.create')}
+              <Icon name="add" className="size-3.5" />
+              {t('settings.skills.workbench.create')}
             </Button>
           </>
         )}
@@ -543,44 +433,32 @@ export const SkillsWorkbench: React.FC<SkillsWorkbenchProps> = ({
         <p role="alert" className="mb-5 typography-meta text-[var(--status-error)]">{controller.error}</p>
       ) : null}
 
-      {tab === 'skills' ? (
-        <SettingsSection settingsItem="skills.list">
-          {controller.loading && skills.length === 0 ? (
-            <p className="typography-meta text-muted-foreground">{t('settings.capability.state.loading')}</p>
-          ) : skills.length === 0 ? (
-            <CapabilityEmptyState icon="book-open" title={t('settings.skills.workbench.empty')} />
-          ) : filtered.length === 0 ? (
-            <CapabilityEmptyState icon="book-open" title={t('settings.skills.workbench.noMatches', { query: search.trim() })} />
-          ) : (
-            <div className="space-y-6">
-              {GROUP_ORDER.map((scope) => {
-                const entries = filtered.filter((skill) => skill.scope === scope);
-                if (entries.length === 0) return null;
-                return (
-                  <div key={scope} className="space-y-2.5">
-                    <CapabilityGroupHeader
-                      label={t(GROUP_LABEL_KEYS[scope])}
-                      path={scope === 'user' ? '~/.pi/agent/skills' : scope === 'project' && directory ? `${directory}/.pi/skills` : scope === 'alias' ? '.claude · .github · .gemini' : undefined}
-                      count={entries.length}
-                    />
-                    <div className="space-y-2">{entries.map(renderSkill)}</div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </SettingsSection>
-      ) : (
-        <SettingsSection settingsItem="prompts.list">
-          {controller.loading && prompts.length === 0 ? (
-            <p className="typography-meta text-muted-foreground">{t('settings.capability.state.loading')}</p>
-          ) : visiblePrompts.length === 0 ? (
-            <CapabilityEmptyState icon="book-open" title={t('settings.prompts.workbench.empty')} />
-          ) : (
-            <div className="space-y-2">{visiblePrompts.map(renderPrompt)}</div>
-          )}
-        </SettingsSection>
-      )}
+      <SettingsSection settingsItem="skills.list">
+        {controller.loading && !controller.loaded ? (
+          <p className="typography-meta text-muted-foreground">{t('settings.capability.state.loading')}</p>
+        ) : skills.length === 0 ? (
+          <CapabilityEmptyState icon="book-open" title={t('settings.skills.workbench.empty')} />
+        ) : filtered.length === 0 ? (
+          <CapabilityEmptyState icon="book-open" title={t('settings.skills.workbench.noMatches', { query: search.trim() })} />
+        ) : (
+          <div className="space-y-6">
+            {GROUP_ORDER.map((scope) => {
+              const entries = filtered.filter((skill) => skill.scope === scope);
+              if (entries.length === 0) return null;
+              return (
+                <div key={scope} className="space-y-2.5">
+                  <CapabilityGroupHeader
+                    label={t(GROUP_LABEL_KEYS[scope])}
+                    path={scope === 'user' ? '~/.pi/agent/skills' : scope === 'project' && directory ? `${directory}/.pi/skills` : scope === 'alias' ? '.claude · .github · .gemini' : undefined}
+                    count={entries.length}
+                  />
+                  <div className="space-y-2">{entries.map(renderSkill)}</div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </SettingsSection>
       {confirmDialog}
     </>
   );
@@ -588,11 +466,9 @@ export const SkillsWorkbench: React.FC<SkillsWorkbenchProps> = ({
 
 export const SkillsPage: React.FC = () => {
   const { t } = useI18n();
-  const jumpRequest = useUIStore((state) => state.settingsJumpRequest);
-  const [tab, setTab] = useSkillsTab(jumpRequest);
   return (
     <SettingsPageLayout title={t('settings.page.skills.title')} namedBySidebar showSaveStatus={false}>
-      <SkillsWorkbench directory={null} tab={tab} onTabChange={setTab} />
+      <SkillsWorkbench directory={null} />
     </SettingsPageLayout>
   );
 };

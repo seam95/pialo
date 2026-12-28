@@ -4,7 +4,10 @@ import { SettingsSection, SETTINGS_HELPER_CLASS } from '@/components/sections/sh
 import { EnvironmentVariablesEditor } from '@/components/sections/shared/EnvironmentVariablesEditor';
 import { fetchUserEnvironment, updateUserEnvironment, type EnvironmentVariablesPatch } from '@/lib/environmentApi';
 import { reportSettingsSaveState } from '@/lib/persistence';
+import { useSettingsDataCache } from '@/lib/settings/settingsDataCache';
 import { useI18n } from '@/lib/i18n';
+
+const USER_ENV_CACHE_KEY = 'general:user-env';
 
 type LoadState =
   | { state: 'loading' }
@@ -13,27 +16,35 @@ type LoadState =
 
 export const EnvironmentVariablesSettings: React.FC = () => {
   const { t } = useI18n();
-  const [load, setLoad] = React.useState<LoadState>({ state: 'loading' });
+  const cache = useSettingsDataCache();
+  const [load, setLoad] = React.useState<LoadState>(() => {
+    const cached = cache?.get<string[]>(USER_ENV_CACHE_KEY);
+    return cached !== undefined ? { state: 'ready', names: cached } : { state: 'loading' };
+  });
   const [changed, setChanged] = React.useState(false);
 
   React.useEffect(() => {
     let cancelled = false;
     fetchUserEnvironment()
       .then((environment) => {
-        if (!cancelled) setLoad({ state: 'ready', names: environment.names });
+        if (cancelled) return;
+        cache?.set(USER_ENV_CACHE_KEY, environment.names);
+        setLoad({ state: 'ready', names: environment.names });
       })
       .catch(() => {
-        if (!cancelled) setLoad({ state: 'failed' });
+        if (cancelled) return;
+        setLoad((current) => (current.state === 'ready' ? current : { state: 'failed' }));
       });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [cache]);
 
   const save = React.useCallback(async (patch: EnvironmentVariablesPatch): Promise<boolean> => {
     reportSettingsSaveState('saving');
     try {
       const environment = await updateUserEnvironment(patch);
+      cache?.set(USER_ENV_CACHE_KEY, environment.names);
       setLoad({ state: 'ready', names: environment.names });
       setChanged(true);
       reportSettingsSaveState('saved');
@@ -43,7 +54,7 @@ export const EnvironmentVariablesSettings: React.FC = () => {
       toast.error(t('settings.environment.editor.saveFailed'));
       return false;
     }
-  }, [t]);
+  }, [cache, t]);
 
   return (
     <SettingsSection

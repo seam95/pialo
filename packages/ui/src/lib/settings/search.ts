@@ -451,16 +451,9 @@ const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
   {
     id: 'projects.planMode.directory',
     page: 'projects',
-    titleKey: 'settings.projects.planMode.title',
+    titleKey: 'settings.plugins.planMode.directory.title',
     descriptionKey: 'settings.projects.planMode.description',
     keywords: ['plan', 'plan mode', 'docs/plans', 'directory', 'override'],
-  },
-  {
-    id: 'projects.environment',
-    page: 'projects',
-    titleKey: 'settings.projects.environment.title',
-    descriptionKey: 'settings.projects.environment.info',
-    keywords: ['environment', 'env', 'variables', 'direnv', 'devenv', 'nix', 'envrc', 'path', 'terminal', 'git hooks'],
   },
   {
     id: 'projects.trust.pi-resources',
@@ -636,20 +629,6 @@ const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
     titleKey: 'settings.skills.import.action',
     descriptionKey: 'settings.skills.import.description',
     keywords: ['import', 'github', 'repository', 'repo', 'claude', 'codex', 'copilot', 'gemini', 'agents', 'skills'],
-  },
-  {
-    id: 'prompts.list',
-    page: 'skills.installed',
-    titleKey: 'settings.prompts.workbench.searchPlaceholder',
-    descriptionKey: 'settings.prompts.workbench.empty',
-    keywords: ['prompts', 'templates', 'prompt', 'slash', 'commands', 'list'],
-  },
-  {
-    id: 'prompts.create',
-    page: 'skills.installed',
-    titleKey: 'settings.prompts.workbench.create',
-    descriptionKey: 'settings.prompts.workbench.editor.content',
-    keywords: ['prompt', 'template', 'create', 'new'],
   },
   {
     id: 'shortcuts.keyboard-shortcuts',

@@ -244,62 +244,6 @@ test('BehaviorPage houses defaults, queue delivery modes, compaction, and global
   expect(piUpdates).toEqual([{ steeringMode: 'all' }, { followUpMode: 'all' }]);
 });
 
-test('project AgentsMdEditor reads and writes with directory query and never mirrors to global settings', async () => {
-  const requests: Array<{ method: string; url: string; body: unknown }> = [];
-  fetchSpy.mockImplementation(async (input, init) => {
-    const request = new Request(input instanceof Request ? input.url : new URL(String(input), window.location.href), init);
-    const parsed = new URL(request.url);
-    const body = request.method === 'PUT' ? await request.json() : null;
-    requests.push({ method: request.method, url: `${parsed.pathname}${parsed.search}`, body });
-    if (parsed.pathname === '/api/behavior/agents-md') {
-      if (request.method === 'GET') {
-        return Response.json({ content: '', exists: false, path: '/repo/demo/AGENTS.md' });
-      }
-      return Response.json({ success: true });
-    }
-    throw new Error(`Unexpected request: ${request.method} ${parsed.pathname}`);
-  });
-
-  await act(async () => {
-    root.render(
-      <I18nProvider>
-        <AgentsMdEditor
-          directory="/repo/demo"
-          title="Project AGENTS.md"
-          info={(filePath) => <p>{filePath}</p>}
-          placeholder="Project instructions"
-          settingsItem="projects.capability.instructions"
-        />
-      </I18nProvider>,
-    );
-  });
-  for (let step = 0; step < 6; step += 1) {
-    await act(async () => { await Promise.resolve(); });
-  }
-
-  expect(container.textContent).toContain('/repo/demo/AGENTS.md');
-  const prompt = container.querySelector<HTMLTextAreaElement>('textarea');
-  if (!prompt) throw new Error('Missing project AGENTS.md textarea');
-  const setValue = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set;
-  await act(async () => {
-    setValue?.call(prompt, 'project only');
-    prompt.dispatchEvent(new Event('input', { bubbles: true }));
-  });
-  await act(async () => { prompt.dispatchEvent(new FocusEvent('focusout', { bubbles: true })); });
-  for (let step = 0; step < 6; step += 1) {
-    await act(async () => { await Promise.resolve(); });
-  }
-
-  expect(requests).toEqual([
-    { method: 'GET', url: '/api/behavior/agents-md?directory=%2Frepo%2Fdemo', body: null },
-    {
-      method: 'PUT',
-      url: '/api/behavior/agents-md?directory=%2Frepo%2Fdemo',
-      body: { content: 'project only\n', expectedContent: null },
-    },
-  ]);
-});
-
 test('ChatAndSessionsPage renders messages, composer, and retention on one page without tabs', async () => {
   await act(async () => { root.render(<I18nProvider><ChatAndSessionsPage /></I18nProvider>); });
 
@@ -313,16 +257,19 @@ test('ChatAndSessionsPage renders messages, composer, and retention on one page 
 });
 
 test('AgentsMdEditor surfaces load failures and keeps the field disabled instead of posing as empty', async () => {
-  fetchSpy.mockImplementation(async () => new Response(JSON.stringify({ error: 'Permission denied' }), { status: 500 }));
+  fetchSpy.mockImplementation(async (input) => {
+    const pathname = new URL(input instanceof Request ? input.url : String(input), window.location.href).pathname;
+    if (pathname === '/api/config/settings') return Response.json({});
+    return new Response(JSON.stringify({ error: 'Permission denied' }), { status: 500 });
+  });
 
   await act(async () => {
     root.render(
       <I18nProvider>
         <AgentsMdEditor
-          directory="/repo/broken"
-          title="Project AGENTS.md"
+          title="Global AGENTS.md"
           info={(filePath) => <p>{filePath}</p>}
-          placeholder="Project instructions"
+          placeholder="Global instructions"
         />
       </I18nProvider>,
     );
@@ -344,8 +291,10 @@ test('focus refresh clears clean content on external deletion and preserves conf
   const putPayloads: Array<{ content: string; expectedContent: string | null }> = [];
   fetchSpy.mockImplementation(async (input, init) => {
     const request = new Request(input instanceof Request ? input.url : new URL(String(input), window.location.href), init);
+    const pathname = new URL(request.url).pathname;
+    if (pathname === '/api/config/settings') return Response.json({});
     if (request.method === 'GET') {
-      return Response.json({ content: exists ? diskContent : '', exists, path: '/repo/demo/AGENTS.md' });
+      return Response.json({ content: exists ? diskContent : '', exists, path: '/home/test/.pi/agent/AGENTS.md' });
     }
     const payload: { content: string; expectedContent: string | null } = await request.json();
     putPayloads.push(payload);
@@ -362,10 +311,9 @@ test('focus refresh clears clean content on external deletion and preserves conf
     root.render(
       <I18nProvider>
         <AgentsMdEditor
-          directory="/repo/demo"
-          title="Project AGENTS.md"
+          title="Global AGENTS.md"
           info={(filePath) => <p>{filePath}</p>}
-          placeholder="Project instructions"
+          placeholder="Global instructions"
         />
       </I18nProvider>,
     );
@@ -399,10 +347,9 @@ test('focus refresh clears clean content on external deletion and preserves conf
     root.render(
       <I18nProvider>
         <AgentsMdEditor
-          directory="/repo/demo"
-          title="Project AGENTS.md"
+          title="Global AGENTS.md"
           info={(filePath) => <p>{filePath}</p>}
-          placeholder="Project instructions"
+          placeholder="Global instructions"
         />
       </I18nProvider>,
     );

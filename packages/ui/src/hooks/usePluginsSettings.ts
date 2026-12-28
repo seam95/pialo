@@ -4,6 +4,7 @@ import type { CatalogChangedPush, PackagesCatalogResult, PackagesUpdateCheckResu
 import { piClient } from '@/lib/pi/client';
 import { normalizePath } from '@/lib/pathNormalization';
 import { captureRuntimeInstance, subscribeRuntimeEndpointChanged } from '@/lib/runtime-switch';
+import { useSettingsDataCache } from '@/lib/settings/settingsDataCache';
 
 export interface PluginsSettingsController {
   catalog: PackagesCatalogResult | null;
@@ -32,48 +33,121 @@ interface ListedTrust {
   trust: ProjectTrustSummary | null;
 }
 
+interface ListedUpdates {
+  directory: string | null;
+  updates: PackagesUpdateCheckResult;
+}
+
+interface DirectoryError {
+  directory: string | null;
+  message: string;
+}
+
 const messageOf = (cause: unknown): string => (cause instanceof Error ? cause.message : String(cause));
 
 export function usePluginsSettings(directory: string | null): PluginsSettingsController {
-  const [listedCatalog, setListedCatalog] = React.useState<ListedCatalog | null>(null);
-  const [listedTrust, setListedTrust] = React.useState<ListedTrust | null>(null);
-  const [loading, setLoading] = React.useState(true);
+  const cache = useSettingsDataCache();
+  const catalogKey = `plugins:catalog:${directory ?? ''}`;
+  const trustKey = `plugins:trust:${directory ?? ''}`;
+  const updatesKey = `plugins:updates:${directory ?? ''}`;
+
+  const [listedCatalog, setListedCatalog] = React.useState<ListedCatalog | null>(() => {
+    const cached = cache?.get<PackagesCatalogResult>(catalogKey);
+    return cached ? { directory, catalog: cached } : null;
+  });
+  const [listedTrust, setListedTrust] = React.useState<ListedTrust | null>(() => {
+    const cached = cache?.get<ProjectTrustSummary | null>(trustKey);
+    return cached !== undefined ? { directory, trust: cached } : null;
+  });
+  const [listedUpdates, setListedUpdates] = React.useState<ListedUpdates | null>(() => {
+    const cached = cache?.get<PackagesUpdateCheckResult>(updatesKey);
+    return cached ? { directory, updates: cached } : null;
+  });
+  const [settled, setSettled] = React.useState<{ set: boolean; directory: string | null }>({
+    set: false,
+    directory,
+  });
+  const [loading, setLoading] = React.useState(false);
   const [busyKey, setBusyKey] = React.useState<string | null>(null);
-  const [error, setError] = React.useState<string | null>(null);
-  const [updates, setUpdates] = React.useState<PackagesUpdateCheckResult | null>(null);
-  const [updatesError, setUpdatesError] = React.useState<string | null>(null);
+  const [errorState, setErrorState] = React.useState<DirectoryError | null>(null);
+  const [updatesErrorState, setUpdatesErrorState] = React.useState<DirectoryError | null>(null);
   const requestSeq = React.useRef(0);
   const updatesSeq = React.useRef(0);
   const actionPending = React.useRef(false);
   const refreshAfterAction = React.useRef(false);
 
-  const refresh = React.useCallback(async () => {
+  const catalog = listedCatalog !== null && listedCatalog.directory === directory
+    ? listedCatalog.catalog
+    : (cache?.get<PackagesCatalogResult>(catalogKey) ?? null);
+  const cachedTrust = cache?.get<ProjectTrustSummary | null>(trustKey);
+  const trust = listedTrust !== null && listedTrust.directory === directory
+    ? listedTrust.trust
+    : (cachedTrust ?? null);
+  const updates = listedUpdates !== null && listedUpdates.directory === directory
+    ? listedUpdates.updates
+    : (cache?.get<PackagesUpdateCheckResult>(updatesKey) ?? null);
+  const isSettled = settled.set && settled.directory === directory;
+  const effectiveLoading = loading || (catalog === null && !isSettled);
+  const error = errorState !== null && errorState.directory === directory ? errorState.message : null;
+  const updatesError = updatesErrorState !== null && updatesErrorState.directory === directory ? updatesErrorState.message : null;
+
+  const fetchCatalog = React.useCallback(async (options?: { silent?: boolean }) => {
     const seq = ++requestSeq.current;
     const isCurrent = captureRuntimeInstance();
-    setLoading(true);
+    if (!options?.silent) setLoading(true);
     const [catalogResult, trustResult] = await Promise.allSettled([
       piClient.listPackages(directory ?? undefined),
       directory ? piClient.projectTrustSummary(directory) : Promise.resolve(null),
     ]);
     if (seq !== requestSeq.current || !isCurrent()) return;
-    if (catalogResult.status === 'fulfilled') setListedCatalog({ directory, catalog: catalogResult.value });
-    if (trustResult.status === 'fulfilled') setListedTrust({ directory, trust: trustResult.value });
-    setError(catalogResult.status === 'rejected'
-      ? messageOf(catalogResult.reason)
+    if (catalogResult.status === 'fulfilled') {
+      cache?.set(catalogKey, catalogResult.value);
+      setListedCatalog({ directory, catalog: catalogResult.value });
+    }
+    if (trustResult.status === 'fulfilled') {
+      cache?.set(trustKey, trustResult.value);
+      setListedTrust({ directory, trust: trustResult.value });
+    }
+    setErrorState(catalogResult.status === 'rejected'
+      ? { directory, message: messageOf(catalogResult.reason) }
       : trustResult.status === 'rejected'
-        ? messageOf(trustResult.reason)
+        ? { directory, message: messageOf(trustResult.reason) }
         : null);
+    setSettled({ set: true, directory });
     setLoading(false);
-  }, [directory]);
+  }, [cache, catalogKey, directory, trustKey]);
 
-  const latestRefresh = React.useRef(refresh);
+  const refresh = React.useCallback(() => fetchCatalog(), [fetchCatalog]);
+
+  const checkUpdates = React.useCallback(async (force = false) => {
+    const seq = ++updatesSeq.current;
+    const isCurrent = captureRuntimeInstance();
+    try {
+      const result = await piClient.checkPackageUpdates({ directory, force });
+      if (seq !== updatesSeq.current || !isCurrent()) return;
+      cache?.set(updatesKey, result);
+      setListedUpdates({ directory, updates: result });
+      setUpdatesErrorState(null);
+    } catch (cause) {
+      if (seq === updatesSeq.current && isCurrent()) {
+        setUpdatesErrorState({ directory, message: messageOf(cause) });
+      }
+    }
+  }, [cache, directory, updatesKey]);
+
+  const latestFetch = React.useRef(fetchCatalog);
+  const latestCheckUpdates = React.useRef(checkUpdates);
   React.useEffect(() => {
-    latestRefresh.current = refresh;
+    latestFetch.current = fetchCatalog;
+    const hasCached = cache?.get<PackagesCatalogResult>(catalogKey) !== undefined;
+    void fetchCatalog({ silent: hasCached });
+  }, [cache, catalogKey, fetchCatalog]);
+
+  React.useEffect(() => {
+    latestCheckUpdates.current = checkUpdates;
     updatesSeq.current += 1;
-    setUpdates(null);
-    setUpdatesError(null);
-    void refresh();
-  }, [refresh]);
+    void checkUpdates();
+  }, [checkUpdates]);
 
   React.useEffect(() => subscribeRuntimeEndpointChanged(() => {
     requestSeq.current += 1;
@@ -82,11 +156,14 @@ export function usePluginsSettings(directory: string | null): PluginsSettingsCon
     refreshAfterAction.current = false;
     setListedCatalog(null);
     setListedTrust(null);
-    setUpdates(null);
-    setUpdatesError(null);
+    setListedUpdates(null);
+    setSettled({ set: false, directory: null });
     setBusyKey(null);
-    setError(null);
-    void latestRefresh.current();
+    setErrorState(null);
+    setUpdatesErrorState(null);
+    setLoading(false);
+    void latestFetch.current({ silent: false });
+    void latestCheckUpdates.current(false);
   }), []);
 
   React.useEffect(() => piClient.subscribePushes((push) => {
@@ -116,12 +193,14 @@ export function usePluginsSettings(directory: string | null): PluginsSettingsCon
       if (seq !== requestSeq.current || !isCurrent()) return null;
       const next = directory ? await piClient.listPackages(directory) : result;
       if (seq !== requestSeq.current || !isCurrent()) return null;
+      cache?.set(catalogKey, next);
       setListedCatalog({ directory, catalog: next });
-      setError(null);
+      setErrorState(null);
+      setSettled({ set: true, directory });
       return null;
     } catch (cause) {
       const message = messageOf(cause);
-      if (seq === requestSeq.current && isCurrent()) setError(message);
+      if (seq === requestSeq.current && isCurrent()) setErrorState({ directory, message });
       return message;
     } finally {
       if (isCurrent()) {
@@ -130,11 +209,11 @@ export function usePluginsSettings(directory: string | null): PluginsSettingsCon
         if (seq === requestSeq.current) setLoading(false);
         if (refreshAfterAction.current) {
           refreshAfterAction.current = false;
-          void latestRefresh.current();
+          void latestFetch.current();
         }
       }
     }
-  }, [directory]);
+  }, [cache, catalogKey, directory]);
 
   const setPackageEnabled = React.useCallback(async (source: string, enabled: boolean) => {
     await runCatalogAction(`enable:${source}`, () => piClient.setPackageEnabled(source, enabled, directory));
@@ -148,23 +227,6 @@ export function usePluginsSettings(directory: string | null): PluginsSettingsCon
       enabled,
     }));
   }, [directory, runCatalogAction]);
-
-  const checkUpdates = React.useCallback(async (force = false) => {
-    const seq = ++updatesSeq.current;
-    const isCurrent = captureRuntimeInstance();
-    try {
-      const result = await piClient.checkPackageUpdates({ directory, force });
-      if (seq !== updatesSeq.current || !isCurrent()) return;
-      setUpdates(result);
-      setUpdatesError(null);
-    } catch (cause) {
-      if (seq === updatesSeq.current && isCurrent()) setUpdatesError(messageOf(cause));
-    }
-  }, [directory]);
-
-  React.useEffect(() => {
-    void checkUpdates();
-  }, [checkUpdates]);
 
   const install = React.useCallback(
     (scope: 'user' | 'project', source: string) => runCatalogAction(
@@ -182,7 +244,20 @@ export function usePluginsSettings(directory: string | null): PluginsSettingsCon
     await runCatalogAction(`update:${source}`, () => piClient.updatePackage(scope, directory, source));
   }, [directory, runCatalogAction]);
 
-  const catalog = listedCatalog !== null && listedCatalog.directory === directory ? listedCatalog.catalog : null;
-  const trust = listedTrust !== null && listedTrust.directory === directory ? listedTrust.trust : null;
-  return { catalog, trust, loading, busyKey, error, updates, updatesError, refresh, setPackageEnabled, setResourceEnabled, checkUpdates, install, remove, update };
+  return {
+    catalog,
+    trust,
+    loading: effectiveLoading,
+    busyKey,
+    error,
+    updates,
+    updatesError,
+    refresh,
+    setPackageEnabled,
+    setResourceEnabled,
+    checkUpdates,
+    install,
+    remove,
+    update,
+  };
 }

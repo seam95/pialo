@@ -18,10 +18,10 @@ branches in `SettingsView.tsx`.
 
 `behavior/` 聚合智能体的默认执行行为，单页依次展示新会话默认（模型、思考级别、会话标题模型、权限模式）、运行中消息调度（插话/排队及多条投递方式）、上下文自动压缩和全局 `AGENTS.md`。
 
-`behavior/AgentsMdEditor.tsx` 是唯一使用 `shared/SettingsAutosave.tsx` 的组件，同时服务于全局“行为”页和“项目 > 能力 > 指令”视图：
+`behavior/AgentsMdEditor.tsx` 是唯一使用 `shared/SettingsAutosave.tsx` 的组件，服务于全局“行为”页：
 
-- 通过 `/api/behavior/agents-md` 读写磁盘文件（传 `directory` 时读写项目根目录，未传时读写全局 agentDir）。写入携带 `{ content, expectedContent }`，磁盘被外部修改时返回 409 并保留草稿不覆盖。
-- 仅全局模式同步写入 `updateDesktopSettings({ globalBehaviorPrompt })`；项目模式不写全局镜像。
+- 通过 `/api/behavior/agents-md` 读写全局 agentDir 的上下文文件。写入携带 `{ content, expectedContent }`，磁盘被外部修改时返回 409 并保留草稿不覆盖。
+- 保存成功后同步写入 `updateDesktopSettings({ globalBehaviorPrompt })`。
 - 文本框失焦时通过容器 `onBlurCapture` 触发串行保存，并同步上报 `reportSettingsSaveState`。窗口重新获得焦点或回到可见时，若没有未保存草稿，则自动重载磁盘内容。
 - 在本机桌面端（`isDesktopLocalOriginActive()`）且文件已存在时，提供“打开文件”按钮调用系统默认编辑器；Web 与移动端仅展示路径。
 
@@ -53,7 +53,7 @@ its own directory, and reloads on reconnect. Rows group under User
 entry that still lives in the legacy `<directory>/.pi/mcp.json` shows its own
 file in the row detail, and editing it moves the entry into `.agents`.
 
-每个服务器是一张可点击的 `tr-tile` 卡片行：左侧传输图标（stdio 为 `terminal`，HTTP 为 `link`），中间是名称、状态圆点与状态文字、工具数以及第二行目标命令或 URL（失败时附一行脱敏报错），右侧是 `>` 箭头与主开关（全局关闭时附“全局设置”入口，需要登录时附“登录”按钮，点击这些控件不触发进详情）。点击行主体进入页内详情 `McpServerDetail.tsx`：集中展示传输方式、配置文件来源、已授权工具、内联测试与工具清单、复用 `McpServerForm.tsx` 的表单/JSON 配置编辑、内联日志查看、撤销授权/登出以及底部删除确认区。`McpServerEditorDialog.tsx` 仅用于工具栏“添加服务器”的新建弹窗（含预设与批量 JSON 导入）。详情页在配置有未保存修改时点击返回会弹出放弃确认；切换目录、运行主机或从设置搜索跳转到列表锚点时自动退回列表。
+每个服务器是一张可点击的 `tr-tile` 卡片行：左侧传输图标（stdio 为 `terminal`，HTTP 为 `link`），中间是名称、状态圆点与状态文字、工具数以及第二行目标命令或 URL（失败时附一行脱敏报错），右侧是 `>` 箭头与主开关（全局关闭时附“全局设置”入口，需要登录时附“登录”按钮，点击这些控件不触发进详情）。点击行主体进入页内详情 `McpServerDetail.tsx`：集中展示传输方式、配置文件来源、已授权工具、内联测试与工具清单、复用 `McpServerForm.tsx` 的表单/JSON 配置编辑、内联日志查看、撤销授权/登出以及底部删除确认区。工具栏“添加服务器”也走页内创建详情 `McpCreateDetail`（复用 `McpServerForm.tsx`，含预设与批量 JSON 导入），与技能、子智能体的新建体验保持一致。详情页在配置有未保存修改时点击返回会弹出放弃确认；切换目录、运行主机或从设置搜索跳转到列表锚点时自动退回列表。
 
 The states are `connected`, `connecting`, `idle`, `needs-auth`, `disabled` and
 `failed`. An enabled server with no recorded connection or probe yet reports
@@ -130,14 +130,13 @@ ignores those pushes.
 
 ## Skills
 
-`skills/SkillsPage.tsx` is a page in the `host` group with two tabs: skills and
-prompt templates. It has no project context, so it lists user and built-in
-skills, creates and imports at the user level, and leaves project switches to
-the project capability tab. `SkillsWorkbench` holds the shared list, editor,
-import panel and prompt templates; the project capability tab renders it with
-the project directory and without its own tab strip.
+`skills/SkillsPage.tsx` is a page in the `host` group with no project context,
+so it lists user and built-in skills, creates and imports at the user level,
+and leaves project switches to the project Skills tab. `SkillsWorkbench`
+holds the shared list, editor, and import panel; the project Skills tab
+renders it with the project directory.
 
-技能标签页走 `skills.listManaged`，按内置、用户（`~/.pi/agent/skills`）、项目（`<directory>/.pi/skills`）和别名（`.claude`、`.github`、`.gemini`）分组。每张技能卡是整行可点击的 `tr-tile`：左侧来源图标，中间是名称、状态 pill、更新标记、单行描述与来源芯片（不显示磁盘路径），右侧是 `>` 箭头和开关（包来源技能无行开关；点击开关不触发进详情）。点击整行进入页内详情 `SkillDetail.tsx`，在详情里显示文件路径、主开关、项目覆盖“继承”或全局关闭跳转、GitHub 源码更新操作、Markdown 正文编辑（只读项以只读模式预览）以及底部删除区；点击工具栏“新建技能”或“新建提示词”同样进入同一页内表单。提示词行点击整行进入页内详情，右侧带 `>` 箭头。存在未保存修改时点击返回弹出放弃确认；切换目录、标签页、运行主机或点击设置搜索结果时自动退回列表。`SkillImportPanel` 继续保留为弹窗向导。
+技能标签页走 `skills.listManaged`，按内置、用户（`~/.pi/agent/skills`）、项目（`<directory>/.pi/skills`）和别名（`.claude`、`.github`、`.gemini`）分组。每张技能卡是整行可点击的 `tr-tile`：左侧来源图标，中间是名称、状态 pill、更新标记、单行描述与来源芯片（不显示磁盘路径），右侧是 `>` 箭头和开关（包来源技能无行开关；点击开关不触发进详情）。点击整行进入页内详情 `SkillDetail.tsx`，在详情里显示文件路径、主开关、项目覆盖“继承”或全局关闭跳转、GitHub 源码更新操作、Markdown 正文编辑（只读项以只读模式预览）以及底部删除区；点击工具栏“新建技能”同样进入同一页内表单。存在未保存修改时点击返回弹出放弃确认；切换目录、运行主机或点击设置搜索结果时自动退回列表。`SkillImportPanel` 继续保留为弹窗向导。
 
 A row with an `origin` shows `owner/repo`, `@ref` and the 7-character commit.
 Check for updates appears only while the list holds at least one tracked skill;
@@ -153,13 +152,6 @@ The update button and the row switches are disabled while a row updates.
 Creating and editing write the full `SKILL.md` through `skills.save` and
 `skills.remove`; delete confirms first and sends the mtime read from the
 document. A 128 KiB limit comes from the host.
-
-The prompt templates tab uses `prompts.list`, `prompts.read`, `prompts.save`
-and `prompts.remove` against `~/.pi/agent/prompts` and
-`<directory>/.pi/prompts`. Package templates are read-only. Search entries
-`skills.create`, `prompts.list` and `prompts.create` open
-`skills.installed`; `useSkillsTab` switches to the prompts tab before
-`SettingsView` reveals the anchor.
 
 `SkillImportPanel` opens on the GitHub tab with the address input focused.
 The GitHub tab scans through `import.scanGithubSkills` and shows a repository
@@ -188,7 +180,7 @@ The workbench does not own the trust controls.
 
 ## Plugins
 
-`plugins/PluginsPage.tsx` 导出 `PluginsWorkbench`，并在 `host` 组里渲染全局内置插件和用户插件页（`directory={null}`，`scope="user"`）。项目安装的插件和本地项目扩展在 `ProjectCapabilityTab`（`scope="project"`），与 Skills、MCP、Prompt、Roles 一致。`BuiltinPluginsSection.tsx` 和 `InstalledPluginsSection.tsx` 渲染列表行，`PluginDetail.tsx` 渲染单个插件的详情，`builtinPluginControls.tsx` 统一决定每个内置插件开关的读写目标，列表和详情读同一份状态。`builtinPlugins.ts` 和 `installedPlugins.ts` 持有插件表、搜索匹配和分组，保持不依赖组件即可测试。
+`plugins/PluginsPage.tsx` 导出 `PluginsWorkbench`，并在 `host` 组里渲染全局内置插件和用户插件页（`directory={null}`，`scope="user"`）。项目安装的插件和本地项目扩展在项目设置的“插件”一级标签（`scope="project"`），与 Skills、MCP、Roles 并列。`BuiltinPluginsSection.tsx` 和 `InstalledPluginsSection.tsx` 渲染列表行，`PluginDetail.tsx` 渲染单个插件的详情，`builtinPluginControls.tsx` 统一决定每个内置插件开关的读写目标，列表和详情读同一份状态。`builtinPlugins.ts` 和 `installedPlugins.ts` 持有插件表、搜索匹配和分组，保持不依赖组件即可测试。
 
 - `packages.list` 填充两个列表。安装、更新、移除、启用分别对应 `packages.install`、`packages.update`、`packages.remove`、`packages.setEnabled`。本地插件的开关通过 `packages.setResourceEnabled` 写入 `extension:<path>`，作用域由文件所在位置决定。
 - 列表每行只放一个开关和该插件的能力数量：内置插件显示工具数（Visualize 没有工具，不计数量也没有工具列表，但右侧仍保留 `>` 箭头标明可进详情），安装的包和本地扩展显示工具数与命令数。其余操作在详情页。点行的其他位置进入详情，点开关只切换状态，不离开列表。
@@ -212,8 +204,8 @@ embedded subsession setting and Code Mode all persist through it.
 
 `projects/` owns the Projects page and `ProjectSettingsPanel`.
 `ProjectsPage` lists projects and opens a project's worktrees.
-`ProjectSettingsPanel` splits into four tabs (`general`, `capability`,
-`workflow`, `environment`) through `projectSettingsTabs.ts`.
+`ProjectSettingsPanel` splits into five top-level tabs (`general`, `skills`,
+`mcp`, `agents`, `plugins`) through `projectSettingsTabs.ts`.
 
 - General edits default model and thinking level (`ChatDefaultsSection`) through
   one `ModelThinkingPicker`: the model list falls back to global providers when
@@ -228,22 +220,20 @@ embedded subsession setting and Code Mode all persist through it.
   Header identity changes (name, icon, color) and default model/thinking
   autosave after 450 ms via `useProjectIdentityAutoSave` and report state
   through `reportSettingsSaveState`.
-- Capability renders `ProjectCapabilityTab` for the selected project, with
-  Skills, MCP, Prompt templates, Roles, and Plugins sub-views through
-  `useProjectCapabilityViewStore`. Each sub-view reuses the global workbench
-  (`SkillsWorkbench`, `McpWorkbench`, `AgentsWorkbench`, or `PluginsWorkbench`)
-  with the project directory. A search target selects the sub-view through
-  `projectCapabilityViewForSearchTarget`, and the container carries the live
-  `projects.capability.*` anchor.
-- Workflow (`ProjectWorkflowTab`) combines `ProjectActionsSection` (editing
-  project action commands through a single-column `ProjectActionEditorDialog`
-  with collapsible advanced options) and `ProjectWorktreesSection` (hidden for
-  non-Git folders, ordered as setup commands with the Manage worktrees header
-  action and a collapsible custom create-command disclosure).
-- Environment (`ProjectEnvironmentSection`) edits the project's environment
-  variables, shows the scope boundary (Git, terminal, and project actions only;
-  not passed to AI agents) with a link to Providers host settings, and keeps
-  the optional environment command inside a collapsible disclosure when empty.
+- The `skills`, `mcp`, `agents`, and `plugins` tabs each render their shared
+  workbench (`SkillsWorkbench`, `McpWorkbench`, `AgentsWorkbench`, or
+  `PluginsWorkbench`) directly for the selected project directory, keeping the
+  `projects.capability.*` anchor on the container.
+- General (`ProjectGeneralTab`) holds chat defaults (project model picker and
+  auto-saving `ProjectPlanModeField` plan directory override aligned with the
+  model picker width), `ProjectActionsSection` (editing project action
+  commands through a single-column `ProjectActionEditorDialog` with collapsible
+  advanced options), `ProjectWorktreesSection` (titled Worktrees, shown only
+  after Git repository confirmation so non-Git folders never flash, containing
+  setup commands with the Manage worktrees header action and the collapsible
+  custom create-command disclosure inside the same section), and
+  `ProjectTrustSection`. Setup load errors and invalid `.pialo/project.json`
+  warnings render once above the setup-dependent sections.
 - `ProjectTrustBanner` explains a missing trust decision when one blocks the
   project. It reads the same `useProjectTrust` state, offers the quick trust
   actions, and opens the project's General tab trust section (`projects.trust.pi-resources`).
@@ -276,9 +266,9 @@ SSH or Pialo password is stored in settings.
 
 ## Agents
 
-`agents/AgentsPage.tsx` 是“主机”组的一页，在 Behavior 之后。它列出 `Agent` 工具可以使用的角色，按内置和用户两组显示，点击整行或“新建”进入页内详情 `AgentDetail.tsx` 编辑。`AgentsWorkbench` 是页面和项目能力页共用的列表：全局页传 `directory={null}` 和 `scope="user"`，项目页传项目目录和 `scope="project"`。
+`agents/AgentsPage.tsx` 是“主机”组的一页，在 Behavior 之后。它列出 `Agent` 工具可以使用的角色，按内置和用户两组显示，点击整行或“新建”进入页内详情 `AgentDetail.tsx` 编辑。`AgentsWorkbench` 是全局页和项目“子智能体”标签共用的列表：全局页传 `directory={null}` 和 `scope="user"`，项目页传项目目录和 `scope="project"`。
 
-- 全局页只管用户级角色，不跟随设置目录里的项目；项目角色在项目设置的能力标签里管理，入口是 `projects.capability.agents`。两边都通过 `agents.list` 读取，区别只在传不传 directory。
+- 全局页只管用户级角色，不跟随设置目录里的项目；项目角色在项目设置的“子智能体”标签里管理，入口是 `projects.capability.agents`。两边都通过 `agents.list` 读取，区别只在传不传 directory。
 - 一张卡对应一个角色名。同名的高优先级文件覆盖内置角色时，内置卡显示覆盖文件的描述并标出“已被用户角色覆盖”或“已被项目角色覆盖”，不再单独列出被覆盖的内置行。项目页上，内置角色只在被项目文件覆盖时出现；用户角色不属于项目页，不显示。快照里的 `diagnostics` 作为“配置问题”显示在列表上方，因为一个无效文件会让同名的角色无法运行。
 - 列表行与插件页保持同一单行扫视节奏：左侧是图标，名称和作用域/覆盖标签在第一行，描述（无描述时回退到相对路径）单行截断在第二行，右侧是工具数（如有）与 `>` 箭头。文件路径与“在文件夹中显示”按钮放在 `AgentDetail.tsx` 页头：有文件的角色点击按钮走运行时的 `files.revealPath` 打开所在文件夹，失败时提示；内置角色和浏览器访问服务时不显示该按钮。
 - 页内详情 `AgentDetail.tsx` 编辑名称、描述、模型、思考强度、工具和提示词。页头标题旁收起磁盘保存与覆盖说明至单个 `SettingsInfoHint`，覆盖内置角色时以 `SettingsCardPill` 标出“覆盖内置”。详情页在有未保存修改时点击返回或取消会弹放弃确认；切换目录、主机或从设置搜索进入时自动退回列表。模型与思考强度在同一个 `ModelThinkingPicker` 里：触发按钮显示 `provider/model` 和当前档位，列表首项是“继承主会话”，其余来自 `model.list`；底部滑杆第一档是“继承主会话”，继承模型或目录未命中时列出全部 7 档（运行时由宿主钳位），选择具体推理模型时按 `WireModel.thinkingLevels` 展示，非推理模型只有 `off`，主动切换模型且新模型不支持当前强度时自动回退为继承并提示；编辑已有文件时不静默清空磁盘中已有的不匹配值，触发按钮照旧显示它，提示说明当前模型不支持。工具区第一项是“继承父聊天的工具”，选中时文件里不写 `tools`；取消后勾选允许的工具，一个也不勾就写入 `tools: []`。工具项在缩进内横向排成一行，放不下时折行。候选是 Pi 自带的 7 个工具（`roleTools.ts`），不含 `codemode`、MCP 工具和宿主自己注册的 `TodoWrite`：子智能体的会话不挂 todos 扩展，列出来勾了也调不到。只读角色由快照的 `readOnly` 字段标出，宿主按角色名决定；编辑器对它们只列出 read、grep、find、ls 和受只读命令校验限制的 bash，并在工具区下方说明原因。宿主不带这个字段时编辑器按普通角色列出全部工具。
@@ -352,11 +342,12 @@ that page.
 - `SettingsAutosave` for the Behavior page.
 - `SettingsSortableVisibilityList` for ordered visibility settings.
 - `SettingsProjectSelector` for project-scoped pages.
+- `lib/settings/settingsDataCache.ts`（`useSettingsDataCache`）与 `lib/settings/SettingsDataCacheProvider.tsx`（`SettingsDataCacheProvider`）为整个设置会话提供按 `runtimeKey` 隔离的内存数据缓存；`SettingsView` 挂在最外层并随关闭回收，`ProjectSettingsPanel`、`GeneralSettingsPage`、`RemoteAccessPage` 通过 `inherit` 在独立挂载时自建实例。
 - `SettingsColorField`, `SettingsInfoHint`, `SettingsInlineLink`,
   `SettingsNewBadge` and `SettingsSidebarItem`.
 - `SettingsFieldRow`、`SettingsStackedField`、`SettingsCheckboxRow`、`SettingsRadioGroup` 和 `SettingsChipGroup` 是每个设置界面共用的行与选择控件，对话框也用它们。选项不是一个受控值时，用 `SettingsChipTrack` 和 `SettingsChip` 自己组合，它们是 `SettingsChipGroup` 的轨道和按钮。
-- `CapabilityDetail.tsx` 与 `hooks/useCapabilityDetail.ts` 为插件、智能体、技能与提示词、MCP 四个能力页提供统一的返回按钮、详情页头、未保存离开确认（`useCapabilityDetailLeave`）以及设置搜索复位通道（`resetCapabilityDetails` / `useCapabilityDetailReset`）。
-- `EnvironmentVariablesEditor`, shared by host, project and desktop
+- `CapabilityDetail.tsx` 与 `hooks/useCapabilityDetail.ts` 为插件、智能体、技能、MCP 四个能力页提供统一的返回按钮、详情页头、未保存离开确认（`useCapabilityDetailLeave`）以及设置搜索复位通道（`resetCapabilityDetails` / `useCapabilityDetailReset`）。
+- `EnvironmentVariablesEditor`, shared by host, general and desktop
   environment sections.
 - `settingsScrollbarClearance.ts` for the content inset under the scrollbar.
 
@@ -391,6 +382,7 @@ that page.
   used when no project is selected.
 - 设置页外壳的滚动区（主内容、设置侧栏和设置导航）都打开 `useScrollShadow`，表面色取它背后的实色：主内容和 `background` 变体传 `var(--background)`，`sidebar` 变体传 `var(--sidebar)`。`.tr-tile`、`.tr-tile-inset` 这种叠在实色上的混合表面不套背景色彩带，交给遮罩。漏掉开关或传错颜色，滚动边缘就是硬切或一条色差。
 - 无页头的设置页把保存状态放在滚动容器之外。色带位于滚动容器之上，粘在里面的状态会被顶部渐隐涂掉。
+- 标签页与设置导航切换复用 `SettingsDataCacheProvider` 中的会话缓存：命中时首帧直接渲染缓存数据并在后台静默刷新，失败时保留已有快照并报错，不写入空缓存；密码草稿与隧道 token 等敏感字段不进缓存；运行时端点切换自动清空缓存。
 
 ## Testing
 
@@ -488,11 +480,11 @@ Shell 退出关闭标签页和项目操作打开终端按用户要求保留。
 
 ### 为什么项目级插件放在「项目 -> 能力」而不是全局插件页
 
-技能、MCP、提示词和角色早已在“项目 -> 能力”中按项目作用域管理，唯独项目级插件与本地项目扩展还混在全局“插件”页的“项目”筛选里。拆分后，全局“插件”页只负责内置插件与用户级插件，“项目 -> 能力”新增“插件”子视图，专门管理当前项目安装的包与本地扩展，模型切换项目时作用域边界也更清晰。
+技能、MCP 和角色早已在项目设置中按项目作用域管理，唯独项目级插件与本地项目扩展还混在全局“插件”页的“项目”筛选里。拆分后，全局“插件”页只负责内置插件与用户级插件，项目设置新增独立的“插件”一级标签（随后与技能、MCP、子智能体一同从“能力”层提升至一级），专门管理当前项目安装的包与本地扩展，模型切换项目时作用域边界也更清晰。
 
-### 为什么操作与工作树合并为「工作流」标签
+### 为什么项目操作、工作树初始化与计划目录收拢进「常规」标签
 
-项目操作和工作树初始化命令都服务于当前项目的自动化与运行环境生命周期，且共同读写 `.pialo/project.json` 中的团队命令；分开成两个标签后，“操作”页往往只有一个列表，而打开非 Git 目录时“工作树”标签又成了一页空占位。合并为“工作流”标签后，非 Git 目录只需隐藏工作树区块即可，配置结构也与团队命令文件保持一致。
+清理命令下线后，原“工作流”标签只剩操作、初始化命令和计划目录覆盖三小块（非 Git 目录只有两块），而“常规”标签也只有项目模型与项目信任。把计划目录覆盖并入“新聊天的默认设置”，操作与工作树初始化直接放在“常规”标签的“项目信任”上方后，项目设置收敛为“常规”和“能力”两个标签，常见项目配置在一页即可完成；非 Git 目录仍隐藏工作树区块。
 
 ### 为什么侧边栏的编辑项目弹窗只保留身份信息
 
@@ -586,7 +578,7 @@ Settings link opens the tab that renders its anchor.
 
 ### 为什么默认模型、权限、消息调度和压缩迁到行为页，聊天与会话改为单页
 
-此前行为页只剩全局 `AGENTS.md` 一个输入框，而决定智能体怎么执行的默认模型、思考级别、权限模式、上下文压缩和运行中消息调度散在聊天与会话页。把这组智能体执行规则统一收进“行为”页后，单页按短区块在上、长文本框在下的顺序排布；聊天与会话页只剩消息展示、输入习惯和会话自动归档三个区块，不再需要为了自动归档单开第二个标签页，直接合并为单页。项目级 `AGENTS.md` 同步落到项目设置的能力页，与技能、MCP、提示词、子智能体和插件对称。
+此前行为页只剩全局 `AGENTS.md` 一个输入框，而决定智能体怎么执行的默认模型、思考级别、权限模式、上下文压缩和运行中消息调度散在聊天与会话页。把这组智能体执行规则统一收进“行为”页后，单页按短区块在上、长文本框在下的顺序排布；聊天与会话页只剩消息展示、输入习惯和会话自动归档三个区块，不再需要为了自动归档单开第二个标签页，直接合并为单页。
 
 ### Why Remote instances and External tunnel share the Remote access page
 
@@ -627,3 +619,9 @@ Providers、MCP、插件、技能和子智能体页的列表筛选改用 `Capabi
 `compat.allowedFallbackModels` 只被 Anthropic Messages API 的服务端拒绝回退使用，Pi 会把它写进请求的 `fallbacks` 字段并附带本地费用元数据；其它协议读到这个字段不会有任何行为。设置页原来给每个模型都摆一个自由文本输入框，既没有说明，也允许填入对其他提供商无效的值，用户看到的是一个不知道填什么的空格。
 
 需要这条设置的人本来就在手写 `models.json`，所以界面移除该输入，`model.setServerFallback` RPC、`listFallbacks` 与 `models.json` 的读写保留，扩展和脚本仍可调用。界面上的「额度用尽后换模型」由行为页的默认模型和提供商的账号切换负责，与这里无关。
+
+### 为什么设置页标签切换用会话级数据缓存，而不是 KeepAlive 或模块单例
+
+设置页有多个标签共享同一套 `SettingsPageLayout` 容器。若改用 `<KeepAlive>`（`React.Activity`）让多个标签 DOM 共存，会破坏 `[&>section:first-of-type]:pt-0` 首节间距规则和 `SettingsView` 的 `[data-settings-item]` 搜索锚点定位，且切回隐藏标签时仍会重新执行所有 `useEffect`。若改用模块级全局 `Map` 单例，关闭设置后数据会长期驻留内存，还会让独立挂载的单元测试互相污染。
+
+把缓存放在 `SettingsDataCacheProvider` 上，由 `SettingsView` 持有生命周期并按 `runtimeKey` 隔离与清空，同时让 `ProjectSettingsPanel`、`GeneralSettingsPage`、`RemoteAccessPage` 用 `inherit` 兜底独立挂载场景，既消除了标签和导航切换时的空白、加载态与高度跳动，也保留了后台静默刷新与测试隔离。

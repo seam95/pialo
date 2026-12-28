@@ -82,7 +82,7 @@ A single command that prints without stopping would otherwise exhaust memory bef
       symlinked directories are followed, each real directory walked once,
       and repositories are reported under the link path)
   - Owns exec job storage through `createExecJobStore` in `exec-jobs.ts`; finished jobs survive 30 minutes, at most 64 are kept, and combined results are capped at 16 MiB.
-  - Exec commands run with the terminal's PATH plus the user's and the project's environment variables for their directory (`environmentRuntime`, see `../environment`).
+  - Exec commands run with the terminal's PATH plus the user's environment variables (`environmentRuntime`, see `../environment`).
   - Enforces workspace boundary checks with active project + worktree fallback support.
   - Mutating routes (`mkdir`, `write`, `delete`, `rename`) check containment through `workspace-target.ts` after workspace resolution, so a symlinked directory that points outside the workspace cannot be written, created, deleted or renamed through.
   - The active project directory is validated with `fs.realpath`, so when the project root is itself a symlink the workspace base no longer matches the paths the client sends. Workspace resolution therefore retries against the raw directory the client requested (`requestedDirectory` from `resolveProjectDirectory`) before falling back to worktree roots. Symlinks are still resolved afterwards, and write/exec routes keep their canonical containment check against the resolved base.
@@ -233,10 +233,6 @@ Project probes use the same JavaScript `fs.realpath` as settings. Native realpat
 ### Why Git path reads share a bounded cache and not arbitrary exec results
 
 Repository path metadata stays effectively static during a short TTL, so a shared read absorbs repeated client initialization requests. Only successful allowlisted, side-effect-free `rev-parse` queries enter the cache; transient failures remain retryable, LRU hits preserve the original expiry, and entry-count and byte bounds limit growth in long-lived deployments.
-
-### Why repeated Git reads reuse environment state and not refresh commands
-
-Automatic Git path queries reuse the directory's environment variables without rerunning its environment command. Other exec commands may refresh that state while retaining the terminal's augmented PATH.
 
 ### Why raw responses serve single ranges and not multipart bodies
 

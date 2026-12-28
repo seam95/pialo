@@ -159,7 +159,7 @@ export const ProjectActionEditorDialog: React.FC<{
               onChange={(event) => update({ command: event.target.value })}
               placeholder={t('settings.projects.actions.field.commandPlaceholder')}
               aria-label={t('settings.projects.actions.field.command')}
-              className="min-h-[108px] w-full font-mono text-xs"
+              className="min-h-[108px] w-full font-mono typography-meta"
             />
           </SettingsStackedField>
 
@@ -177,7 +177,7 @@ export const ProjectActionEditorDialog: React.FC<{
                   onChange={(event) => update({ openUrl: event.target.value })}
                   placeholder={t('settings.projects.actions.field.overrideUrlPlaceholder')}
                   aria-label={t('settings.projects.actions.field.overrideUrlPlaceholder')}
-                  className="w-full font-mono text-xs"
+                  className="w-full font-mono typography-meta"
                 />
                 <p className={SETTINGS_HELPER_CLASS}>{t('settings.projects.actions.field.overrideUrlVariables')}</p>
                 {isDesktopShellApp && desktopForwardOptions.length > 0 ? (
@@ -273,14 +273,14 @@ export const ProjectActionEditorDialog: React.FC<{
           </div>
         </div>
 
-        <DialogFooter className="sm:justify-between">
+        <DialogFooter className="flex flex-wrap items-center justify-between gap-2">
           {!isNew ? (
             <Button type="button" size="sm" variant="ghost" className="text-[var(--status-error)]" disabled={busy} onClick={() => void run(onDelete)}>
               {target?.source === 'shared' ? t('settings.projects.actions.menu.deleteForEveryone') : t('settings.projects.actions.menu.delete')}
             </Button>
           ) : <span />}
-          <div className="flex flex-col-reverse gap-2 sm:flex-row">
-            <Button type="button" size="sm" variant="outline" onClick={() => onOpenChange(false)}>{t('dialog.common.actions.cancel')}</Button>
+          <div className="flex items-center justify-end gap-2">
+            <Button type="button" size="sm" variant="ghost" onClick={() => onOpenChange(false)}>{t('dialog.common.actions.cancel')}</Button>
             <Button type="button" size="sm" disabled={!canSave} onClick={() => void save()}>{t('settings.projects.actionEditor.save')}</Button>
           </div>
         </DialogFooter>

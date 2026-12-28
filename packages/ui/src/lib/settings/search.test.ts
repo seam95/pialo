@@ -146,7 +146,7 @@ describe('settings search', () => {
     expect(SETTINGS_ANCHOR_PAGES.get('sessions.default-model')).toBe('behavior');
     expect(SETTINGS_ANCHOR_PAGES.get('sessions.permission-default')).toBe('behavior');
     expect(SETTINGS_ANCHOR_PAGES.get('chat.follow-up-behavior')).toBe('behavior');
-    expect(SETTINGS_ANCHOR_PAGES.get('projects.capability.instructions')).toBe('projects');
+    expect(SETTINGS_ANCHOR_PAGES.get('projects.capability.instructions')).toBeUndefined();
   });
 
   test('finds Pi provider and runtime settings with matching availability', () => {
@@ -211,8 +211,9 @@ describe('settings search', () => {
     expect(skills.some((entry) => entry.id === 'skills.list' && entry.page === 'skills.installed')).toBe(true);
     expect(skills.some((entry) => entry.id === 'skills.create' && entry.page === 'skills.installed')).toBe(true);
     expect(skills.some((entry) => entry.id === 'skills.import' && entry.page === 'skills.installed')).toBe(true);
-    expect(skills.some((entry) => entry.id === 'prompts.list' && entry.page === 'skills.installed')).toBe(true);
-    expect(skills.some((entry) => entry.id === 'prompts.create' && entry.page === 'skills.installed')).toBe(true);
+    expect(skills.some((entry) => entry.id === 'prompts.list')).toBe(false);
+    expect(skills.some((entry) => entry.id === 'prompts.create')).toBe(false);
+    expect(ids('prompts').some((entry) => entry.id === 'projects.capability.prompts')).toBe(false);
     expect(skills.some((entry) => entry.id.startsWith('skills.catalog'))).toBe(false);
 
     const plugins = ids('plugins');

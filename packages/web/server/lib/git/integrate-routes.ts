@@ -1,6 +1,5 @@
 import { z } from 'zod';
 
-import { runAsUserAction } from '../environment/refresh-scope.js';
 import type { Application, Request, Response } from '../shared/http-contracts.js';
 import { cleanupIntegratedWorktree, type IntegrateCleanupDependencies, type IntegrateCleanupInput } from './integrate-cleanup.js';
 import type { IntegrateSessionManager } from './integrate-sessions.js';
@@ -115,14 +114,12 @@ export const registerGitIntegrateRoutes = (app: Application, {
     }
   };
 
-  const post = <Result>(action: string, run: (libraries: IntegrateLibraries, body: IntegrateBody) => Promise<Result>, userAction = false) => {
+  const post = <Result>(action: string, run: (libraries: IntegrateLibraries, body: IntegrateBody) => Promise<Result>) => {
     app.post(`/api/git/integrate/${action}`, async (req: Request, res: Response) => {
       try {
         const libraries = await loadLibraries();
         const body = bodyOf(req);
-        const result = userAction
-          ? await runAsUserAction(() => run(libraries, body))
-          : await run(libraries, body);
+        const result = await run(libraries, body);
         res.json(action === 'run' || action === 'continue' ? await withCleanup(body, result) : result);
       } catch (error) {
         console.error(`Failed to run git integrate ${action}:`, error);
@@ -137,11 +134,11 @@ export const registerGitIntegrateRoutes = (app: Application, {
   post('run', (libraries, body) => libraries.integrateWorktreeCommits(
     body.plan ?? {},
     runOptionsOf(body, integrateSessions),
-  ), true);
+  ));
   post('states', (libraries, body) => libraries.listIntegrateStates({ repoRoot: body.repoRoot }));
   post('abort', (libraries, body) => libraries.abortIntegrate(body.state ?? {}, { sessionManager: integrateSessions }));
   post('continue', (libraries, body) => libraries.continueIntegrate(
     body.state ?? {},
     runOptionsOf(body, integrateSessions),
-  ), true);
+  ));
 };

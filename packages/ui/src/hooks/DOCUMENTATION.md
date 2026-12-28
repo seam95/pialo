@@ -42,6 +42,7 @@ A hook here owns the lifetime of what it subscribes to. Mechanics that another m
 - Directory-scoped lists name the current directory. Without one, the answer describes the host's own working location, which need not hold the project's models.
 - A directory-scoped MCP status read that fails or is still pending stays unknown. A surface that only counts servers omits the reading instead of showing zero.
 - `useAgentDefinitions` 只交出与当前设置目录相符的角色快照。目录变化后旧目录的快照立即失效，运行时端点变化后快照清空并重读，同一目录的刷新失败保留原有内容并给出错误。
+- `useSkillsSettings`、`useMcpSettings`、`useAgentDefinitions`、`usePluginsSettings` 和 `useProjectTrust` 按当前 `directory` 和 `runtimeKey` 隔离快照与错误。未缓存且尚未完成首次读取（包括切换到未缓存的新目录当帧）时保持 `loading = true`，避免渲染假空状态或误清 `useMcpPendingSelection` 的待跳转目标；命中 `SettingsDataCacheProvider` 缓存时首帧直接展示快照并静默刷新，不将 `loading` 置为 `true`。
 - 角色保存以编辑器打开时的目录为准，见 `components/sections/DOCUMENTATION.md`。保存期间到达的 `catalog.changed` 不会触发读取，保存结束后补读一次，所以列表最后等于宿主在推送之后的状态。
 
 ### Git graph history

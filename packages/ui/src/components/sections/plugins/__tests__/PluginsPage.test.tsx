@@ -293,7 +293,7 @@ describe('PluginsPage', () => {
   const isDisabled = (element: HTMLElement): boolean => element.matches('[disabled], [aria-disabled="true"], [data-disabled]');
 
   const openRow = async (container: ParentNode, label: string) => {
-    const row = Array.from(container.querySelectorAll<HTMLElement>('[role="button"]'))
+    const row = Array.from(container.querySelectorAll<HTMLElement>('.tr-tile button'))
       .find((entry) => Array.from(entry.querySelectorAll('span'))
         .some((span) => span.textContent?.trim() === label));
     if (!row) throw new Error(`Missing plugin row: ${label}`);

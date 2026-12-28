@@ -525,7 +525,6 @@ export const settingsDict = {
   "settings.projects.setup.loadFailed": "לא ניתן היה לקרוא את הגדרות הפרויקט, ולכן אי אפשר לערוך אותן כרגע.",
   "settings.projects.setup.retry": "לנסות שוב",
   "settings.projects.tab.actions": "פעולות",
-  "settings.projects.tab.environment": "סביבה",
   'settings.projects.tab.capability': 'יכולות',
   "settings.projects.tab.general": "כללי",
   "settings.projects.tab.trust": "אמון",

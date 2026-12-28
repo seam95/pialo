@@ -10,7 +10,7 @@ shared layers; the deleted upstream runtime has no remaining dependency path.
 | Module | Responsibility |
 |---|---|
 | `host-env.ts` | Reads and writes `<PIALO_DATA_DIR>/pi-environment.json` (mode `0600`) and applies it to `process.env` before any Pi component exists. No Pi import. |
-| `agents-md.ts` | `GET`/`PUT /api/behavior/agents-md`：按 `AGENTS.override.md`、`AGENTS.md`、`AGENTS.MD`、`CLAUDE.md`、`CLAUDE.MD` 顺序读写上下文文件。未传 `directory` 时读写 `getAgentDir()` 全局文件；传入 `directory` 时经 `resolveOptionalProjectDirectory` 校验并读写项目根目录文件，拒绝空目录参数以及指向项目目录之外的符号链接。写入携带 `expectedContent`，外部修改时返回 409 而不覆盖。 |
+| `agents-md.ts` | `GET`/`PUT /api/behavior/agents-md`：按 `AGENTS.override.md`、`AGENTS.md`、`AGENTS.MD`、`CLAUDE.md`、`CLAUDE.MD` 顺序读写 `getAgentDir()` 全局上下文文件。写入携带 `expectedContent`，外部修改时返回 409 而不覆盖。 |
 | `runtime-generation.ts` | Creates the single `ModelRuntime` offline (`PI_OFFLINE=1`, `allowModelNetwork: false`), refreshes catalogs single-flight with a 15 s budget, settles credential writes on shutdown. |
 | `settings-view.ts` | The only place that calls `SettingsManager.create`. Provides the `all`/`enabled`/`none` package views and builds session settings whose `getImageAutoResize` is permanently `false`, whose cache-warming default is `streaming`, and whose `getCompactionReserveTokens` defaults to at least 20% of the model context window when neither global, project nor model-override `reserveTokens` is explicitly set. `readHostPiSettings`/`writeHostPiSettings`, `writeDefaultModelSetting` and `writeCacheWarming` share one in-process write queue, the `.pialo.lock` file lock and an atomic replace; a write re-reads the file under the lock and merges only its own keys, so external fields survive. Every session warmer follows the global `settings.json` through an mtime-stamped re-read, so a mode change applies to running chats without a restart. |
 | `models-file.ts` | 宿主通过此模块修改 `getAgentDir()/models.json`。JSONC 编辑保留注释和 BOM，写入串行且原子执行。 |
@@ -61,8 +61,7 @@ shared layers; the deleted upstream runtime has no remaining dependency path.
 | `project-trust.ts` | `pi-trust.json` (`0600`, symlink-refusing): `.pi/` resource trust, alias-skill trust/acknowledgements, pending-resource summary with its deferred snapshot, skill switches and disabled package sources. `builtin:mcp` always reads as enabled and `builtin:tool-search` reads its global state only; a global resource write clears the same id's project override. |
 | `skills-governance.ts` | Skill admission across project (`.pi/skills` and ancestor `.agents/skills` up to the Git root), builtin, user (`<agentDir>/skills` and `~/.agents/skills`) and alias scopes, 2% catalog budget, `skill_search`, distinctive-term hints and compaction carryover. |
 | `skills-store.ts` | Managed skill listing, markdown read/create/update/delete, 128 KiB bound, atomic writes behind validated roots. |
-| `prompts-store.ts` | Prompt template listing and file operations under the user and project prompt roots, including package templates. |
-| `catalog-resources.ts` | Builds skill and prompt candidates from the Pi package resolver and alias directories for the Settings catalog. |
+| `catalog-resources.ts` | Builds skill candidates from the Pi package resolver and alias directories for the Settings catalog. |
 | `external-skill-scan.ts` | Read-only scan of Claude Code and its plugins, Codex, Copilot, Gemini, `.agents` and project alias skill folders. Follows top-level linked skills and ignores links inside a skill. |
 | `external-mcp-scan.ts` | Read-only scan of Claude Desktop, Claude Code, Cursor, Codex TOML and OpenCode MCP configurations, with redacted targets and risks. |
 | `import-routes.ts` | Binds skill and MCP scans to their client and directory, rechecks source versions and project trust, stages skill copies under a managed root, creates MCP entries only, and refreshes the written scope. |
@@ -277,11 +276,10 @@ shared layers; the deleted upstream runtime has no remaining dependency path.
     entries from the healthy file. Mutations and `mcp.getConfig` still refuse a
     broken target. A leading UTF-8 BOM is accepted. Legacy `approvals` entries
     in existing `mcp-grants.json` files are ignored cleanly on read.
-19. **Managed documents are rooted and versioned.** `skills.*` and
-    `prompts.*` writes resolve an id against the current candidate list, stay
-    inside `<agentDir>/skills`, `<agentDir>/prompts`, `<directory>/.pi/skills`
-    or `<directory>/.pi/prompts`, refuse symbolic links on the path, require
-    the mtime returned by the read, and verify project trust before a project
+19. **Managed documents are rooted and versioned.** `skills.*` writes resolve
+    an id against the current candidate list, stay inside `<agentDir>/skills`
+    or `<directory>/.pi/skills`, refuse symbolic links on the path, require the
+    mtime returned by the read, and verify project trust before a project
     write. Package, alias and built-in entries are read-only. A successful
     write reloads the affected sessions and publishes `catalog.changed`.
 20. **The global switch wins over project switches.** Global disabled ids and

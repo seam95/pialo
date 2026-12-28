@@ -32,15 +32,8 @@ const normalizeAgentsMdContent = (content: string): string => (
   content.length > 0 && !content.endsWith('\n') ? `${content}\n` : content
 );
 
-export function useAgentsMdDocument(directory: string | null) {
+export function useAgentsMdDocument() {
   const { t } = useI18n();
-  const isGlobal = directory === null;
-  const trimmedDirectory = directory === null ? null : directory.trim();
-  const invalidProjectDirectory = !isGlobal && trimmedDirectory === '';
-  const query = React.useMemo(
-    () => (trimmedDirectory ? { directory: trimmedDirectory } : undefined),
-    [trimmedDirectory],
-  );
 
   const [prompt, setPrompt] = React.useState('');
   const [agentsMdPath, setAgentsMdPath] = React.useState('AGENTS.md');
@@ -51,25 +44,15 @@ export function useAgentsMdDocument(directory: string | null) {
   const agentsMdOnDiskRef = React.useRef<string | null>(null);
 
   React.useEffect(() => {
-    if (invalidProjectDirectory) {
-      savedPromptRef.current = null;
-      agentsMdOnDiskRef.current = null;
-      setFileExists(false);
-      setLoadError(t('settings.behavior.agentsMd.loadFailed'));
-      setIsLoading(false);
-      return;
-    }
-
     const abort = new AbortController();
     setLoadError(null);
 
     const load = async () => {
       try {
         const [data, agentsMdRes] = await Promise.all([
-          isGlobal ? loadDesktopSettings() : Promise.resolve(null),
+          loadDesktopSettings(),
           runtimeFetch('/api/behavior/agents-md', {
             method: 'GET',
-            query,
             headers: { Accept: 'application/json' },
             signal: abort.signal,
           }),
@@ -94,10 +77,7 @@ export function useAgentsMdDocument(directory: string | null) {
         const promptSource: BehaviorPromptSource = agentsData.exists
           ? { kind: 'file', content: agentsData.content }
           : { kind: 'missing' };
-        const settingsGlobalBehaviorPrompt = isGlobal ? data?.globalBehaviorPrompt : undefined;
-        const nextPrompt = isGlobal
-          ? resolveBehaviorPrompt(promptSource, settingsGlobalBehaviorPrompt)
-          : (promptSource.kind === 'file' ? promptSource.content : '');
+        const nextPrompt = resolveBehaviorPrompt(promptSource, data?.globalBehaviorPrompt);
 
         setLoadError(null);
         setPrompt(nextPrompt);
@@ -121,13 +101,12 @@ export function useAgentsMdDocument(directory: string | null) {
 
     void load();
     return () => abort.abort();
-  }, [invalidProjectDirectory, isGlobal, query, t]);
+  }, [t]);
 
   const promptRef = React.useRef(prompt);
   promptRef.current = prompt;
 
   React.useEffect(() => {
-    if (invalidProjectDirectory) return;
     let abort: AbortController | null = null;
     const refresh = async () => {
       if (document.visibilityState !== 'visible' || savedPromptRef.current === null) return;
@@ -137,7 +116,6 @@ export function useAgentsMdDocument(directory: string | null) {
       try {
         const response = await runtimeFetch('/api/behavior/agents-md', {
           method: 'GET',
-          query,
           headers: { Accept: 'application/json' },
           signal: controller.signal,
         });
@@ -170,11 +148,11 @@ export function useAgentsMdDocument(directory: string | null) {
       window.removeEventListener('focus', onRefresh);
       document.removeEventListener('visibilitychange', onRefresh);
     };
-  }, [invalidProjectDirectory, query]);
+  }, []);
 
   const save = React.useCallback(async (): Promise<AutosaveResult> => {
     const saved = savedPromptRef.current;
-    if (saved === null || isLoading || loadError !== null || invalidProjectDirectory) return AUTOSAVE_UNCHANGED;
+    if (saved === null || isLoading || loadError !== null) return AUTOSAVE_UNCHANGED;
     if (prompt === saved) return AUTOSAVE_UNCHANGED;
 
     reportSettingsSaveState('saving');
@@ -182,7 +160,6 @@ export function useAgentsMdDocument(directory: string | null) {
       const content = normalizeAgentsMdContent(prompt);
       const response = await runtimeFetch('/api/behavior/agents-md', {
         method: 'PUT',
-        query,
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify({ content, expectedContent: agentsMdOnDiskRef.current }),
       });
@@ -198,12 +175,10 @@ export function useAgentsMdDocument(directory: string | null) {
       setFileExists(true);
       setPrompt((current) => current === prompt ? content : current);
 
-      if (isGlobal) {
-        const result = await updateDesktopSettings({ globalBehaviorPrompt: content });
-        if (!result.ok) {
-          reportSettingsSaveState('error');
-          return autosaveFailed(t('settings.behavior.page.toast.saveFailed'));
-        }
+      const result = await updateDesktopSettings({ globalBehaviorPrompt: content });
+      if (!result.ok) {
+        reportSettingsSaveState('error');
+        return autosaveFailed(t('settings.behavior.page.toast.saveFailed'));
       }
 
       savedPromptRef.current = content;
@@ -213,7 +188,7 @@ export function useAgentsMdDocument(directory: string | null) {
       reportSettingsSaveState('error');
       return autosaveFailed(error instanceof Error ? error.message : t('settings.behavior.page.toast.saveFailed'));
     }
-  }, [invalidProjectDirectory, isGlobal, isLoading, loadError, prompt, query, t]);
+  }, [isLoading, loadError, prompt, t]);
 
   const autosave = useAutosave(save);
 

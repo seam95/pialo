@@ -8,6 +8,7 @@ import { useCapabilityDetailReset, useRuntimeKey } from '@/hooks/useCapabilityDe
 import {
   CapabilityEmptyState,
   CapabilityGroupHeader,
+  CapabilityRefreshButton,
   CapabilityToolbar,
   ProjectTrustNotice,
   type CapabilityFilterOption,
@@ -125,11 +126,13 @@ export const AgentsWorkbench: React.FC<AgentsWorkbenchProps> = ({ directory, sco
   const ownScopeFilters: CapabilityFilterOption<ScopeFilter>[] = scope === 'project'
     ? [{ value: 'project', label: t('settings.capability.filter.project'), count: counts.project }]
     : [{ value: 'user', label: t('settings.capability.filter.user'), count: counts.user }];
-  const filterOptions: CapabilityFilterOption<ScopeFilter>[] = [
-    { value: 'all', label: t('settings.capability.filter.all'), count: counts.all },
-    { value: 'builtin', label: t('settings.capability.filter.builtin'), count: counts.builtin },
-    ...ownScopeFilters,
-  ];
+  const filterOptions: CapabilityFilterOption<ScopeFilter>[] = scope === 'project' && counts.builtin === 0
+    ? []
+    : [
+        { value: 'all', label: t('settings.capability.filter.all'), count: counts.all },
+        { value: 'builtin', label: t('settings.capability.filter.builtin'), count: counts.builtin },
+        ...ownScopeFilters,
+      ];
   const visible = cards.filter((card) => (
     (scopeFilter === 'all' || cardScope(card) === scopeFilter)
     && matchesCapabilityQuery(search, card.role.name, (card.override ?? card.role).description, (card.override ?? card.role).file)
@@ -158,48 +161,42 @@ export const AgentsWorkbench: React.FC<AgentsWorkbenchProps> = ({ directory, sco
     const subtitle = shown.description || shown.file;
     const subtitleIsFile = !shown.description && shown.file !== null;
     return (
-      <div
+      <button
         key={role.source}
-        role="button"
-        tabIndex={0}
-        className="tr-tile tr-tile-hover group flex cursor-pointer items-center gap-3 rounded-lg px-3.5 py-2.5"
+        type="button"
+        className="tr-tile tr-tile-hover group flex w-full cursor-pointer items-center gap-3 rounded-lg px-3.5 py-2.5 text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--interactive-focus-ring)]"
         onClick={() => openTarget(agentEditorTargetOf(shown, scope, directory))}
-        onKeyDown={(event) => {
-          if (event.key !== 'Enter' && event.key !== ' ') return;
-          event.preventDefault();
-          openTarget(agentEditorTargetOf(shown, scope, directory));
-        }}
       >
         <span className="tr-tile-inset flex size-8 shrink-0 items-center justify-center rounded-md">
           <Icon name="robot-2" className="size-4 text-muted-foreground" />
         </span>
-        <div className="min-w-0 flex-1">
-          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+        <span className="min-w-0 flex-1">
+          <span className="flex min-w-0 flex-wrap items-center gap-1.5">
             <span dir="ltr" title={shown.name} className="min-w-0 truncate typography-ui-label font-medium text-foreground">{shown.name}</span>
             <SettingsCardChip>{t(SCOPE_LABEL_KEYS[role.scope])}</SettingsCardChip>
             {override ? <SettingsCardChip>{t(OVERRIDE_LABEL_KEYS[override.scope])}</SettingsCardChip> : null}
-          </div>
+          </span>
           {subtitle ? (
-            <p
+            <span
               dir={subtitleIsFile ? 'ltr' : undefined}
               title={subtitle}
-              className={`mt-0.5 truncate typography-micro text-muted-foreground${subtitleIsFile ? ' font-mono' : ''}`}
+              className={`mt-0.5 block truncate typography-micro text-muted-foreground${subtitleIsFile ? ' font-mono' : ''}`}
             >
               {subtitle}
-            </p>
+            </span>
           ) : null}
-        </div>
+        </span>
         <span className="flex shrink-0 items-center gap-0.5 typography-micro tabular-nums text-muted-foreground group-hover:text-foreground">
           {toolCount > 0 ? t('settings.plugins.workbench.extensionTools', { count: toolCount }) : null}
           <Icon name="arrow-right-s" className="size-3.5" />
         </span>
-      </div>
+      </button>
     );
   };
 
   const listBody = () => {
     if (failedEmpty) return null;
-    if (controller.loading && roles.length === 0) {
+    if (controller.loading && snapshot === null) {
       return <p className="typography-meta text-muted-foreground">{t('settings.capability.state.loading')}</p>;
     }
     if (visible.length === 0) {
@@ -240,14 +237,17 @@ export const AgentsWorkbench: React.FC<AgentsWorkbenchProps> = ({ directory, sco
         showProjectSelector={false}
         actions={(
           <>
-            <Button size="sm" variant="ghost" disabled={controller.loading} onClick={() => void controller.refresh()}>
-              {t('settings.capability.actions.refresh')}
-            </Button>
+            <CapabilityRefreshButton
+              label={t('settings.capability.actions.refresh')}
+              loading={controller.loading}
+              onClick={() => void controller.refresh()}
+            />
             <Button
               size="sm"
               data-settings-item={scope === 'user' ? 'agents.create' : undefined}
               onClick={() => openTarget({ kind: 'create', scope, directory })}
             >
+              <Icon name="add" className="size-3.5" />
               {t('settings.agents.create')}
             </Button>
           </>

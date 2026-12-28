@@ -1,10 +1,6 @@
 import React from 'react';
 import type {
-  ManagedPromptView,
   ManagedSkillView,
-  PromptDocument,
-  PromptRemoveInput,
-  PromptSaveInput,
   SkillDocument,
   SkillRemoveInput,
   SkillSaveInput,
@@ -34,13 +30,10 @@ import { useI18n } from '@/lib/i18n';
 import { shortCommit, skillAnchorIcon, skillStatusOf } from './skillMeta';
 
 export type SkillDetailTarget =
-  | { kind: 'skill'; mode: 'create'; scope: 'user' | 'project' }
-  | { kind: 'skill'; mode: 'edit' | 'preview'; skillId: string; scope: 'user' | 'project' }
-  | { kind: 'prompt'; mode: 'create'; scope: 'user' | 'project' }
-  | { kind: 'prompt'; mode: 'edit' | 'preview'; promptId: string; scope: 'user' | 'project' };
+  | { mode: 'create'; scope: 'user' | 'project' }
+  | { mode: 'edit' | 'preview'; skillId: string; scope: 'user' | 'project' };
 
 const skillTemplate = '---\nname: my-skill\ndescription: Describe when this skill applies.\n---\n\nWrite the instructions here.\n';
-const promptTemplate = '---\ndescription: Describe the prompt.\n---\n\nWrite the prompt here. Use $1 and $@ for arguments.\n';
 
 const bytesOf = (content: string): number => new TextEncoder().encode(content).length;
 const errorMessage = (cause: unknown): string => (cause instanceof Error ? cause.message : String(cause));
@@ -49,18 +42,14 @@ interface SkillDetailProps {
   target: SkillDetailTarget;
   directory: string | null;
   skillEntry: ManagedSkillView | null;
-  promptEntry: ManagedPromptView | null;
   updateItem: SkillUpdateCheckItem | undefined;
   updating: boolean;
   error: string | null;
   updateError: string | null;
   onBack: () => void;
   onReadSkill: (id: string) => Promise<SkillDocument>;
-  onReadPrompt: (id: string) => Promise<PromptDocument>;
   onSaveSkill: (input: SkillSaveInput) => Promise<SkillDocument>;
-  onSavePrompt: (input: PromptSaveInput) => Promise<PromptDocument>;
   onRemoveSkill: (input: Omit<SkillRemoveInput, 'directory'>) => Promise<void>;
-  onRemovePrompt: (input: Omit<PromptRemoveInput, 'directory'>) => Promise<void>;
   onSetSkillEnabled: (id: string, scope: 'global' | 'project', enabled: boolean | null) => Promise<void>;
   onUpdateFromSource: (skill: ManagedSkillView) => Promise<boolean>;
 }
@@ -69,18 +58,14 @@ export const SkillDetail: React.FC<SkillDetailProps> = ({
   target,
   directory,
   skillEntry,
-  promptEntry,
   updateItem,
   updating,
   error,
   updateError,
   onBack,
   onReadSkill,
-  onReadPrompt,
   onSaveSkill,
-  onSavePrompt,
   onRemoveSkill,
-  onRemovePrompt,
   onSetSkillEnabled,
   onUpdateFromSource,
 }) => {
@@ -88,15 +73,13 @@ export const SkillDetail: React.FC<SkillDetailProps> = ({
   const { confirm, dialog: confirmDialog } = useConfirmDialog();
   const isCreate = target.mode === 'create';
   const isPreview = target.mode === 'preview';
-  const isSkill = target.kind === 'skill';
-  const defaultTemplate = isSkill ? skillTemplate : promptTemplate;
 
   const [loading, setLoading] = React.useState(!isCreate);
   const [loadError, setLoadError] = React.useState<string | null>(null);
-  const [document, setDocument] = React.useState<SkillDocument | PromptDocument | null>(null);
-  const [initialContent, setInitialContent] = React.useState(isCreate ? defaultTemplate : '');
+  const [document, setDocument] = React.useState<SkillDocument | null>(null);
+  const [initialContent, setInitialContent] = React.useState(isCreate ? skillTemplate : '');
   const [draftName, setDraftName] = React.useState('');
-  const [draftContent, setDraftContent] = React.useState(isCreate ? defaultTemplate : '');
+  const [draftContent, setDraftContent] = React.useState(isCreate ? skillTemplate : '');
   const [saving, setSaving] = React.useState(false);
   const [deleting, setDeleting] = React.useState(false);
   const [actionError, setActionError] = React.useState<string | null>(null);
@@ -111,9 +94,7 @@ export const SkillDetail: React.FC<SkillDetailProps> = ({
     setLoading(true);
     setLoadError(null);
     try {
-      const loaded = target.kind === 'skill'
-        ? await onReadSkill(target.skillId)
-        : await onReadPrompt(target.promptId);
+      const loaded = await onReadSkill(target.skillId);
       if (loadSeqRef.current !== seq) return;
       setDocument(loaded);
       setInitialContent(loaded.content);
@@ -124,13 +105,9 @@ export const SkillDetail: React.FC<SkillDetailProps> = ({
     } finally {
       if (loadSeqRef.current === seq) setLoading(false);
     }
-  }, [onReadPrompt, onReadSkill, target]);
+  }, [onReadSkill, target]);
 
-  const loadKey = target.mode === 'create'
-    ? `${target.kind}:create`
-    : target.kind === 'skill'
-      ? `skill:${target.skillId}`
-      : `prompt:${target.promptId}`;
+  const loadKey = target.mode === 'create' ? 'skill:create' : `skill:${target.skillId}`;
   useKeyedEffect(loadKey, () => {
     void loadDocument();
     return () => {
@@ -153,26 +130,8 @@ export const SkillDetail: React.FC<SkillDetailProps> = ({
     setSaving(true);
     setActionError(null);
     try {
-      if (target.kind === 'skill') {
-        if (target.mode === 'create') {
-          await onSaveSkill({
-            mode: 'create',
-            scope: target.scope,
-            directory: directory ?? undefined,
-            name: draftName,
-            content: draftContent,
-          });
-        } else if (document) {
-          await onSaveSkill({
-            mode: 'edit',
-            id: document.id,
-            directory: directory ?? undefined,
-            content: draftContent,
-            expectedMtimeMs: document.metadata.mtimeMs,
-          });
-        }
-      } else if (target.mode === 'create') {
-        await onSavePrompt({
+      if (target.mode === 'create') {
+        await onSaveSkill({
           mode: 'create',
           scope: target.scope,
           directory: directory ?? undefined,
@@ -180,7 +139,7 @@ export const SkillDetail: React.FC<SkillDetailProps> = ({
           content: draftContent,
         });
       } else if (document) {
-        await onSavePrompt({
+        await onSaveSkill({
           mode: 'edit',
           id: document.id,
           directory: directory ?? undefined,
@@ -197,15 +156,10 @@ export const SkillDetail: React.FC<SkillDetailProps> = ({
   };
 
   const remove = async (): Promise<void> => {
-    const entry = isSkill ? skillEntry : promptEntry;
-    if (!entry) return;
+    if (!skillEntry) return;
     const confirmed = await confirm({
-      title: isSkill
-        ? t('settings.skills.workbench.delete.title', { name: entry.name })
-        : t('settings.prompts.workbench.delete.title', { name: entry.name }),
-      message: isSkill
-        ? t('settings.skills.workbench.delete.message')
-        : t('settings.prompts.workbench.delete.message'),
+      title: t('settings.skills.workbench.delete.title', { name: skillEntry.name }),
+      message: t('settings.skills.workbench.delete.message'),
       action: t('settings.mcp.workbench.actions.delete'),
       destructive: true,
     });
@@ -213,13 +167,8 @@ export const SkillDetail: React.FC<SkillDetailProps> = ({
     setDeleting(true);
     setActionError(null);
     try {
-      if (isSkill) {
-        const latest = await onReadSkill(entry.id);
-        await onRemoveSkill({ id: entry.id, expectedMtimeMs: latest.metadata.mtimeMs });
-      } else {
-        const latest = await onReadPrompt(entry.id);
-        await onRemovePrompt({ id: entry.id, expectedMtimeMs: latest.metadata.mtimeMs });
-      }
+      const latest = await onReadSkill(skillEntry.id);
+      await onRemoveSkill({ id: skillEntry.id, expectedMtimeMs: latest.metadata.mtimeMs });
       if (mountedRef.current) onBack();
     } catch (cause) {
       if (mountedRef.current) setActionError(errorMessage(cause));
@@ -245,22 +194,18 @@ export const SkillDetail: React.FC<SkillDetailProps> = ({
     }
   };
 
-  const entryName = isSkill ? skillEntry?.name : promptEntry?.name;
-  const entryPath = isSkill ? skillEntry?.path : promptEntry?.path;
-  const backLabel = isSkill
-    ? t('settings.skills.workbench.tab.skills')
-    : t('settings.skills.workbench.tab.prompts');
+  const backLabel = t('settings.skills.workbench.tab.skills');
   const title = isCreate
-    ? (isSkill ? t('settings.skills.workbench.editor.createTitle') : t('settings.prompts.workbench.editor.createTitle'))
-    : t('settings.skills.workbench.editor.editTitle', { name: entryName ?? '' });
+    ? t('settings.skills.workbench.editor.createTitle')
+    : t('settings.skills.workbench.editor.editTitle', { name: skillEntry?.name ?? '' });
 
-  const skillStatus = isSkill && skillEntry ? skillStatusOf(skillEntry, t) : null;
+  const skillStatus = skillEntry ? skillStatusOf(skillEntry, t) : null;
   const updateAvailable = updateItem?.status === 'update-available';
   const globalScope = skillEntry !== null && (skillEntry.scope === 'user' || skillEntry.scope === 'builtin');
   const globallyLocked = globalScope && !skillEntry.globalEnabled;
 
   const headerActions = (): React.ReactNode => {
-    if (!isSkill || !skillEntry || skillEntry.packageSource) return null;
+    if (!skillEntry || skillEntry.packageSource) return null;
     const projectSwitch = globalScope && !directory ? null : (
       <Switch
         size="sm"
@@ -318,7 +263,7 @@ export const SkillDetail: React.FC<SkillDetailProps> = ({
     <div>
       <CapabilityDetailBackButton label={backLabel} disabled={busy} onBack={requestLeave} />
       <CapabilityDetailHeader
-        icon={isSkill && skillEntry ? skillAnchorIcon(skillEntry) : 'file-text'}
+        icon={skillEntry ? skillAnchorIcon(skillEntry) : 'file-text'}
         title={title}
         badges={(
           <>
@@ -329,20 +274,18 @@ export const SkillDetail: React.FC<SkillDetailProps> = ({
             {skillEntry?.disableModelInvocation ? (
               <SettingsCardChip>{t('settings.skills.workbench.manualOnly')}</SettingsCardChip>
             ) : null}
-            {(skillEntry?.readOnly || promptEntry?.readOnly) ? (
-              <SettingsCardChip>
-                {isSkill ? t('settings.skills.workbench.status.readOnly') : t('settings.prompts.workbench.readOnly')}
-              </SettingsCardChip>
+            {skillEntry?.readOnly ? (
+              <SettingsCardChip>{t('settings.skills.workbench.status.readOnly')}</SettingsCardChip>
             ) : null}
-            {(skillEntry?.packageSource ?? promptEntry?.packageSource) ? (
-              <SettingsCardChip>{skillEntry?.packageSource ?? promptEntry?.packageSource}</SettingsCardChip>
+            {skillEntry?.packageSource ? (
+              <SettingsCardChip>{skillEntry.packageSource}</SettingsCardChip>
             ) : null}
           </>
         )}
         description={(
           <div className="space-y-1">
-            {entryPath ? (
-              <p dir="ltr" className="break-all font-mono typography-micro">{entryPath}</p>
+            {skillEntry?.path ? (
+              <p dir="ltr" className="break-all font-mono typography-micro">{skillEntry.path}</p>
             ) : null}
             {!isPreview ? <p>{t('settings.skills.workbench.editor.description')}</p> : null}
           </div>
@@ -357,7 +300,7 @@ export const SkillDetail: React.FC<SkillDetailProps> = ({
         <p role="alert" className="mt-3 typography-meta break-all text-[var(--status-error)]">{updateError}</p>
       ) : null}
 
-      {isSkill && skillEntry?.origin !== undefined ? (
+      {skillEntry?.origin !== undefined ? (
         <SettingsSection title={t('settings.plugins.detail.source')}>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex min-w-0 flex-wrap items-center gap-1.5 typography-micro text-muted-foreground">
@@ -416,7 +359,7 @@ export const SkillDetail: React.FC<SkillDetailProps> = ({
               </SettingsStackedField>
             ) : null}
             <SettingsStackedField
-              label={isSkill ? 'SKILL.md' : t('settings.prompts.workbench.editor.content')}
+              label="SKILL.md"
               description={t('settings.skills.workbench.editor.bytes', { bytes })}
               descriptionPlacement="after"
               controlClassName="w-full max-w-none"
@@ -428,7 +371,7 @@ export const SkillDetail: React.FC<SkillDetailProps> = ({
                 className="w-full font-mono typography-meta bg-transparent"
                 value={draftContent}
                 readOnly={isPreview}
-                aria-label={isSkill ? 'SKILL.md' : t('settings.prompts.workbench.editor.content')}
+                aria-label="SKILL.md"
                 onChange={(event: React.ChangeEvent<HTMLTextAreaElement>) => setDraftContent(event.target.value)}
               />
             </SettingsStackedField>
@@ -446,10 +389,10 @@ export const SkillDetail: React.FC<SkillDetailProps> = ({
         </div>
       ) : null}
 
-      {target.mode === 'edit' && (skillEntry !== null || promptEntry !== null) ? (
+      {target.mode === 'edit' && skillEntry !== null ? (
         <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-edge-muted pt-4">
           <p className={`${SETTINGS_HELPER_CLASS} max-w-[46ch]`}>
-            {isSkill ? t('settings.skills.workbench.delete.message') : t('settings.prompts.workbench.delete.message')}
+            {t('settings.skills.workbench.delete.message')}
           </p>
           <Button size="sm" variant="destructive" disabled={busy} onClick={() => void remove()}>
             {t('settings.mcp.workbench.actions.delete')}

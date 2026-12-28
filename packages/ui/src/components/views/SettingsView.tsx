@@ -27,6 +27,7 @@ import {
   SettingsAvailabilityProvider,
   SettingsBadge,
 } from '@/components/sections/shared/SettingsSection';
+import { SettingsDataCacheProvider } from '@/lib/settings/SettingsDataCacheProvider';
 import { useDeviceInfo } from '@/lib/device';
 import { isDesktopLocalOriginActive, isDesktopShell, isWebRuntime } from '@/lib/desktop';
 import { useI18n } from '@/lib/i18n';
@@ -868,6 +869,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose, forceMobile
 
   return (
     <SettingsAvailabilityProvider value={searchAvailabilityCtx}>
+    <SettingsDataCacheProvider>
     <div ref={containerRef} data-settings-view="true" className={cn('relative flex h-full min-h-0 flex-col overflow-hidden bg-background')}>
       {isMobile ? (
         <div
@@ -970,6 +972,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose, forceMobile
         )}
       </div>
     </div>
+    </SettingsDataCacheProvider>
     </SettingsAvailabilityProvider>
   );
 };

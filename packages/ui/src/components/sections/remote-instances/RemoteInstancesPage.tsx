@@ -36,11 +36,17 @@ import { copyTextToClipboard } from '@/lib/clipboard';
 import { openExternalUrl } from '@/lib/url';
 import { useI18n, type I18nKey } from '@/lib/i18n';
 import { useRuntimeAPIs } from '@/hooks/useRuntimeAPIs';
+import { useSettingsDataCache } from '@/lib/settings/settingsDataCache';
 import type { PendingPairingRecord, RemoteClientRecord } from '@/lib/api/types';
 import { buildPairingConnectionPayload, encodePairingConnectionPayload, parsePairingConnectionPayload, type PairingEndpointCandidate } from '@/lib/connectionPayload';
 import { readPairingResponse } from '@/lib/pairingResponse';
 import { RelayConflictNotice } from './RelayConflictNotice';
 import { AddDeviceFallbackOption } from './AddDeviceFallbackOption';
+import {
+  REMOTE_CLIENTS_CACHE_KEY,
+  useDirectHostsSettings,
+  type CachedRemoteClientsState,
+} from './remoteInstancesCache';
 import {
   desktopSshLogsClear,
   desktopSshLogs,
@@ -49,19 +55,16 @@ import {
   type DesktopSshPortForwardType,
 } from '@/lib/desktopSsh';
 import {
-  desktopHostProbe,
   desktopHostsGet,
   desktopHostsSet,
   desktopInstallIdGet,
   getDesktopHostApiUrl,
   normalizeHostUrl,
-  probeRelayDesktopHost,
   redactSensitiveUrl,
   resolveDesktopHostUrl,
   relayHostDisplayUrl,
   type DesktopHost,
   type DesktopHostRelay,
-  type HostProbeResult,
 } from '@/lib/desktopHosts';
 import { createRelayTunnelClient } from '@/lib/relay/tunnel-client';
 import { getDesktopLanAddress, isDesktopLocalOriginActive, isDesktopShell } from '@/lib/desktop';
@@ -415,6 +418,8 @@ const normalizeForSave = (instance: DesktopSshInstance): DesktopSshInstance => {
 
 export const RemoteInstancesPage: React.FC = () => {
   const { t } = useI18n();
+  const cache = useSettingsDataCache();
+  const cachedClients = cache?.get<CachedRemoteClientsState>(REMOTE_CLIENTS_CACHE_KEY);
   const { clientAuth } = useRuntimeAPIs();
   const showInstanceManagement = isDesktopShell();
   const instances = useDesktopSshStore((state) => state.instances);
@@ -455,17 +460,22 @@ export const RemoteInstancesPage: React.FC = () => {
   const [expandedForwards, setExpandedForwards] = React.useState<Record<string, boolean>>({});
   const [isPrimaryActionPending, setIsPrimaryActionPending] = React.useState(false);
   const [isRetryPending, setIsRetryPending] = React.useState(false);
-  const [directHosts, setDirectHosts] = React.useState<DesktopHost[]>([]);
-  const [directHostStatus, setDirectHostStatus] = React.useState<Record<string, HostProbeResult>>({});
-  const [directDefaultHostId, setDirectDefaultHostId] = React.useState<string | null>('local');
-  const [directLoading, setDirectLoading] = React.useState(false);
-  const [directSaving, setDirectSaving] = React.useState(false);
+  const {
+    directHosts,
+    directHostStatus,
+    directDefaultHostId,
+    directLoaded,
+    directLoading,
+    directSaving,
+    directError,
+    setDirectError,
+    persistDirectHosts,
+  } = useDirectHostsSettings(showInstanceManagement);
   const [directLabel, setDirectLabel] = React.useState('');
   const [directUrl, setDirectUrl] = React.useState('');
   const [directToken, setDirectToken] = React.useState('');
   const [directHeaders, setDirectHeaders] = React.useState<HeaderDraft[]>([]);
   const [directConnectLink, setDirectConnectLink] = React.useState('');
-  const [directError, setDirectError] = React.useState<string | null>(null);
   const [directAddDialogOpen, setDirectAddDialogOpen] = React.useState(false);
   const [directImportDialogOpen, setDirectImportDialogOpen] = React.useState(false);
   const [directImporting, setDirectImporting] = React.useState(false);
@@ -476,9 +486,25 @@ export const RemoteInstancesPage: React.FC = () => {
   const [directEditHeaders, setDirectEditHeaders] = React.useState<HeaderDraft[]>([]);
   const directEditingHost = directEditingId ? directHosts.find((host) => host.id === directEditingId) ?? null : null;
   const directEditingRelayOnly = directEditingHost ? isRelayOnlyHost(directEditingHost) : false;
-  const [remoteClients, setRemoteClients] = React.useState<RemoteClientRecord[]>([]);
-  const [pendingPairings, setPendingPairings] = React.useState<PendingPairingRecord[]>([]);
-  const [remoteClientsLoading, setRemoteClientsLoading] = React.useState(false);
+  const [remoteClients, setRemoteClients] = React.useState<RemoteClientRecord[]>(() => cachedClients?.clients ?? []);
+  const [pendingPairings, setPendingPairings] = React.useState<PendingPairingRecord[]>(
+    () => cachedClients?.pendingPairings ?? [],
+  );
+  const [remoteClientsLoaded, setRemoteClientsLoaded] = React.useState(() => cachedClients !== undefined);
+  const [remoteClientsLoading, setRemoteClientsLoading] = React.useState(
+    () => Boolean(clientAuth) && cachedClients === undefined,
+  );
+  const clientsCacheRef = React.useRef<CachedRemoteClientsState>({
+    clients: cachedClients?.clients ?? [],
+    pendingPairings: cachedClients?.pendingPairings ?? [],
+  });
+  clientsCacheRef.current = { clients: remoteClients, pendingPairings };
+  const writeClientsCache = React.useCallback((patch: Partial<CachedRemoteClientsState>) => {
+    if (!cache) return;
+    const next: CachedRemoteClientsState = { ...clientsCacheRef.current, ...patch };
+    clientsCacheRef.current = next;
+    cache.set(REMOTE_CLIENTS_CACHE_KEY, next);
+  }, [cache]);
   const [remoteClientLabel, setRemoteClientLabel] = React.useState('');
   const [remoteClientError, setRemoteClientError] = React.useState<string | null>(null);
   const [pairingUrl, setPairingUrl] = React.useState<string | null>(null);
@@ -528,40 +554,6 @@ export const RemoteInstancesPage: React.FC = () => {
     void load();
     void loadImports();
   }, [load, loadImports]);
-
-  const loadDirectHosts = React.useCallback(async () => {
-    setDirectLoading(true);
-    setDirectError(null);
-    try {
-      const config = await desktopHostsGet();
-      setDirectHosts(config.hosts || []);
-      setDirectDefaultHostId(config.defaultHostId || 'local');
-    } catch (err) {
-      setDirectError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setDirectLoading(false);
-    }
-  }, []);
-
-  React.useEffect(() => {
-    void loadDirectHosts();
-  }, [loadDirectHosts]);
-
-  const persistDirectHosts = React.useCallback(async (hosts: DesktopHost[], defaultHostId: string | null = directDefaultHostId) => {
-    setDirectSaving(true);
-    setDirectError(null);
-    try {
-      await desktopHostsSet({ hosts, defaultHostId, initialHostChoiceCompleted: true });
-      setDirectHosts(hosts);
-      setDirectDefaultHostId(defaultHostId);
-      return true;
-    } catch (err) {
-      setDirectError(err instanceof Error ? err.message : String(err));
-      return false;
-    } finally {
-      setDirectSaving(false);
-    }
-  }, [directDefaultHostId]);
 
   const handleAddDirectHost = React.useCallback(async () => {
     const resolved = resolveDesktopHostUrl(directUrl);
@@ -814,38 +806,6 @@ export const RemoteInstancesPage: React.FC = () => {
     await persistDirectHosts(directHosts, id);
   }, [directHosts, persistDirectHosts]);
 
-  React.useEffect(() => {
-    if (!showInstanceManagement || directHosts.length === 0) return;
-    let cancelled = false;
-    void Promise.all(directHosts.map(async (host) => {
-      const relayProbe = () => probeRelayDesktopHost(host.relay!, { clientToken: host.clientToken || null, requestHeaders: host.requestHeaders || null }).catch((): HostProbeResult => ({ status: 'unreachable', latencyMs: 0 }));
-      if (host.relay && !host.apiUrl) {
-        return [host.id, await relayProbe()] as const;
-      }
-      const url = normalizeHostUrl(getDesktopHostApiUrl(host));
-      if (!url) {
-        return [host.id, host.relay ? await relayProbe() : ({ status: 'unreachable', latencyMs: 0 } as HostProbeResult)] as const;
-      }
-      const direct = await desktopHostProbe(url, {
-        clientToken: host.clientToken || null,
-        requestHeaders: host.requestHeaders || null,
-        expectedServerId: host.relay?.serverId ?? null,
-      })
-        .catch((): HostProbeResult => ({ status: 'unreachable', latencyMs: 0 }));
-      if ((direct.status === 'unreachable' || direct.status === 'wrong-service' || direct.status === 'incompatible') && host.relay) {
-        const relayResult = await relayProbe();
-        if (relayResult.status === 'ok' || relayResult.status === 'relay-limit') return [host.id, relayResult] as const;
-      }
-      return [host.id, direct] as const;
-    })).then((entries) => {
-      if (cancelled) return;
-      setDirectHostStatus(Object.fromEntries(entries));
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [directHosts, showInstanceManagement]);
-
   const loadRemoteClients = React.useCallback(async (options?: { silent?: boolean }) => {
     if (!clientAuth) return;
     if (!options?.silent) setRemoteClientsLoading(true);
@@ -855,14 +815,18 @@ export const RemoteInstancesPage: React.FC = () => {
         clientAuth.listClients(),
         clientAuth.listPendingPairings().catch(() => null),
       ]);
+      const nextPending = pending ?? clientsCacheRef.current.pendingPairings;
       setRemoteClients(clients);
       if (pending) setPendingPairings(pending);
+      setRemoteClientsLoaded(true);
+      writeClientsCache({ clients, pendingPairings: nextPending });
     } catch (err) {
       if (!options?.silent) setRemoteClientError(err instanceof Error ? err.message : String(err));
+      setRemoteClientsLoaded(true);
     } finally {
       if (!options?.silent) setRemoteClientsLoading(false);
     }
-  }, [clientAuth]);
+  }, [clientAuth, writeClientsCache]);
 
   const pairingSeenPendingRef = React.useRef(false);
   React.useEffect(() => {
@@ -883,22 +847,25 @@ export const RemoteInstancesPage: React.FC = () => {
     if (!clientAuth) return;
     try {
       await clientAuth.cancelPairing(id);
-      setPendingPairings((prev) => prev.filter((entry) => entry.id !== id));
+      const nextPending = clientsCacheRef.current.pendingPairings.filter((entry) => entry.id !== id);
+      setPendingPairings(nextPending);
+      writeClientsCache({ pendingPairings: nextPending });
       await loadRemoteClients({ silent: true });
     } catch (err) {
       setRemoteClientError(err instanceof Error ? err.message : String(err));
     }
-  }, [clientAuth, loadRemoteClients]);
+  }, [clientAuth, loadRemoteClients, writeClientsCache]);
 
   React.useEffect(() => {
     if (!clientAuth) return;
-    void loadRemoteClients();
+    const hasCached = cache?.get<CachedRemoteClientsState>(REMOTE_CLIENTS_CACHE_KEY) !== undefined;
+    void loadRemoteClients({ silent: hasCached });
     const interval = window.setInterval(() => {
       if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
       void loadRemoteClients({ silent: true });
     }, 5_000);
     return () => window.clearInterval(interval);
-  }, [clientAuth, loadRemoteClients]);
+  }, [cache, clientAuth, loadRemoteClients]);
 
   const resolveTransportOptions = React.useCallback(async (): Promise<{ localUrl: string | null; lanUrl: string | null; relayAvailable: boolean }> => {
     if (clientAuth?.getPairingTransports) {
@@ -1010,24 +977,26 @@ export const RemoteInstancesPage: React.FC = () => {
           initialHostChoiceCompleted: config.initialHostChoiceCompleted,
           localClientToken: null,
         });
-        setRemoteClients((clients) => clients.map((entry) => entry.id === client.id
+        const nextClients = clientsCacheRef.current.clients.map((entry) => entry.id === client.id
           ? { ...entry, revokedAt: new Date().toISOString() }
-          : entry));
+          : entry);
+        setRemoteClients(nextClients);
+        writeClientsCache({ clients: nextClients });
         switchRuntimeEndpoint({ apiBaseUrl: getRuntimeApiBaseUrl(), clientToken: null, runtimeKey: 'local' });
         return;
       }
-      await loadRemoteClients();
+      await loadRemoteClients({ silent: true });
     } catch (err) {
       setRemoteClientError(err instanceof Error ? err.message : String(err));
     }
-  }, [clientAuth, loadRemoteClients]);
+  }, [clientAuth, loadRemoteClients, writeClientsCache]);
 
   const purgeRevokedRemoteClients = React.useCallback(async () => {
     if (!clientAuth) return;
     setRemoteClientError(null);
     try {
       await clientAuth.purgeRevokedClients();
-      await loadRemoteClients();
+      await loadRemoteClients({ silent: true });
     } catch (err) {
       setRemoteClientError(err instanceof Error ? err.message : String(err));
     }
@@ -1498,7 +1467,7 @@ export const RemoteInstancesPage: React.FC = () => {
                     </Button>
                   </div>
                 ) : null}
-                {remoteClientsLoading && remoteClients.length === 0 && pendingPairings.length === 0 ? (
+                {remoteClientsLoading && !remoteClientsLoaded ? (
                   <p className="typography-meta text-muted-foreground">{t('settings.remoteInstances.clientAuth.state.loading')}</p>
                 ) : remoteClients.length === 0 && pendingPairings.length === 0 ? (
                   <p className="typography-meta text-muted-foreground">{t('settings.remoteInstances.clientAuth.state.empty')}</p>
@@ -1595,7 +1564,7 @@ export const RemoteInstancesPage: React.FC = () => {
           )}
         >
             <div className="space-y-2.5">
-              {directLoading ? (
+              {directLoading && !directLoaded ? (
                 <p className="typography-meta text-muted-foreground">{t('settings.remoteInstances.direct.state.loading')}</p>
               ) : directHosts.length === 0 ? (
                 <p className="typography-meta text-muted-foreground">{t('settings.remoteInstances.direct.state.empty')}</p>

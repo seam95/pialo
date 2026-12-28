@@ -409,7 +409,7 @@ export function createTerminalRuntime({
     const provider = await getPtyProvider();
     const resolvedShell = await shellResolver.resolve(shell == null || isText(shell) ? shell : '', { loginShell });
     const hostEnv = { ...process.env, PATH: buildAugmentedPath() };
-    const inheritedEnv = environmentRuntime ? await environmentRuntime.applyToDirectory(cwd, hostEnv, { refresh: true }) : hostEnv;
+    const inheritedEnv = environmentRuntime ? await environmentRuntime.applyToDirectory(cwd, hostEnv) : hostEnv;
     let lastError = null;
     for await (const { executable, loginShell: login } of terminalShellLaunches(resolvedShell, loginShell)) {
       try {

@@ -11,26 +11,56 @@ import {
 import { useI18n } from '@/lib/i18n';
 import { loadDesktopSettings, updateDesktopSettings } from '@/lib/persistence';
 import { getRuntimeApiBaseUrl } from '@/lib/runtime-switch';
+import { useSettingsDataCache } from '@/lib/settings/settingsDataCache';
 import {
   SettingsSection,
   SettingsCheckboxRow,
   SettingsStackedField,
 } from '@/components/sections/shared/SettingsSection';
 
+const DESKTOP_NETWORK_CACHE_KEY = 'remote:desktop-network';
+
+interface CachedDesktopNetworkState {
+  savedValue: boolean;
+  hasSavedPassword: boolean;
+  lanAccessActive: boolean;
+  lanAccessBlockedReason: string | null;
+  lanAddress?: string | null;
+}
+
 export const DesktopNetworkSettings: React.FC = () => {
   const { t } = useI18n();
+  const cache = useSettingsDataCache();
+  const cached = cache?.get<CachedDesktopNetworkState>(DESKTOP_NETWORK_CACHE_KEY);
+  const patchCache = React.useCallback((patch: Partial<CachedDesktopNetworkState>) => {
+    if (!cache) return;
+    const current = cache.get<CachedDesktopNetworkState>(DESKTOP_NETWORK_CACHE_KEY);
+    if (!current) {
+      cache.set(DESKTOP_NETWORK_CACHE_KEY, {
+        savedValue: false,
+        hasSavedPassword: false,
+        lanAccessActive: false,
+        lanAccessBlockedReason: null,
+        ...patch,
+      });
+      return;
+    }
+    cache.set(DESKTOP_NETWORK_CACHE_KEY, { ...current, ...patch });
+  }, [cache]);
   const isLocalDesktop = isDesktopShell() && isDesktopLocalOriginActive();
-  const [savedValue, setSavedValue] = React.useState(false);
-  const [draftValue, setDraftValue] = React.useState(false);
-  const [hasSavedPassword, setHasSavedPassword] = React.useState(false);
+  const [savedValue, setSavedValue] = React.useState(() => cached?.savedValue ?? false);
+  const [draftValue, setDraftValue] = React.useState(() => cached?.savedValue ?? false);
+  const [hasSavedPassword, setHasSavedPassword] = React.useState(() => cached?.hasSavedPassword ?? false);
   const [draftPassword, setDraftPassword] = React.useState('');
   const [removePassword, setRemovePassword] = React.useState(false);
-  const [lanAccessActive, setLanAccessActive] = React.useState(false);
-  const [lanAccessBlockedReason, setLanAccessBlockedReason] = React.useState<string | null>(null);
-  const [isLoading, setIsLoading] = React.useState(true);
+  const [lanAccessActive, setLanAccessActive] = React.useState(() => cached?.lanAccessActive ?? false);
+  const [lanAccessBlockedReason, setLanAccessBlockedReason] = React.useState<string | null>(
+    () => cached?.lanAccessBlockedReason ?? null,
+  );
+  const [isLoading, setIsLoading] = React.useState(() => (isLocalDesktop ? cached === undefined : false));
   const [isSaving, setIsSaving] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
-  const [lanAddress, setLanAddress] = React.useState<string | null>(null);
+  const [lanAddress, setLanAddress] = React.useState<string | null>(() => cached?.lanAddress ?? null);
 
   React.useEffect(() => {
     if (!isLocalDesktop) {
@@ -50,13 +80,22 @@ export const DesktopNetworkSettings: React.FC = () => {
         }
 
         const enabled = data.desktopLanAccessEnabled === true;
+        const nextHasPassword = data.hasDesktopUiPassword === true;
+        const nextLanActive = data.desktopLanAccessActive === true;
+        const nextBlockedReason = data.desktopLanAccessBlockedReason ?? null;
         setSavedValue(enabled);
         setDraftValue(enabled);
-        setHasSavedPassword(data.hasDesktopUiPassword === true);
+        setHasSavedPassword(nextHasPassword);
         setDraftPassword('');
         setRemovePassword(false);
-        setLanAccessActive(data.desktopLanAccessActive === true);
-        setLanAccessBlockedReason(data.desktopLanAccessBlockedReason ?? null);
+        setLanAccessActive(nextLanActive);
+        setLanAccessBlockedReason(nextBlockedReason);
+        patchCache({
+          savedValue: enabled,
+          hasSavedPassword: nextHasPassword,
+          lanAccessActive: nextLanActive,
+          lanAccessBlockedReason: nextBlockedReason,
+        });
         setError(null);
       } catch (cause) {
         if (!cancelled) {
@@ -72,7 +111,7 @@ export const DesktopNetworkSettings: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [isLocalDesktop, t]);
+  }, [isLocalDesktop, patchCache, t]);
 
   React.useEffect(() => {
     if (!isLocalDesktop || !draftValue) {
@@ -86,13 +125,14 @@ export const DesktopNetworkSettings: React.FC = () => {
       const address = await getDesktopLanAddress();
       if (!cancelled) {
         setLanAddress(address);
+        patchCache({ lanAddress: address });
       }
     })();
 
     return () => {
       cancelled = true;
     };
-  }, [draftValue, isLocalDesktop]);
+  }, [draftValue, isLocalDesktop, patchCache]);
 
   const nextPassword = draftPassword.trim();
   const passwordDirty = nextPassword.length > 0 || removePassword;
@@ -146,11 +186,16 @@ export const DesktopNetworkSettings: React.FC = () => {
       }
 
       setSavedValue(draftValue);
+      const nextHasPassword = nextPassword ? true : (removePassword ? false : hasSavedPassword);
       if (nextPassword) {
         setHasSavedPassword(true);
       } else if (removePassword) {
         setHasSavedPassword(false);
       }
+      patchCache({
+        savedValue: draftValue,
+        hasSavedPassword: nextHasPassword,
+      });
       setDraftPassword('');
       setRemovePassword(false);
 
@@ -162,7 +207,7 @@ export const DesktopNetworkSettings: React.FC = () => {
       setError(cause instanceof Error ? cause.message : t('settings.pialo.desktopNetwork.error.saveFailed'));
       setIsSaving(false);
     }
-  }, [draftValue, nextPassword, passwordDirty, removePassword, savedValue, t]);
+  }, [draftValue, hasSavedPassword, nextPassword, passwordDirty, patchCache, removePassword, savedValue, t]);
 
   if (!isLocalDesktop) {
     return null;

@@ -493,7 +493,6 @@ export const settingsDict = {
   "settings.projects.setup.loadFailed": "프로젝트 설정을 읽지 못해서 지금은 편집할 수 없습니다.",
   "settings.projects.setup.retry": "다시 시도",
   "settings.projects.tab.actions": "작업",
-  "settings.projects.tab.environment": "환경",
   'settings.projects.tab.capability': '기능',
   "settings.projects.tab.general": "일반",
   "settings.projects.tab.trust": "신뢰",

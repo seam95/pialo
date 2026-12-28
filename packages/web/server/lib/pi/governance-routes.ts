@@ -52,25 +52,6 @@ const schemas = {
     }),
   ]),
   skillsRemove: z.object({ id: z.string().min(1), directory: directory.optional(), expectedMtimeMs: z.number() }),
-  promptsList: z.object({ directory: directory.optional() }),
-  promptsRead: z.object({ id: z.string().min(1), directory: directory.optional() }),
-  promptsSave: z.discriminatedUnion('mode', [
-    z.object({
-      mode: z.literal('create'),
-      scope: z.enum(['user', 'project']),
-      directory: directory.optional(),
-      name: z.string().min(1),
-      content: z.string(),
-    }),
-    z.object({
-      mode: z.literal('edit'),
-      id: z.string().min(1),
-      directory: directory.optional(),
-      content: z.string(),
-      expectedMtimeMs: z.number(),
-    }),
-  ]),
-  promptsRemove: z.object({ id: z.string().min(1), directory: directory.optional(), expectedMtimeMs: z.number() }),
   agentsList: z.object({ directory: directory.optional() }),
   agentsSave: z.object({
     scope: z.enum(['user', 'project']),
@@ -121,10 +102,6 @@ export const GOVERNANCE_METHODS: ReadonlySet<WsMethodName> = new Set<WsMethodNam
   'skills.read',
   'skills.save',
   'skills.remove',
-  'prompts.list',
-  'prompts.read',
-  'prompts.save',
-  'prompts.remove',
   'agents.list',
   'agents.save',
   'agents.remove',
@@ -273,35 +250,6 @@ export function createGovernanceRoutes(dependencies: GovernanceRoutesDependencie
         case 'skills.remove': {
           const input = parse(schemas.skillsRemove, params);
           const result = await dependencies.catalog.skills.remove(input);
-          const target = input.id.startsWith('project')
-            ? { scope: 'project' as const, directory: result.snapshot.directory }
-            : { scope: 'global' as const, directory: null };
-          const refresh = await refreshAndPublish(target.scope, target.directory);
-          return wire({ ...result, refresh });
-        }
-        case 'prompts.list': {
-          const input = parse(schemas.promptsList, params);
-          return wire(await dependencies.catalog.prompts.list(input.directory));
-        }
-        case 'prompts.read': {
-          const input = parse(schemas.promptsRead, params);
-          return wire(await dependencies.catalog.prompts.read(input));
-        }
-        case 'prompts.save': {
-          const input = parse(schemas.promptsSave, params);
-          const result = await dependencies.catalog.prompts.save(input);
-          const scope = input.mode === 'create'
-            ? input.scope
-            : result.snapshot.prompts.find((entry) => entry.id === input.id)?.scope;
-          const target = scope === 'user' || scope === undefined
-            ? { scope: 'global' as const, directory: null }
-            : { scope: 'project' as const, directory: result.snapshot.directory };
-          const refresh = await refreshAndPublish(target.scope, target.directory);
-          return wire({ ...result, refresh });
-        }
-        case 'prompts.remove': {
-          const input = parse(schemas.promptsRemove, params);
-          const result = await dependencies.catalog.prompts.remove(input);
           const target = input.id.startsWith('project')
             ? { scope: 'project' as const, directory: result.snapshot.directory }
             : { scope: 'global' as const, directory: null };

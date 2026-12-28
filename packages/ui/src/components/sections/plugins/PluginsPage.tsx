@@ -313,6 +313,7 @@ export const PluginsWorkbench: React.FC<PluginsWorkbenchProps> = ({ directory, s
             <InstalledPluginsSection
               items={installedMatches}
               emptyState={installedEmptyState()}
+              loading={controller.loading && catalog === null}
               busy={busy}
               settingsItem={scope === 'user' ? 'plugins.packages' : undefined}
               updateOf={updateOf}
@@ -344,8 +345,8 @@ export const PluginsWorkbench: React.FC<PluginsWorkbenchProps> = ({ directory, s
             {installError ? <p role="alert" className="typography-meta text-[var(--status-error)]">{installError}</p> : null}
           </div>
           <DialogFooter>
-            <Button variant="ghost" onClick={() => setInstallOpen(false)}>{t('settings.common.actions.cancel')}</Button>
-            <Button disabled={installing || busy || !installSource.trim() || !canInstall} onClick={() => void install()}>
+            <Button size="sm" variant="ghost" onClick={() => setInstallOpen(false)}>{t('settings.common.actions.cancel')}</Button>
+            <Button size="sm" disabled={installing || busy || !installSource.trim() || !canInstall} onClick={() => void install()}>
               {installing ? t('settings.common.actions.saving') : t('settings.plugins.workbench.installAction')}
             </Button>
           </DialogFooter>

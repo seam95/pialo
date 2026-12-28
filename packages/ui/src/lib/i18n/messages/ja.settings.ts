@@ -526,7 +526,6 @@ export const settingsDict = {
   "settings.projects.setup.loadFailed": "プロジェクトの設定を読み込めなかったため、今は編集できません。",
   "settings.projects.setup.retry": "再試行",
   "settings.projects.tab.actions": "アクション",
-  "settings.projects.tab.environment": "環境",
   'settings.projects.tab.capability': '機能',
   "settings.projects.tab.general": "一般",
   "settings.projects.tab.trust": "信頼",

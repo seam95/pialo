@@ -4,7 +4,7 @@ import { useSessionUIStore } from '@/sync/session-ui-store';
 import { useProjectsStore } from '@/stores/useProjectsStore';
 import { useUIStore } from '@/stores/useUIStore';
 import { useMcpPendingSelectionStore } from '@/components/sections/mcp/mcpPendingSelection';
-import { useProjectCapabilityViewStore, useProjectSettingsTabStore } from '@/components/sections/projects/projectSettingsTabs';
+import { useProjectSettingsTabStore } from '@/components/sections/projects/projectSettingsTabs';
 
 function projectForDirectory(directory: string | null) {
   if (!directory) return null;
@@ -28,8 +28,7 @@ export function openProjectCapabilitySettings(directory: string | null, view: 's
   if (project) {
     useUIStore.getState().setSettingsProjectsSelectedId(project.id);
   }
-  useProjectSettingsTabStore.getState().setTab('capability');
-  useProjectCapabilityViewStore.getState().setView(view);
+  useProjectSettingsTabStore.getState().setTab(view);
   useUIStore.getState().openSettingsAt('projects', `projects.capability.${view}`);
 }
 

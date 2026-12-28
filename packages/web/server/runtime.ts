@@ -380,7 +380,6 @@ const projectDirectoryRuntime = createProjectDirectoryRuntime({
 const resolveDirectoryCandidate: typeof projectDirectoryRuntime.resolveDirectoryCandidate = (...args) => projectDirectoryRuntime.resolveDirectoryCandidate(...args);
 const validateDirectoryPath: typeof projectDirectoryRuntime.validateDirectoryPath = (...args) => projectDirectoryRuntime.validateDirectoryPath(...args);
 const resolveProjectDirectory: typeof projectDirectoryRuntime.resolveProjectDirectory = (...args) => projectDirectoryRuntime.resolveProjectDirectory(...args);
-const resolveOptionalProjectDirectory: typeof projectDirectoryRuntime.resolveOptionalProjectDirectory = (...args) => projectDirectoryRuntime.resolveOptionalProjectDirectory(...args);
 
 const settingsRuntime = createSettingsRuntime({
   fsPromises,
@@ -582,9 +581,6 @@ const listConfiguredProjects = async () => {
 };
 const environmentRuntime = createEnvironmentRuntime({
   store: environmentStore,
-  listProjects: listConfiguredProjects,
-  spawn,
-  commandBaseEnv: () => ({ ...process.env, PATH: buildAugmentedPath() }),
 });
 configureGitEnvironment(environmentRuntime);
 
@@ -1140,7 +1136,6 @@ async function main(options: WebUiServerOptions = {}) {
     managedChatsRoot: PIALO_CHATS_DIR,
     normalizeDirectoryPath,
     resolveProjectDirectory,
-    resolveOptionalProjectDirectory,
     validateDirectoryPath,
     customThemesDir: PIALO_USER_THEMES_DIR,
     readCustomThemesFromDisk,

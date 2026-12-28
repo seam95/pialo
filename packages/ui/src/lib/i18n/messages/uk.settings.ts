@@ -493,7 +493,6 @@ export const settingsDict = {
   "settings.projects.setup.loadFailed": "Не вдалося прочитати налаштування проєкту, тож зараз їх не можна редагувати.",
   "settings.projects.setup.retry": "Спробувати ще раз",
   "settings.projects.tab.actions": "Дії",
-  "settings.projects.tab.environment": "Середовище",
   'settings.projects.tab.capability': 'Можливості',
   "settings.projects.tab.general": "Загальне",
   "settings.projects.tab.trust": "Довіра",

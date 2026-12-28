@@ -52,7 +52,7 @@ interface RouteDependencies
   Required<Pick<FsOptions, 'managedChatsRoot'>>,
   Pick<IconOptions, 'createFsSearchRuntime' | 'pialoDataDir'>,
   Pick<SettingsRuntime, 'readSettingsFromDisk' | 'readSettingsFromDiskMigrated' | 'persistSettings' | 'persistResolvedSettings' | 'takeSetAsideSettingsFiles'>,
-  Pick<ReturnType<typeof createProjectDirectoryRuntime>, 'resolveProjectDirectory' | 'resolveOptionalProjectDirectory' | 'validateDirectoryPath'>,
+  Pick<ReturnType<typeof createProjectDirectoryRuntime>, 'resolveProjectDirectory' | 'validateDirectoryPath'>,
   Pick<Parameters<typeof registerSettingsUtilityRoutes>[1], 'readCustomThemesFromDisk' | 'saveImportedTheme' | 'deleteImportedTheme'>,
   Pick<ScheduledTaskOptions, 'projectConfigRuntime' | 'scheduledTasksRuntime' | 'sanitizeProjects'>,
   Required<Pick<ScheduledTaskOptions, 'scheduledTaskService'>> {
@@ -64,7 +64,7 @@ interface RouteDependencies
   customThemesDir?: string | null;
   environmentStore: Parameters<typeof registerEnvironmentRoutes>[1]['store'];
   environmentRuntime: NonNullable<FsOptions['environmentRuntime']>;
-  listConfiguredProjects: Parameters<typeof registerEnvironmentRoutes>[1]['listProjects'];
+  listConfiguredProjects: () => Promise<Array<{ id: string; path: string }>>;
   scheduledWorktreeBridge: Parameters<typeof fillScheduledWorktreeBridge>[0];
   getPialoEventClients: () => Set<EventClient>;
   writeSseEvent: ReturnType<typeof createNotificationEmitterRuntime>['writeSseEvent'];
@@ -99,7 +99,6 @@ export const createFeatureRoutesRuntime = (dependencies: FeatureRuntimeDependenc
       managedChatsRoot,
       normalizeDirectoryPath,
       resolveProjectDirectory,
-      resolveOptionalProjectDirectory,
       validateDirectoryPath,
       customThemesDir = null,
       readCustomThemesFromDisk,
@@ -116,7 +115,6 @@ export const createFeatureRoutesRuntime = (dependencies: FeatureRuntimeDependenc
       buildAugmentedPath,
       environmentStore,
       environmentRuntime,
-      listConfiguredProjects,
       projectConfigRuntime,
       scheduledTasksRuntime,
       scheduledTaskService,
@@ -295,11 +293,11 @@ export const createFeatureRoutesRuntime = (dependencies: FeatureRuntimeDependenc
         fs.realpath(target, (error, resolved) => (error ? reject(error) : resolve(resolved)));
       }),
     });
-    registerEnvironmentRoutes(app, { store: environmentStore, runtime: environmentRuntime, listProjects: listConfiguredProjects });
+    registerEnvironmentRoutes(app, { store: environmentStore });
     registerSessionSearchRoutes(app, { sessionSearchIndex });
     registerUsageStatsRoutes(app, { usageStatsService });
     routeDependencies.registerPiImageRoutes?.(app);
-    registerAgentsMdRoutes(app, { resolveOptionalProjectDirectory });
+    registerAgentsMdRoutes(app);
 
     const announceChange = (type: string) => {
       const clients = getPialoEventClients();

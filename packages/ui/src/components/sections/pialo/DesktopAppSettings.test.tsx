@@ -353,4 +353,52 @@ describe('DesktopAppSettings keep-awake selector', () => {
     await render();
     expect(host.querySelector('[aria-label="Download updates automatically"]')).toBeNull();
   });
+
+  test('retains Desktop app section on remount inside SettingsDataCacheProvider and clears on runtime switch', async () => {
+    const { SettingsDataCacheProvider } = await import('@/lib/settings/SettingsDataCacheProvider');
+    const Target = Component;
+    const currentRoot = root;
+    if (!Target || !currentRoot) throw new Error('component not loaded');
+    autoUpdateStatus = { enabled: true, supported: true };
+
+    const Tree: React.FC<{ visible: boolean }> = ({ visible }) => (
+      <I18nProvider>
+        <SettingsDataCacheProvider>
+          {visible ? <Target /> : null}
+        </SettingsDataCacheProvider>
+      </I18nProvider>
+    );
+
+    await act(async () => currentRoot.render(<Tree visible />));
+    await act(async () => {});
+    expect(host.querySelector('[aria-label="Keep computer awake"]')).not.toBeNull();
+
+    await act(async () => currentRoot.render(<Tree visible={false} />));
+    expect(host.querySelector('[aria-label="Keep computer awake"]')).toBeNull();
+
+    const releaseChecks: Array<() => void> = [];
+    Object.assign(windowInstance, {
+      __PIALO_DESKTOP__: {
+        invoke: (command: string, args?: InvokeArgs) => new Promise<InvokeReply>((resolve) => {
+          releaseChecks.push(() => {
+            void invoke(command, args).then(resolve);
+          });
+        }),
+      },
+    });
+    try {
+      await act(async () => currentRoot.render(<Tree visible />));
+      expect(host.querySelector('[aria-label="Keep computer awake"]')).not.toBeNull();
+
+      await act(async () => currentRoot.render(<Tree visible={false} />));
+      await act(async () => {
+        switchRuntimeEndpoint({ apiBaseUrl: 'http://127.0.0.1:59999', runtimeKey: 'url:http://127.0.0.1:59999' });
+      });
+      await act(async () => currentRoot.render(<Tree visible />));
+      expect(host.querySelector('[aria-label="Keep computer awake"]')).toBeNull();
+    } finally {
+      Object.assign(windowInstance, { __PIALO_DESKTOP__: { invoke } });
+      for (const release of releaseChecks) release();
+    }
+  });
 });

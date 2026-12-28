@@ -406,3 +406,46 @@ export const McpServerDetail: React.FC<McpServerDetailProps> = ({
     </div>
   );
 };
+
+interface McpCreateDetailProps {
+  directory: string | null;
+  onBack: () => void;
+  onSave: (input: McpServerSavePayload) => Promise<void>;
+}
+
+export const McpCreateDetail: React.FC<McpCreateDetailProps> = ({
+  directory,
+  onBack,
+  onSave,
+}) => {
+  const { t } = useI18n();
+  const [formDirty, setFormDirty] = React.useState(false);
+  const [formSaving, setFormSaving] = React.useState(false);
+  const { requestLeave, unsavedDialog } = useCapabilityDetailLeave({
+    dirty: formDirty,
+    onLeave: onBack,
+  });
+
+  return (
+    <div>
+      <CapabilityDetailBackButton label={t('settings.page.mcp.title')} disabled={formSaving} onBack={requestLeave} />
+      <CapabilityDetailHeader
+        icon="server"
+        title={t('settings.mcp.workbench.editor.createTitle')}
+        description={<p>{t('settings.mcp.workbench.editor.description')}</p>}
+      />
+      <div className="mt-6">
+        <McpServerForm
+          mode="create"
+          directory={directory}
+          onCancel={requestLeave}
+          onSaved={onBack}
+          onDirtyChange={setFormDirty}
+          onSavingChange={setFormSaving}
+          onSave={onSave}
+        />
+      </div>
+      {unsavedDialog}
+    </div>
+  );
+};

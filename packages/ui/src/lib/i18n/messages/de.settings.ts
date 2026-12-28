@@ -508,7 +508,6 @@ export const settingsDict = {
   "settings.projects.setup.loadFailed": "Die Projekteinrichtung konnte nicht gelesen werden, daher lässt sie sich gerade nicht bearbeiten.",
   "settings.projects.setup.retry": "Erneut versuchen",
   "settings.projects.tab.actions": "Aktionen",
-  "settings.projects.tab.environment": "Umgebung",
   'settings.projects.tab.capability': 'Fähigkeiten',
   "settings.projects.tab.general": "Allgemein",
   "settings.projects.tab.trust": "Vertrauen",

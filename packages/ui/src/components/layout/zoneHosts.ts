@@ -22,5 +22,3 @@ const setElement = (key: 'body' | 'headerSlot', zone: WorkspaceZone, element: HT
 };
 
 export const setZoneBody = (zone: WorkspaceZone, element: HTMLElement | null): void => setElement('body', zone, element);
-
-export const setZoneHeaderSlot = (zone: WorkspaceZone, element: HTMLElement | null): void => setElement('headerSlot', zone, element);

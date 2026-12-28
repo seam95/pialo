@@ -21,8 +21,7 @@ import { SettingsSection } from '@/components/sections/shared/SettingsSection';
 import { ProviderLoginDialog } from '@/components/sections/shared/ProviderLoginDialog';
 import { McpImportPanel } from './McpImportPanel';
 import { McpSwitchRuntimeOnlyCheckbox } from './McpSwitchRuntimeOnlyCheckbox';
-import { McpServerDetail } from './McpServerDetail';
-import { McpServerEditorDialog } from './McpServerEditorDialog';
+import { McpServerDetail, McpCreateDetail } from './McpServerDetail';
 import { useMcpPendingSelection } from '@/hooks/useMcpPendingSelection';
 import {
   MCP_STATE_DOT_CLASS,
@@ -37,12 +36,9 @@ import { cn } from '@/lib/utils';
 
 type ScopeFilter = 'all' | 'user' | 'project';
 
-interface McpDetailSelection {
-  directory: string | null;
-  runtimeKey: string;
-  scope: McpScope;
-  name: string;
-}
+type McpDetailSelection =
+  | { directory: string | null; runtimeKey: string; mode: 'create' }
+  | { directory: string | null; runtimeKey: string; mode: 'edit'; scope: McpScope; name: string };
 
 export const McpWorkbench: React.FC<{ directory: string | null }> = ({ directory }) => {
   const { t } = useI18n();
@@ -50,7 +46,6 @@ export const McpWorkbench: React.FC<{ directory: string | null }> = ({ directory
   const { confirm, dialog: confirmDialog } = useConfirmDialog();
   const [scopeFilter, setScopeFilter] = React.useState<ScopeFilter>('all');
   const [search, setSearch] = React.useState('');
-  const [createOpen, setCreateOpen] = React.useState(false);
   const [selection, setSelection] = React.useState<McpDetailSelection | null>(null);
   const [tests, setTests] = React.useState<Record<string, McpTestServerResult>>({});
   const [testing, setTesting] = React.useState<string | null>(null);
@@ -61,7 +56,7 @@ export const McpWorkbench: React.FC<{ directory: string | null }> = ({ directory
   useCapabilityDetailReset(backToList, `${directory ?? ''}\0${runtimeKey}`);
 
   useMcpPendingSelection(directory, actions.status, actions.loading, (scope, name) => {
-    setSelection({ directory, runtimeKey, scope, name });
+    setSelection({ directory, runtimeKey, mode: 'edit', scope, name });
   });
 
   const servers = actions.status?.servers ?? [];
@@ -86,7 +81,8 @@ export const McpWorkbench: React.FC<{ directory: string | null }> = ({ directory
     && selection.runtimeKey === runtimeKey
     ? selection
     : null;
-  const selectedServer = activeSelection !== null
+  const creating = activeSelection?.mode === 'create';
+  const selectedServer = activeSelection?.mode === 'edit'
     ? servers.find((entry) => entry.scope === activeSelection.scope && entry.name === activeSelection.name) ?? null
     : null;
 
@@ -137,6 +133,25 @@ export const McpWorkbench: React.FC<{ directory: string | null }> = ({ directory
       setTesting(null);
     }
   };
+
+  if (creating) {
+    return (
+      <McpCreateDetail
+        key={`create:${directory ?? 'global'}`}
+        directory={directory}
+        onBack={backToList}
+        onSave={async (input) => {
+          await actions.saveServer({
+            scope: input.scope,
+            name: input.name,
+            config: input.config,
+            expectedFingerprint: input.expectedFingerprint,
+            mode: input.mode,
+          });
+        }}
+      />
+    );
+  }
 
   if (selectedServer !== null) {
     const key = `${selectedServer.scope}:${selectedServer.name}`;
@@ -190,6 +205,7 @@ export const McpWorkbench: React.FC<{ directory: string | null }> = ({ directory
     const open = () => setSelection({
       directory,
       runtimeKey,
+      mode: 'edit',
       scope: server.scope,
       name: server.name,
     });
@@ -314,7 +330,7 @@ export const McpWorkbench: React.FC<{ directory: string | null }> = ({ directory
             ) : null}
             <McpImportPanel directory={directory} onImported={() => void actions.refresh()} />
             <div data-settings-item="mcp.presets" className="inline-flex">
-              <Button size="sm" variant="outline" data-settings-item="mcp.create" onClick={() => setCreateOpen(true)}>
+              <Button size="sm" data-settings-item="mcp.create" onClick={() => setSelection({ directory, runtimeKey, mode: 'create' })}>
                 <Icon name="add" className="size-3.5" />
                 {t('settings.mcp.workbench.addServer')}
               </Button>
@@ -399,24 +415,6 @@ export const McpWorkbench: React.FC<{ directory: string | null }> = ({ directory
           </div>
         )}
       </SettingsSection>
-
-      {createOpen ? (
-        <McpServerEditorDialog
-          key={`create:${directory ?? 'global'}`}
-          open
-          directory={directory}
-          onOpenChange={setCreateOpen}
-          onSave={async (input) => {
-            await actions.saveServer({
-              scope: input.scope,
-              name: input.name,
-              config: input.config,
-              expectedFingerprint: input.expectedFingerprint,
-              mode: input.mode,
-            });
-          }}
-        />
-      ) : null}
 
       {confirmDialog}
     </>

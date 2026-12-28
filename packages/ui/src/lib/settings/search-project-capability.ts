@@ -16,13 +16,6 @@ export const PROJECT_CAPABILITY_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
     keywords: ['capability', 'mcp', 'servers', 'approve', 'oauth', 'test', 'log'],
   },
   {
-    id: 'projects.capability.prompts',
-    page: 'projects',
-    titleKey: 'settings.skills.workbench.tab.prompts',
-    descriptionKey: 'settings.prompts.workbench.searchPlaceholder',
-    keywords: ['capability', 'prompts', 'templates', 'project prompts'],
-  },
-  {
     id: 'projects.capability.agents',
     page: 'projects',
     titleKey: 'settings.page.agents.title',
@@ -35,12 +28,5 @@ export const PROJECT_CAPABILITY_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
     titleKey: 'settings.page.plugins.title',
     descriptionKey: 'settings.plugins.workbench.group.installed',
     keywords: ['capability', 'plugins', 'packages', 'extensions', 'project plugins', 'install'],
-  },
-  {
-    id: 'projects.capability.instructions',
-    page: 'projects',
-    titleKey: 'settings.projects.capability.instructions.title',
-    descriptionKey: 'settings.projects.capability.instructions.placeholder',
-    keywords: ['capability', 'instructions', 'agents.md', 'claude.md', 'project rules', 'project instructions', '指令'],
   },
 ];

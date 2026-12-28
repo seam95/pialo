@@ -493,7 +493,6 @@ export const settingsDict = {
   "settings.projects.setup.loadFailed": "无法读取该项目的设置，所以现在无法编辑。",
   "settings.projects.setup.retry": "重试",
   "settings.projects.tab.actions": "操作",
-  "settings.projects.tab.environment": "环境",
   'settings.projects.tab.capability': '能力',
   "settings.projects.tab.general": "常规",
   "settings.projects.tab.trust": "信任",

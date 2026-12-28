@@ -8,9 +8,6 @@ import type {
   PackagesUpdateCheckResult,
   McpScanResult,
   McpStatusSnapshot,
-  ManagedPromptView,
-  PromptDocument,
-  PromptSettingsSnapshot,
   SkillDocument,
   SkillSettingsSnapshot,
   SkillUpdateFromSourceResult,
@@ -190,37 +187,6 @@ export const skillDocumentSchema = z.object({
     disableModelInvocation: z.boolean(),
   }),
 }) satisfies z.ZodType<SkillDocument>
-
-export const managedPromptSchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  description: z.string(),
-  path: z.string(),
-  scope: z.enum(["user", "project"]),
-  readOnly: z.boolean(),
-  argumentHint: z.string().optional(),
-  packageSource: z.string().optional(),
-}) satisfies z.ZodType<ManagedPromptView>
-
-export const promptSettingsSnapshotSchema = z.object({
-  directory: z.string().nullable(),
-  prompts: z.array(managedPromptSchema),
-}) satisfies z.ZodType<PromptSettingsSnapshot>
-
-export const promptDocumentSchema = z.object({
-  id: z.string(),
-  content: z.string(),
-  metadata: z.object({
-    name: z.string(),
-    description: z.string(),
-    scope: z.enum(["user", "project"]),
-    path: z.string(),
-    readOnly: z.boolean(),
-    mtimeMs: z.number(),
-    argumentHint: z.string().optional(),
-  }),
-}) satisfies z.ZodType<PromptDocument>
-
 
 export const skillImportRunSchema = z.object({
   imported: z.array(z.object({

@@ -398,9 +398,7 @@ describe('AgentsPage', () => {
 
   test('lists only the project roles in the project settings and creates one there', async () => {
     const client = await setup();
-    const { ProjectCapabilityTab } = await import('@/components/sections/projects/ProjectCapabilityTab');
-    const { useProjectCapabilityViewStore } = await import('@/components/sections/projects/projectSettingsTabs');
-    useProjectCapabilityViewStore.getState().setView('agents');
+    const { AgentsWorkbench } = await import('@/components/sections/agents/AgentsPage');
     const container = document.createElement('div');
     document.body.append(container);
     const { createRoot } = await import('react-dom/client');
@@ -413,7 +411,7 @@ describe('AgentsPage', () => {
         <ThemeSystemProvider>
           <I18nProvider>
             <RuntimeAPIContext.Provider value={runtimeApis}>
-              <ProjectCapabilityTab directory="/repo/alpha" />
+              <AgentsWorkbench directory="/repo/alpha" scope="project" />
             </RuntimeAPIContext.Provider>
           </I18nProvider>
         </ThemeSystemProvider>,
@@ -462,7 +460,11 @@ describe('AgentsPage', () => {
     client.listAgentDefinitions.mockResolvedValue(snapshotOf({
       definitions: [builtinScout, { ...userWorker, name: 'scout', source: 'user:agents/scout.md', file: 'agents/scout.md', version: 's1' }, overriddenWorker, projectAuditor],
     }));
-    await act(async () => { button(container, 'Refresh').click(); });
+    await act(async () => {
+      const refreshButton = container.querySelector<HTMLButtonElement>('button[aria-label="Refresh"]');
+      if (!refreshButton) throw new Error('Missing Refresh button');
+      refreshButton.click();
+    });
     await settle();
     await openRole(container, 'scout');
     await act(async () => { button(container, 'Restore').click(); });
@@ -773,7 +775,11 @@ describe('AgentsPage', () => {
     expect(container.textContent).toContain('Fixes the fixture');
 
     client.listAgentDefinitions.mockRejectedValue(new Error('host unreachable'));
-    await act(async () => { button(container, 'Refresh').click(); });
+    await act(async () => {
+      const refreshButton = container.querySelector<HTMLButtonElement>('button[aria-label="Refresh"]');
+      if (!refreshButton) throw new Error('Missing Refresh button');
+      refreshButton.click();
+    });
     await settle();
 
     expect(container.textContent).toContain('Fixes the fixture');
@@ -804,7 +810,11 @@ describe('AgentsPage', () => {
       client.useUIStore.getState().setSettingsProjectPath(null);
     });
     await settle();
-    await act(async () => { button(container, 'Refresh').click(); });
+    await act(async () => {
+      const refreshButton = container.querySelector<HTMLButtonElement>('button[aria-label="Refresh"]');
+      if (!refreshButton) throw new Error('Missing Refresh button');
+      refreshButton.click();
+    });
     await settle();
 
     expect(container.textContent).toContain('Changed elsewhere');

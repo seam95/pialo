@@ -13,10 +13,6 @@ import type {
   PackagesUpdateCheckResult,
   PiResourceTrust,
   ProjectTrustSummary,
-  PromptDocument,
-  PromptRemoveInput,
-  PromptSaveInput,
-  PromptSettingsSnapshot,
   SkillDocument,
   SkillImportRunResult,
   SkillScanResult,
@@ -350,31 +346,6 @@ export async function removeSkill(
   input: SkillRemoveInput,
 ): Promise<{ removed: true; snapshot: SkillSettingsSnapshot; refresh: import("@pialo/contracts").CatalogRefreshResult }> {
   return client.request(WS_METHODS.skillsRemove, normalizeMutation(input))
-}
-
-export async function listPrompts(client: PiWsClient, directory?: string | null): Promise<PromptSettingsSnapshot> {
-  return client.request(WS_METHODS.promptsList, directoryParams(directory))
-}
-
-export async function readPrompt(
-  client: PiWsClient,
-  input: { id: string; directory?: string | null },
-): Promise<PromptDocument> {
-  return client.request(WS_METHODS.promptsRead, normalizeMutation(input))
-}
-
-export async function savePrompt(
-  client: PiWsClient,
-  input: PromptSaveInput,
-): Promise<{ document: PromptDocument; snapshot: PromptSettingsSnapshot; refresh: import("@pialo/contracts").CatalogRefreshResult }> {
-  return client.request(WS_METHODS.promptsSave, input)
-}
-
-export async function removePrompt(
-  client: PiWsClient,
-  input: PromptRemoveInput,
-): Promise<{ removed: true; snapshot: PromptSettingsSnapshot; refresh: import("@pialo/contracts").CatalogRefreshResult }> {
-  return client.request(WS_METHODS.promptsRemove, normalizeMutation(input))
 }
 
 export async function scanSkills(client: PiWsClient, directory?: string | null): Promise<SkillScanResult> {

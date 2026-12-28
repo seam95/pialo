@@ -5,10 +5,6 @@ import type {
   HostPiSettings,
   HostPiSettingsUpdate,
   ModelRef as WireModelRef,
-  PromptDocument,
-  PromptRemoveInput,
-  PromptSaveInput,
-  PromptSettingsSnapshot,
   QueueLane,
   RemovedQueuedMessage,
   SessionQueueContent,
@@ -91,18 +87,14 @@ import {
   listPackages,
   listSessionCommands,
   listManagedSkills,
-  listPrompts,
   runSkillImport,
   scanSkills,
   scanGithubSkills,
   checkSkillUpdates,
   updateSkillFromSource,
   listSkills,
-  readPrompt,
   readSkill,
-  removePrompt,
   removeSkill,
-  savePrompt,
   saveSkill,
   setSkillEnabled,
   navigateSessionTree,
@@ -653,22 +645,6 @@ export class PiClient {
 
   async removeSkill(input: SkillRemoveInput) {
     return removeSkill(this.connect(), input)
-  }
-
-  async listPrompts(directory?: string | null): Promise<PromptSettingsSnapshot> {
-    return listPrompts(this.connect(), directory)
-  }
-
-  async readPrompt(input: { id: string; directory?: string | null }): Promise<PromptDocument> {
-    return readPrompt(this.connect(), input)
-  }
-
-  async savePrompt(input: PromptSaveInput) {
-    return savePrompt(this.connect(), input)
-  }
-
-  async removePrompt(input: PromptRemoveInput) {
-    return removePrompt(this.connect(), input)
   }
 
   async listPackages(directory?: string | null) { return listPackages(this.connect(), directory) }

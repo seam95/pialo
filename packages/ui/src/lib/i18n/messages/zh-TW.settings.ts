@@ -492,7 +492,6 @@ export const settingsDict = {
   "settings.projects.setup.loadFailed": "無法讀取此專案的設定，所以現在無法編輯。",
   "settings.projects.setup.retry": "重試",
   "settings.projects.tab.actions": "動作",
-  "settings.projects.tab.environment": "環境",
   'settings.projects.tab.capability': '能力',
   "settings.projects.tab.general": "一般",
   "settings.projects.tab.trust": "信任",

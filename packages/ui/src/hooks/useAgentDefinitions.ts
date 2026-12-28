@@ -5,6 +5,7 @@ import { piClient } from '@/lib/pi/client';
 import * as hostApi from '@/lib/pi/host-api';
 import { normalizePath } from '@/lib/pathNormalization';
 import { captureRuntimeInstance, subscribeRuntimeEndpointChanged } from '@/lib/runtime-switch';
+import { useSettingsDataCache } from '@/lib/settings/settingsDataCache';
 
 export type AgentDefinitionSaveOutcome =
   | { kind: 'saved'; definition: AgentDefinition }
@@ -28,46 +29,76 @@ interface Listed {
   snapshot: AgentDefinitionsSnapshot;
 }
 
+interface DirectoryError {
+  directory: string | null;
+  message: string;
+}
+
 const messageOf = (cause: unknown): string => (cause instanceof Error ? cause.message : String(cause));
 
 export function useAgentDefinitions(directory: string | null): AgentDefinitionsController {
-  const [listed, setListed] = React.useState<Listed | null>(null);
-  const [loading, setLoading] = React.useState(true);
+  const cache = useSettingsDataCache();
+  const cacheKey = `agents:${directory ?? ''}`;
+  const [listed, setListed] = React.useState<Listed | null>(() => {
+    const cached = cache?.get<AgentDefinitionsSnapshot>(cacheKey);
+    return cached ? { directory, snapshot: cached } : null;
+  });
+  const [settled, setSettled] = React.useState<{ set: boolean; directory: string | null }>({
+    set: false,
+    directory,
+  });
+  const [loading, setLoading] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
-  const [error, setError] = React.useState<string | null>(null);
+  const [errorState, setErrorState] = React.useState<DirectoryError | null>(null);
   const requestSeq = React.useRef(0);
   const saveInFlight = React.useRef(false);
   const reloadAfterSave = React.useRef(false);
 
-  const refresh = React.useCallback(async (): Promise<AgentDefinitionsSnapshot | null> => {
+  const snapshot = listed !== null && listed.directory === directory
+    ? listed.snapshot
+    : (cache?.get<AgentDefinitionsSnapshot>(cacheKey) ?? null);
+  const isSettled = settled.set && settled.directory === directory;
+  const effectiveLoading = loading || (snapshot === null && !isSettled);
+  const error = errorState !== null && errorState.directory === directory ? errorState.message : null;
+
+  const fetchSnapshot = React.useCallback(async (options?: { silent?: boolean }): Promise<AgentDefinitionsSnapshot | null> => {
     const seq = ++requestSeq.current;
     const isCurrent = captureRuntimeInstance();
-    setLoading(true);
+    if (!options?.silent) setLoading(true);
     try {
-      const snapshot = await hostApi.listAgentDefinitions(piClient, directory);
+      const next = await hostApi.listAgentDefinitions(piClient, directory);
       if (seq !== requestSeq.current || !isCurrent()) return null;
-      setListed({ directory, snapshot });
-      setError(null);
-      return snapshot;
+      cache?.set(cacheKey, next);
+      setListed({ directory, snapshot: next });
+      setErrorState(null);
+      setSettled({ set: true, directory });
+      return next;
     } catch (cause) {
       if (seq !== requestSeq.current || !isCurrent()) return null;
-      setError(messageOf(cause));
+      setErrorState({ directory, message: messageOf(cause) });
+      setSettled({ set: true, directory });
       return null;
     } finally {
-      if (seq === requestSeq.current) setLoading(false);
+      if (seq === requestSeq.current && isCurrent()) setLoading(false);
     }
-  }, [directory]);
+  }, [cache, cacheKey, directory]);
 
-  const latestRefresh = React.useRef(refresh);
+  const refresh = React.useCallback(() => fetchSnapshot(), [fetchSnapshot]);
+
+  const latestFetch = React.useRef(fetchSnapshot);
   React.useEffect(() => {
-    latestRefresh.current = refresh;
-    void refresh();
-  }, [refresh]);
+    latestFetch.current = fetchSnapshot;
+    const hasCached = cache?.get<AgentDefinitionsSnapshot>(cacheKey) !== undefined;
+    void fetchSnapshot({ silent: hasCached });
+  }, [cache, cacheKey, fetchSnapshot]);
 
   React.useEffect(() => subscribeRuntimeEndpointChanged(() => {
     requestSeq.current += 1;
     setListed(null);
-    void latestRefresh.current();
+    setSettled({ set: false, directory: null });
+    setErrorState(null);
+    setLoading(false);
+    void latestFetch.current({ silent: false });
   }), []);
 
   React.useEffect(() => piClient.subscribePushes((push) => {
@@ -90,10 +121,15 @@ export function useAgentDefinitions(directory: string | null): AgentDefinitionsC
     try {
       const answer = await hostApi.saveAgentDefinition(piClient, input);
       if (!answer.ok) {
-        const snapshot = await refresh();
-        return { kind: 'conflict', message: answer.message, snapshot };
+        const next = await refresh();
+        return { kind: 'conflict', message: answer.message, snapshot: next };
       }
-      if (isCurrent() && (input.directory ?? null) === directory) setListed({ directory, snapshot: answer.snapshot });
+      if (isCurrent() && (input.directory ?? null) === directory) {
+        cache?.set(cacheKey, answer.snapshot);
+        setListed({ directory, snapshot: answer.snapshot });
+        setErrorState(null);
+        setSettled({ set: true, directory });
+      }
       return { kind: 'saved', definition: answer.definition };
     } catch (cause) {
       return { kind: 'failed', message: messageOf(cause) };
@@ -105,11 +141,11 @@ export function useAgentDefinitions(directory: string | null): AgentDefinitionsC
         void refresh();
       }
     }
-  }, [directory, refresh]);
+  }, [cache, cacheKey, directory, refresh]);
 
   return {
-    snapshot: listed !== null && listed.directory === directory ? listed.snapshot : null,
-    loading,
+    snapshot,
+    loading: effectiveLoading,
     saving,
     error,
     refresh,
@@ -122,11 +158,16 @@ export function useAgentDefinitions(directory: string | null): AgentDefinitionsC
           await refresh();
           return { kind: 'failed', message: answer.message };
         }
-        if (isCurrent() && (input.directory ?? null) === directory) setListed({ directory, snapshot: answer.snapshot });
+        if (isCurrent() && (input.directory ?? null) === directory) {
+          cache?.set(cacheKey, answer.snapshot);
+          setListed({ directory, snapshot: answer.snapshot });
+          setErrorState(null);
+          setSettled({ set: true, directory });
+        }
         return { kind: 'removed' };
       } catch (cause) {
         return { kind: 'failed', message: messageOf(cause) };
       }
-    }, [directory, refresh]),
+    }, [cache, cacheKey, directory, refresh]),
   };
 }

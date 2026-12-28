@@ -5,7 +5,6 @@ import type { Root } from 'react-dom/client';
 
 import type {
   GithubSkillScanResult,
-  ManagedPromptView,
   ManagedSkillView,
   ProjectTrustSummary,
   SkillImportRunResult,
@@ -29,16 +28,6 @@ const skill = (overrides: Partial<ManagedSkillView>): ManagedSkillView => ({
   globalEnabled: true,
   projectOverride: null,
   disableModelInvocation: false,
-  ...overrides,
-});
-
-const prompt = (overrides: Partial<ManagedPromptView>): ManagedPromptView => ({
-  id: 'user:prompts/review.md',
-  name: 'review',
-  description: 'Review a diff',
-  path: '/home/me/.pi/agent/prompts/review.md',
-  scope: 'user',
-  readOnly: false,
   ...overrides,
 });
 
@@ -128,7 +117,6 @@ describe('SkillsPage', () => {
   const setup = async (options: {
     directory?: string | null;
     listed?: ManagedSkillView[];
-    prompts?: ManagedPromptView[];
     summary?: ProjectTrustSummary | null;
     scan?: SkillScanResult;
     githubScan?: GithubSkillScanResult;
@@ -164,10 +152,6 @@ describe('SkillsPage', () => {
       };
       if (options.sourcesError !== undefined) snapshot.sourcesError = options.sourcesError;
       return snapshot;
-    });
-    const listPrompts = spyOn(piClient, 'listPrompts').mockResolvedValue({
-      directory,
-      prompts: options.prompts ?? [prompt({})],
     });
     const projectTrustSummary = spyOn(piClient, 'projectTrustSummary').mockResolvedValue(options.summary ?? trust());
     const scan: SkillScanResult = options.scan ?? {
@@ -238,7 +222,6 @@ describe('SkillsPage', () => {
     }));
     spies.push(
       listManagedSkills,
-      listPrompts,
       projectTrustSummary,
       setSkillEnabled,
       scanSkills,
@@ -251,7 +234,6 @@ describe('SkillsPage', () => {
     return {
       piClient,
       listManagedSkills,
-      listPrompts,
       projectTrustSummary,
       setSkillEnabled,
       scanSkills,
@@ -272,14 +254,7 @@ describe('SkillsPage', () => {
     root = createRoot(container);
     const page = options.workbench === undefined
       ? <SkillsPage />
-      : (
-        <SkillsWorkbench
-          directory={options.workbench === 'alpha' ? '/repo/alpha' : '/repo/beta'}
-          tab="skills"
-          onTabChange={() => undefined}
-          showTabStrip={false}
-        />
-      );
+      : <SkillsWorkbench directory={options.workbench === 'alpha' ? '/repo/alpha' : '/repo/beta'} />;
     await act(async () => {
       root?.render(
         <ThemeSystemProvider>
@@ -298,14 +273,7 @@ describe('SkillsPage', () => {
     const { SkillsPage, SkillsWorkbench } = await import('../SkillsPage');
     const page = options.workbench === undefined
       ? <SkillsPage />
-      : (
-        <SkillsWorkbench
-          directory={options.workbench === 'alpha' ? '/repo/alpha' : '/repo/beta'}
-          tab="skills"
-          onTabChange={() => undefined}
-          showTabStrip={false}
-        />
-      );
+      : <SkillsWorkbench directory={options.workbench === 'alpha' ? '/repo/alpha' : '/repo/beta'} />;
     await act(async () => {
       root?.render(
         <ThemeSystemProvider>
@@ -559,31 +527,14 @@ describe('SkillsPage', () => {
     expect(client.projectTrustSummary).not.toHaveBeenCalled();
   });
 
-  test('switches to the prompt templates tab and opens a prompt in detail', async () => {
-    const client = await setup({ prompts: [prompt({ name: 'release', description: 'Draft release notes' })] });
-    spies.push(spyOn(client.piClient, 'readPrompt').mockResolvedValue({
-      id: 'user:prompts/review.md',
-      content: '---\ndescription: Draft release notes\n---\n\nWrite release notes.\n',
-      metadata: {
-        name: 'release',
-        description: 'Draft release notes',
-        scope: 'user',
-        path: '/home/me/.pi/agent/prompts/review.md',
-        readOnly: false,
-        mtimeMs: 1,
-      },
-    }));
+  test('does not render a prompt templates tab or prompts list section', async () => {
+    await setup();
     const container = await render();
     await settle();
 
-    await act(async () => { button(container, 'Prompt templates').click(); });
-    expect(container.textContent).toContain('release');
-    expect(container.textContent).toContain('Draft release notes');
-    expect(container.querySelector('[data-settings-item="prompts.list"]')).not.toBeNull();
-
-    await openRow(container, 'release');
-    expect(document.querySelector('[role="dialog"]')).toBeNull();
-    expect(container.querySelector<HTMLTextAreaElement>('textarea')?.value).toContain('Write release notes.');
+    expect(container.textContent).not.toContain('Prompt templates');
+    expect(container.querySelector('[data-settings-item="prompts.list"]')).toBeNull();
+    expect(container.querySelector('[data-settings-item="prompts.create"]')).toBeNull();
   });
 
   test('ignores stale skill responses after switching directories', async () => {
@@ -733,7 +684,11 @@ describe('SkillsPage', () => {
     expect(container.textContent).toContain('kept');
 
     client.listManagedSkills.mockRejectedValue(new Error('host offline'));
-    await act(async () => { button(container, 'Refresh').click(); });
+    await act(async () => {
+      const refreshButton = container.querySelector<HTMLButtonElement>('button[aria-label="Refresh"]');
+      if (!refreshButton) throw new Error('Missing Refresh button');
+      refreshButton.click();
+    });
     await settle();
     expect(container.textContent).toContain('kept');
     expect(container.textContent).toContain('host offline');
@@ -946,6 +901,25 @@ describe('SkillsPage', () => {
     await settle();
     expect(unreadable.textContent).toContain('Skill source records cannot be read');
     expect(unreadable.textContent).toContain('The skill source records are not valid JSON.');
+  });
+
+  test('shows loading instead of the empty state while initial skills load is pending', async () => {
+    const client = await setup();
+    let resolveList: ((snapshot: SkillSettingsSnapshot) => void) | undefined;
+    client.listManagedSkills.mockImplementation(() => new Promise<SkillSettingsSnapshot>((resolve) => {
+      resolveList = resolve;
+    }));
+
+    const container = await render({ workbench: 'alpha' });
+    expect(container.textContent).toContain('Loading...');
+    expect(container.textContent).not.toContain('No skills are available.');
+
+    await act(async () => {
+      resolveList?.({ directory: '/repo/alpha', skills: [], sourcesStatus: 'ok' });
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(container.textContent).toContain('No skills are available.');
   });
 
 });

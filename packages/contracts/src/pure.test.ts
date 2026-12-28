@@ -185,6 +185,10 @@ describe("wire protocol constants", () => {
     expect(isWsMethodName("session.todosRemove")).toBe(false);
     expect(isWsMethodName("session.removed")).toBe(false);
     expect(isWsMethodName("session.todosUpdate")).toBe(false);
+    expect(isWsMethodName("prompts.list")).toBe(false);
+    expect(isWsMethodName("prompts.read")).toBe(false);
+    expect(isWsMethodName("prompts.save")).toBe(false);
+    expect(isWsMethodName("prompts.remove")).toBe(false);
   });
 
   test("push channels cover the stage three surfaces", () => {

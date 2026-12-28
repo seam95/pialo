@@ -7,8 +7,8 @@ export const requireOkTunnelStatus = (response: Response): Response => {
   return response;
 };
 
-export const useSavedTunnelLoad = (load: (signal: AbortSignal) => Promise<boolean>) => {
-  const [hasLoaded, setHasLoaded] = React.useState(false);
+export const useSavedTunnelLoad = (load: (signal: AbortSignal) => Promise<boolean>, initialLoaded = false) => {
+  const [hasLoaded, setHasLoaded] = React.useState(initialLoaded);
   const [isReloading, setIsReloading] = React.useState(false);
   const [attempt, setAttempt] = React.useState(0);
 

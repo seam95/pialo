@@ -493,7 +493,6 @@ export const settingsDict = {
   "settings.projects.setup.loadFailed": "Não foi possível ler a configuração do projeto, então ela não pode ser editada agora.",
   "settings.projects.setup.retry": "Tentar de novo",
   "settings.projects.tab.actions": "Ações",
-  "settings.projects.tab.environment": "Ambiente",
   'settings.projects.tab.capability': 'Capacidades',
   "settings.projects.tab.general": "Geral",
   "settings.projects.tab.trust": "Confiança",

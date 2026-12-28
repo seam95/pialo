@@ -19,6 +19,15 @@ import {
 } from '@/lib/passkeys';
 import { SettingsSection, SettingsFieldRow } from '@/components/sections/shared/SettingsSection';
 import { getCurrentIntlLocale, useI18n } from '@/lib/i18n';
+import { useSettingsDataCache } from '@/lib/settings/settingsDataCache';
+
+const PASSKEYS_CACHE_KEY = 'general:passkeys';
+
+interface CachedPasskeysState {
+  supportsPasskeys: boolean;
+  status: PasskeyStatus;
+  passkeys: StoredPasskey[];
+}
 
 const formatTimestamp = (timestamp: number | null, neverUsedText: string) => {
   if (!timestamp || !Number.isFinite(timestamp)) {
@@ -33,8 +42,10 @@ const formatTimestamp = (timestamp: number | null, neverUsedText: string) => {
 
 export const PasskeySettings: React.FC = () => {
   const { t } = useI18n();
-  const [supportsPasskeys, setSupportsPasskeys] = React.useState(false);
-  const [isLoading, setIsLoading] = React.useState(true);
+  const cache = useSettingsDataCache();
+  const cached = cache?.get<CachedPasskeysState>(PASSKEYS_CACHE_KEY);
+  const [supportsPasskeys, setSupportsPasskeys] = React.useState(() => cached?.supportsPasskeys ?? false);
+  const [isLoading, setIsLoading] = React.useState(() => cached === undefined);
   const [isRegistering, setIsRegistering] = React.useState(false);
   const [revokingId, setRevokingId] = React.useState<string | null>(null);
   const [isResetting, setIsResetting] = React.useState(false);
@@ -43,38 +54,56 @@ export const PasskeySettings: React.FC = () => {
   const [isRenaming, setIsRenaming] = React.useState(false);
   const renameCancelledRef = React.useRef(false);
   const renameSubmittingRef = React.useRef(false);
-  const [passkeys, setPasskeys] = React.useState<StoredPasskey[]>([]);
-  const [status, setStatus] = React.useState<PasskeyStatus>(defaultPasskeyStatus);
+  const [passkeys, setPasskeys] = React.useState<StoredPasskey[]>(() => cached?.passkeys ?? []);
+  const [status, setStatus] = React.useState<PasskeyStatus>(() => cached?.status ?? defaultPasskeyStatus);
   const [errorMessage, setErrorMessage] = React.useState('');
   const supportState = React.useMemo(() => getPasskeySupportState(), []);
+  const stateRef = React.useRef<CachedPasskeysState>({
+    supportsPasskeys: cached?.supportsPasskeys ?? false,
+    status: cached?.status ?? defaultPasskeyStatus,
+    passkeys: cached?.passkeys ?? [],
+  });
+  stateRef.current = { supportsPasskeys, status, passkeys };
 
-  const loadPasskeys = React.useCallback(async () => {
-    setIsLoading(true);
+  const patchCache = React.useCallback((patch: Partial<CachedPasskeysState>) => {
+    if (!cache) return;
+    const next: CachedPasskeysState = { ...stateRef.current, ...patch };
+    stateRef.current = next;
+    cache.set(PASSKEYS_CACHE_KEY, next);
+  }, [cache]);
+
+  const loadPasskeys = React.useCallback(async (options?: { silent?: boolean }) => {
+    if (!options?.silent) setIsLoading(true);
     setErrorMessage('');
 
     try {
       const nextPasskeys = await fetchStoredPasskeys();
       setPasskeys(nextPasskeys);
+      patchCache({ passkeys: nextPasskeys });
     } catch (error) {
       const message = error instanceof Error ? error.message : t('settings.pialo.passkeys.toast.loadFailed');
       setErrorMessage(message);
     } finally {
       setIsLoading(false);
     }
-  }, [t]);
+  }, [patchCache, t]);
 
   React.useEffect(() => {
     let cancelled = false;
+    const hasCached = cache?.get<CachedPasskeysState>(PASSKEYS_CACHE_KEY) !== undefined;
 
     void (async () => {
+      let supported = false;
       try {
         if (!supportState.supported) {
           if (!cancelled) {
             setSupportsPasskeys(false);
+            patchCache({ supportsPasskeys: false });
             setIsLoading(false);
           }
           return;
         }
+        supported = true;
         if (!cancelled) {
           setSupportsPasskeys(true);
         }
@@ -86,13 +115,16 @@ export const PasskeySettings: React.FC = () => {
 
       if (!cancelled) {
         const nextStatus = await fetchPasskeyStatus();
+        if (cancelled) return;
         setStatus(nextStatus);
         if (!nextStatus.enabled) {
           setPasskeys([]);
+          patchCache({ supportsPasskeys: supported, status: nextStatus, passkeys: [] });
           setIsLoading(false);
           return;
         }
-        await loadPasskeys();
+        patchCache({ supportsPasskeys: supported, status: nextStatus });
+        await loadPasskeys({ silent: hasCached });
       }
     })();
 
@@ -100,7 +132,7 @@ export const PasskeySettings: React.FC = () => {
       cancelled = true;
       cancelPasskeyCeremony();
     };
-  }, [loadPasskeys, supportState.supported]);
+  }, [cache, loadPasskeys, patchCache, supportState.supported]);
 
   const handleRegisterPasskey = React.useCallback(async () => {
     if (!status.enabled) {
@@ -127,8 +159,10 @@ export const PasskeySettings: React.FC = () => {
 
     try {
       await registerCurrentDevicePasskey();
-      setStatus(await fetchPasskeyStatus());
-      await loadPasskeys();
+      const nextStatus = await fetchPasskeyStatus();
+      setStatus(nextStatus);
+      patchCache({ status: nextStatus });
+      await loadPasskeys({ silent: true });
       toast.success(t('settings.pialo.passkeys.toast.added'));
     } catch (error) {
       if (isPasskeyCeremonyAbort(error)) {
@@ -142,7 +176,7 @@ export const PasskeySettings: React.FC = () => {
     } finally {
       setIsRegistering(false);
     }
-  }, [isRegistering, loadPasskeys, status.enabled, supportState.reason, supportsPasskeys, t]);
+  }, [isRegistering, loadPasskeys, patchCache, status.enabled, supportState.reason, supportsPasskeys, t]);
 
   const handleRevokePasskey = React.useCallback(async (id: string) => {
     setRevokingId(id);
@@ -150,8 +184,10 @@ export const PasskeySettings: React.FC = () => {
 
     try {
       await revokeStoredPasskey(id);
-      setStatus(await fetchPasskeyStatus());
-      await loadPasskeys();
+      const nextStatus = await fetchPasskeyStatus();
+      setStatus(nextStatus);
+      patchCache({ status: nextStatus });
+      await loadPasskeys({ silent: true });
       toast.success(t('settings.pialo.passkeys.toast.removed'));
     } catch (error) {
       const message = error instanceof Error ? error.message : t('settings.pialo.passkeys.toast.removeFailed');
@@ -160,7 +196,7 @@ export const PasskeySettings: React.FC = () => {
     } finally {
       setRevokingId(null);
     }
-  }, [loadPasskeys, t]);
+  }, [loadPasskeys, patchCache, t]);
 
   const startRenamePasskey = React.useCallback((passkey: StoredPasskey) => {
     renameCancelledRef.current = false;
@@ -194,9 +230,11 @@ export const PasskeySettings: React.FC = () => {
     try {
       const updated = await renameStoredPasskey(passkey.id, renameDraft);
       if (updated) {
-        setPasskeys((current) => current.map((item) => (item.id === passkey.id ? updated : item)));
+        const nextPasskeys = stateRef.current.passkeys.map((item) => (item.id === passkey.id ? updated : item));
+        setPasskeys(nextPasskeys);
+        patchCache({ passkeys: nextPasskeys });
       } else {
-        await loadPasskeys();
+        await loadPasskeys({ silent: true });
       }
       setRenamingId((current) => (current === passkey.id ? null : current));
       toast.success(t('settings.pialo.passkeys.toast.renamed'));
@@ -208,7 +246,7 @@ export const PasskeySettings: React.FC = () => {
       renameSubmittingRef.current = false;
       setIsRenaming(false);
     }
-  }, [loadPasskeys, renameDraft, t]);
+  }, [loadPasskeys, patchCache, renameDraft, t]);
 
   const handleResetAllAuth = React.useCallback(async () => {
     setIsResetting(true);

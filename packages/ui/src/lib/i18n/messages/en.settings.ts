@@ -525,7 +525,6 @@ export const settingsDict = {
   "settings.projects.setup.loadFailed": "Couldn't read this project's setup, so it can't be edited right now.",
   "settings.projects.setup.retry": "Try again",
   "settings.projects.tab.actions": "Actions",
-  "settings.projects.tab.environment": "Environment",
   'settings.projects.tab.capability': 'Capability',
   "settings.projects.tab.general": "General",
   "settings.projects.tab.trust": "Trust",

@@ -4,11 +4,9 @@ import path from 'node:path';
 import { createAgentDefinitions, type AgentDefinitionsStore } from './agent-definitions.js';
 import type { PackagesCatalogRuntime } from './packages-catalog.js';
 import type { ProjectTrustRuntime } from './project-trust.js';
-import { promptCandidatesFrom, createPromptsStore, type PromptsStore } from './prompts-store.js';
 import { createSkillSourcesStore, type SkillSourcesStore } from './skill-sources-store.js';
 import { ALIAS_DIRS, discoverSkillCandidates } from './skills-governance.js';
 import { createSkillsStore, type SkillsStore } from './skills-store.js';
-import { loadStaticPromptTemplates } from './static-prompts.js';
 
 export interface CatalogResourcesOptions {
   agentDir: string;
@@ -20,7 +18,6 @@ export interface CatalogResourcesOptions {
 export interface CatalogResources {
   skills: SkillsStore;
   sources: SkillSourcesStore;
-  prompts: PromptsStore;
   agents: AgentDefinitionsStore;
 }
 
@@ -54,26 +51,11 @@ export function createCatalogResources(options: CatalogResourcesOptions): Catalo
     },
   });
 
-  const prompts = createPromptsStore({
-    agentDir: options.agentDir,
-    trust: options.trust,
-    candidatesFor: async (directory) => {
-      const cwd = directory ?? options.agentDir;
-      const templates = await loadStaticPromptTemplates(
-        cwd,
-        options.agentDir,
-        directory !== undefined && options.trust.isPiResourceTrusted(directory),
-        'all',
-      );
-      return promptCandidatesFrom(templates, cwd, options.agentDir);
-    },
-  });
-
   const agents = createAgentDefinitions({
     agentDir: options.agentDir,
     dataDir: options.dataDir,
     trust: options.trust,
   });
 
-  return { skills, sources, prompts, agents };
+  return { skills, sources, agents };
 }

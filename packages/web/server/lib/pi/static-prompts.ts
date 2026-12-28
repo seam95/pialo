@@ -23,7 +23,7 @@ export async function loadStaticPrompts(
   });
 }
 
-export async function loadStaticPromptTemplates(
+async function loadStaticPromptTemplates(
   cwd: string,
   agentDir: string,
   projectTrusted: boolean,

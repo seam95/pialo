@@ -127,17 +127,6 @@ test("decodes managed catalog results and catalog.changed pushes", () => {
     refresh: { completed: [managed.path], deferred: [], failed: [] },
   }
   expect(parseMethodResult(WS_METHODS.skillsSave, saveResult)).toEqual(saveResult)
-  expect(parseMethodResult(WS_METHODS.promptsList, {
-    directory: null,
-    prompts: [{
-      id: "user:prompts/review.md",
-      name: "review",
-      description: "Review",
-      path: "/agent/prompts/review.md",
-      scope: "user",
-      readOnly: false,
-    }],
-  })).toMatchObject({ prompts: [{ id: "user:prompts/review.md" }] })
 
   const push = { channel: "catalog.changed", data: { scope: "project", directory: "/project" } }
   expect(parseServerFrame(JSON.stringify(push))).toEqual({ kind: "push", push })

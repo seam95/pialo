@@ -41,7 +41,7 @@ import type {
   WsResult,
 } from "@pialo/contracts"
 import { WS_CHANNELS, WS_METHODS } from "@pialo/contracts"
-import { catalogRefreshSchema, githubSkillScanSchema, mcpImportRunSchema, mcpScanSchema, mcpTestServerSchema, packagesUpdateCheckResultSchema, promptDocumentSchema, promptSettingsSnapshotSchema, skillDocumentSchema, skillImportRunSchema, skillScanSchema, skillSettingsSnapshotSchema, skillSettingsWithRefreshSchema, skillUpdateFromSourceSchema, skillUpdatesCheckSchema, wirePackagesSchema, wireSkillSchema } from "./ws-schemas-import"
+import { catalogRefreshSchema, githubSkillScanSchema, mcpImportRunSchema, mcpScanSchema, mcpTestServerSchema, packagesUpdateCheckResultSchema, skillDocumentSchema, skillImportRunSchema, skillScanSchema, skillSettingsSnapshotSchema, skillSettingsWithRefreshSchema, skillUpdateFromSourceSchema, skillUpdatesCheckSchema, wirePackagesSchema, wireSkillSchema } from "./ws-schemas-import"
 import { sessionTodosChangedPushSchema, sessionTodosSnapshotSchema } from "./ws-schemas-session-todos"
 import { planApproveResultSchema, sessionPlanStateSchema } from "./ws-schemas-plan"
 import { visualizationStateRecordSchema } from "./ws-schemas-visualize"
@@ -879,18 +879,6 @@ export const METHOD_RESULT_SCHEMAS = {
   [WS_METHODS.skillsRemove]: z.object({
     removed: z.literal(true),
     snapshot: skillSettingsSnapshotSchema,
-    refresh: catalogRefreshSchema,
-  }),
-  [WS_METHODS.promptsList]: promptSettingsSnapshotSchema,
-  [WS_METHODS.promptsRead]: promptDocumentSchema,
-  [WS_METHODS.promptsSave]: z.object({
-    document: promptDocumentSchema,
-    snapshot: promptSettingsSnapshotSchema,
-    refresh: catalogRefreshSchema,
-  }),
-  [WS_METHODS.promptsRemove]: z.object({
-    removed: z.literal(true),
-    snapshot: promptSettingsSnapshotSchema,
     refresh: catalogRefreshSchema,
   }),
   [WS_METHODS.agentsList]: agentDefinitionsSnapshotSchema,

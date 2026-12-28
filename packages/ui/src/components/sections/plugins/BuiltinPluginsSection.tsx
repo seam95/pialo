@@ -39,40 +39,34 @@ export const BuiltinPluginsSection: React.FC<BuiltinPluginsSectionProps> = ({
           return (
             <div
               key={plugin.id}
-              role="button"
-              tabIndex={0}
               data-settings-item={settingsItem}
-              className="tr-tile tr-tile-hover group flex cursor-pointer items-center gap-3 rounded-lg px-3.5 py-2.5"
-              onClick={() => onSelect(plugin)}
-              onKeyDown={(event) => {
-                if (event.key !== 'Enter' && event.key !== ' ') return;
-                event.preventDefault();
-                onSelect(plugin);
-              }}
+              className="tr-tile tr-tile-hover group flex items-center gap-3 rounded-lg px-3.5 py-2.5"
             >
-              <span className="tr-tile-inset flex size-8 shrink-0 items-center justify-center rounded-md">
-                <Icon name={plugin.icon} className="size-4 text-muted-foreground" />
-              </span>
-              <div className="min-w-0 flex-1">
-                <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                  <span className="truncate typography-ui-label font-medium text-foreground">{text.title}</span>
-                  <SettingsCardChip>{text.originLabel}</SettingsCardChip>
-                  <SettingsNewBadge items={[settingsItem]} />
-                  {control.pill}
-                </div>
-                <p className="mt-0.5 typography-micro truncate text-muted-foreground">{text.description}</p>
-              </div>
-              <span className="flex shrink-0 items-center gap-0.5 typography-micro tabular-nums text-muted-foreground group-hover:text-foreground">
-                {plugin.tools.length > 0
-                  ? t('settings.plugins.workbench.extensionTools', { count: plugin.tools.length })
-                  : null}
-                <Icon name="arrow-right-s" className="size-3.5" />
-              </span>
-              <div
-                className="shrink-0"
-                onClick={(event) => event.stopPropagation()}
-                onKeyDown={(event) => event.stopPropagation()}
+              <button
+                type="button"
+                className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-md text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--interactive-focus-ring)]"
+                onClick={() => onSelect(plugin)}
               >
+                <span className="tr-tile-inset flex size-8 shrink-0 items-center justify-center rounded-md">
+                  <Icon name={plugin.icon} className="size-4 text-muted-foreground" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+                    <span className="truncate typography-ui-label font-medium text-foreground">{text.title}</span>
+                    <SettingsCardChip>{text.originLabel}</SettingsCardChip>
+                    <SettingsNewBadge items={[settingsItem]} />
+                    {control.pill}
+                  </span>
+                  <span className="mt-0.5 block truncate typography-micro text-muted-foreground">{text.description}</span>
+                </span>
+                <span className="flex shrink-0 items-center gap-0.5 typography-micro tabular-nums text-muted-foreground group-hover:text-foreground">
+                  {plugin.tools.length > 0
+                    ? t('settings.plugins.workbench.extensionTools', { count: plugin.tools.length })
+                    : null}
+                  <Icon name="arrow-right-s" className="size-3.5" />
+                </span>
+              </button>
+              <div className="shrink-0">
                 <Switch
                   size="sm"
                   checked={control.checked}

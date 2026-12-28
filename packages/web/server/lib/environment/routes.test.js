@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import express from 'express';
 import request from 'supertest';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { registerEnvironmentRoutes } from './routes.js';
 import { createEnvironmentStore } from './store.js';
@@ -11,24 +11,14 @@ import { createEnvironmentStore } from './store.js';
 describe('environment routes', () => {
   let root;
   let store;
-  let runtime;
   let app;
 
   beforeEach(() => {
     root = fs.mkdtempSync(path.join(os.tmpdir(), 'tr-environment-routes-'));
     store = createEnvironmentStore({ filePath: path.join(root, 'environment.json') });
-    runtime = {
-      projectStatus: vi.fn(() => null),
-      invalidateProject: vi.fn(),
-      reloadProject: vi.fn(async () => ({ state: 'applied', count: 3, at: 1 })),
-    };
     app = express();
     app.use(express.json());
-    registerEnvironmentRoutes(app, {
-      store,
-      runtime,
-      listProjects: async () => [{ id: 'path_project', path: '/repo' }],
-    });
+    registerEnvironmentRoutes(app, { store });
   });
 
   afterEach(() => {
@@ -54,34 +44,5 @@ describe('environment routes', () => {
     fs.writeFileSync(path.join(root, 'environment.json'), 'broken');
     const response = await request(app).get('/api/environment');
     expect(response.status).toBe(500);
-  });
-
-  it('saves a project environment and forgets what the runtime kept for it', async () => {
-    const response = await request(app)
-      .put('/api/environment/projects/path_project')
-      .send({ variables: { DATABASE_URL: 'postgres://user:pw@db' }, command: 'direnv export json' });
-    expect(response.status).toBe(200);
-    expect(response.body).toEqual({ names: ['DATABASE_URL'], command: 'direnv export json', status: null });
-    expect(response.text).not.toContain('postgres://');
-    expect(runtime.invalidateProject).toHaveBeenCalledWith('path_project');
-  });
-
-  it('refuses a project id that is not one', async () => {
-    const response = await request(app).put('/api/environment/projects/__proto__').send({ command: 'x' });
-    expect(response.status).toBe(400);
-  });
-
-  it('runs the command in the project on reload', async () => {
-    await store.updateProject('path_project', { command: 'direnv export json' });
-    runtime.projectStatus.mockReturnValue({ state: 'applied', count: 3, at: 1 });
-    const response = await request(app).post('/api/environment/projects/path_project/reload');
-    expect(response.status).toBe(200);
-    expect(runtime.reloadProject).toHaveBeenCalledWith('path_project', '/repo');
-    expect(response.body.status).toEqual({ state: 'applied', count: 3, at: 1 });
-  });
-
-  it('answers 404 when reloading a project that is not configured', async () => {
-    const response = await request(app).post('/api/environment/projects/path_other/reload');
-    expect(response.status).toBe(404);
   });
 });

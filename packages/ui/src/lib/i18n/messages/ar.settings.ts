@@ -525,7 +525,6 @@ export const settingsDict = {
   "settings.projects.setup.loadFailed": "تعذرت قراءة إعداد هذا المشروع، لذا لا يمكن تعديله الآن.",
   "settings.projects.setup.retry": "إعادة المحاولة",
   "settings.projects.tab.actions": "الإجراءات",
-  "settings.projects.tab.environment": "البيئة",
   'settings.projects.tab.capability': 'الإمكانات',
   "settings.projects.tab.general": "عام",
   "settings.projects.tab.trust": "الثقة",

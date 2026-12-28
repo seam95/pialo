@@ -2,7 +2,6 @@ import React from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
-import { toast } from '@/components/ui';
 import { SettingsFieldRow, SettingsSection } from '@/components/sections/shared/SettingsSection';
 import { useProjectTrust } from '@/hooks/useProjectTrust';
 import { useI18n } from '@/lib/i18n';
@@ -26,6 +25,7 @@ export const ProjectTrustSection: React.FC<ProjectTrustSectionProps> = ({
   const { load, reload } = setupState;
   const setup = load.state === 'ready' ? load.setup : null;
   const [teamBusy, setTeamBusy] = React.useState(false);
+  const [teamError, setTeamError] = React.useState<string | null>(null);
 
   const summary = trust.summary;
   const pendingPiResources = summary?.pendingPiResources ?? [];
@@ -36,6 +36,7 @@ export const ProjectTrustSection: React.FC<ProjectTrustSectionProps> = ({
   const reviewTeamTrust = async () => {
     if (!setup) return;
     setTeamBusy(true);
+    setTeamError(null);
     try {
       await ensureSharedSetupTrusted(projectRef, setup);
       await reload();
@@ -46,9 +47,10 @@ export const ProjectTrustSection: React.FC<ProjectTrustSectionProps> = ({
 
   const revokeTeamTrust = async () => {
     setTeamBusy(true);
+    setTeamError(null);
     try {
       if (!(await resetSharedSetupTrust(projectRef))) {
-        toast.error(t('settings.projects.shared.toast.shareFailed'));
+        setTeamError(t('settings.projects.shared.toast.shareFailed'));
       }
       await reload();
     } finally {
@@ -161,7 +163,6 @@ export const ProjectTrustSection: React.FC<ProjectTrustSectionProps> = ({
                 type="button"
                 size="xs"
                 variant="ghost"
-                className="!font-normal"
                 disabled={teamBusy}
                 onClick={() => void revokeTeamTrust()}
               >
@@ -182,7 +183,9 @@ export const ProjectTrustSection: React.FC<ProjectTrustSectionProps> = ({
         ) : null}
       </div>
 
-      {trust.error ? <p role="alert" className="typography-meta text-[var(--status-error)]">{trust.error}</p> : null}
+      {trust.error || teamError ? (
+        <p role="alert" className="typography-meta text-[var(--status-error)]">{trust.error ?? teamError}</p>
+      ) : null}
     </SettingsSection>
   );
 };

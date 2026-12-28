@@ -5,13 +5,21 @@ import { parseModelIdentifier } from '@/lib/modelIdentifier';
 import type { ProjectRef } from '@/lib/pialoConfig';
 import { useI18n } from '@/lib/i18n';
 import { ModelThinkingPicker } from '@/components/model-picker/ModelThinkingPicker';
+import { ProjectActionsSection } from './ProjectActionsSection';
+import { ProjectPlanModeField } from './ProjectPlanModeSection';
+import { ProjectSetupUnavailable } from './ProjectSettingsBits';
+import { ProjectTrustSection } from './ProjectTrustSection';
+import { ProjectWorktreesSection } from './ProjectWorktreesSection';
 import type { useProjectIdentityForm } from './useProjectIdentityForm';
 import type { ProjectSetupState } from './useProjectSetup';
-import { ProjectTrustSection } from './ProjectTrustSection';
 
 type ProjectIdentityFormState = ReturnType<typeof useProjectIdentityForm>;
 
-const ChatDefaultsSection: React.FC<{ form: ProjectIdentityFormState }> = ({ form }) => {
+const ChatDefaultsSection: React.FC<{
+  form: ProjectIdentityFormState;
+  projectRef: ProjectRef;
+  setupState: ProjectSetupState;
+}> = ({ form, projectRef, setupState }) => {
   const { t } = useI18n();
   const directoryProviders = useConfigStore((state) => selectProvidersForDirectory(state, form.project?.path));
   const globalProviders = useConfigStore((state) => state.providers);
@@ -75,6 +83,7 @@ const ChatDefaultsSection: React.FC<{ form: ProjectIdentityFormState }> = ({ for
           triggerClassName={SETTINGS_SELECT_ROW_TRIGGER_CLASS}
         />
       </SettingsFieldRow>
+      <ProjectPlanModeField projectRef={projectRef} setupState={setupState} />
     </SettingsSection>
   );
 };
@@ -83,9 +92,30 @@ export const ProjectGeneralTab: React.FC<{
   form: ProjectIdentityFormState;
   projectRef: ProjectRef;
   setupState: ProjectSetupState;
-}> = ({ form, projectRef, setupState }) => (
-  <>
-    <ChatDefaultsSection form={form} />
-    <ProjectTrustSection directory={form.project?.path ?? null} projectRef={projectRef} setupState={setupState} />
-  </>
-);
+  onOpenWorktrees?: () => void;
+}> = ({ form, projectRef, setupState, onOpenWorktrees }) => {
+  const { t } = useI18n();
+  const setup = setupState.load.state === 'ready' ? setupState.load.setup : null;
+
+  return (
+    <>
+      <ChatDefaultsSection form={form} projectRef={projectRef} setupState={setupState} />
+      {setup ? (
+        <>
+          {setup.shared.status === 'invalid' ? (
+            <p role="alert" className="pt-6 typography-meta text-[var(--status-warning)]">
+              {t('settings.projects.shared.invalid', { path: setup.shared.path, reason: setup.shared.reason ?? '' })}
+            </p>
+          ) : null}
+          <ProjectActionsSection setup={setup} setupState={setupState} />
+          <ProjectWorktreesSection projectRef={projectRef} setup={setup} setupState={setupState} onOpenWorktrees={onOpenWorktrees} />
+        </>
+      ) : (
+        <div className="pt-10">
+          <ProjectSetupUnavailable setupState={setupState} />
+        </div>
+      )}
+      <ProjectTrustSection directory={form.project?.path ?? null} projectRef={projectRef} setupState={setupState} />
+    </>
+  );
+};

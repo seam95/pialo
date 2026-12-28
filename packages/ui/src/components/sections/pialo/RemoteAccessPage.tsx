@@ -10,6 +10,7 @@ import { DesktopNetworkSettings } from './DesktopNetworkSettings';
 import { TunnelSettings } from './TunnelSettings';
 import { isKnownRemoteAccessSettingsTab, settingsTabAnchors, type RemoteAccessSettingsTab } from '@/lib/settings/pageTabs';
 import { useSettingsTabsStore } from '@/stores/settingsTabsStore';
+import { SettingsDataCacheProvider } from '@/lib/settings/SettingsDataCacheProvider';
 
 const TAB_LABEL_KEYS = {
   instances: 'settings.layout.remoteAccess.tab.instances',
@@ -37,35 +38,37 @@ export const RemoteAccessPage: React.FC = () => {
   );
 
   return (
-    <SettingsPageLayout
-      title={t('settings.page.remoteAccess.title')}
-      namedBySidebar
-      showSaveStatus
-      className="pialo-page-body"
-    >
-      <div className="mb-6">
-        <SortableTabsStrip
-          items={tabs}
-          activeId={storedTab}
-          onSelect={(id) => {
-            if (isKnownRemoteAccessSettingsTab(id)) setTab(id);
-          }}
-          layoutMode="scrollable"
-          variant="active-pill"
-          intrinsicWidth
-          pillSize="form"
-          className="h-8 w-fit max-w-[32rem]"
-        />
-      </div>
+    <SettingsDataCacheProvider inherit>
+      <SettingsPageLayout
+        title={t('settings.page.remoteAccess.title')}
+        namedBySidebar
+        showSaveStatus
+        className="pialo-page-body"
+      >
+        <div className="mb-6">
+          <SortableTabsStrip
+            items={tabs}
+            activeId={storedTab}
+            onSelect={(id) => {
+              if (isKnownRemoteAccessSettingsTab(id)) setTab(id);
+            }}
+            layoutMode="scrollable"
+            variant="active-pill"
+            intrinsicWidth
+            pillSize="form"
+            className="h-8 w-fit max-w-[32rem]"
+          />
+        </div>
 
-      {storedTab === 'instances' ? <RemoteInstancesPage /> : null}
+        {storedTab === 'instances' ? <RemoteInstancesPage /> : null}
 
-      {storedTab === 'tunnel' ? (
-        <>
-          {isLocalDesktop && <DesktopNetworkSettings />}
-          <TunnelSettings />
-        </>
-      ) : null}
-    </SettingsPageLayout>
+        {storedTab === 'tunnel' ? (
+          <>
+            {isLocalDesktop && <DesktopNetworkSettings />}
+            <TunnelSettings />
+          </>
+        ) : null}
+      </SettingsPageLayout>
+    </SettingsDataCacheProvider>
   );
 };

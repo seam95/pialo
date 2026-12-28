@@ -15,8 +15,9 @@ import {
 import { checkIsGitRepository } from '@/lib/gitApi';
 import { saveWorktreeSetupWaitEnabled, updateProjectSetup, type ProjectRef, type ProjectSetup } from '@/lib/pialoConfig';
 import { useI18n } from '@/lib/i18n';
+import { useSettingsDataCache } from '@/lib/settings/settingsDataCache';
 import { cn } from '@/lib/utils';
-import { ProjectTeamChip, ProjectSetupUnavailable } from './ProjectSettingsBits';
+import { ProjectTeamChip } from './ProjectSettingsBits';
 import {
   addSetupCommand,
   canWriteShared,
@@ -55,7 +56,7 @@ const CommandInput: React.FC<{
           event.currentTarget.blur();
         }
       }}
-      className="min-w-0 flex-1 font-mono text-xs"
+      className="min-w-0 flex-1 font-mono typography-meta"
     />
   );
 };
@@ -77,17 +78,12 @@ const SetupCommands: React.FC<{ projectRef: ProjectRef; setup: ProjectSetup; set
 
   return (
     <div className="space-y-4">
-      {setup.shared.status === 'invalid' ? (
-        <p className="typography-meta text-[var(--status-warning)]">
-          {t('settings.projects.shared.invalid', { path: setup.shared.path, reason: setup.shared.reason ?? '' })}
-        </p>
-      ) : null}
       {entries.length > 0 ? (
         <ol className="max-w-[40rem] space-y-1.5">
           {entries.map((entry, position) => {
             const editable = entry.source === 'personal' || shareable;
             return (
-              <li key={`${entry.source}:${entry.index}:${entry.command}`} className={cn('flex items-center gap-2', entry.skipped && 'opacity-60')}>
+              <li key={`${entry.source}:${entry.index}:${entry.command}`} className="flex items-center gap-2">
                 <span className="w-4 shrink-0 text-end typography-meta tabular-nums text-muted-foreground">{position + 1}</span>
                 <CommandInput
                   value={entry.command}
@@ -137,8 +133,8 @@ const SetupCommands: React.FC<{ projectRef: ProjectRef; setup: ProjectSetup; set
           />
         </div>
       ) : (
-        <Button type="button" variant="ghost" size="xs" className="!font-normal" onClick={() => setAdding(true)}>
-          <Icon name="add" className="h-3.5 w-3.5" />
+        <Button type="button" variant="ghost" size="sm" onClick={() => setAdding(true)}>
+          <Icon name="add" className="size-3.5" />
           {t('settings.pialo.worktrees.setup.addCommand')}
         </Button>
       )}
@@ -175,7 +171,7 @@ const CreateCommandDisclosure: React.FC<{ projectRef: ProjectRef; setup: Project
   }, [value]);
 
   return (
-    <div data-settings-item="projects.worktree.create" className="max-w-[40rem] pt-6">
+    <div data-settings-item="projects.worktree.create" className="max-w-[40rem] pt-2">
       <div className="flex items-center gap-1.5">
         <button
           type="button"
@@ -217,35 +213,69 @@ const CreateCommandDisclosure: React.FC<{ projectRef: ProjectRef; setup: Project
 
 export const ProjectWorktreesSection: React.FC<{
   projectRef: ProjectRef;
+  setup: ProjectSetup;
   setupState: ProjectSetupState;
   onOpenWorktrees?: () => void;
-}> = ({ projectRef, setupState, onOpenWorktrees }) => {
+}> = ({ projectRef, setup, setupState, onOpenWorktrees }) => {
   const { t } = useI18n();
-  const [isGitRepo, setIsGitRepo] = React.useState<boolean | null>(null);
+  const cache = useSettingsDataCache();
+  const localRepoCacheRef = React.useRef<Map<string, boolean>>(new Map());
+  const cacheKey = `project-git-repo:${projectRef.path}`;
+  const readCached = () => (cache ? cache.get<boolean>(cacheKey) : localRepoCacheRef.current.get(projectRef.path));
+  const [repoState, setRepoState] = React.useState<{ path: string; value: boolean | null }>(() => ({
+    path: projectRef.path,
+    value: readCached() ?? null,
+  }));
 
   React.useEffect(() => {
     let cancelled = false;
-    setIsGitRepo(null);
-    checkIsGitRepository(projectRef.path)
+    const targetPath = projectRef.path;
+    const targetKey = `project-git-repo:${targetPath}`;
+    const cached = cache ? cache.get<boolean>(targetKey) : localRepoCacheRef.current.get(targetPath);
+    setRepoState((prev) => (
+      prev.path === targetPath && prev.value === (cached ?? null)
+        ? prev
+        : { path: targetPath, value: cached ?? null }
+    ));
+    checkIsGitRepository(targetPath)
       .then((result) => {
-        if (!cancelled) setIsGitRepo(result);
+        if (cache) cache.set(targetKey, result);
+        else localRepoCacheRef.current.set(targetPath, result);
+        if (cancelled) return;
+        setRepoState((prev) => (
+          prev.path === targetPath && prev.value === result
+            ? prev
+            : { path: targetPath, value: result }
+        ));
       })
       .catch(() => undefined);
     return () => {
       cancelled = true;
     };
-  }, [projectRef.path]);
+  }, [cache, projectRef.path]);
 
-  if (isGitRepo === false) {
+  const isGitRepo = repoState.path === projectRef.path ? repoState.value : (readCached() ?? null);
+
+  if (isGitRepo !== true) {
     return null;
   }
 
   return (
-    <>
-      <SettingsSection
-        title={t('settings.pialo.worktrees.setup.title')}
-        settingsItem="projects.worktree"
-        titleAccessory={(
+    <SettingsSection
+      title={t('settings.projects.tab.worktrees')}
+      settingsItem="projects.worktree"
+      headerAction={onOpenWorktrees ? (
+        <Button type="button" variant="outline" size="sm" onClick={onOpenWorktrees}>
+          {t('sessions.sidebar.project.actions.manageWorktrees')}
+          <Icon name="arrow-right-s" className="size-3.5" />
+        </Button>
+      ) : undefined}
+    >
+      <div className="space-y-3">
+        <div className="flex items-center gap-1.5">
+          <h3 className="typography-ui-label font-medium text-foreground">
+            {t('settings.pialo.worktrees.setup.title')}
+          </h3>
           <SettingsInfoHint>
             {t('settings.pialo.worktrees.setup.tooltipPrefix')}
             {' '}
@@ -253,22 +283,10 @@ export const ProjectWorktreesSection: React.FC<{
             {' '}
             {t('settings.pialo.worktrees.setup.tooltipSuffix')}
           </SettingsInfoHint>
-        )}
-        headerAction={onOpenWorktrees ? (
-          <Button type="button" variant="outline" size="sm" onClick={onOpenWorktrees}>
-            {t('sessions.sidebar.project.actions.manageWorktrees')}
-            <Icon name="arrow-right-s" className="h-4 w-4" />
-          </Button>
-        ) : undefined}
-      >
-        {setupState.load.state === 'ready'
-          ? <SetupCommands projectRef={projectRef} setup={setupState.load.setup} setupState={setupState} />
-          : <ProjectSetupUnavailable setupState={setupState} />}
-      </SettingsSection>
-
-      {setupState.load.state === 'ready' ? (
-        <CreateCommandDisclosure key={projectRef.id} projectRef={projectRef} setup={setupState.load.setup} setupState={setupState} />
-      ) : null}
-    </>
+        </div>
+        <SetupCommands projectRef={projectRef} setup={setup} setupState={setupState} />
+      </div>
+      <CreateCommandDisclosure key={projectRef.id} projectRef={projectRef} setup={setup} setupState={setupState} />
+    </SettingsSection>
   );
 };

@@ -2,104 +2,54 @@
 
 ## Purpose
 
-Environment variables the user gives Pialo for the processes it starts:
+Global environment variables the user gives Pialo for the processes it starts:
 Git, the terminal (and the project actions it runs), worktree setup commands
-and `/api/fs/exec`. There are two layers:
-
-- **user**: typed in Settings → General, for everything above;
-- **project**: typed in Settings → Projects, plus an optional environment
-  command (`direnv export json`, `devenv print-dev-env --json`, a script of
-  `export` lines) whose output adds variables. Only for Git, the terminal,
-  project actions, setup commands and exec in that project and its worktrees.
+and `/api/fs/exec`. Variables are typed in Settings → General.
 
 ## Modules
 
 - `variables.ts`: pure helpers. The name rule (`isVariableName`) refuses
   `__proto__`, which fits the pattern but replaces an object's prototype when
-  assigned as a key, and which no tool reads. Reading command output
-  (`parseEnvironmentOutput`) recognizes devenv/nix JSON, flat JSON from
-  direnv, `NAME=value` lines, and `env -0`. Only entries typed `exported` in
-  nix output become variables; the builder's `var`, `array` and hook entries
-  are its own shell state (IFS, PS4), not a child's environment. direnv's
-  `null` for an unset name is skipped because an overlay has nothing to
-  remove. The Nix build sandbox's own values are dropped: `HOME` when it is
-  `/homeless-shelter`, and the temp variables when they point at
-  `NIX_BUILD_TOP`. devenv's shell hook repairs them in a shell and a plain
-  spawn has no hook, so a user's own HOME or temp value is left alone.
-  `$NAME` and `${NAME}` expand against earlier lines and then the base
-  environment; an unknown reference stays literal so a value is never
-  emptied by accident, and only `\$` is unescaped so a Windows path such as
-  `C:\Tools` survives. Output with no recognized variable answers null, so
-  Settings can say the output was not understood instead of applying
-  nothing. `overlayEnvironment` puts PATH-like values in front of the
-  inherited list (duplicates dropped) and replaces everything else. It
-  reuses the inherited spelling of a list variable (`Path` on Windows), so
-  the child never gets both `PATH` and `Path`.
+  assigned as a key, and which no tool reads. `overlayEnvironment` puts
+  PATH-like values in front of the inherited list (duplicates dropped) and
+  replaces everything else. It reuses the inherited spelling of a list
+  variable (`Path` on Windows), so the child never gets both `PATH` and `Path`.
 - `store.ts`: `<dataDir>/environment.json`, mode 0600, written atomically and
   by one writer at a time in this process. A write goes to a temporary file
   and is renamed, which keeps that file's mode, so a wider file left by an
-  older version becomes 0600. Project ids are path-derived
-  (`path_<base64url>`, `path_sha256_<hex>`); the id pattern also keeps
-  `__proto__` out of the projects record. The parsed document stays in
-  memory because Git reads it on every command, polling included. This
-  module is the file's only writer, and a failed read is not kept and is
-  retried on the next call. A file that exists but cannot be read or parsed
-  throws `EnvironmentStoreError`; it never reads as empty, because a write
-  on top would erase every stored value. Patches: a string sets, `null`
-  removes, an absent name stays.
-- `runtime.ts`: `createEnvironmentRuntime` decides what each spawn gets.
-  `forDirectory(dir)` finds the project (a configured project containing the
-  directory, or for a linked worktree the project at the same place in the
-  primary checkout, read from the `.git` file because Git itself asks this
-  runtime for its environment) and layers user variables, command output,
-  then project variables. The lookup runs only when the store holds a
-  project entry, so the Git polling of a user who configured nothing pays
-  nothing. `applyToDirectory(dir, env)` is the overlay consumers call.
-- `routes.ts`: `/api/environment` (user) and `/api/environment/projects/:id`
-  (+ `/reload`). On the JSON-body allowlist in `server-frame/core-routes.js`.
+  older version becomes 0600. The parsed document stays in memory because Git
+  reads it on every command, polling included. This module is the file's only
+  writer, and a failed read is not kept and is retried on the next call. A file
+  that exists but cannot be read or parsed throws `EnvironmentStoreError`; it
+  never reads as empty, because a write on top would erase every stored value.
+  Patches: a string sets, `null` removes, an absent name stays. Legacy
+  `projects` entries left in an older `environment.json` are ignored when
+  reading and dropped on the next write.
+- `runtime.ts`: `createEnvironmentRuntime` resolves the user variables for
+  each spawn. `applyToDirectory(dir, env)` is the overlay consumers call.
+- `routes.ts`: `GET` and `PUT /api/environment`. On the JSON-body allowlist in
+  `server-frame/common-request-middleware.ts`.
 
 ## Who receives what
 
 | Process | Variables | Wired in |
 |---|---|---|
-| Git commands in `git/service.js`, hooks included (push, pull and fetch run through `git/network-operations.js` with its own scrubbed environment and get none) | user, command output, project; minus the names simple-git refuses and the repository-location names | `git/service.js` `configureGitEnvironment` / `buildGitEnv(directory)` |
-| Terminal, project actions | user, command output, project | `terminal/runtime.js` `environmentRuntime` |
-| Worktree setup commands | same as Git | `git/service.js` `runWorktreeStartCommand` |
-| `/api/fs/exec` | user, command output, project | `fs/routes.js` `environmentRuntime` |
+| Git commands in `git/service.ts`, hooks included (push, pull and fetch run through `git/network-operations.ts` with its own scrubbed environment and get none) | user; minus the names simple-git refuses and the repository-location names | `git/service.ts` `configureGitEnvironment` / `buildGitEnv(directory)` |
+| Terminal, project actions | user | `terminal/runtime.ts` `environmentRuntime` |
+| Worktree setup commands | same as Git | `git/service.ts` `runWorktreeStartCommand` |
+| `/api/fs/exec` | user | `fs/routes.ts` `environmentRuntime` |
 
 Pi runs inside the server and reads its own `pi-environment.json` through
-`../pi/host-env.js`; variables from this module never reach the agent process.
+`../pi/host-env.ts`; variables from this module never reach the agent process.
 Pialo's own keys (PATH entries and the host environment) are applied after
 the user's variables and win.
 
 ## Invariants
 
-- **Values never leave the server.** Routes answer names and the command,
-  never a value. Nothing logs a value, the command's stdout or its stderr; a
-  failed run logs the project id and the reason only.
-- **A spawn always goes ahead.** `forDirectory` never throws: a broken store,
-  a failing command or a failed lookup applies what could be resolved and
-  warns once per distinct message.
-- **Failure is reported, not hidden.** A run that exits non-zero, times out
-  (15 s), prints too much (4 MB) or prints nothing readable applies nothing
-  from the command and is recorded for `projectStatus`, which Settings shows.
-- **Only user actions run the command.** Work the user started (`refresh`):
-  Git routes wrapped in `runAsUserAction` (commit, checkout, branch create,
-  merge, rebase, cherry-pick, revert, worktree create, integrate), the
-  terminal and project actions, exec other than cacheable Git reads, and
-  Reload in Settings. Reads the UI repeats on its own (Git status polling) use
-  the kept result and never start a run, so an idle project costs nothing.
-  The first user action in a checkout waits for the run; a result older than
-  five minutes is used by the next user action while a fresh run happens in
-  the background. Editing the project's settings drops what was kept, and a
-  run that started before the edit is not kept.
-- `refresh-scope.ts`: the AsyncLocalStorage flag behind `runAsUserAction` /
-  `isUserAction`, so the Git service needs no extra argument between route
-  and spawn.
-- **The command is personal.** It is read only from `environment.json`, never
-  from the repository's shared `.pialo/project.json`, so a cloned
-  repository cannot make the server run anything. Who can set it: anyone
-  signed in to the UI, the same people who can open a terminal.
+- **Values never leave the server.** Routes answer names, never a value.
+  Nothing logs a value.
+- **A spawn always goes ahead.** `forDirectory` never throws for a broken
+  store: it returns `null` and warns once per distinct message.
 - **Git keeps its protections.** Names simple-git refuses in an environment
   (EDITOR, PAGER, GIT_SSH_COMMAND, GIT_ASKPASS, GIT_CONFIG_*, ...) are left
   out of the Git overlay, or every Git command would fail. So are the
@@ -113,9 +63,9 @@ the user's variables and win.
 
 | Runtime | Behavior |
 |---|---|
-| Web, hosted mobile, Capacitor | The server route; Settings sections render. |
+| Web, hosted mobile, Capacitor | The server route; the General Settings section renders. |
 | Electron | Same server, in process. |
-| VS Code | No Pialo server: both Settings sections are hidden and nothing is applied to the processes the extension host starts. |
+| VS Code | No Pialo server: the Settings section is hidden and nothing is applied to the processes the extension host starts. |
 
 ## Decisions
 
@@ -124,20 +74,18 @@ the user's variables and win.
 Store failures read `message` from the thrown value, including inherited
 properties and non-Error objects. The runtime's guard permits property access on
 every non-nullish value without promising a message type. Null and undefined
-still throw a TypeError. The broader project-lookup catch keeps its original
-Error check.
+still throw a TypeError.
 
 ### Why the routes use a local HTTP contract
 
 This workspace has no Express declarations. The routes describe only the HTTP
 operations they use, following the other converted route modules. Request bodies
-remain `unknown` until the store's exported patch parsers validate them. Store
+remain `unknown` until the store's exported patch parser validates them. Store
 updates also validate their input because JavaScript callers use them directly.
 
-### Why command output keeps its coercion and own-key checks
+### Why `storeSchema` is not strict
 
-JSON parsing establishes only JSON value types. The string guard keeps the original
-`String(value) === value` test, including failures during coercion. Object and
-array checks select flat or exported Nix variables. Own-key checks keep inherited
-object members out of project lookups and variable expansion, including names
-such as `constructor`.
+Per-project environment variables and commands were removed, but older
+`environment.json` files may still contain a `projects` key. Leaving the top
+level non-strict lets existing user variables load without error and clears the
+legacy key on the next write.

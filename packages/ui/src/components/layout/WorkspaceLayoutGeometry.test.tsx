@@ -36,8 +36,8 @@ function installHappyDom() {
   Object.defineProperty(globalThis, 'PointerEvent', { configurable: true, writable: true, value: dom.PointerEvent ?? dom.MouseEvent });
   Object.defineProperty(globalThis, 'Node', { configurable: true, writable: true, value: dom.Node });
   Object.defineProperty(globalThis, 'getComputedStyle', { configurable: true, writable: true, value: dom.getComputedStyle.bind(dom) });
-  Object.defineProperty(globalThis, 'requestAnimationFrame', { configurable: true, writable: true, value: (cb: FrameRequestCallback) => setTimeout(() => cb(Date.now()), 0) });
-  Object.defineProperty(globalThis, 'cancelAnimationFrame', { configurable: true, writable: true, value: (id: ReturnType<typeof setTimeout>) => clearTimeout(id) });
+  Object.defineProperty(globalThis, 'requestAnimationFrame', { configurable: true, writable: true, value: dom.requestAnimationFrame.bind(dom) });
+  Object.defineProperty(globalThis, 'cancelAnimationFrame', { configurable: true, writable: true, value: dom.cancelAnimationFrame.bind(dom) });
   Object.defineProperty(globalThis, 'IS_REACT_ACT_ENVIRONMENT', { configurable: true, writable: true, value: true });
   return {
     dom,

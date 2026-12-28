@@ -1,12 +1,8 @@
 import React from 'react';
 import type {
   CatalogChangedPush,
-  ManagedPromptView,
   ManagedSkillView,
   ProjectTrustSummary,
-  PromptDocument,
-  PromptRemoveInput,
-  PromptSaveInput,
   SkillDocument,
   SkillRemoveInput,
   SkillSaveInput,
@@ -18,14 +14,16 @@ import type {
 
 import { piClient } from '@/lib/pi/client';
 import { normalizePath } from '@/lib/pathNormalization';
+import { captureRuntimeInstance, subscribeRuntimeEndpointChanged } from '@/lib/runtime-switch';
+import { useSettingsDataCache } from '@/lib/settings/settingsDataCache';
 
 export interface SkillsSettingsController {
   skills: ManagedSkillView[];
-  prompts: ManagedPromptView[];
   trust: ProjectTrustSummary | null;
   sourcesStatus: SkillSourcesStatus;
   sourcesError: string | null;
   loading: boolean;
+  loaded: boolean;
   busy: boolean;
   error: string | null;
   refresh: () => Promise<void>;
@@ -35,62 +33,138 @@ export interface SkillsSettingsController {
   readSkill: (id: string) => Promise<SkillDocument>;
   updateSkill: (input: Omit<SkillUpdateFromSourceInput, 'directory'>) => Promise<SkillUpdateFromSourceResult>;
   checkUpdates: () => Promise<SkillUpdatesCheckResult>;
-  savePrompt: (input: PromptSaveInput) => Promise<PromptDocument>;
-  removePrompt: (input: Omit<PromptRemoveInput, 'directory'>) => Promise<void>;
-  readPrompt: (id: string) => Promise<PromptDocument>;
 }
 
+interface SkillsCacheEntry {
+  skills: ManagedSkillView[];
+  trust: ProjectTrustSummary | null;
+  sourcesStatus: SkillSourcesStatus;
+  sourcesError: string | null;
+}
+
+interface DirectoryEntry<T> {
+  directory: string | null;
+  data: T;
+}
+
+const EMPTY_SKILLS: ManagedSkillView[] = [];
 const messageOf = (cause: unknown): string => (cause instanceof Error ? cause.message : String(cause));
 
 export function useSkillsSettings(directory: string | null): SkillsSettingsController {
-  const [skills, setSkills] = React.useState<ManagedSkillView[]>([]);
-  const [prompts, setPrompts] = React.useState<ManagedPromptView[]>([]);
-  const [trust, setTrust] = React.useState<ProjectTrustSummary | null>(null);
-  const [sourcesStatus, setSourcesStatus] = React.useState<SkillSourcesStatus>('ok');
-  const [sourcesError, setSourcesError] = React.useState<string | null>(null);
+  const cache = useSettingsDataCache();
+  const cacheKey = `skills:${directory ?? ''}`;
+  const [listed, setListed] = React.useState<DirectoryEntry<SkillsCacheEntry> | null>(() => {
+    const cached = cache?.get<SkillsCacheEntry>(cacheKey);
+    return cached ? { directory, data: cached } : null;
+  });
+  const [unlistedTrust, setUnlistedTrust] = React.useState<DirectoryEntry<ProjectTrustSummary | null> | null>(null);
+  const [settled, setSettled] = React.useState<{ set: boolean; directory: string | null }>({
+    set: false,
+    directory,
+  });
   const [loading, setLoading] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
-  const [error, setError] = React.useState<string | null>(null);
+  const [errorState, setErrorState] = React.useState<DirectoryEntry<string> | null>(null);
   const requestSeq = React.useRef(0);
+  const listedRef = React.useRef(listed);
+  listedRef.current = listed;
+  const unlistedTrustRef = React.useRef(unlistedTrust);
+  unlistedTrustRef.current = unlistedTrust;
 
-  const refresh = React.useCallback(async () => {
+  const currentData = listed !== null && listed.directory === directory
+    ? listed.data
+    : (cache?.get<SkillsCacheEntry>(cacheKey) ?? null);
+  const currentTrust = currentData !== null
+    ? currentData.trust
+    : (unlistedTrust !== null && unlistedTrust.directory === directory ? unlistedTrust.data : null);
+  const loaded = currentData !== null;
+  const isSettled = settled.set && settled.directory === directory;
+  const effectiveLoading = loading || (!loaded && !isSettled);
+  const error = errorState !== null && errorState.directory === directory ? errorState.data : null;
+
+  const commitSkills = React.useCallback((nextSkills: ManagedSkillView[], overrides?: {
+    trust?: ProjectTrustSummary | null;
+    sourcesStatus?: SkillSourcesStatus;
+    sourcesError?: string | null;
+  }) => {
+    const base = listedRef.current !== null && listedRef.current.directory === directory
+      ? listedRef.current.data
+      : cache?.get<SkillsCacheEntry>(cacheKey);
+    const fallbackTrust = unlistedTrustRef.current !== null && unlistedTrustRef.current.directory === directory
+      ? unlistedTrustRef.current.data
+      : null;
+    const next: SkillsCacheEntry = {
+      skills: nextSkills,
+      trust: overrides && 'trust' in overrides ? (overrides.trust ?? null) : (base?.trust ?? fallbackTrust),
+      sourcesStatus: overrides?.sourcesStatus ?? base?.sourcesStatus ?? 'ok',
+      sourcesError: overrides && 'sourcesError' in overrides ? (overrides.sourcesError ?? null) : (base?.sourcesError ?? null),
+    };
+    cache?.set(cacheKey, next);
+    const entry = { directory, data: next };
+    listedRef.current = entry;
+    setListed(entry);
+  }, [cache, cacheKey, directory]);
+
+  const fetchSkills = React.useCallback(async (options?: { silent?: boolean }) => {
     const seq = ++requestSeq.current;
-    setLoading(true);
-    const [skillsResult, promptsResult, trustResult] = await Promise.allSettled([
+    const isCurrent = captureRuntimeInstance();
+    if (!options?.silent) setLoading(true);
+    const [skillsResult, trustResult] = await Promise.allSettled([
       piClient.listManagedSkills(directory),
-      piClient.listPrompts(directory),
       directory ? piClient.projectTrustSummary(directory) : Promise.resolve(null),
     ]);
-    if (seq !== requestSeq.current) return;
+    if (seq !== requestSeq.current || !isCurrent()) return;
     if (skillsResult.status === 'fulfilled') {
-      setSkills(skillsResult.value.skills);
-      setSourcesStatus(skillsResult.value.sourcesStatus ?? 'ok');
-      setSourcesError(skillsResult.value.sourcesError ?? null);
+      commitSkills(skillsResult.value.skills, {
+        trust: trustResult.status === 'fulfilled'
+          ? trustResult.value
+          : (listedRef.current?.directory === directory
+            ? listedRef.current.data.trust
+            : (cache?.get<SkillsCacheEntry>(cacheKey)?.trust ?? null)),
+        sourcesStatus: skillsResult.value.sourcesStatus ?? 'ok',
+        sourcesError: skillsResult.value.sourcesError ?? null,
+      });
+    } else if (trustResult.status === 'fulfilled') {
+      const base = listedRef.current !== null && listedRef.current.directory === directory
+        ? listedRef.current.data
+        : cache?.get<SkillsCacheEntry>(cacheKey);
+      if (base) {
+        commitSkills(base.skills, { trust: trustResult.value });
+      } else {
+        const trustEntry = { directory, data: trustResult.value };
+        unlistedTrustRef.current = trustEntry;
+        setUnlistedTrust(trustEntry);
+      }
     }
-    if (promptsResult.status === 'fulfilled') setPrompts(promptsResult.value.prompts);
-    if (trustResult.status === 'fulfilled') setTrust(trustResult.value);
-    setError(skillsResult.status === 'rejected'
-      ? messageOf(skillsResult.reason)
-      : promptsResult.status === 'rejected'
-        ? messageOf(promptsResult.reason)
-        : trustResult.status === 'rejected'
-          ? messageOf(trustResult.reason)
-          : null);
+    setErrorState(skillsResult.status === 'rejected'
+      ? { directory, data: messageOf(skillsResult.reason) }
+      : trustResult.status === 'rejected'
+        ? { directory, data: messageOf(trustResult.reason) }
+        : null);
+    setSettled({ set: true, directory });
     setLoading(false);
-  }, [directory]);
+  }, [cache, cacheKey, commitSkills, directory]);
 
-  React.useEffect(() => {
-    void refresh();
-  }, [refresh]);
+  const refresh = React.useCallback(() => fetchSkills(), [fetchSkills]);
 
+  const latestFetch = React.useRef(fetchSkills);
   React.useEffect(() => {
-    setSkills([]);
-    setPrompts([]);
-    setTrust(null);
-    setSourcesStatus('ok');
-    setSourcesError(null);
-    setError(null);
-  }, [directory]);
+    latestFetch.current = fetchSkills;
+    const hasCached = cache?.get<SkillsCacheEntry>(cacheKey) !== undefined;
+    void fetchSkills({ silent: hasCached });
+  }, [cache, cacheKey, fetchSkills]);
+
+  React.useEffect(() => subscribeRuntimeEndpointChanged(() => {
+    requestSeq.current += 1;
+    listedRef.current = null;
+    unlistedTrustRef.current = null;
+    setListed(null);
+    setUnlistedTrust(null);
+    setSettled({ set: false, directory: null });
+    setErrorState(null);
+    setLoading(false);
+    void latestFetch.current({ silent: false });
+  }), []);
 
   React.useEffect(() => piClient.subscribePushes((push) => {
     if (push.channel !== 'catalog.changed') return;
@@ -114,43 +188,50 @@ export function useSkillsSettings(directory: string | null): SkillsSettingsContr
     apply: (value: Value) => void,
   ): Promise<Value> => {
     const seq = ++requestSeq.current;
+    const isCurrent = captureRuntimeInstance();
     setBusy(true);
     try {
       const value = await action();
-      if (seq === requestSeq.current) apply(value);
+      if (seq === requestSeq.current && isCurrent()) {
+        apply(value);
+        setErrorState(null);
+        setSettled({ set: true, directory });
+      }
       return value;
     } catch (cause) {
-      if (seq === requestSeq.current) setError(messageOf(cause));
+      if (seq === requestSeq.current && isCurrent()) {
+        setErrorState({ directory, data: messageOf(cause) });
+      }
       throw cause;
     } finally {
-      if (seq === requestSeq.current) {
+      if (seq === requestSeq.current && isCurrent()) {
         setBusy(false);
         setLoading(false);
       }
     }
-  }, []);
+  }, [directory]);
 
   const setSkillEnabled = React.useCallback(async (id: string, scope: 'global' | 'project', enabled: boolean | null) => {
     await runMutation(
       () => piClient.setSkillEnabled({ id, scope, directory: directory ?? undefined, enabled }),
-      (snapshot) => setSkills(snapshot.skills),
+      (snapshot) => commitSkills(snapshot.skills),
     );
-  }, [directory, runMutation]);
+  }, [commitSkills, directory, runMutation]);
 
   const saveSkill = React.useCallback(async (input: SkillSaveInput) => {
     const result = await runMutation(
       () => piClient.saveSkill(input),
-      (saved) => setSkills(saved.snapshot.skills),
+      (saved) => commitSkills(saved.snapshot.skills),
     );
     return result.document;
-  }, [runMutation]);
+  }, [commitSkills, runMutation]);
 
   const removeSkill = React.useCallback(async (input: Omit<SkillRemoveInput, 'directory'>) => {
     await runMutation(
       () => piClient.removeSkill({ ...input, directory: directory ?? undefined }),
-      (removed) => setSkills(removed.snapshot.skills),
+      (removed) => commitSkills(removed.snapshot.skills),
     );
-  }, [directory, runMutation]);
+  }, [commitSkills, directory, runMutation]);
 
   const readSkill = React.useCallback(
     (id: string) => piClient.readSkill({ id, directory }),
@@ -170,33 +251,13 @@ export function useSkillsSettings(directory: string | null): SkillsSettingsContr
     [directory],
   );
 
-  const savePrompt = React.useCallback(async (input: PromptSaveInput) => {
-    const result = await runMutation(
-      () => piClient.savePrompt(input),
-      (saved) => setPrompts(saved.snapshot.prompts),
-    );
-    return result.document;
-  }, [runMutation]);
-
-  const removePrompt = React.useCallback(async (input: Omit<PromptRemoveInput, 'directory'>) => {
-    await runMutation(
-      () => piClient.removePrompt({ ...input, directory: directory ?? undefined }),
-      (removed) => setPrompts(removed.snapshot.prompts),
-    );
-  }, [directory, runMutation]);
-
-  const readPrompt = React.useCallback(
-    (id: string) => piClient.readPrompt({ id, directory }),
-    [directory],
-  );
-
   return {
-    skills,
-    prompts,
-    trust,
-    sourcesStatus,
-    sourcesError,
-    loading,
+    skills: currentData?.skills ?? EMPTY_SKILLS,
+    trust: currentTrust,
+    sourcesStatus: currentData?.sourcesStatus ?? 'ok',
+    sourcesError: currentData?.sourcesError ?? null,
+    loading: effectiveLoading,
+    loaded,
     busy,
     error,
     refresh,
@@ -206,8 +267,5 @@ export function useSkillsSettings(directory: string | null): SkillsSettingsContr
     readSkill,
     updateSkill,
     checkUpdates,
-    savePrompt,
-    removePrompt,
-    readPrompt,
   };
 }

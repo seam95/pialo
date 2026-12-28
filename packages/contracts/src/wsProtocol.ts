@@ -21,10 +21,6 @@ import type {
   WireSubagentSummary,
   CatalogChangedPush,
   CatalogRefreshResult,
-  PromptDocument,
-  PromptRemoveInput,
-  PromptSaveInput,
-  PromptSettingsSnapshot,
   GithubSkillScanResult,
   SkillDocument,
   SkillImportRunResult,
@@ -166,10 +162,6 @@ export const WS_METHODS = {
   skillsRead: "skills.read",
   skillsSave: "skills.save",
   skillsRemove: "skills.remove",
-  promptsList: "prompts.list",
-  promptsRead: "prompts.read",
-  promptsSave: "prompts.save",
-  promptsRemove: "prompts.remove",
   agentsList: "agents.list",
   agentsSave: "agents.save",
   agentsRemove: "agents.remove",
@@ -465,16 +457,6 @@ export interface WsMethodMap {
   "skills.remove": {
     params: SkillRemoveInput;
     result: { removed: true; snapshot: SkillSettingsSnapshot; refresh: CatalogRefreshResult };
-  };
-  "prompts.list": { params: { directory?: string }; result: PromptSettingsSnapshot };
-  "prompts.read": { params: { id: string; directory?: string }; result: PromptDocument };
-  "prompts.save": {
-    params: PromptSaveInput;
-    result: { document: PromptDocument; snapshot: PromptSettingsSnapshot; refresh: CatalogRefreshResult };
-  };
-  "prompts.remove": {
-    params: PromptRemoveInput;
-    result: { removed: true; snapshot: PromptSettingsSnapshot; refresh: CatalogRefreshResult };
   };
   "agents.list": { params: { directory?: string }; result: AgentDefinitionsSnapshot };
   "agents.save": {

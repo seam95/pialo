@@ -739,7 +739,7 @@ export const registerFsRoutes = (app: Application, dependencies: FsRouteDependen
       platform,
       maxOutputBytes: EXEC_JOB_MAX_OUTPUT_BYTES,
       execEnv: environmentRuntime
-        ? await environmentRuntime.applyToDirectory(resolvedCwd, { ...process.env, PATH: buildAugmentedPath() }, { refresh: !isCacheableGitReadCommand(command) })
+        ? await environmentRuntime.applyToDirectory(resolvedCwd, { ...process.env, PATH: buildAugmentedPath() })
         : { ...process.env, PATH: buildAugmentedPath() },
       commandTimeoutMs,
     }))().then((result) => {

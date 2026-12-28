@@ -12,6 +12,8 @@ import type {
 
 import { piClient } from '@/lib/pi/client'
 import * as hostApi from '@/lib/pi/host-api'
+import { captureRuntimeInstance, subscribeRuntimeEndpointChanged } from '@/lib/runtime-switch'
+import { useSettingsDataCache } from '@/lib/settings/settingsDataCache'
 import { useMcpSwitchModeStore } from '@/stores/useMcpSwitchModeStore'
 
 export interface McpSettingsController {
@@ -40,43 +42,83 @@ export interface McpSettingsController {
   dismissLogin: () => void
 }
 
+interface ListedMcpStatus {
+  directory: string | null
+  status: McpStatusSnapshot
+}
+
+interface DirectoryError {
+  directory: string | null
+  message: string
+}
+
 const errorMessage = (cause: unknown): string => (cause instanceof Error ? cause.message : String(cause))
 
 export function useMcpSettings(directory: string | null): McpSettingsController {
-  const [status, setStatus] = React.useState<McpStatusSnapshot | null>(null)
-  const [loading, setLoading] = React.useState(true)
-  const [error, setError] = React.useState<string | null>(null)
+  const cache = useSettingsDataCache()
+  const cacheKey = `mcp:${directory ?? ''}`
+  const [listed, setListed] = React.useState<ListedMcpStatus | null>(() => {
+    const cached = cache?.get<McpStatusSnapshot>(cacheKey)
+    return cached ? { directory, status: cached } : null
+  })
+  const [settled, setSettled] = React.useState<{ set: boolean; directory: string | null }>({
+    set: false,
+    directory,
+  })
+  const [loading, setLoading] = React.useState(false)
+  const [errorState, setErrorState] = React.useState<DirectoryError | null>(null)
   const [login, setLogin] = React.useState<ProviderLoginState | null>(null)
   const requestSeq = React.useRef(0)
 
-  const apply = React.useCallback((next: McpStatusSnapshot) => {
-    setStatus(next)
-    setError(null)
-  }, [])
+  const status = listed !== null && listed.directory === directory
+    ? listed.status
+    : (cache?.get<McpStatusSnapshot>(cacheKey) ?? null)
+  const isSettled = settled.set && settled.directory === directory
+  const effectiveLoading = loading || (status === null && !isSettled)
+  const error = errorState !== null && errorState.directory === directory ? errorState.message : null
 
-  const refresh = React.useCallback(async () => {
+  const apply = React.useCallback((next: McpStatusSnapshot) => {
+    cache?.set(cacheKey, next)
+    setListed({ directory, status: next })
+    setErrorState(null)
+    setSettled({ set: true, directory })
+  }, [cache, cacheKey, directory])
+
+  const fetchStatus = React.useCallback(async (options?: { silent?: boolean }) => {
     const seq = ++requestSeq.current
-    setLoading(true)
+    const isCurrent = captureRuntimeInstance()
+    if (!options?.silent) setLoading(true)
     try {
       const next = await piClient.mcpStatus(directory)
-      if (seq !== requestSeq.current) return
+      if (seq !== requestSeq.current || !isCurrent()) return
       apply(next)
     } catch (cause) {
-      if (seq !== requestSeq.current) return
-      setError(errorMessage(cause))
+      if (seq !== requestSeq.current || !isCurrent()) return
+      setErrorState({ directory, message: errorMessage(cause) })
+      setSettled({ set: true, directory })
     } finally {
-      if (seq === requestSeq.current) setLoading(false)
+      if (seq === requestSeq.current && isCurrent()) setLoading(false)
     }
   }, [apply, directory])
 
-  React.useEffect(() => {
-    void refresh()
-  }, [refresh])
+  const refresh = React.useCallback(() => fetchStatus(), [fetchStatus])
 
+  const latestFetch = React.useRef(fetchStatus)
   React.useEffect(() => {
-    setStatus(null)
-    setError(null)
-  }, [directory])
+    latestFetch.current = fetchStatus
+    const hasCached = cache?.get<McpStatusSnapshot>(cacheKey) !== undefined
+    void fetchStatus({ silent: hasCached })
+  }, [cache, cacheKey, fetchStatus])
+
+  React.useEffect(() => subscribeRuntimeEndpointChanged(() => {
+    requestSeq.current += 1
+    setListed(null)
+    setSettled({ set: false, directory: null })
+    setErrorState(null)
+    setLogin(null)
+    setLoading(false)
+    void latestFetch.current({ silent: false })
+  }), [])
 
   React.useEffect(() => piClient.subscribePushes((push) => {
     if (push.channel === 'mcp.status') {
@@ -107,15 +149,16 @@ export function useMcpSettings(directory: string | null): McpSettingsController 
 
   const runStatusAction = React.useCallback(async (action: () => Promise<McpStatusSnapshot>) => {
     const seq = ++requestSeq.current
+    const isCurrent = captureRuntimeInstance()
     try {
       const next = await action()
-      if (seq !== requestSeq.current) return
+      if (seq !== requestSeq.current || !isCurrent()) return
       apply(next)
     } catch (cause) {
-      if (seq !== requestSeq.current) return
-      setError(errorMessage(cause))
+      if (seq !== requestSeq.current || !isCurrent()) return
+      setErrorState({ directory, message: errorMessage(cause) })
     }
-  }, [apply])
+  }, [apply, directory])
 
   const setEnabled = React.useCallback(
     (name: string, enabled: boolean) => {
@@ -137,7 +180,7 @@ export function useMcpSettings(directory: string | null): McpSettingsController 
       await piClient.mcpSignIn(directory, name)
       await refresh()
     } catch (cause) {
-      setError(errorMessage(cause))
+      setErrorState({ directory, message: errorMessage(cause) })
     } finally {
       setLogin(null)
     }
@@ -148,7 +191,7 @@ export function useMcpSettings(directory: string | null): McpSettingsController 
       await piClient.mcpSignOut(directory, name)
       await refresh()
     } catch (cause) {
-      setError(errorMessage(cause))
+      setErrorState({ directory, message: errorMessage(cause) })
     }
   }, [directory, refresh])
 
@@ -170,21 +213,23 @@ export function useMcpSettings(directory: string | null): McpSettingsController 
     mode?: 'create' | 'update'
   }) => {
     const seq = ++requestSeq.current
+    const isCurrent = captureRuntimeInstance()
     const update = input.mode === 'update' || (input.mode === undefined && input.expectedFingerprint !== undefined)
     try {
       const result = update
         ? await piClient.mcpUpdateServer({ ...input, directory })
         : await piClient.mcpAddServer({ ...input, directory })
-      if (seq === requestSeq.current) apply(result.status)
+      if (seq === requestSeq.current && isCurrent()) apply(result.status)
       return result
     } catch (cause) {
-      if (seq === requestSeq.current) setError(errorMessage(cause))
+      if (seq === requestSeq.current && isCurrent()) setErrorState({ directory, message: errorMessage(cause) })
       throw cause
     }
   }, [apply, directory])
 
   const removeServer = React.useCallback(async (scope: McpScope, name: string, expectedFingerprint?: string) => {
     const seq = ++requestSeq.current
+    const isCurrent = captureRuntimeInstance()
     try {
       const result = await piClient.mcpRemoveServer({
         scope,
@@ -192,10 +237,10 @@ export function useMcpSettings(directory: string | null): McpSettingsController 
         name,
         expectedFingerprint,
       })
-      if (seq === requestSeq.current) apply(result.status)
+      if (seq === requestSeq.current && isCurrent()) apply(result.status)
       return result
     } catch (cause) {
-      if (seq === requestSeq.current) setError(errorMessage(cause))
+      if (seq === requestSeq.current && isCurrent()) setErrorState({ directory, message: errorMessage(cause) })
       throw cause
     }
   }, [apply, directory])
@@ -208,26 +253,26 @@ export function useMcpSettings(directory: string | null): McpSettingsController 
       await hostApi.providerLoginReply(piClient, login.loginId, value)
       setLogin((current) => current ? { ...current, prompt: undefined } : current)
     } catch (cause) {
-      setError(errorMessage(cause))
+      setErrorState({ directory, message: errorMessage(cause) })
     }
-  }, [login])
+  }, [directory, login])
 
   const cancelLogin = React.useCallback(async () => {
     if (!login) return
     try {
       await hostApi.providerLoginCancel(piClient, login.loginId)
     } catch (cause) {
-      setError(errorMessage(cause))
+      setErrorState({ directory, message: errorMessage(cause) })
     } finally {
       setLogin(null)
     }
-  }, [login])
+  }, [directory, login])
 
   const dismissLogin = React.useCallback(() => setLogin(null), [])
 
   return {
     status,
-    loading,
+    loading: effectiveLoading,
     error,
     login,
     refresh,

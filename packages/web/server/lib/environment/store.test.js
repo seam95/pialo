@@ -38,31 +38,18 @@ describe('environment store', () => {
     expect(JSON.parse(fs.readFileSync(filePath, 'utf8'))).toEqual({ version: 1 });
   });
 
-  it('stores a project command and variables and drops an emptied project', async () => {
+  it('ignores legacy project entries when reading and drops them on the next write', async () => {
+    fs.writeFileSync(filePath, JSON.stringify({
+      version: 1,
+      user: { variables: { A: '1' } },
+      projects: { path_abc: { variables: { GOFLAGS: '-mod=mod' }, command: 'direnv export json' } },
+    }));
     const store = createEnvironmentStore({ filePath });
-    expect(await store.updateProject('path_abc', { variables: { GOFLAGS: '-mod=mod' }, command: '  direnv export json ' }))
-      .toEqual({ names: ['GOFLAGS'], command: 'direnv export json' });
-    expect(store.projectEntry('path_abc')).toEqual({ variables: { GOFLAGS: '-mod=mod' }, command: 'direnv export json' });
-    expect(store.hasProjectEntries()).toBe(true);
-    await store.updateProject('path_abc', { variables: { GOFLAGS: null }, command: null });
-    expect(store.hasProjectEntries()).toBe(false);
-    expect(store.describeProject('path_abc')).toEqual({ names: [], command: null });
-  });
-
-  it.each([
-    [{ variables: { DEBUG: '1' }, command: 'env' }, { variables: { DEBUG: '1' }, command: 'env' }],
-    [{ variables: { DEBUG: '1' } }, { variables: { DEBUG: '1' } }],
-    [{ command: 'env' }, { command: 'env' }],
-    [{}, undefined],
-  ])('preserves optional project fields for %j', async (patch, expected) => {
-    const store = createEnvironmentStore({ filePath });
-    await store.updateProject('path_abc', patch);
-    const stored = JSON.parse(fs.readFileSync(filePath, 'utf8')).projects?.path_abc;
-    expect(stored).toEqual(expected);
-    expect(JSON.stringify(stored)).toBe(JSON.stringify(expected));
-    const fresh = createEnvironmentStore({ filePath });
-    expect(fresh.projectEntry('path_abc')).toEqual({
-      variables: expected?.variables ?? {}, command: expected?.command ?? null,
+    expect(store.userVariables()).toEqual({ A: '1' });
+    await store.updateUser({ variables: { B: '2' } });
+    expect(JSON.parse(fs.readFileSync(filePath, 'utf8'))).toEqual({
+      version: 1,
+      user: { variables: { A: '1', B: '2' } },
     });
   });
 
@@ -76,8 +63,6 @@ describe('environment store', () => {
     expect(Object.hasOwn(store.userVariables(), '__proto__')).toBe(false);
     await expect(store.updateUser({ variables: { A: 5 } })).rejects.toBeInstanceOf(EnvironmentPatchError);
     await expect(store.updateUser({ other: true })).rejects.toBeInstanceOf(EnvironmentPatchError);
-    await expect(store.updateProject('__proto__', { command: 'x' })).rejects.toBeInstanceOf(EnvironmentPatchError);
-    await expect(store.updateProject('../escape', { command: 'x' })).rejects.toBeInstanceOf(EnvironmentPatchError);
     expect(store.userVariables()).toEqual({ KEEP: 'x' });
   });
 
@@ -93,20 +78,10 @@ describe('environment store', () => {
     const store = createEnvironmentStore({ filePath });
     await Promise.all([
       store.updateUser({ variables: { A: '1' } }),
-      store.updateProject('path_p', { variables: { B: '2' } }),
+      store.updateUser({ variables: { B: '2' } }),
       store.updateUser({ variables: { C: '3' } }),
     ]);
     const fresh = createEnvironmentStore({ filePath });
-    expect(fresh.userVariables()).toEqual({ A: '1', C: '3' });
-    expect(fresh.projectEntry('path_p').variables).toEqual({ B: '2' });
-  });
-
-  it('reads only own project entries for names inherited from Object', async () => {
-    const store = createEnvironmentStore({ filePath });
-    await store.updateProject('path_p', { variables: { A: '1' } });
-    expect(store.projectEntry('constructor')).toEqual({ variables: {}, command: null });
-    expect(store.describeProject('toString')).toEqual({ names: [], command: null });
-    await store.updateProject('constructor', { variables: { OWN: 'yes' } });
-    expect(store.projectEntry('constructor')).toEqual({ variables: { OWN: 'yes' }, command: null });
+    expect(fresh.userVariables()).toEqual({ A: '1', B: '2', C: '3' });
   });
 });

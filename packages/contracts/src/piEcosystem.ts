@@ -196,60 +196,6 @@ export interface SkillSetEnabledInput {
   enabled: boolean | null;
 }
 
-export interface ManagedPromptView {
-  id: string;
-  name: string;
-  description: string;
-  path: string;
-  scope: 'user' | 'project';
-  readOnly: boolean;
-  argumentHint?: string;
-  packageSource?: string;
-}
-
-export interface PromptSettingsSnapshot {
-  directory: string | null;
-  prompts: ManagedPromptView[];
-}
-
-export interface PromptDocument {
-  id: string;
-  content: string;
-  metadata: {
-    name: string;
-    description: string;
-    scope: 'user' | 'project';
-    path: string;
-    readOnly: boolean;
-    mtimeMs: number;
-    argumentHint?: string;
-  };
-}
-
-export interface PromptCreateInput {
-  mode: 'create';
-  scope: 'user' | 'project';
-  directory?: string | undefined;
-  name: string;
-  content: string;
-}
-
-export interface PromptEditInput {
-  mode: 'edit';
-  id: string;
-  directory?: string | undefined;
-  content: string;
-  expectedMtimeMs: number;
-}
-
-export type PromptSaveInput = PromptCreateInput | PromptEditInput;
-
-export interface PromptRemoveInput {
-  id: string;
-  directory?: string | undefined;
-  expectedMtimeMs: number;
-}
-
 export type AgentDefinitionScope = "builtin" | "user" | "project";
 
 export interface AgentDefinition {

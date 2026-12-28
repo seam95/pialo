@@ -526,7 +526,6 @@ export const settingsDict = {
   "settings.projects.setup.loadFailed": "De projectinstellingen konden niet worden gelezen, dus ze zijn nu niet te bewerken.",
   "settings.projects.setup.retry": "Opnieuw proberen",
   "settings.projects.tab.actions": "Acties",
-  "settings.projects.tab.environment": "Omgeving",
   'settings.projects.tab.capability': 'Mogelijkheden',
   "settings.projects.tab.general": "Algemeen",
   "settings.projects.tab.trust": "Vertrouwen",

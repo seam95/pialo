@@ -27,6 +27,7 @@ import {
 import { getDesktopAutoUpdate, setDesktopAutoUpdate } from '@/lib/desktopUpdates';
 import { useI18n } from '@/lib/i18n';
 import { loadDesktopSettings, reportSettingsSaveState, updateDesktopSettings } from '@/lib/persistence';
+import { useSettingsDataCache } from '@/lib/settings/settingsDataCache';
 import {
   SettingsSection,
   SettingsCheckboxRow,
@@ -35,34 +36,57 @@ import {
   SETTINGS_SELECT_ROW_TRIGGER_CLASS,
 } from '@/components/sections/shared/SettingsSection';
 
+const DESKTOP_APP_CACHE_KEY = 'general:desktop-app';
+
+interface CachedDesktopAppState {
+  launchAtLoginSupported?: boolean;
+  launchAtLoginEnabled?: boolean;
+  minimizeToTraySupported?: boolean;
+  minimizeToTrayEnabled?: boolean;
+  keepAwakeSupported?: boolean;
+  keepAwakeSupportsPowerSource?: boolean;
+  keepAwakeMode?: DesktopKeepAwakeMode;
+  serverStatus?: DesktopServerServiceStatus | null;
+  autoUpdateSupported?: boolean;
+  autoUpdateEnabled?: boolean;
+  savedLinuxNativeFrame?: boolean;
+}
+
 const SettingsErrorLine: React.FC<{ message: string | null }> = ({ message }) => (
   message ? <p className="typography-micro text-[var(--status-error)]">{message}</p> : null
 );
 
 export const DesktopAppSettings: React.FC = () => {
   const { t } = useI18n();
+  const cache = useSettingsDataCache();
+  const cached = cache?.get<CachedDesktopAppState>(DESKTOP_APP_CACHE_KEY);
+  const patchCache = React.useCallback((patch: Partial<CachedDesktopAppState>) => {
+    if (!cache) return;
+    const current = cache.get<CachedDesktopAppState>(DESKTOP_APP_CACHE_KEY);
+    cache.set(DESKTOP_APP_CACHE_KEY, { ...current, ...patch });
+  }, [cache]);
   const isLocalDesktop = isDesktopShell() && isDesktopLocalOriginActive();
   const isLinuxDesktop = isLocalDesktop
     && typeof window !== 'undefined'
     && window.__PIALO_PLATFORM__ === 'linux';
-  const [isLoading, setIsLoading] = React.useState(true);
+  const [isLoading, setIsLoading] = React.useState(() => isLinuxDesktop && cached?.savedLinuxNativeFrame === undefined);
   const [isSaving, setIsSaving] = React.useState(false);
-  const [launchAtLoginSupported, setLaunchAtLoginSupported] = React.useState(false);
-  const [launchAtLoginEnabled, setLaunchAtLoginEnabled] = React.useState(false);
+  const [launchAtLoginSupported, setLaunchAtLoginSupported] = React.useState(() => cached?.launchAtLoginSupported ?? false);
+  const [launchAtLoginEnabled, setLaunchAtLoginEnabled] = React.useState(() => cached?.launchAtLoginEnabled ?? false);
   const [isSavingLaunchAtLogin, setIsSavingLaunchAtLogin] = React.useState(false);
-  const [minimizeToTraySupported, setMinimizeToTraySupported] = React.useState(false);
-  const [minimizeToTrayEnabled, setMinimizeToTrayEnabled] = React.useState(false);
+  const [minimizeToTraySupported, setMinimizeToTraySupported] = React.useState(() => cached?.minimizeToTraySupported ?? false);
+  const [minimizeToTrayEnabled, setMinimizeToTrayEnabled] = React.useState(() => cached?.minimizeToTrayEnabled ?? false);
   const [isSavingMinimizeToTray, setIsSavingMinimizeToTray] = React.useState(false);
-  const [savedLinuxNativeFrame, setSavedLinuxNativeFrame] = React.useState(false);
-  const [draftLinuxNativeFrame, setDraftLinuxNativeFrame] = React.useState(false);
-  const [keepAwakeSupported, setKeepAwakeSupported] = React.useState(false);
-  const [keepAwakeSupportsPowerSource, setKeepAwakeSupportsPowerSource] = React.useState(false);
-  const [keepAwakeMode, setKeepAwakeMode] = React.useState<DesktopKeepAwakeMode>('off');
+  const [savedLinuxNativeFrame, setSavedLinuxNativeFrame] = React.useState(() => cached?.savedLinuxNativeFrame ?? false);
+  const [draftLinuxNativeFrame, setDraftLinuxNativeFrame] = React.useState(() => cached?.savedLinuxNativeFrame ?? false);
+  const [keepAwakeSupported, setKeepAwakeSupported] = React.useState(() => cached?.keepAwakeSupported ?? false);
+  const [keepAwakeSupportsPowerSource, setKeepAwakeSupportsPowerSource] = React.useState(() => cached?.keepAwakeSupportsPowerSource ?? false);
+  const [keepAwakeMode, setKeepAwakeMode] = React.useState<DesktopKeepAwakeMode>(() => cached?.keepAwakeMode ?? 'off');
   const [isSavingKeepAwake, setIsSavingKeepAwake] = React.useState(false);
-  const [serverStatus, setServerStatus] = React.useState<DesktopServerServiceStatus | null>(null);
+  const [serverStatus, setServerStatus] = React.useState<DesktopServerServiceStatus | null>(() => cached?.serverStatus ?? null);
   const [isSavingKeepRunning, setIsSavingKeepRunning] = React.useState(false);
-  const [autoUpdateSupported, setAutoUpdateSupported] = React.useState(false);
-  const [autoUpdateEnabled, setAutoUpdateEnabled] = React.useState(true);
+  const [autoUpdateSupported, setAutoUpdateSupported] = React.useState(() => cached?.autoUpdateSupported ?? false);
+  const [autoUpdateEnabled, setAutoUpdateEnabled] = React.useState(() => cached?.autoUpdateEnabled ?? true);
   const [isSavingAutoUpdate, setIsSavingAutoUpdate] = React.useState(false);
   const [appError, setAppError] = React.useState<string | null>(null);
 
@@ -85,6 +109,7 @@ export const DesktopAppSettings: React.FC = () => {
         const linuxNativeFrame = data.desktopLinuxNativeFrame === true;
         setSavedLinuxNativeFrame(linuxNativeFrame);
         setDraftLinuxNativeFrame(linuxNativeFrame);
+        patchCache({ savedLinuxNativeFrame: linuxNativeFrame });
         setAppError(null);
       } catch (cause) {
         if (!cancelled) {
@@ -100,7 +125,7 @@ export const DesktopAppSettings: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [isLinuxDesktop, t]);
+  }, [isLinuxDesktop, patchCache, t]);
 
   React.useEffect(() => {
     if (!isLocalDesktop) {
@@ -114,14 +139,17 @@ export const DesktopAppSettings: React.FC = () => {
       if (cancelled) {
         return;
       }
-      setLaunchAtLoginSupported(status?.supported === true);
-      setLaunchAtLoginEnabled(status?.enabled === true);
+      const supported = status?.supported === true;
+      const enabled = status?.enabled === true;
+      setLaunchAtLoginSupported(supported);
+      setLaunchAtLoginEnabled(enabled);
+      patchCache({ launchAtLoginSupported: supported, launchAtLoginEnabled: enabled });
     })();
 
     return () => {
       cancelled = true;
     };
-  }, [isLocalDesktop]);
+  }, [isLocalDesktop, patchCache]);
 
   React.useEffect(() => {
     if (!isLocalDesktop) {
@@ -135,14 +163,17 @@ export const DesktopAppSettings: React.FC = () => {
       if (cancelled) {
         return;
       }
-      setMinimizeToTraySupported(status?.supported === true);
-      setMinimizeToTrayEnabled(status?.enabled === true);
+      const supported = status?.supported === true;
+      const enabled = status?.enabled === true;
+      setMinimizeToTraySupported(supported);
+      setMinimizeToTrayEnabled(enabled);
+      patchCache({ minimizeToTraySupported: supported, minimizeToTrayEnabled: enabled });
     })();
 
     return () => {
       cancelled = true;
     };
-  }, [isLocalDesktop]);
+  }, [isLocalDesktop, patchCache]);
 
   React.useEffect(() => {
     if (!isLocalDesktop) {
@@ -156,15 +187,23 @@ export const DesktopAppSettings: React.FC = () => {
       if (cancelled) {
         return;
       }
-      setKeepAwakeSupported(status?.supported === true);
-      setKeepAwakeSupportsPowerSource(status?.supportsPowerSource === true);
-      setKeepAwakeMode(status?.mode ?? 'off');
+      const supported = status?.supported === true;
+      const supportsPowerSource = status?.supportsPowerSource === true;
+      const mode = status?.mode ?? 'off';
+      setKeepAwakeSupported(supported);
+      setKeepAwakeSupportsPowerSource(supportsPowerSource);
+      setKeepAwakeMode(mode);
+      patchCache({
+        keepAwakeSupported: supported,
+        keepAwakeSupportsPowerSource: supportsPowerSource,
+        keepAwakeMode: mode,
+      });
     })();
 
     return () => {
       cancelled = true;
     };
-  }, [isLocalDesktop]);
+  }, [isLocalDesktop, patchCache]);
 
   React.useEffect(() => {
     if (!isLocalDesktop) {
@@ -177,13 +216,14 @@ export const DesktopAppSettings: React.FC = () => {
       const status = await getDesktopServerServiceStatus();
       if (!cancelled) {
         setServerStatus(status);
+        patchCache({ serverStatus: status });
       }
     })();
 
     return () => {
       cancelled = true;
     };
-  }, [isLocalDesktop]);
+  }, [isLocalDesktop, patchCache]);
 
   React.useEffect(() => {
     if (!isLocalDesktop) {
@@ -197,14 +237,17 @@ export const DesktopAppSettings: React.FC = () => {
       if (cancelled) {
         return;
       }
-      setAutoUpdateSupported(status?.supported === true);
-      setAutoUpdateEnabled(status?.enabled !== false);
+      const supported = status?.supported === true;
+      const enabled = status?.enabled !== false;
+      setAutoUpdateSupported(supported);
+      setAutoUpdateEnabled(enabled);
+      patchCache({ autoUpdateSupported: supported, autoUpdateEnabled: enabled });
     })();
 
     return () => {
       cancelled = true;
     };
-  }, [isLocalDesktop]);
+  }, [isLocalDesktop, patchCache]);
 
   const handleLaunchAtLoginToggle = React.useCallback(async () => {
     if (!launchAtLoginSupported || isSavingLaunchAtLogin) {
@@ -222,13 +265,14 @@ export const DesktopAppSettings: React.FC = () => {
         throw new Error(t('settings.pialo.desktopNetwork.error.launchAtLoginUnsupported'));
       }
       setLaunchAtLoginEnabled(status.enabled);
+      patchCache({ launchAtLoginSupported: true, launchAtLoginEnabled: status.enabled });
     } catch (cause) {
       setLaunchAtLoginEnabled(!nextValue);
       setAppError(cause instanceof Error ? cause.message : t('settings.pialo.desktopNetwork.error.launchAtLoginSaveFailed'));
     } finally {
       setIsSavingLaunchAtLogin(false);
     }
-  }, [isSavingLaunchAtLogin, launchAtLoginEnabled, launchAtLoginSupported, t]);
+  }, [isSavingLaunchAtLogin, launchAtLoginEnabled, launchAtLoginSupported, patchCache, t]);
 
   const handleMinimizeToTrayToggle = React.useCallback(async () => {
     if (!minimizeToTraySupported || isSavingMinimizeToTray) {
@@ -249,13 +293,14 @@ export const DesktopAppSettings: React.FC = () => {
         throw new Error(t('settings.pialo.desktopNetwork.error.minimizeToTrayUnsupported'));
       }
       setMinimizeToTrayEnabled(status.enabled);
+      patchCache({ minimizeToTraySupported: true, minimizeToTrayEnabled: status.enabled });
     } catch (cause) {
       setMinimizeToTrayEnabled(!nextValue);
       setAppError(cause instanceof Error ? cause.message : t('settings.pialo.desktopNetwork.error.minimizeToTraySaveFailed'));
     } finally {
       setIsSavingMinimizeToTray(false);
     }
-  }, [isSavingMinimizeToTray, minimizeToTrayEnabled, minimizeToTraySupported, t]);
+  }, [isSavingMinimizeToTray, minimizeToTrayEnabled, minimizeToTraySupported, patchCache, t]);
 
   const keepAwakeOptions = React.useMemo(() => {
     const options: Array<{ value: DesktopKeepAwakeMode; label: string }> = [
@@ -296,6 +341,11 @@ export const DesktopAppSettings: React.FC = () => {
       }
       setKeepAwakeSupportsPowerSource(status.supportsPowerSource);
       setKeepAwakeMode(status.mode);
+      patchCache({
+        keepAwakeSupported: true,
+        keepAwakeSupportsPowerSource: status.supportsPowerSource,
+        keepAwakeMode: status.mode,
+      });
       reportSettingsSaveState('saved');
     } catch (cause) {
       setKeepAwakeMode(previousMode);
@@ -304,7 +354,7 @@ export const DesktopAppSettings: React.FC = () => {
     } finally {
       setIsSavingKeepAwake(false);
     }
-  }, [isSavingKeepAwake, keepAwakeMode, keepAwakeSupported, t]);
+  }, [isSavingKeepAwake, keepAwakeMode, keepAwakeSupported, patchCache, t]);
 
   const handleKeepRunningToggle = React.useCallback(async (nextValue: boolean) => {
     if (!serverStatus?.supported || serverStatus.blockedReason !== null || isSavingKeepRunning) {
@@ -320,7 +370,9 @@ export const DesktopAppSettings: React.FC = () => {
       if (!result) {
         throw new Error(t('settings.pialo.desktopServer.error.saveFailed'));
       }
+      const nextStatus = { ...serverStatus, keepRunning: result.keepRunning };
       setServerStatus((current) => (current ? { ...current, keepRunning: result.keepRunning } : current));
+      patchCache({ serverStatus: nextStatus });
       reportSettingsSaveState('saved');
     } catch (cause) {
       setServerStatus((current) => (current ? { ...current, keepRunning: previous } : current));
@@ -329,7 +381,7 @@ export const DesktopAppSettings: React.FC = () => {
     } finally {
       setIsSavingKeepRunning(false);
     }
-  }, [isSavingKeepRunning, serverStatus, t]);
+  }, [isSavingKeepRunning, patchCache, serverStatus, t]);
 
   const handleAutoUpdateToggle = React.useCallback(async (nextValue: boolean) => {
     if (!autoUpdateSupported || isSavingAutoUpdate) {
@@ -347,6 +399,7 @@ export const DesktopAppSettings: React.FC = () => {
       }
       setAutoUpdateSupported(result.supported);
       setAutoUpdateEnabled(result.enabled);
+      patchCache({ autoUpdateSupported: result.supported, autoUpdateEnabled: result.enabled });
       reportSettingsSaveState('saved');
     } catch (cause) {
       setAutoUpdateEnabled(previous);
@@ -355,7 +408,7 @@ export const DesktopAppSettings: React.FC = () => {
     } finally {
       setIsSavingAutoUpdate(false);
     }
-  }, [autoUpdateEnabled, autoUpdateSupported, isSavingAutoUpdate, t]);
+  }, [autoUpdateEnabled, autoUpdateSupported, isSavingAutoUpdate, patchCache, t]);
 
   const handleSaveAndRestart = React.useCallback(async () => {
     setIsSaving(true);
@@ -367,6 +420,7 @@ export const DesktopAppSettings: React.FC = () => {
         throw new Error(t('settings.pialo.desktopNetwork.error.saveFailed'));
       }
       setSavedLinuxNativeFrame(draftLinuxNativeFrame);
+      patchCache({ savedLinuxNativeFrame: draftLinuxNativeFrame });
 
       const restarted = await restartDesktopApp();
       if (!restarted) {
@@ -376,7 +430,7 @@ export const DesktopAppSettings: React.FC = () => {
       setAppError(cause instanceof Error ? cause.message : t('settings.pialo.desktopNetwork.error.saveFailed'));
       setIsSaving(false);
     }
-  }, [draftLinuxNativeFrame, t]);
+  }, [draftLinuxNativeFrame, patchCache, t]);
 
   const showServerSetting = Boolean(serverStatus && (serverStatus.supported || serverStatus.blockedReason === 'appimage'));
   const hasAppSettings = launchAtLoginSupported || isLinuxDesktop || minimizeToTraySupported || keepAwakeSupported || showServerSetting || autoUpdateSupported;

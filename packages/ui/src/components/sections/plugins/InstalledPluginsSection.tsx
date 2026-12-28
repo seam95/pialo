@@ -18,6 +18,7 @@ import {
 interface InstalledPluginsSectionProps {
   items: InstalledItem[];
   emptyState: React.ReactNode;
+  loading?: boolean;
   busy: boolean;
   settingsItem?: string;
   updateOf: (item: InstalledItem) => PackageUpdateEntry | null;
@@ -29,6 +30,7 @@ interface InstalledPluginsSectionProps {
 export const InstalledPluginsSection: React.FC<InstalledPluginsSectionProps> = ({
   items,
   emptyState,
+  loading = false,
   busy,
   settingsItem,
   updateOf,
@@ -55,7 +57,9 @@ export const InstalledPluginsSection: React.FC<InstalledPluginsSectionProps> = (
   return (
     <SettingsSection settingsItem={settingsItem} contentClassName="space-y-2">
       <CapabilityGroupHeader label={t('settings.plugins.workbench.group.installed')} count={items.length} />
-      {items.length === 0 ? emptyState : (
+      {loading && items.length === 0 ? (
+        <p className="typography-meta text-muted-foreground">{t('settings.capability.state.loading')}</p>
+      ) : items.length === 0 ? emptyState : (
         <div className="space-y-2">
           {items.map((item) => {
             const isPackage = item.kind === 'package';
@@ -70,41 +74,35 @@ export const InstalledPluginsSection: React.FC<InstalledPluginsSectionProps> = (
               <div
                 key={item.key}
                 data-plugin-key={item.key}
-                role="button"
-                tabIndex={0}
-                className="tr-tile tr-tile-hover group flex cursor-pointer items-center gap-3 rounded-lg px-3.5 py-2.5"
-                onClick={() => onSelect(item)}
-                onKeyDown={(event) => {
-                  if (event.key !== 'Enter' && event.key !== ' ') return;
-                  event.preventDefault();
-                  onSelect(item);
-                }}
+                className="tr-tile tr-tile-hover group flex items-center gap-3 rounded-lg px-3.5 py-2.5"
               >
-                <span className="tr-tile-inset flex size-8 shrink-0 items-center justify-center rounded-md">
-                  <Icon name={isPackage ? 'box-3' : 'file-code'} className="size-4 text-muted-foreground" />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                    <span dir="ltr" className="truncate typography-ui-label font-medium text-foreground">{title}</span>
-                    <SettingsCardChip>{scopeLabel(item.scope)}</SettingsCardChip>
-                    {isPackage ? null : <SettingsCardChip>{t('settings.plugins.chip.local')}</SettingsCardChip>}
-                    {update !== null ? (
-                      <SettingsCardPill tone="warning">{t('settings.plugins.workbench.updates.available')}</SettingsCardPill>
-                    ) : null}
-                  </div>
-                  {location ? (
-                    <p dir="ltr" className="mt-0.5 typography-micro truncate font-mono text-muted-foreground">{location}</p>
-                  ) : null}
-                </div>
-                <span className="flex shrink-0 items-center gap-0.5 typography-micro tabular-nums text-muted-foreground group-hover:text-foreground">
-                  {countLabelOf(item)}
-                  <Icon name="arrow-right-s" className="size-3.5" />
-                </span>
-                <div
-                  className="shrink-0"
-                  onClick={(event) => event.stopPropagation()}
-                  onKeyDown={(event) => event.stopPropagation()}
+                <button
+                  type="button"
+                  className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-md text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--interactive-focus-ring)]"
+                  onClick={() => onSelect(item)}
                 >
+                  <span className="tr-tile-inset flex size-8 shrink-0 items-center justify-center rounded-md">
+                    <Icon name={isPackage ? 'box-3' : 'file-code'} className="size-4 text-muted-foreground" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+                      <span dir="ltr" className="truncate typography-ui-label font-medium text-foreground">{title}</span>
+                      <SettingsCardChip>{scopeLabel(item.scope)}</SettingsCardChip>
+                      {isPackage ? null : <SettingsCardChip>{t('settings.plugins.chip.local')}</SettingsCardChip>}
+                      {update !== null ? (
+                        <SettingsCardPill tone="info">{t('settings.plugins.workbench.updates.available')}</SettingsCardPill>
+                      ) : null}
+                    </span>
+                    {location ? (
+                      <span dir="ltr" className="mt-0.5 block truncate font-mono typography-micro text-muted-foreground">{location}</span>
+                    ) : null}
+                  </span>
+                  <span className="flex shrink-0 items-center gap-0.5 typography-micro tabular-nums text-muted-foreground group-hover:text-foreground">
+                    {countLabelOf(item)}
+                    <Icon name="arrow-right-s" className="size-3.5" />
+                  </span>
+                </button>
+                <div className="shrink-0">
                   <Switch
                     size="sm"
                     checked={item.enabled}

@@ -13,7 +13,7 @@ import { createCatalogResources } from './catalog-resources.js';
 import type { PackagesCatalogRuntime } from './packages-catalog.js';
 import { createPackagesCatalogRuntime } from './packages-catalog.js';
 import { createProjectTrustRuntime } from './project-trust.js';
-import { createGovernanceRoutes } from './governance-routes.js';
+import { createGovernanceRoutes, GOVERNANCE_METHODS } from './governance-routes.js';
 import type { SessionTreeRuntime } from './session-tree.js';
 
 let root = '';
@@ -36,8 +36,6 @@ beforeEach(() => {
     path.join(project, '.pi', 'skills', 'project-skill', 'SKILL.md'),
     '---\nname: project-skill\ndescription: Project skill\n---\n\nBody.\n',
   );
-  fs.mkdirSync(path.join(agent, 'prompts'), { recursive: true });
-  fs.writeFileSync(path.join(agent, 'prompts', 'review.md'), '---\ndescription: Review\n---\n\nReview.\n');
   fs.mkdirSync(data, { recursive: true });
 });
 
@@ -318,16 +316,12 @@ describe('governance routes catalog methods', () => {
     expect(published).toHaveBeenCalledWith('project', fs.realpathSync(project));
   });
 
-  test('a user prompt save refreshes every affected directory', async () => {
-    const { routes, refresh } = routesFor();
-    const saved = await routes.handleRequest('prompts.save', {
-      mode: 'create',
-      scope: 'user',
-      name: 'explain',
-      content: '---\ndescription: Explain\n---\n\nExplain.\n',
-    });
-    expect(saved).toMatchObject({ document: { id: 'user:prompts/explain.md' } });
-    expect(refresh).toHaveBeenCalledWith('global', null);
+  test('rejects removed prompt management RPC methods', () => {
+    const methods: ReadonlySet<string> = GOVERNANCE_METHODS;
+    expect(methods.has('prompts.list')).toBe(false);
+    expect(methods.has('prompts.read')).toBe(false);
+    expect(methods.has('prompts.save')).toBe(false);
+    expect(methods.has('prompts.remove')).toBe(false);
   });
 
   test('rejects an unknown skill id and an invalid project remove scope', async () => {

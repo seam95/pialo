@@ -374,7 +374,7 @@ export const InstalledPluginDetail: React.FC<InstalledPluginDetailProps> = ({
             <SettingsCardChip>{scopeLabel(item.scope)}</SettingsCardChip>
             {isPackage ? null : <SettingsCardChip>{t('settings.plugins.chip.local')}</SettingsCardChip>}
             {update !== null ? (
-              <SettingsCardPill tone="warning">{t('settings.plugins.workbench.updates.available')}</SettingsCardPill>
+              <SettingsCardPill tone="info">{t('settings.plugins.workbench.updates.available')}</SettingsCardPill>
             ) : null}
           </>
         )}

@@ -498,7 +498,6 @@ export const settingsDict = {
   "settings.projects.setup.loadFailed": "Projenin kurulumu okunamadı, bu yüzden şu an düzenlenemiyor.",
   "settings.projects.setup.retry": "Tekrar dene",
   "settings.projects.tab.actions": "Eylemler",
-  "settings.projects.tab.environment": "Ortam",
   'settings.projects.tab.capability': 'Yetenekler',
   "settings.projects.tab.general": "Genel",
   "settings.projects.tab.trust": "Güven",
