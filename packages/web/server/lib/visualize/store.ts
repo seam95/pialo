@@ -63,6 +63,14 @@ export interface VisualizationResolveInput {
   mode?: VisualizationMode | undefined;
 }
 
+export interface VisualizationPreviewInput {
+  sessionId: string;
+  directory: string;
+  path: string;
+  title?: string | undefined;
+  mode?: VisualizationMode | undefined;
+}
+
 export interface VisualizationStoreLog {
   warn: (message: string, error?: Error) => void;
 }
@@ -93,6 +101,7 @@ export interface VisualizationStore {
     entryIdRemap?: ReadonlyMap<string, string> | null,
   ) => Promise<void>;
   resolveForMessage: (input: VisualizationResolveInput) => Promise<VisualizationResolveResult>;
+  previewSource: (input: VisualizationPreviewInput) => Promise<VisualizationResolveResult>;
   removeSession: (sessionId: string) => Promise<void>;
 }
 
@@ -138,6 +147,10 @@ interface SnapshotIndex {
 
 type CaptureOutcome =
   | { status: 'captured'; record: SnapshotRecord }
+  | { status: 'forbidden' | 'invalid' | 'missing'; reason: string };
+
+type SourceRead =
+  | { status: 'read'; html: string; snapshotId: string }
   | { status: 'forbidden' | 'invalid' | 'missing'; reason: string };
 
 const textBlocksOf = (content: readonly VisualizationContentPart[]): string[] => content.flatMap(
@@ -286,15 +299,12 @@ export const createVisualizationStore = (options: VisualizationStoreOptions): Vi
     return roots;
   };
 
-  const captureSource = async (input: {
+  const readSource = async (input: {
     sessionId: string;
     directory: string;
-    entryId: string;
-    refIndex: number;
     sourcePath: string;
-    title: string | undefined;
-    mode: VisualizationMode | undefined;
-  }): Promise<CaptureOutcome> => {
+    scope: 'session' | 'project';
+  }): Promise<SourceRead> => {
     const { sourcePath } = input;
     let stats: fs.Stats;
     try {
@@ -311,9 +321,17 @@ export const createVisualizationStore = (options: VisualizationStoreOptions): Vi
     } catch {
       return { status: 'missing', reason: 'The visualization file no longer exists' };
     }
-    const roots = await allowedRootsOf(input.sessionId, input.directory);
-    if (!roots.some((root) => isWithin(root, canonical))) {
-      return { status: 'forbidden', reason: 'The visualization file is outside the session and project directories' };
+    const roots = input.scope === 'session'
+      ? [await sessionWorkRoot(input.sessionId)]
+      : await allowedRootsOf(input.sessionId, input.directory);
+    const available = roots.filter((root): root is string => root !== null);
+    if (!available.some((root) => isWithin(root, canonical))) {
+      return {
+        status: 'forbidden',
+        reason: input.scope === 'session'
+          ? 'The visualization file is outside the session directory'
+          : 'The visualization file is outside the session and project directories',
+      };
     }
     if (stats.size > VISUALIZATION_MAX_BYTES) {
       return { status: 'invalid', reason: `A visualization is limited to ${VISUALIZATION_MAX_BYTES} bytes` };
@@ -348,15 +366,34 @@ export const createVisualizationStore = (options: VisualizationStoreOptions): Vi
     const validated = validateVisualizationFragment(html);
     if (!validated.ok) return { status: 'invalid', reason: validated.reason };
     const snapshotId = createHash('sha256').update(bytes).digest('hex').slice(0, 16);
+    return { status: 'read', html, snapshotId };
+  };
+
+  const captureSource = async (input: {
+    sessionId: string;
+    directory: string;
+    entryId: string;
+    refIndex: number;
+    sourcePath: string;
+    title: string | undefined;
+    mode: VisualizationMode | undefined;
+  }): Promise<CaptureOutcome> => {
+    const read = await readSource({
+      sessionId: input.sessionId,
+      directory: input.directory,
+      sourcePath: input.sourcePath,
+      scope: 'project',
+    });
+    if (read.status !== 'read') return read;
     await fs.promises.mkdir(snapshotDir(input.sessionId), { recursive: true, mode: 0o700 });
-    writeFileAtomicSync(snapshotFile(input.sessionId, snapshotId), html);
+    writeFileAtomicSync(snapshotFile(input.sessionId, read.snapshotId), read.html);
     const record: SnapshotRecord = {
       entryId: input.entryId,
       refIndex: input.refIndex,
-      sourcePath,
-      title: titleOf(input.title, sourcePath),
+      sourcePath: input.sourcePath,
+      title: titleOf(input.title, input.sourcePath),
       mode: input.mode ?? 'regular',
-      snapshotId,
+      snapshotId: read.snapshotId,
     };
     return { status: 'captured', record };
   };
@@ -411,12 +448,21 @@ export const createVisualizationStore = (options: VisualizationStoreOptions): Vi
     return { html: inlined + html.slice(cursor), hiddenImages };
   };
 
-  const readyResponse = async (sessionId: string, record: SnapshotRecord, directory: string): Promise<VisualizationResolveResult> => {
+  const readyResponse = async (
+    sessionId: string,
+    record: Pick<SnapshotRecord, 'sourcePath' | 'title' | 'mode' | 'snapshotId'>,
+    directory: string,
+    preloadedHtml?: string,
+  ): Promise<VisualizationResolveResult> => {
     let html: string;
-    try {
-      html = await fs.promises.readFile(snapshotFile(sessionId, record.snapshotId), 'utf8');
-    } catch {
-      return { status: 'missing', reason: 'The saved snapshot is no longer on disk' };
+    if (preloadedHtml !== undefined) {
+      html = preloadedHtml;
+    } else {
+      try {
+        html = await fs.promises.readFile(snapshotFile(sessionId, record.snapshotId), 'utf8');
+      } catch {
+        return { status: 'missing', reason: 'The saved snapshot is no longer on disk' };
+      }
     }
     const inlined = await inlineImages(html, directory, sessionId);
     const policy = networkPolicy();
@@ -558,6 +604,33 @@ export const createVisualizationStore = (options: VisualizationStoreOptions): Vi
     return readyResponse(input.sessionId, outcome.record, directory);
   };
 
+  const previewSource = async (input: VisualizationPreviewInput): Promise<VisualizationResolveResult> => {
+    assertSafeId(input.sessionId);
+    if (!isEnabled()) return { status: 'disabled', reason: 'The visualize plugin is turned off' };
+    const directory = await realpathOrNull(await options.sessions.directoryOf(input.sessionId) ?? '');
+    if (directory === null || directory !== await realpathOrNull(input.directory)) {
+      return { status: 'forbidden', reason: 'The directory does not belong to this session' };
+    }
+    const read = await readSource({
+      sessionId: input.sessionId,
+      directory,
+      sourcePath: input.path,
+      scope: 'session',
+    });
+    if (read.status !== 'read') return { status: read.status, reason: read.reason };
+    return readyResponse(
+      input.sessionId,
+      {
+        sourcePath: input.path,
+        title: titleOf(input.title, input.path),
+        mode: input.mode ?? 'regular',
+        snapshotId: read.snapshotId,
+      },
+      directory,
+      read.html,
+    );
+  };
+
   const removeSession = async (sessionId: string): Promise<void> => {
     if (!VISUALIZATION_SAFE_ID.test(sessionId)) return;
     await serialized(sessionId, () => Promise.all([
@@ -571,6 +644,7 @@ export const createVisualizationStore = (options: VisualizationStoreOptions): Vi
     captureTurnSnapshots,
     cloneSnapshotsForFork,
     resolveForMessage,
+    previewSource,
     removeSession,
   };
 };

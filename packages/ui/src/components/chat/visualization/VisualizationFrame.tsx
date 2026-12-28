@@ -66,7 +66,6 @@ export interface VisualizationFrameProps {
   requestedTitle?: string | undefined;
   requestedMode?: VisualizationMode | undefined;
   isIncomplete: boolean;
-  isStreaming?: boolean;
   readOnly?: boolean;
 }
 
@@ -225,7 +224,6 @@ export function VisualizationFrame({
   requestedTitle,
   requestedMode,
   isIncomplete,
-  isStreaming = false,
   readOnly = false,
 }: VisualizationFrameProps) {
   const { t } = useI18n();
@@ -239,7 +237,7 @@ export function VisualizationFrame({
   const [downloading, setDownloading] = React.useState(false);
   const downloadingRef = React.useRef(false);
   const [widthChoice, setWidthChoice] = React.useState<{ key: string; wide: boolean } | null>(null);
-  const enabled = Boolean(entryId) && !isIncomplete && !isStreaming;
+  const enabled = !isIncomplete;
   const currentSessionId = useSessionUIStore((state) => state.currentSessionId);
   const followUp = useVisualizationFollowUp({
     sessionId,
@@ -296,6 +294,7 @@ export function VisualizationFrame({
     refIndex,
     path,
     enabled,
+    preview: !entryId,
     partId,
     quoteBridge: !readOnly,
     lazy: true,

@@ -28,7 +28,6 @@ export function MarkdownVisualization({ code, isIncomplete }: MarkdownVisualizat
       requestedTitle={ref.title}
       requestedMode={ref.mode}
       isIncomplete={isIncomplete}
-      isStreaming={visualization.isStreaming}
       readOnly={visualization.readOnly}
     />
   );

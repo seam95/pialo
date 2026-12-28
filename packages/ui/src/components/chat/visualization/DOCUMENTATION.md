@@ -31,7 +31,7 @@
 - **独立导出与 `srcdoc` 走不同装配。** 导出文档不带引导脚本与握手（没有宿主可握手），用离线 CSP 内联壳样式、`text/tailwindcss` 样式表与 `tailwind-browser.js`、壳运行时、`standalone-host-bridge`，以及片段实际导入（或含 `<viz-chart>` 元素时补上）的 `@pialo/viz/*` 模块。模块经 `runtimeFetch` 拉取后写成 `data:` URL，放进导出文档自己的 `importmap`；CSP 的 `script-src` 因此同时允许 `'unsafe-inline'` 与 `data:`。模型按技能用 Tailwind 类名写的片段在下载后必须与聊天里长得一样，且断网可交互。
 - **内联帧才登记划词引用。** 只有非 `readOnly` 的内联帧持有 `[data-html-render]`、`pageQuoteBridge` 注册、`rememberedHeights` 与 `[data-chat-viewport]` 的 `data-has-wide-viz` 计数；全屏 `<Dialog>` 里的 iframe 是镜像，使用独立 `MessagePort`，关闭时不会注销内联注册。镜像不复用内联端口，也不注册 `pageQuoteBridge` / `Tweak` 分组；它的端口只接收主题、微件状态与调参预览。引导脚本按可选 `number` 在 iframe 内挂载 `.tr-chat-quote-capsule` 编号胶囊，点击下划线或胶囊通过 `pageQuoteBridge.notifyPageMarkClick` 把视口坐标交给宿主打开 `ChatQuoteMarkPopover`。
 - **非只读镜像可写。** 镜像透传同一份 `onWidgetStateWrite` 与 `onFollowUp`，全屏下交互微件能持久化状态，追问仍走同一个确认框；只读帧两侧都不注册写入回调。
-- **`entryId` 决定请求是否发出。** `entryId` 取 `message.info.entryID`（由 `turn_end.entryId` 回填）；流式未结束或围栏未闭合时只显示骨架，绝不向服务端发送前端合成的 `pi:...` ID。
+- **`entryId` 决定正式解析，流式中闭合的引用块先预览。** 有 `entryId` 时调用 `/resolve`，`entryId` 取 `message.info.entryID`（由 `turn_end.entryId` 回填），绝不向服务端发送前端合成的 `pi:...` ID；没有 `entryId` 且围栏已闭合时调用 `/preview`，只接受 `ready` 响应并渲染 iframe，`missing`、`invalid`、`disabled`、403 和网络错误都保持骨架，不进入提示卡。正式响应到达后替换预览；两份内容哈希出的 `snapshotId` 相同就沿用现有 `srcDoc`，不同才重建。围栏未闭合时两者都不发。
 - **`refIndex` 只由契约决定。** 帧收到的 `refIndex` 来自 `@pialo/contracts` 对未过滤完整 `message.parts` 的逐块计数；帧不解析 Markdown，也不相信围栏 `meta` 里的任何索引。
 - **宽画布跟随聊天视口。** `.viz-wide-container` 与放开 `.message-content-text` 裁切的规则共用 `@container chat-viewport (min-width: 52rem)` 且要求根节点没有 `data-chat-width="wider"|"full"`；外扩上限为 `min(64rem, calc(100cqi - 3rem))`，`/btw`、子代理侧栏和窄屏自然回落列宽。`.message-content-text:has(.viz-wide-container)` 在该条件下必须同时放开双轴 `overflow: visible !important` 并配 `display: flow-root`。
 - **工具条平时不可见但留在 DOM 里。** 标题与宽窄、源码、全屏、下载、Tweak 按钮组成绝对定位的浮层，在容器 hover、工具条内出现 `:focus-visible`、Tweak 弹出层展开（触发按钮带 `aria-expanded="true"`）或粗指针设备时常驻显示并接收指针事件，其余时间 `opacity-0` 且 `pointer-events-none`；触屏隐藏标题只留按钮。
@@ -160,6 +160,10 @@ iframe 侧的 `isTrusted` + `source` + `nonce` 检查证明消息来自父窗口
 ### Why a `<viz-chart>` element pre-imports the charts module
 
 模型照文档写 `<viz-chart>` 加一段 JSON 时最容易漏掉 import；漏了元素就不会升级，页面只剩空白。`collectUsedVizSpecifiers` 因此把剥掉注释后出现的 `<viz-chart>` 开标签视为对 `@pialo/viz/charts` 的导入，装配层在壳运行时之后追加 `<script type="module" data-pialo-charts>` 预导入，`check-viz --export` 做同样的补全。被否掉的做法是让壳运行时用动态 `import()` 加载：`vite.viz-assets.config.ts` 会拒绝任何带动态导入的产物，而且壳运行时不该知道片段里有哪些模块。
+
+### Why a streaming frame previews and then swaps in the settled snapshot
+
+等 `turn_end` 让一张 20 KB 的卡片在整段回复期间只显示骨架，而模型写完文件、校验通过时用户已经可以看它。`/preview` 用会话工作目录里的当前文件先渲染，只接受 `ready`，不写快照也不进索引；`turn_end` 后 `/resolve` 的正式快照到达时按 `snapshotId` 比较，字节相同就沿用现有 `srcDoc`，避免相同内容被打回骨架再加载一次。被否掉的做法一是在前端合成 `pi:` 开头的 id 去调 `/resolve`，服务端无法拿已落盘消息核对引用；二是让 `/resolve` 在预览里放宽权限，那会把索引的权威性搅乱。
 
 ### Why the standalone export reuses the offline CSP instead of the online one
 

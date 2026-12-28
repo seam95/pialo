@@ -450,7 +450,7 @@ export function MarkdownContent({
     svgFences: svgFences && !purpose,
     settledReply: !purpose && settled && sessionId && messageId ? { sessionId, messageId } : null,
     visualization: marksVisualizationFences && sessionId && messageId
-      ? { nonce: visualizationNonce, sessionId, entryId, messageId, readOnly, isStreaming }
+      ? { nonce: visualizationNonce, sessionId, entryId, messageId, readOnly }
       : null,
     exportVisualizationRefs,
     disableLinkSafety,

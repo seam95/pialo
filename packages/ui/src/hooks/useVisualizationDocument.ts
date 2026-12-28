@@ -11,7 +11,7 @@ import type { ChatQuoteAnchor } from '@/lib/chatQuoteAnchor';
 import { openExternalUrl } from '@/lib/url';
 import { loadVisualizationModuleDataUrls, loadVisualizationShellAssets, type VisualizationShellAssets } from '@/lib/pi/visualize-assets';
 import { collectUsedVizSpecifiers } from '@/components/chat/visualization/exportModules';
-import { resolveVisualization } from '@/lib/pi/visualize-client';
+import { previewVisualization, resolveVisualization } from '@/lib/pi/visualize-client';
 import { withAbortDeadline } from '@/lib/timing/withAbortDeadline';
 import { dispatchFrameScroll } from '@/components/chat/lib/scroll/timelineScrollIntent';
 import { dispatchFrameSelection, type FrameSelection } from '@/components/chat/message/frameSelection';
@@ -67,6 +67,7 @@ export interface VisualizationDocumentOptions {
   refIndex: number;
   path: string;
   enabled: boolean;
+  preview?: boolean;
   partId: string;
   quoteBridge: boolean;
   contained?: boolean;
@@ -93,6 +94,7 @@ interface ResolveState {
   response?: ReadyVisualization;
   notice?: NoticeVisualization;
   message?: string;
+  provisional?: boolean;
 }
 
 interface DocumentState {
@@ -151,6 +153,7 @@ export function useVisualizationDocument({
   refIndex,
   path,
   enabled,
+  preview = false,
   partId,
   quoteBridge,
   contained = false,
@@ -213,7 +216,7 @@ export function useVisualizationDocument({
   const widgetSyncReadyRef = React.useRef(false);
   const tweakPreviewRef = React.useRef(tweakPreview);
   tweakPreviewRef.current = tweakPreview;
-  const resolveKey = `${runtimeKey}:${sessionId}:${messageId}:${entryId ?? ''}:${refIndex}:${path}:${attempt}`;
+  const resolveKey = `${runtimeKey}:${sessionId}:${messageId}:${entryId ?? (preview ? 'preview' : '')}:${refIndex}:${path}:${attempt}`;
 
   React.useEffect(() => {
     if (!lazy) {
@@ -247,28 +250,34 @@ export function useVisualizationDocument({
   }, [containerRef, lazy, near]);
 
   React.useEffect(() => {
-    if (provided || !enabled || !near || !entryId) return;
+    if (provided || !enabled || !near || (!entryId && !preview)) return;
     if (loadedKeyRef.current === resolveKey) return;
     const controller = new AbortController();
-    setResolveState({ kind: 'loading' });
-    resolveVisualization({
-      sessionId,
-      directory,
-      entryId,
-      refIndex,
-      path,
-      signal: controller.signal,
-    }).then((response) => {
+    const provisional = entryId === undefined;
+    setResolveState((current) => (
+      !provisional && current.kind === 'ready' && current.provisional === true ? current : { kind: 'loading' }
+    ));
+    const request = provisional
+      ? previewVisualization({ sessionId, directory, refIndex, path, signal: controller.signal })
+      : resolveVisualization({ sessionId, directory, entryId, refIndex, path, signal: controller.signal });
+    request.then((response) => {
       if (controller.signal.aborted) return;
+      if (provisional) {
+        if (response.status !== 'ready') return;
+        loadedKeyRef.current = resolveKey;
+        setResolveState({ kind: 'ready', response, provisional: true });
+        return;
+      }
       loadedKeyRef.current = resolveKey;
       if (response.status === 'ready') setResolveState({ kind: 'ready', response });
       else setResolveState({ kind: 'notice', notice: response });
     }, (error) => {
       if (controller.signal.aborted) return;
+      if (provisional) return;
       setResolveState({ kind: 'error', message: messageOf(error) });
     });
     return () => controller.abort();
-  }, [directory, enabled, entryId, near, path, provided, refIndex, resolveKey, sessionId]);
+  }, [directory, enabled, entryId, near, path, preview, provided, refIndex, resolveKey, sessionId]);
 
   React.useEffect(() => {
     if (provided || !near) return;

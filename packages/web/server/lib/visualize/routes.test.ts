@@ -25,6 +25,7 @@ let baseUrl = '';
 let store: VisualizationStore;
 const messages = new Map<string, TranscriptMessage>();
 const disabled = { value: false };
+let storeReady = true;
 
 const fenceOf = (file: string): string => `\`\`\`pialo-visualize\n${JSON.stringify({ path: file })}\n\`\`\``;
 
@@ -37,6 +38,15 @@ const assistantEntry = (text: string): TranscriptMessage => {
 
 const resolve = async (body: JsonObject): Promise<Response> => fetch(
   `${baseUrl}/api/pialo/sessions/${sessionId}/visualizations/resolve`,
+  {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  },
+);
+
+const preview = async (body: JsonObject): Promise<Response> => fetch(
+  `${baseUrl}/api/pialo/sessions/${sessionId}/visualizations/preview`,
   {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
@@ -65,7 +75,7 @@ beforeAll(async () => {
   });
   const app = express();
   registerVisualizationRoutes(app, {
-    store: () => store,
+    store: () => (storeReady ? store : null),
     validateDirectoryPath: async (candidate) => {
       try {
         const resolved = await fs.realpath(candidate);
@@ -88,6 +98,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   disabled.value = false;
+  storeReady = true;
   await fs.writeFile(path.join(workDirOf(), 'chart.html'), '<div>chart</div>', 'utf8');
   messages.set(entryId, assistantEntry(fenceOf(path.join(workDirOf(), 'chart.html'))));
 });
@@ -184,5 +195,39 @@ describe('the visualization resolve route', () => {
     });
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ status: 'disabled' });
+  });
+});
+
+describe('the visualization preview route', () => {
+  it('answers with the session work file and ignores an entry id in the body', async () => {
+    const response = await preview({
+      directory: projectDir,
+      refIndex: 0,
+      path: path.join(workDirOf(), 'chart.html'),
+      entryId: 'entry-ignored',
+    });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ status: 'ready', html: '<div>chart</div>', vizAssetsVersion: '1.2.1' });
+  });
+
+  it('refuses a bad body, an unsafe session id and a file outside the session directory', async () => {
+    expect((await preview({ refIndex: 0, path: path.join(workDirOf(), 'chart.html') })).status).toBe(400);
+    const unsafe = await fetch(`${baseUrl}/api/pialo/sessions/..%2Fescape/visualizations/preview`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ directory: projectDir, refIndex: 0, path: path.join(workDirOf(), 'chart.html') }),
+    });
+    expect(unsafe.status).toBe(400);
+
+    const outside = path.join(projectDir, 'project-page.html');
+    await fs.writeFile(outside, '<div>project</div>', 'utf8');
+    expect((await preview({ directory: projectDir, refIndex: 0, path: outside })).status).toBe(403);
+  });
+
+  it('answers 503 while the Pi host store is not ready', async () => {
+    storeReady = false;
+    const response = await preview({ directory: projectDir, refIndex: 0, path: path.join(workDirOf(), 'chart.html') });
+    expect(response.status).toBe(503);
   });
 });

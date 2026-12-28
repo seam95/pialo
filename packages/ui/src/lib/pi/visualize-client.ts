@@ -12,6 +12,14 @@ export interface ResolveVisualizationParams {
   signal?: AbortSignal;
 }
 
+export interface PreviewVisualizationParams {
+  sessionId: string;
+  directory: string;
+  refIndex: number;
+  path: string;
+  signal?: AbortSignal;
+}
+
 const hiddenImageSchema = z.object({
   src: z.string(),
   reason: z.string(),
@@ -44,6 +52,35 @@ const errorFor = async (response: Response): Promise<Error> => {
   return new Error(message ?? `Failed to resolve the visualization: ${response.status}`);
 };
 
+interface VisualizationRequest {
+  directory: string;
+  refIndex: number;
+  path: string;
+  entryId?: string;
+}
+
+const postVisualization = async (
+  sessionId: string,
+  endpoint: 'resolve' | 'preview',
+  body: VisualizationRequest,
+  signal: AbortSignal | undefined,
+): Promise<VisualizationResolveResponse> => {
+  const init: RuntimeFetchOptions = {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  };
+  if (signal) init.signal = signal;
+  const response = await runtimeFetch(
+    `/api/pialo/sessions/${encodeURIComponent(sessionId)}/visualizations/${endpoint}`,
+    init,
+  );
+  if (!response.ok) throw await errorFor(response);
+  const parsed = responseSchema.safeParse(await response.json());
+  if (!parsed.success) throw new Error('The visualization answer had an unexpected shape');
+  return parsed.data;
+};
+
 export async function resolveVisualization({
   sessionId,
   directory,
@@ -52,18 +89,15 @@ export async function resolveVisualization({
   path,
   signal,
 }: ResolveVisualizationParams): Promise<VisualizationResolveResponse> {
-  const init: RuntimeFetchOptions = {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ directory, entryId, refIndex, path }),
-  };
-  if (signal) init.signal = signal;
-  const response = await runtimeFetch(
-    `/api/pialo/sessions/${encodeURIComponent(sessionId)}/visualizations/resolve`,
-    init,
-  );
-  if (!response.ok) throw await errorFor(response);
-  const parsed = responseSchema.safeParse(await response.json());
-  if (!parsed.success) throw new Error('The visualization answer had an unexpected shape');
-  return parsed.data;
+  return postVisualization(sessionId, 'resolve', { directory, entryId, refIndex, path }, signal);
+}
+
+export async function previewVisualization({
+  sessionId,
+  directory,
+  refIndex,
+  path,
+  signal,
+}: PreviewVisualizationParams): Promise<VisualizationResolveResponse> {
+  return postVisualization(sessionId, 'preview', { directory, refIndex, path }, signal);
 }

@@ -48,7 +48,8 @@ relative to `message.timestamp`).
 `appendMessage` 派发，`getLeafId()` 仍指向上一条消息，工具调用后还可能指向
 `toolResult`，所以不能在 `message_end` 推断。reducer 在 `turn_end` 时把它回填到
 `message.info.entryID`（`message.updated`），可视化帧据此发起 `/resolve`；事件没有
-`entryId` 时保持缺省，界面显示骨架而不是猜测一个相邻条目。
+`entryId` 时保持缺省，流式中的卡片只能用会话工作目录里的文件预览，正式解析仍然只认
+`turn_end.entryId`，拿不到时保持骨架而不是猜测一个相邻条目。
 
 成功落盘的 `compaction_end` 同样携带持久化 `entryId`。reducer 用它把运行中的临时压缩占位原地替换为持久化条目 ID，保留压缩开始时的位置并在后续历史合并时对齐到服务端时间戳。历史快照合并会识别仍未携带 `entryID` 的临时压缩占位：断网错过 `compaction_end` 时由新落盘的压缩记录取代旧运行占位，连着旧宿主或乱序到达时按同摘要收敛，往前翻老页时跳过该收敛以免误伤正在运行的压缩；`markHistoryStale` 选断连锚点时也会跳过无 `entryID` 的临时压缩。
 

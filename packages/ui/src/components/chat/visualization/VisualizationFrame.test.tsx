@@ -98,6 +98,7 @@ const READY_RESPONSE = {
 };
 
 type ResolveBody = { directory: string; entryId: string; refIndex: number; path: string };
+type PreviewBody = { directory: string; refIndex: number; path: string };
 type ResolvePlan = VisualizationResolveResponse | Response;
 
 const json = (body: VisualizationResolveResponse): Response => new Response(JSON.stringify(body), {
@@ -156,6 +157,8 @@ let root: Root;
 let fetchSpy: ReturnType<typeof spyOn>;
 let resolveBodies: ResolveBody[];
 let resolvePlan: (body: ResolveBody) => ResolvePlan;
+let previewBodies: PreviewBody[];
+let previewPlan: (body: PreviewBody) => ResolvePlan;
 
 beforeEach(async () => {
   host = document.createElement('div');
@@ -163,8 +166,16 @@ beforeEach(async () => {
   root = createRoot(host);
   resolveBodies = [];
   resolvePlan = () => READY_RESPONSE;
+  previewBodies = [];
+  previewPlan = () => READY_RESPONSE;
   fetchSpy = spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
     const url = input instanceof Request ? input.url : String(input);
+    if (url.includes('/visualizations/preview')) {
+      const body: PreviewBody = JSON.parse(String(init?.body ?? '{}'));
+      previewBodies.push(body);
+      const planned = previewPlan(body);
+      return planned instanceof Response ? planned : json(planned);
+    }
     if (url.includes('/visualizations/resolve')) {
       const body: ResolveBody = JSON.parse(String(init?.body ?? '{}'));
       resolveBodies.push(body);
@@ -211,19 +222,94 @@ const renderFrame = async (props: Partial<React.ComponentProps<typeof Visualizat
   await render(viewport ? <div data-chat-viewport="">{frame}</div> : frame);
 };
 
+const streamingFrame = (props: Partial<React.ComponentProps<typeof VisualizationFrame>> = {}): React.ReactNode => (
+  <div data-chat-viewport="">
+    <VisualizationFrame
+      key="streaming"
+      sessionId="session"
+      directory="/project"
+      messageId="message"
+      entryId="entry-1"
+      refIndex={0}
+      path="/tmp/chart.html"
+      isIncomplete={false}
+      {...props}
+    />
+  </div>
+);
+
 describe('visualization frame loading', () => {
-  test('waits without resolving while the fence is incomplete or the entry id is missing', async () => {
+  test('waits without previewing or resolving while the fence is incomplete', async () => {
     await renderFrame({ isIncomplete: true });
     expect(resolveBodies).toHaveLength(0);
+    expect(previewBodies).toHaveLength(0);
     expect(host.querySelector('[data-visualization-skeleton]')).not.toBeNull();
+  });
 
+  test('keeps the skeleton when a preview is refused or reports a missing file', async () => {
+    previewPlan = () => new Response(JSON.stringify({ error: 'forbidden' }), { status: 403 });
     await renderFrame({ entryId: undefined });
+    expect(previewBodies).toHaveLength(1);
     expect(resolveBodies).toHaveLength(0);
     expect(host.querySelector('[data-visualization-skeleton]')).not.toBeNull();
+    expect(host.querySelector('iframe')).toBeNull();
+    expect(host.querySelector('[role="status"]')).toBeNull();
 
-    await renderFrame({ isStreaming: true });
-    expect(resolveBodies).toHaveLength(0);
+    previewPlan = () => ({ status: 'missing', reason: 'gone' });
+    await renderFrame({ entryId: undefined });
+    expect(previewBodies).toHaveLength(2);
     expect(host.querySelector('[data-visualization-skeleton]')).not.toBeNull();
+    expect(host.querySelector('iframe')).toBeNull();
+    expect(host.querySelector('[role="status"]')).toBeNull();
+  });
+
+  test('swaps a preview for the settled snapshot without remounting an identical document', async () => {
+    await render(streamingFrame({ entryId: undefined }));
+    expect(previewBodies).toHaveLength(1);
+    expect('entryId' in (previewBodies[0] ?? {})).toBe(false);
+    expect(resolveBodies).toHaveLength(0);
+    const iframe = iframeOf(host);
+    if (!iframe) throw new Error('Missing iframe');
+    await acceptReady(iframe);
+    expect(host.querySelector('[data-visualization-frame]')?.getAttribute('data-visualization-phase')).toBe('ready');
+    const previewDoc = iframe.getAttribute('srcdoc');
+
+    await render(streamingFrame({ entryId: 'entry-1' }));
+    expect(resolveBodies).toHaveLength(1);
+    const settled = iframeOf(host);
+    if (!settled) throw new Error('Missing iframe');
+    expect(settled).toBe(iframe);
+    expect(settled.getAttribute('srcdoc')).toBe(previewDoc);
+  });
+
+  test('reloads the frame when the settled snapshot differs from the preview', async () => {
+    await render(streamingFrame({ entryId: undefined }));
+    const first = iframeOf(host);
+    if (!first) throw new Error('Missing iframe');
+    await acceptReady(first);
+    const previewDoc = first.getAttribute('srcdoc');
+
+    resolvePlan = () => ({ ...READY_RESPONSE, html: '<div class="tr-box" style="height:180px">updated</div>', snapshotId: 'snapshot-2' });
+    await render(streamingFrame({ entryId: 'entry-1' }));
+    await flush();
+    const second = iframeOf(host);
+    if (!second) throw new Error('Missing iframe');
+    expect(second).not.toBe(first);
+    expect(second.getAttribute('srcdoc')).toContain('updated');
+    expect(second.getAttribute('srcdoc')).not.toBe(previewDoc);
+  });
+
+  test('shows the notice card when the settled resolve fails after a preview', async () => {
+    await render(streamingFrame({ entryId: undefined }));
+    const iframe = iframeOf(host);
+    if (!iframe) throw new Error('Missing iframe');
+    await acceptReady(iframe);
+
+    resolvePlan = () => ({ status: 'missing', reason: 'gone' });
+    await render(streamingFrame({ entryId: 'entry-1' }));
+    await flush();
+    expect(host.textContent).toContain('This visualization is no longer available.');
+    expect(host.querySelector('iframe')).toBeNull();
   });
 
   test('renders notice cards for missing, invalid and disabled snapshots', async () => {
@@ -373,7 +459,7 @@ describe('markdown visualization routing', () => {
     expect(host.textContent).not.toContain('"path":"/tmp/chart.html"');
   });
 
-  test('a live assistant fence mounts a skeleton until the entry id arrives', async () => {
+  test('a live assistant fence previews the work file before the entry id arrives', async () => {
     await render(
       <MarkdownContent
         content={fence('/tmp/chart.html')}
@@ -387,7 +473,31 @@ describe('markdown visualization routing', () => {
       />,
     );
     expect(host.querySelector('[data-visualization-frame]')).not.toBeNull();
+    expect(previewBodies).toHaveLength(1);
+    expect(previewBodies[0]?.path).toBe('/tmp/chart.html');
+    expect(resolveBodies).toHaveLength(0);
     expect(host.querySelector('[data-visualization-skeleton]')).not.toBeNull();
+    const iframe = iframeOf(host);
+    if (!iframe) throw new Error('Missing iframe');
+    await acceptReady(iframe);
+    expect(host.querySelector('[data-visualization-frame]')?.getAttribute('data-visualization-phase')).toBe('ready');
+  });
+
+  test('an unclosed fence sends neither a preview nor a resolve request', async () => {
+    const partial = ['```pialo-visualize', '{"path":"/tmp/chart.html"}'].join('\n');
+    await render(
+      <MarkdownContent
+        content={partial}
+        sessionId="session"
+        messageId="message"
+        directory="/project"
+        mode="streaming"
+        isStreaming
+        settled={false}
+        enableFileReferences={false}
+      />,
+    );
+    expect(previewBodies).toHaveLength(0);
     expect(resolveBodies).toHaveLength(0);
   });
 

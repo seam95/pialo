@@ -20,7 +20,6 @@ export interface MarkdownVisualizationBinding {
   entryId?: string;
   messageId?: string;
   readOnly: boolean;
-  isStreaming: boolean;
 }
 
 export interface MarkdownPresentation {

@@ -7,7 +7,7 @@
 - `store.ts` 拥有磁盘布局、快照索引、按会话串行写队列、源文件安全校验和本地图片内联。
 - `state-store.ts` 拥有微件持久化状态：`states/<sessionId>.json`、每条状态的 revision 与已消费 revision、活跃分支的待回灌上下文、分叉克隆与删除清理。
 - `fragment-validator.ts` 判定一段 HTML 是否是可嵌入的片段。
-- `routes.ts` 拥有 `POST /api/pialo/sessions/:sessionId/visualizations/resolve` 的入参校验、状态码与路由级 body parser。
+- `routes.ts` 拥有 `POST /api/pialo/sessions/:sessionId/visualizations/resolve` 与 `.../preview` 的入参校验、状态码与路由级 body parser。
 - `ws-routes.ts` 拥有 `visualize.listStates` 与 `visualize.setState` 两个 WS RPC：参数校验、安全 id、错误码映射与 wire 形状。
 - `assets-routes.ts` 拥有 `GET /api/viz-assets/:version/:asset`：解析资产根目录、校验版本与文件名、返回明文 JS/CSS 和不可变缓存头。
 - `check-viz.test.ts` 归这里（Task 4 起），脚本测试不放进 `server/built-in-skills/`。
@@ -35,6 +35,8 @@
 - **单条失败只影响这一条。** 一个引用失败（符号链接、越界、超限、非法 fragment）只让它的快照缺失，同一条消息里的其他引用照常固化。
 - **源文件校验先于读取。** `lstat` 拒绝符号链接，`realpath` 必须落在 `sessions/<sessionId>/` 或授权项目目录内，读文件用 `O_NOFOLLOW`；打开后再在同一个句柄上 `stat`，复核是普通文件且不超过 1 MB，读取和校验因此看的是同一份文件。会话工作目录本身也要求两级都不是链接：`lstat` 不是符号链接，且 `realpath` 等于 `realpath(visualizations/) + sessions/<sessionId>`，否则受控根会跟着链接漂移到别处。越界与符号链接是 `forbidden`（路由回 403），超限、非 UTF-8、整页 HTML 是 `invalid`（回 200 的降级状态）。
 - **只有助手消息能固化和解析快照。** `turn_end` 只取分支里的助手消息，`/resolve` 懒补写时也要求 `role === 'assistant'`；用户粘贴的围栏既不会落盘，也不会被当成引用。
+- **预览不写快照与索引。** `previewSource` 与 `captureSource` 共用 `readSource` 的安全校验与哈希计算，但不写 `snapshots/<sessionId>/`、不改 `index.json`，也不读取消息；返回的 `snapshotId` 就是这段字节在正式固化时得到的 id。
+- **预览只读会话工作目录。** `previewSource` 要求文件 `realpath` 落在 `sessions/<sessionId>/` 内，项目目录里的文件返回 `forbidden`；正式解析仍按会话工作目录加授权项目目录的规则，索引与已落盘消息仍是权威。
 - **快照内容寻址。** 文件名是快照 HTML 的 `sha256` 前 16 位，同一份内容只写一次；克隆时按快照 id 复制文件，索引条目换成目标会话的 entry id。克隆到同一会话是空操作；某张快照文件缺失时只跳过这一条并记 warn，其余条目照常克隆。
 - **图片内联遵守单页预算。** 复用 `fitRenderPageImages` 的 25 MiB 页面预算与 `inspectLocalImage` 的 10 MiB 单图上限；只有 `ready` 的图片读成 `data:` URI，其余记进 `hiddenImages` 并保留原始标记。`inspectLocalImage` 抛出的非预期 IO 错误（`ENOTDIR`、`ENAMETOOLONG` 等）只让这一张图变成 `unreadable`，不影响同一页的其他图片，也不把整次 `/resolve` 变成 503。读字节同样在 `O_NOFOLLOW` 句柄上 `stat` 后进行。
 - **只改写图片属性的值。** 内联按 `renderPageImageMatches` 给出的匹配区间替换 `src`/`url()` 里的路径，正文、注释和代码块里出现的同一段路径保持原样。
@@ -79,6 +81,10 @@
 ### Why the prompt hand-back consumes the injected model revision instead of the current one
 
 用户可能在模型运行期间继续调筛选或选变体，`modelRevision` 会在 `before_agent_start` 之后继续增长。如果 `turn_end` 直接消费当前最高版本，这段运行期间的新状态就永远不会出现在下一轮提示词里。消费注入时记录的快照，把新版本留给下一轮，二者都不会丢。
+
+### Why a streaming preview reads only the session work directory
+
+`/resolve` 的懒补写要拿已落盘的助手消息核对引用，流式中的消息还没写入 transcript，所以不能直接复用。预览没有消息可证明，只能信任本来就要给这个会话渲染的会话工作目录：模型按技能把片段写在 `sessions/<sessionId>/` 下，预览只接受 `realpath` 落在这一目录内的文件，其他路径一律 `forbidden`；项目目录里的片段照旧等回合结束由正式解析读取。被否掉的做法是给 `/resolve` 加一个跳过消息核对的模式，那会把索引的权威来源和未命中的读路径搅在一起。
 
 ### Why the resolve route mounts its own JSON body parser
 

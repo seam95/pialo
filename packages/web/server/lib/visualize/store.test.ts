@@ -667,3 +667,70 @@ describe('visualization store', () => {
     expect(resolved.sourcePath).toBe(file);
   });
 });
+
+describe('visualization preview', () => {
+  test('a preview reads a session work file without writing a snapshot or index', async () => {
+    const store = createStore();
+    const directory = workDirOf(sessionId);
+    await fs.mkdir(directory, { recursive: true });
+    const file = path.join(directory, 'latency.html');
+    await writeFragment(file, '<div>preview</div>');
+    const snapshots = path.join(dataDir, 'visualizations', 'snapshots', sessionId);
+
+    const preview = await store.previewSource({ sessionId, directory: projectDir, path: file, title: 'Latency', mode: 'wide' });
+    expect(preview.status).toBe('ready');
+    if (preview.status !== 'ready') return;
+    expect(preview.html).toBe('<div>preview</div>');
+    expect(preview.title).toBe('Latency');
+    expect(preview.mode).toBe('wide');
+    expect(preview.snapshotId).toMatch(/^[a-f0-9]{16}$/);
+    await expect(fs.stat(snapshots)).rejects.toMatchObject({ code: 'ENOENT' });
+
+    messages.set('entry-1', assistantEntry('entry-1', fenceOf(file)));
+    const resolved = await store.resolveForMessage({ sessionId, directory: projectDir, entryId: 'entry-1', refIndex: 0, path: file });
+    expect(resolved.status).toBe('ready');
+    if (resolved.status !== 'ready') return;
+    expect(resolved.snapshotId).toBe(preview.snapshotId);
+  });
+
+  test('a preview refuses files outside the session work directory and mirrors the capture failures', async () => {
+    const store = createStore();
+    const directory = workDirOf(sessionId);
+    await fs.mkdir(directory, { recursive: true });
+    const projectFile = path.join(projectDir, 'page.html');
+    await writeFragment(projectFile, '<div>project</div>');
+    expect(await store.previewSource({ sessionId, directory: projectDir, path: projectFile }))
+      .toEqual({ status: 'forbidden', reason: expect.any(String) });
+
+    const target = path.join(directory, 'target.html');
+    await writeFragment(target, '<div>target</div>');
+    const link = path.join(directory, 'link.html');
+    await fs.symlink(target, link);
+    expect(await store.previewSource({ sessionId, directory: projectDir, path: link }))
+      .toEqual({ status: 'forbidden', reason: expect.any(String) });
+
+    const invalid = path.join(directory, 'invalid.html');
+    await writeFragment(invalid, '<html><body>full document</body></html>');
+    expect((await store.previewSource({ sessionId, directory: projectDir, path: invalid })).status).toBe('invalid');
+
+    const heavy = path.join(directory, 'heavy.html');
+    await writeFragment(heavy, `<div>${'x'.repeat(1_000_001)}</div>`);
+    expect((await store.previewSource({ sessionId, directory: projectDir, path: heavy })).status).toBe('invalid');
+
+    expect((await store.previewSource({ sessionId, directory: projectDir, path: path.join(directory, 'missing.html') })).status).toBe('missing');
+  });
+
+  test('a preview is disabled with the plugin and refused for a foreign directory', async () => {
+    const disabled = createStore({ isEnabled: () => false });
+    const directory = workDirOf(sessionId);
+    await fs.mkdir(directory, { recursive: true });
+    const file = path.join(directory, 'page.html');
+    await writeFragment(file, '<div>page</div>');
+    expect(await disabled.previewSource({ sessionId, directory: projectDir, path: file }))
+      .toEqual({ status: 'disabled', reason: expect.any(String) });
+
+    const enabled = createStore();
+    expect(await enabled.previewSource({ sessionId, directory: path.dirname(projectDir), path: file }))
+      .toEqual({ status: 'forbidden', reason: expect.any(String) });
+  });
+});
