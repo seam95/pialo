@@ -34,6 +34,7 @@
 - **`entryId` 决定请求是否发出。** `entryId` 取 `message.info.entryID`（由 `turn_end.entryId` 回填）；流式未结束或围栏未闭合时只显示骨架，绝不向服务端发送前端合成的 `pi:...` ID。
 - **`refIndex` 只由契约决定。** 帧收到的 `refIndex` 来自 `@pialo/contracts` 对未过滤完整 `message.parts` 的逐块计数；帧不解析 Markdown，也不相信围栏 `meta` 里的任何索引。
 - **宽画布跟随聊天视口。** `.viz-wide-container` 与放开 `.message-content-text` 裁切的规则共用 `@container chat-viewport (min-width: 52rem)` 且要求根节点没有 `data-chat-width="wider"|"full"`；外扩上限为 `min(64rem, calc(100cqi - 3rem))`，`/btw`、子代理侧栏和窄屏自然回落列宽。`.message-content-text:has(.viz-wide-container)` 在该条件下必须同时放开双轴 `overflow: visible !important` 并配 `display: flow-root`。
+- **工具条平时不可见但留在 DOM 里。** 标题与宽窄、源码、全屏、下载、Tweak 按钮组成绝对定位的浮层，在容器 hover、工具条内出现 `:focus-visible`、Tweak 弹出层展开（触发按钮带 `aria-expanded="true"`）或粗指针设备时常驻显示并接收指针事件，其余时间 `opacity-0` 且 `pointer-events-none`；触屏隐藏标题只留按钮。
 - **内联帧与全屏镜像保持透明无框，视口高度层不带边框和内边距。** 只有加载骨架与提示/错误卡保留卡片边框和背景；正常渲染的 iframe 直接透出宿主背景，`[data-visualization-viewport]` 只承载测量高度，使内嵌 iframe 的实际高度严格等于上报内容高度。
 - **iframe 高度可随内容回缩且不在溢出内容上振荡。** `measure()` 在 `document.body` 尚未解析时不提前上报，避免加载期把高度压成 120px；计算内容高度时把未裁剪 `body` 的溢出底边（`body.scrollHeight` 经 `bodyRect.top` 与缩放换算）纳入 `contentHeight`，仅在 `root.scrollHeight > root.clientHeight` 时提升到 `root.scrollHeight` 并锚定对应的内容高度，避免根元素 `scrollHeight` 被视口托底导致无法回缩，也避免溢出元素触发扩高与回缩之间的振荡。
 - **握手失败会降级。** 端口 8 秒内未建立时中止该次握手（注销 window 上的捕获监听，避免迟到的 ready 把端口交给无人持有的 `port1`）、进入错误卡并允许重试；骨架不会永久挂起。
@@ -207,6 +208,10 @@ iframe 侧的 `isTrusted` + `source` + `nonce` 检查证明消息来自父窗口
 ### Why `resend` exists on the tweak bridge
 
 `<React.Activity>` 隐藏再显示、iframe 重挂或宿主补发状态时，页面里的 `Tweak` 实例不会重新构造，但宿主的控件列表可能已经丢失。`tweak-resend` 让宿主请求每个容器重新注册一次（`publishQuiet('register')`），不改变页面草稿，也不触发新的 `onChange`；它只在桥接恢复时使用。
+
+### Why the toolbar floats in on hover instead of sitting in a header row
+
+每张卡片上方的常驻标题行会占掉 28 像素高度，而读卡片时用不到标题和那几个按钮；把它们收进右上角的浮层，静态时画面只剩卡片内容。鼠标移入、键盘 Tab 进入、Tweak 弹出层展开或触屏设备时工具条可见，按钮继承容器的 `pointer-events-auto`，隐藏时不会挡住卡片右上角的交互。被否掉的做法是常驻标题栏：它让每张卡看起来像另一个面板，也压缩了垂直空间。
 
 ### Why the visualization frame renders borderless and transparent instead of inside a bordered card
 

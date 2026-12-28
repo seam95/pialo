@@ -706,6 +706,50 @@ describe('tweak apply failures', () => {
   });
 });
 
+describe('hover toolbar', () => {
+  test('stays hidden at rest and appears on hover, focus or an open popover', async () => {
+    await renderFrame();
+    expect(host.querySelector('[data-visualization-toolbar]')).toBeNull();
+    const iframe = iframeOf(host);
+    if (!iframe) throw new Error('Missing iframe');
+    await acceptReady(iframe);
+
+    const container = host.querySelector('[data-visualization-frame]');
+    const toolbar = host.querySelector<HTMLElement>('[data-visualization-toolbar]');
+    if (!container || !toolbar) throw new Error('Missing toolbar');
+    expect(container.classList.contains('group/viz')).toBe(true);
+    for (const className of ['opacity-0', 'pointer-events-none', 'absolute', 'top-2', 'end-2', 'transition-opacity']) {
+      expect(toolbar.classList.contains(className)).toBe(true);
+    }
+    for (const className of [
+      'group-hover/viz:opacity-100',
+      'group-has-[:focus-visible]/viz:opacity-100',
+      'group-has-[[aria-expanded=true]]/viz:opacity-100',
+      'pointer-coarse:opacity-100',
+    ]) {
+      expect(toolbar.classList.contains(className)).toBe(true);
+    }
+
+    const fullscreen = toolbar.querySelector<HTMLButtonElement>('button[aria-label="Open full screen"]');
+    if (!fullscreen) throw new Error('Missing fullscreen button');
+    fullscreen.focus();
+    expect(document.activeElement).toBe(fullscreen);
+  });
+
+  test('keeps the title inside the toolbar and drops it for touch pointers', async () => {
+    await renderFrame();
+    expect(host.textContent).not.toContain('Latency distribution');
+    const iframe = iframeOf(host);
+    if (!iframe) throw new Error('Missing iframe');
+    await acceptReady(iframe);
+
+    const toolbar = host.querySelector('[data-visualization-toolbar]');
+    const title = [...(toolbar?.querySelectorAll('span') ?? [])].find((node) => node.textContent === 'Latency distribution');
+    expect(title?.getAttribute('dir')).toBe('auto');
+    expect(title?.classList.contains('pointer-coarse:hidden')).toBe(true);
+  });
+});
+
 describe('fullscreen, wide mode, source and export', () => {
   const anchor = { text: 'latency', prefix: '', suffix: '', start: 0 };
 
@@ -738,7 +782,8 @@ describe('fullscreen, wide mode, source and export', () => {
     if (!iframe) throw new Error('Missing iframe');
     await acceptReady(iframe);
 
-    const titleSpan = [...host.querySelectorAll('span')].find((node) => node.textContent === 'Latency distribution');
+    const toolbar = host.querySelector('[data-visualization-toolbar]');
+    const titleSpan = [...(toolbar?.querySelectorAll('span') ?? [])].find((node) => node.textContent === 'Latency distribution');
     expect(titleSpan?.getAttribute('dir')).toBe('auto');
   });
 

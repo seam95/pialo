@@ -93,8 +93,11 @@ function VisualizationChrome({
 }: VisualizationChromeProps) {
   const { t } = useI18n();
   return (
-    <div className="mb-1.5 flex h-7 items-center gap-1">
-      <span dir="auto" className="min-w-0 flex-1 truncate typography-meta text-muted-foreground">{title}</span>
+    <div
+      data-visualization-toolbar=""
+      className="pointer-events-none absolute top-2 end-2 z-10 flex items-center gap-1 rounded-lg p-1 opacity-0 transition-opacity tr-glass-popover tr-glass-floating group-hover/viz:pointer-events-auto group-hover/viz:opacity-100 group-has-[:focus-visible]/viz:pointer-events-auto group-has-[:focus-visible]/viz:opacity-100 group-has-[[aria-expanded=true]]/viz:pointer-events-auto group-has-[[aria-expanded=true]]/viz:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100"
+    >
+      <span dir="auto" className="min-w-0 max-w-48 truncate pe-1 typography-meta text-muted-foreground pointer-coarse:hidden">{title}</span>
       {tweak}
       <ToolbarTooltipButton
         label={t(wide ? 'chat.visualize.regular' : 'chat.visualize.wide')}
@@ -398,11 +401,7 @@ export function VisualizationFrame({
             />
           )}
         />
-      ) : (
-        <div className="mb-1.5 flex h-7 items-center">
-          <span dir="auto" className="min-w-0 flex-1 truncate typography-meta text-muted-foreground">{title}</span>
-        </div>
-      )}
+      ) : null}
       <div
         data-visualization-viewport=""
         className="relative w-full"
