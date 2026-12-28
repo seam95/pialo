@@ -9,6 +9,8 @@ type RightSlotState = {
   workStatusAnimated: boolean;
   chatCovered: boolean;
   narrowSingleView: boolean;
+  rightToolsHeaderHost: HTMLElement | null;
+  rightToolsHeaderVisible: boolean;
 };
 
 export const useRightSlotStore = create<RightSlotState>(() => ({
@@ -19,6 +21,8 @@ export const useRightSlotStore = create<RightSlotState>(() => ({
   workStatusAnimated: false,
   chatCovered: false,
   narrowSingleView: false,
+  rightToolsHeaderHost: null,
+  rightToolsHeaderVisible: false,
 }));
 
 export const setWorkStatusHost = (node: HTMLElement | null): void => {
@@ -35,6 +39,14 @@ export const setChatCovered = (covered: boolean): void => {
 
 export const setNarrowSingleView = (narrow: boolean): void => {
   if (useRightSlotStore.getState().narrowSingleView !== narrow) useRightSlotStore.setState({ narrowSingleView: narrow });
+};
+
+export const setRightToolsHeaderHost = (node: HTMLElement | null): void => {
+  if (useRightSlotStore.getState().rightToolsHeaderHost !== node) useRightSlotStore.setState({ rightToolsHeaderHost: node });
+};
+
+export const setRightToolsHeaderVisible = (visible: boolean): void => {
+  if (useRightSlotStore.getState().rightToolsHeaderVisible !== visible) useRightSlotStore.setState({ rightToolsHeaderVisible: visible });
 };
 
 export const setWorkStatusColumn = (reserved: boolean, besidePanel: boolean, animated = false): void => {

@@ -25,6 +25,7 @@ import { WindowsWindowControls } from '@/components/desktop/WindowsWindowControl
 import { useDeviceInfo, useTabletStandalonePwaRuntime } from '@/lib/device';
 import { cn } from '@/lib/utils';
 import { useKeybinds } from '@/hooks/useKeybind';
+import { useElementSize } from '@/hooks/useElementSize';
 
 import { SessionSwitcherDropdown } from '@/components/session/SessionSwitcherDropdown';
 import { SessionTabsStrip, type SessionTabMenuArgs } from './SessionTabsStrip';
@@ -32,7 +33,8 @@ import { SessionMenuItemHint } from '@/components/session/SessionMenuItemHint';
 import { HeaderSessionActionsMenuItems } from './HeaderSessionActionsMenuItems';
 import { dropdownSessionMenuSlots } from '@/components/session/sidebar/sessions/sessionMenuSlots';
 import { useSessionMarkdownExport } from '@/components/session/sidebar/sessions/useSessionMarkdownExport';
-import { HeaderProjectControls } from './HeaderProjectControls'; import { HeaderSearchButton } from './HeaderSearchButton'; import { HeaderWorkspaceIndicator } from './HeaderWorkspaceIndicator'; import { HeaderWorkspaceToggles } from './HeaderWorkspaceToggles';
+import { HeaderProjectControls } from './HeaderProjectControls'; import { HeaderSearchButton } from './HeaderSearchButton'; import { HeaderWorkspaceIndicator } from './HeaderWorkspaceIndicator'; import { HeaderWorkspaceToggles } from './HeaderWorkspaceToggles'; import { HeaderRightToolsHost } from './HeaderRightToolsHost';
+import { useRightSlotStore } from './rightSlot';
 import { invokeDesktop, isDesktopShell, startDesktopWindowDrag } from '@/lib/desktop';
 import { Icon } from "@/components/icon/Icon";
 import { getInlineStartSide, useI18n } from '@/lib/i18n';
@@ -63,7 +65,11 @@ type HeaderSessionSnapshot = {
   slug: string | null;
 };
 
-export const Header: React.FC = () => {
+type HeaderProps = {
+  narrowSingleView?: boolean;
+};
+
+export const Header: React.FC<HeaderProps> = ({ narrowSingleView = false }) => {
   streamPerfCount('ui.header.render');
   const { t, direction } = useI18n();
   const isSidebarOpen = useUIStore((state) => state.isSidebarOpen);
@@ -165,6 +171,10 @@ export const Header: React.FC = () => {
 
   const shortcutOverrides = useUIStore((state) => state.shortcutOverrides);
   const workStatusPanelVisible = useUIStore((state) => state.workStatusPanelVisible);
+  const rightToolsHeaderVisible = useRightSlotStore((state) => state.rightToolsHeaderVisible);
+  const expandedContextZone = useUIStore((state) => state.expandedContextZone);
+  const rightToolsFullHeader = rightToolsHeaderVisible && (narrowSingleView || expandedContextZone === 'right');
+  const [windowControlsRef, windowControlsSize] = useElementSize<HTMLDivElement>();
 
   const currentSessionSnapshot = currentSessionId
     ? currentGlobalSession ?? null
@@ -425,6 +435,7 @@ export const Header: React.FC = () => {
   const titlebarStartInset = isRtl ? titlebarRightInset : titlebarLeftInset;
   const titlebarEndInset = isRtl ? titlebarLeftInset : titlebarRightInset;
   const endEdgeOwnedByInWindowControls = usesFramelessChrome && windowControlsSide !== getInlineStartSide(direction);
+  const windowControlsReserve = endEdgeOwnedByInWindowControls ? (windowControlsSize?.width ?? 0) + 8 : 0;
 
   useEffect(() => {
     if (typeof document === 'undefined') {
@@ -503,11 +514,13 @@ export const Header: React.FC = () => {
     }
 
     const style: React.CSSProperties = { minHeight: height, height };
-    if (!endEdgeOwnedByInWindowControls && (!sizesItsOwnHeader || isRtl)) {
+    if (rightToolsHeaderVisible) {
+      style.paddingInlineEnd = '0px';
+    } else if (!endEdgeOwnedByInWindowControls && (!sizesItsOwnHeader || isRtl)) {
       style.paddingInlineEnd = titlebarEndInset;
     }
     return style;
-  }, [endEdgeOwnedByInWindowControls, isDesktopApp, isMacPlatform, isRtl, titlebarEndInset, titlebarMinHeight, usesFramelessChrome]);
+  }, [endEdgeOwnedByInWindowControls, isDesktopApp, isMacPlatform, isRtl, rightToolsHeaderVisible, titlebarEndInset, titlebarMinHeight, usesFramelessChrome]);
 
   const publishedHeaderHeightRef = React.useRef<number | null>(null);
   const publishHeaderHeight = React.useCallback((height: number | undefined) => {
@@ -628,7 +641,7 @@ export const Header: React.FC = () => {
       onMouseDown={handleDragStart}
       className={cn(
         'app-region-drag relative flex h-[46px] select-none items-center',
-        endEdgeOwnedByInWindowControls ? 'pe-0' : 'pe-2.5',
+        endEdgeOwnedByInWindowControls || rightToolsHeaderVisible ? 'pe-0' : 'pe-2.5',
         macosHeaderSizeClass
       )}
       style={headerChromeStyle}
@@ -646,7 +659,9 @@ export const Header: React.FC = () => {
         className="app-region-no-drag shrink-0 self-stretch transition-[width] motion-reduce:transition-none"
         style={{ width: headerControlsSpacerWidth, transitionDuration: `${layoutAnimationMs}ms`, transitionTimingFunction: LAYOUT_ANIMATION_EASING }}
       />
-      <div className="flex min-w-0 flex-1 items-center">
+      <div className="flex h-full min-w-0 flex-1 items-center">
+        {rightToolsFullHeader ? null : (
+          <>
         {activeSurfaceHeader ? (
           <>
           <Tooltip>
@@ -852,8 +867,11 @@ export const Header: React.FC = () => {
         )}
 
         {activeSurfaceHeader || !sessionTabsEnabled ? <div className="flex-1" /> : null}
+          </>
+        )}
 
-        <div className="flex shrink-0 items-center gap-2">
+        {rightToolsFullHeader ? null : (
+        <div className="flex h-full shrink-0 items-center gap-2">
           {!activeSurfaceHeader ? (
             <>
               <HeaderWorkspaceIndicator /><HeaderProjectControls buttonClassName={DESKTOP_HEADER_ICON_BUTTON_CLASS} />
@@ -863,9 +881,22 @@ export const Header: React.FC = () => {
           {!activeSurfaceHeader && !isMobile ? (
             <HeaderWorkspaceToggles buttonClassName={DESKTOP_HEADER_ICON_BUTTON_CLASS} />
           ) : null}
-
-          <WindowsWindowControls visible={endEdgeOwnedByInWindowControls} position={windowControlsSide} />
         </div>
+        )}
+
+        {rightToolsHeaderVisible ? (
+          <HeaderRightToolsHost
+            mode={rightToolsFullHeader ? 'full' : 'inline'}
+            endPadding={titlebarEndInset}
+            reserveEndPx={endEdgeOwnedByInWindowControls ? windowControlsReserve : 0}
+          />
+        ) : null}
+
+        {endEdgeOwnedByInWindowControls ? (
+          <div ref={windowControlsRef} className={cn('flex h-full shrink-0 items-center', rightToolsFullHeader ? 'ms-0' : 'ms-2')}>
+            <WindowsWindowControls visible position={windowControlsSide} />
+          </div>
+        ) : null}
       </div>
     </div>
   );

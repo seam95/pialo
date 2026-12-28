@@ -19,7 +19,7 @@ import { copyTextToClipboard } from '@/lib/clipboard';
 import { isBrowserClientRuntime } from '@/lib/desktop';
 import { useI18n } from '@/lib/i18n';
 import { formatShortcutForDisplay, getEffectiveShortcutCombo } from '@/lib/shortcuts';
-import { getRevealLabelKey, cn } from '@/lib/utils';
+import { getRevealLabelKey } from '@/lib/utils';
 import { useUIStore } from '@/stores/useUIStore';
 import type { ContextPanelTab } from '@/stores/ui/types';
 import { getRelativePathLabel } from './contextPanelPaths';
@@ -142,12 +142,9 @@ export const RightToolsHeader: React.FC<RightToolsHeaderProps> = ({
   const restoreShortcut = formatShortcutForDisplay(getEffectiveShortcutCombo('restore_closed_panel_tab', shortcutOverrides), '');
 
   return (
-    <header
+    <div
       data-right-tools-header="true"
-      className={cn(
-        'group/panel-header flex shrink-0 select-none items-center justify-between gap-1.5 border-b border-[color-mix(in_srgb,var(--tr-edge-muted)_70%,transparent)] px-1.5',
-        narrowSingleView ? 'h-[43px]' : 'h-10',
-      )}
+      className="group/panel-header flex h-full min-w-0 flex-1 select-none items-center justify-between gap-1.5"
     >
       <div className="flex min-w-0 flex-1 items-center gap-1">
         <SortableTabsStrip
@@ -163,7 +160,7 @@ export const RightToolsHeader: React.FC<RightToolsHeaderProps> = ({
           intrinsicWidth
           pillSize="form"
           activePillButtonClassName="px-2.5 typography-meta font-medium"
-          className="h-7 min-w-0 max-w-[calc(100%-2rem)]"
+          className="app-region-no-drag h-7 min-w-0 max-w-[calc(100%-2rem)]"
           tabContextMenu={renderTabContextMenu}
         />
         <Tooltip>
@@ -175,7 +172,7 @@ export const RightToolsHeader: React.FC<RightToolsHeaderProps> = ({
               data-tools-home-add="true"
               onClick={onOpenToolsHome}
               aria-label={t('toolsHome.menu.newTool')}
-              className="h-7 w-7 shrink-0 rounded-md p-0 text-muted-foreground hover:text-foreground"
+              className="app-region-no-drag h-7 w-7 shrink-0 rounded-md p-0 text-muted-foreground hover:text-foreground"
             >
               <Icon name="add" className="size-4" />
             </Button>
@@ -186,7 +183,7 @@ export const RightToolsHeader: React.FC<RightToolsHeaderProps> = ({
         </Tooltip>
       </div>
 
-      <div className="flex shrink-0 items-center gap-0.5">
+      <div className="app-region-no-drag flex shrink-0 items-center gap-0.5">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button
@@ -282,6 +279,6 @@ export const RightToolsHeader: React.FC<RightToolsHeaderProps> = ({
           <TooltipContent side="bottom" sideOffset={6}>{t('contextPanel.actions.closePanel')}</TooltipContent>
         </Tooltip>
       </div>
-    </header>
+    </div>
   );
 };

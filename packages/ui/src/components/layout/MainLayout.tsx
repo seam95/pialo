@@ -244,8 +244,15 @@ export const MainLayout: React.FC = () => {
                 <TitlebarLeftControls />
                 <div className="flex flex-1 overflow-hidden" data-page-scroll-lock="true">
                     <LeftSidebar isMobile={isMobile} />
-                    <div className="relative flex flex-1 min-w-0 flex-col overflow-hidden bg-sidebar" data-page-scroll-lock="true">
-                        <Header />
+                    <div
+                        className="relative flex flex-1 min-w-0 flex-col overflow-hidden bg-sidebar"
+                        data-page-scroll-lock="true"
+                        style={{
+                            // SAFETY: CSS custom property is valid in React inline style objects.
+                            ['--tr-workspace-pane-gutter' as string]: insetWorkspacePane ? '0.375rem' : '0px',
+                        }}
+                    >
+                        <Header narrowSingleView={narrowSingleView} />
                         <div
                             ref={workspaceRootRef}
                             data-workspace-root="true"

@@ -1,4 +1,5 @@
 import React from 'react';
+import { createPortal } from 'react-dom';
 import { FileTypeIcon } from '@/components/icons/FileTypeIcon';
 import { Icon } from '@/components/icon/Icon';
 import { PauseClock } from '@/components/ui/pause-clock';
@@ -7,6 +8,7 @@ import { useContextPanelSessionScope } from '@/hooks/useContextPanelSession';
 import { useEffectiveDirectory } from '@/hooks/useEffectiveDirectory';
 import { DockedPanelSurfaceContext } from '@/hooks/usePageColors';
 import { usePiSubagentTabMetaMap } from '@/hooks/usePiSubagentTabMetaMap';
+import { useRightToolsHeaderCloseTarget, useRightToolsHeaderSync } from '@/hooks/useRightToolsHeaderSync';
 import { registerCloseTabTarget } from '@/lib/closeTabTarget';
 import { isDesktopShell } from '@/lib/desktop';
 import { useI18n } from '@/lib/i18n';
@@ -30,6 +32,7 @@ import { ContextPanelContent } from './ContextSidebarTab';
 import { ContextPanelHeaderSlotProvider } from './contextPanelHeaderSlot';
 import { QuickOpenFileDialog } from './QuickOpenFileDialog';
 import { RightToolsHeader } from './RightToolsHeader';
+import { useRightSlotStore } from './rightSlot';
 import { ToolsHomeView } from './tools-home/ToolsHomeView';
 import { useClosingZoneTab } from './useClosingZoneTab';
 import { useGuardedTabClose } from './useGuardedTabClose';
@@ -171,6 +174,12 @@ export const ContextPanel: React.FC<{ narrowSingleView?: boolean; hiddenByBottom
 
   const maxSize = availableSize !== null ? Math.max(minSize, availableSize - reserveOther) : Number.POSITIVE_INFINITY;
   const effectiveSize = clampSize(previewSize ?? manualSize ?? defaultSize, minSize, maxSize);
+  const toolsHeaderVisible = isOpen && !hiddenByBottomExpand;
+  const rightToolsHeaderHost = useRightSlotStore((state) => state.rightToolsHeaderHost);
+  useRightToolsHeaderSync(
+    toolsHeaderVisible,
+    toolsHeaderVisible && !isExpanded && !narrowSingleView ? effectiveSize : null,
+  );
 
   const handleClose = React.useCallback(() => {
     if (!directoryKey) return;
@@ -234,6 +243,12 @@ export const ContextPanel: React.FC<{ narrowSingleView?: boolean; hiddenByBottom
     return registerCloseTabTarget(() => requestCloseTabs([shortcutClosableTabId]), panelRef);
   }, [directoryKey, requestCloseTabs, shortcutClosableTabId]);
 
+  useRightToolsHeaderCloseTarget(
+    rightToolsHeaderHost,
+    toolsHeaderVisible ? shortcutClosableTabId : null,
+    requestCloseTabs,
+  );
+
   const settledOpen = useOpenWhenSettled(isOpen);
   const contentHidden = !isZoneExposed(isOpen, settledOpen, activeTab?.mode);
 
@@ -283,22 +298,27 @@ export const ContextPanel: React.FC<{ narrowSingleView?: boolean; hiddenByBottom
       ) : null}
       <DockedPanelSurfaceContext.Provider value>
         <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
-          <RightToolsHeader
-            directoryKey={directoryKey}
-            effectiveDirectory={effectiveDirectory}
-            tabItems={tabItems}
-            visibleTabs={visibleTabs}
-            activeTabId={activeTab?.id ?? null}
-            isExpanded={isExpanded}
-            narrowSingleView={narrowSingleView}
-            onSelectTab={(tabID) => { if (directoryKey) setActiveContextPanelTab(directoryKey, tabID); }}
-            onCloseTabs={requestCloseTabs}
-            onReorderTabs={(activeId, overId) => { if (directoryKey) reorderContextPanelTabs(directoryKey, activeId, overId); }}
-            onPinTab={(tabID) => { if (directoryKey) pinContextPanelTab(directoryKey, tabID); }}
-            onOpenToolsHome={() => { if (directoryKey) openToolsHome(directoryKey); }}
-            onToggleExpanded={handleToggleExpanded}
-            onCollapse={handleClose}
-          />
+          {toolsHeaderVisible && rightToolsHeaderHost
+            ? createPortal(
+              <RightToolsHeader
+                directoryKey={directoryKey}
+                effectiveDirectory={effectiveDirectory}
+                tabItems={tabItems}
+                visibleTabs={visibleTabs}
+                activeTabId={activeTab?.id ?? null}
+                isExpanded={isExpanded}
+                narrowSingleView={narrowSingleView}
+                onSelectTab={(tabID) => { if (directoryKey) setActiveContextPanelTab(directoryKey, tabID); }}
+                onCloseTabs={requestCloseTabs}
+                onReorderTabs={(activeId, overId) => { if (directoryKey) reorderContextPanelTabs(directoryKey, activeId, overId); }}
+                onPinTab={(tabID) => { if (directoryKey) pinContextPanelTab(directoryKey, tabID); }}
+                onOpenToolsHome={() => { if (directoryKey) openToolsHome(directoryKey); }}
+                onToggleExpanded={handleToggleExpanded}
+                onCollapse={handleClose}
+              />,
+              rightToolsHeaderHost,
+            )
+            : null}
           <div
             ref={registerBody}
             className="relative min-h-0 flex-1 overflow-hidden @container/tools-content"
