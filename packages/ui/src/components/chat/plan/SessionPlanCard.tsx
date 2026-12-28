@@ -67,6 +67,7 @@ export const SessionPlanCard: React.FC<{
       size="xs"
       variant="ghost"
       onClick={handleEditInFile}
+      className="max-sm:min-h-9"
       data-testid="session-plan-edit-file"
     >
       <Icon name="pencil" className="size-3" />
@@ -79,10 +80,10 @@ export const SessionPlanCard: React.FC<{
       {planDocument.error ? (
         <div
           data-testid="session-plan-card-error"
-          className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-destructive/10 px-3 py-2 typography-meta text-destructive"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-[var(--status-error-background)] px-3 py-2 typography-meta text-[var(--status-error-text)]"
         >
           <span>{planDocument.error}</span>
-          <Button type="button" size="xs" variant="outline" onClick={planDocument.retry}>
+          <Button type="button" size="xs" variant="outline" className="max-sm:min-h-9" onClick={planDocument.retry}>
             {t('chat.planMode.retryLoad')}
           </Button>
         </div>
@@ -115,7 +116,7 @@ export const SessionPlanCard: React.FC<{
         data-session-plan-card=""
         data-testid="session-plan-card"
       >
-        <div className={expanded ? 'flex flex-col' : 'flex flex-wrap items-center justify-between gap-2 px-3 py-2'}>
+        <div className={expanded ? 'flex flex-col' : 'flex flex-wrap items-center justify-between gap-2 p-1.5'}>
           <button
             type="button"
             aria-expanded={expanded}
@@ -123,8 +124,8 @@ export const SessionPlanCard: React.FC<{
             onClick={handleToggleExpanded}
             data-testid="session-plan-card-toggle"
             className={cn(
-              'flex min-w-0 items-center gap-2 rounded-sm text-start outline-none transition-colors hover:bg-interactive-hover focus-visible:ring-2 focus-visible:ring-[var(--interactive-focus-ring)]',
-              expanded ? 'w-full px-3 py-2' : 'flex-1 px-1.5 py-1',
+              'flex min-w-0 items-center gap-2 rounded-sm text-start outline-none transition-colors hover:bg-interactive-hover focus-visible:ring-2 focus-visible:ring-[var(--interactive-focus-ring)] max-sm:min-h-9',
+              expanded ? 'mx-1.5 my-1 px-2 py-1.5' : 'min-w-[10rem] flex-1 px-2 py-1',
             )}
           >
             <Icon

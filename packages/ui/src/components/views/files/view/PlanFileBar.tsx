@@ -25,6 +25,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Spinner } from '@/components/ui/spinner';
 import { useI18n } from '@/lib/i18n';
+import { cn } from '@/lib/utils';
 import { selectProvidersForDirectory, useConfigStore } from '@/stores/useConfigStore';
 import { usePlanModeStore } from '@/stores/usePlanModeStore';
 import { useSessionUIStore } from '@/sync/session-ui-store';
@@ -214,6 +215,7 @@ export const PlanFileBar: React.FC<{
             variant="outline"
             disabled={pendingAction !== null}
             onClick={handleStopReview}
+            className="max-sm:min-h-9"
             data-testid="plan-stop-review-button"
           >
             <Icon name="stop" className="size-3" />
@@ -227,7 +229,7 @@ export const PlanFileBar: React.FC<{
         data-testid="plan-file-bar"
         className={
           variant === 'card-footer'
-            ? 'flex flex-wrap items-center justify-between gap-2 rounded-b-lg border-t border-edge-muted bg-[var(--surface-muted)] px-3 py-2 typography-meta'
+            ? 'flex flex-wrap items-center justify-between gap-2 border-t border-edge-muted px-3 py-2 typography-meta'
             : 'flex flex-wrap items-center justify-between gap-2 border-t border-edge-muted bg-[var(--surface-muted)] px-3 py-1.5 typography-meta'
         }
       >
@@ -243,6 +245,7 @@ export const PlanFileBar: React.FC<{
               variant="outline"
               disabled={pendingAction !== null}
               onClick={handleStopReview}
+              className={variant === 'card-footer' ? 'max-sm:min-h-9' : undefined}
               data-testid="plan-stop-review-button"
             >
               <Icon name="stop" className="size-3" />
@@ -256,10 +259,13 @@ export const PlanFileBar: React.FC<{
 
   const actionsBusy = pendingAction !== null;
   const isCardHeader = variant === 'card-header';
+  const isCardVariant = variant !== 'bar';
+  const touchSizeClass = isCardVariant ? 'max-sm:min-h-9' : undefined;
+  const reviewDisabled = !state.canStartReview || actionsBusy;
   const containerClassName = isCardHeader
     ? 'flex shrink-0 flex-wrap items-center justify-end gap-1.5'
     : variant === 'card-footer'
-      ? 'flex flex-wrap items-center justify-between gap-2 rounded-b-lg border-t border-edge-muted bg-[var(--surface-muted)] px-3 py-2 typography-meta'
+      ? 'flex flex-wrap items-center justify-between gap-2 border-t border-edge-muted px-3 py-2 typography-meta'
       : 'flex flex-wrap items-center justify-between gap-2 border-t border-edge-muted bg-[var(--surface-muted)] px-3 py-1.5 typography-meta';
 
   return (
@@ -303,73 +309,91 @@ export const PlanFileBar: React.FC<{
               variant="outline"
               disabled={actionsBusy}
               onClick={handleStopReview}
+              className={touchSizeClass}
               data-testid="plan-stop-review-button"
             >
               <Icon name="stop" className="size-3" />
               <span>{t('files.plan.bar.stopReview')}</span>
             </Button>
-          ) : (
-            <div className="inline-flex items-center">
+          ) : reviewModels.length > 0 ? (
+            <div
+              className={cn(
+                'tr-surface-elevated tr-raised inline-flex items-center rounded-md bg-[var(--surface-elevated)]',
+                reviewDisabled && 'opacity-50',
+              )}
+              data-testid="plan-review-split"
+            >
               <Button
                 size="xs"
-                variant="outline"
-                disabled={!state.canStartReview || actionsBusy}
+                variant="ghost"
+                disabled={reviewDisabled}
                 onClick={() => handleStartReview()}
-                className={reviewModels.length > 0 ? 'rounded-e-none border-e-0' : undefined}
+                className={cn('rounded-e-none text-foreground disabled:opacity-100', touchSizeClass)}
                 data-testid="plan-review-button"
               >
                 <Icon name="search" className="size-3" />
                 <span>{t('files.plan.bar.review')}</span>
               </Button>
-              {reviewModels.length > 0 ? (
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button
-                      size="xs"
-                      variant="outline"
-                      disabled={!state.canStartReview || actionsBusy}
-                      aria-label={t('files.plan.bar.reviewWithModel')}
-                      className="rounded-s-none px-1.5"
-                      data-testid="plan-review-models-trigger"
-                    >
-                      <Icon name="arrow-down-s" className="size-3.5" />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" className="max-h-72 min-w-56">
-                    <DropdownMenuLabel>{t('files.plan.bar.reviewWithModel')}</DropdownMenuLabel>
-                    <DropdownMenuSeparator />
-                    {reviewModels.map((item) => (
-                      item.variants.length > 0 ? (
-                        <DropdownMenuSub key={item.key}>
-                          <DropdownMenuSubTrigger>{item.label}</DropdownMenuSubTrigger>
-                          <DropdownMenuSubContent>
-                            <DropdownMenuItem onSelect={() => handleStartReview(item.model)}>
-                              {item.label}
+              <span aria-hidden="true" className="h-3.5 w-px bg-edge-muted" />
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    size="xs"
+                    variant="ghost"
+                    disabled={reviewDisabled}
+                    aria-label={t('files.plan.bar.reviewWithModel')}
+                    className={cn('rounded-s-none px-1.5 text-foreground disabled:opacity-100', touchSizeClass)}
+                    data-testid="plan-review-models-trigger"
+                  >
+                    <Icon name="arrow-down-s" className="size-3.5" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="max-h-72 min-w-56">
+                  <DropdownMenuLabel>{t('files.plan.bar.reviewWithModel')}</DropdownMenuLabel>
+                  <DropdownMenuSeparator />
+                  {reviewModels.map((item) => (
+                    item.variants.length > 0 ? (
+                      <DropdownMenuSub key={item.key}>
+                        <DropdownMenuSubTrigger>{item.label}</DropdownMenuSubTrigger>
+                        <DropdownMenuSubContent>
+                          <DropdownMenuItem onSelect={() => handleStartReview(item.model)}>
+                            {item.label}
+                          </DropdownMenuItem>
+                          <DropdownMenuSeparator />
+                          {item.variants.map((variant) => (
+                            <DropdownMenuItem
+                              key={variant.id}
+                              onSelect={() => handleStartReview(item.model, variant.thinking)}
+                            >
+                              {variant.label}
                             </DropdownMenuItem>
-                            <DropdownMenuSeparator />
-                            {item.variants.map((variant) => (
-                              <DropdownMenuItem
-                                key={variant.id}
-                                onSelect={() => handleStartReview(item.model, variant.thinking)}
-                              >
-                                {variant.label}
-                              </DropdownMenuItem>
-                            ))}
-                          </DropdownMenuSubContent>
-                        </DropdownMenuSub>
-                      ) : (
-                        <DropdownMenuItem
-                          key={item.key}
-                          onSelect={() => handleStartReview(item.model)}
-                        >
-                          {item.label}
-                        </DropdownMenuItem>
-                      )
-                    ))}
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              ) : null}
+                          ))}
+                        </DropdownMenuSubContent>
+                      </DropdownMenuSub>
+                    ) : (
+                      <DropdownMenuItem
+                        key={item.key}
+                        onSelect={() => handleStartReview(item.model)}
+                      >
+                        {item.label}
+                      </DropdownMenuItem>
+                    )
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
             </div>
+          ) : (
+            <Button
+              size="xs"
+              variant="outline"
+              disabled={reviewDisabled}
+              onClick={() => handleStartReview()}
+              className={touchSizeClass}
+              data-testid="plan-review-button"
+            >
+              <Icon name="search" className="size-3" />
+              <span>{t('files.plan.bar.review')}</span>
+            </Button>
           )}
 
           <DropdownMenu>
@@ -378,6 +402,7 @@ export const PlanFileBar: React.FC<{
                 size="xs"
                 variant="default"
                 disabled={!state.canExecute || actionsBusy}
+                className={touchSizeClass}
                 data-testid="plan-execute-trigger"
               >
                 <Icon name="play" className="size-3" />

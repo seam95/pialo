@@ -22,7 +22,7 @@ const defaultSelectedIdsFor = (findings: readonly PlanReviewFinding[]): string[]
 );
 
 const SEVERITY_STYLE = {
-  high: 'bg-destructive/10 text-destructive',
+  high: 'bg-[var(--status-error-background)] text-[var(--status-error-text)]',
   medium: 'bg-status-warning/10 text-[var(--status-warning-text)]',
   low: 'bg-[var(--surface-elevated)] text-muted-foreground',
 } satisfies Record<PlanReviewSeverity, string>;
@@ -147,13 +147,15 @@ export const PlanReviewDrawer: React.FC<{
   };
 
   const selectedCount = review.findings.filter((finding) => selectedSet.has(finding.id)).length;
+  const isCard = placement === 'card';
+  const touchSizeClass = isCard ? 'max-sm:min-h-9' : undefined;
 
   return (
     <section
       data-testid="plan-review-drawer"
       className={cn(
-        'flex shrink-0 flex-col border-edge-muted bg-[var(--surface-muted)]',
-        placement === 'card' ? 'border-t' : 'border-b',
+        'flex shrink-0 flex-col border-edge-muted',
+        isCard ? 'border-t' : 'border-b bg-[var(--surface-muted)]',
       )}
     >
       <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5">
@@ -232,7 +234,7 @@ export const PlanReviewDrawer: React.FC<{
           {review.error ? (
             <div
               data-testid="plan-review-error"
-              className="rounded-md bg-destructive/10 px-2.5 py-1.5 text-destructive"
+              className="rounded-md bg-[var(--status-error-background)] px-2.5 py-1.5 text-[var(--status-error-text)]"
             >
               {t('files.plan.drawer.errorPrefix', { error: review.error })}
             </div>
@@ -250,7 +252,10 @@ export const PlanReviewDrawer: React.FC<{
                   return (
                     <li
                       key={finding.id}
-                      className="flex items-start gap-2 rounded-md border border-edge-muted bg-background px-2.5 py-2"
+                      className={cn(
+                        'flex items-start gap-2 rounded-md px-2.5 py-2',
+                        isCard ? 'tr-tile-inset' : 'border border-edge-muted bg-background',
+                      )}
                     >
                       <div className="pt-0.5">
                         <Checkbox
@@ -280,9 +285,10 @@ export const PlanReviewDrawer: React.FC<{
               <div className="flex justify-end">
                 <Button
                   size="xs"
-                  variant="default"
+                  variant="outline"
                   disabled={selectedCount === 0}
                   onClick={handleSendSelected}
+                  className={touchSizeClass}
                   data-testid="plan-review-send-selected"
                 >
                   <Icon name="send-plane" className="size-3" />
@@ -295,7 +301,10 @@ export const PlanReviewDrawer: React.FC<{
           {review.rawFallback ? (
             <div
               data-testid="plan-review-raw-fallback"
-              className="flex flex-col gap-2 rounded-md border border-edge-muted bg-background p-2.5"
+              className={cn(
+                'flex flex-col gap-2 rounded-md p-2.5',
+                isCard ? 'tr-tile-inset' : 'border border-edge-muted bg-background',
+              )}
             >
               <div className="font-medium text-foreground">{t('files.plan.drawer.rawFallbackTitle')}</div>
               <pre className="max-h-36 overflow-auto whitespace-pre-wrap break-words font-mono text-muted-foreground">
@@ -306,6 +315,7 @@ export const PlanReviewDrawer: React.FC<{
                   size="xs"
                   variant="outline"
                   onClick={handleSendRaw}
+                  className={touchSizeClass}
                   data-testid="plan-review-send-raw"
                 >
                   <Icon name="send-plane" className="size-3" />

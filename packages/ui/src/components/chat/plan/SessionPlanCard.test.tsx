@@ -324,6 +324,7 @@ describe('SessionPlanCard', () => {
       expect(card?.textContent).toContain('· v2');
       expect(body?.textContent).toContain('My Plan');
       expect(bar?.className).toContain('border-t');
+      expect(bar?.className).not.toContain('bg-[var(--surface-muted)]');
 
       const toggle = container?.querySelector<HTMLButtonElement>('[data-testid="session-plan-card-toggle"]');
       await act(async () => {
@@ -390,6 +391,7 @@ describe('SessionPlanCard', () => {
 
     const errorNode = container?.querySelector('[data-testid="session-plan-card-error"]');
     expect(errorNode?.textContent).toContain('disk unavailable');
+    expect(errorNode?.className).toContain('status-error-background');
     expect(container?.querySelector<HTMLButtonElement>('[data-testid="plan-review-button"]')?.disabled).toBe(true);
     expect(container?.querySelector<HTMLButtonElement>('[data-testid="plan-execute-trigger"]')?.disabled).toBe(true);
 
@@ -413,7 +415,11 @@ describe('SessionPlanCard', () => {
     const drawer = container?.querySelector('[data-testid="plan-review-drawer"]');
     expect(drawer).not.toBeNull();
     expect(drawer?.className).toContain('border-t');
-    expect(container?.querySelector('[data-testid="plan-review-send-selected"]')?.textContent).toContain('2');
+    expect(drawer?.className).not.toContain('bg-[var(--surface-muted)]');
+    expect(drawer?.querySelector('li')?.className).toContain('tr-tile-inset');
+    const sendSelectedBtn = container?.querySelector('[data-testid="plan-review-send-selected"]');
+    expect(sendSelectedBtn?.textContent).toContain('2');
+    expect(sendSelectedBtn?.className).not.toContain('bg-foreground');
   });
 
   test('shows stop button and disables execute while review is running', async () => {
