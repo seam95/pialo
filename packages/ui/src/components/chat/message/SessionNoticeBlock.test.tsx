@@ -14,11 +14,11 @@ import type { ToolPopupContent } from './types';
 import { BackgroundCommandNoticeGroup } from './BackgroundCommandNoticeGroup';
 import { SessionNoticeBlock } from './SessionNoticeBlock';
 
-const dictionary: Record<string, string> = {
+const dictionary = new Map(Object.entries({
     ...sessionNoticesI18n.en,
     ...backgroundCommandLogI18n.en,
     'chat.toolPart.noOutputProduced': 'No output produced',
-};
+}));
 
 const contextValue: I18nContextValue = {
     locale: 'en',
@@ -26,7 +26,7 @@ const contextValue: I18nContextValue = {
     locales: ['en'],
     setLocale: () => {},
     label: () => 'English',
-    t: (key, params) => formatTemplate(dictionary[key] ?? key, params),
+    t: (key, params) => formatTemplate(dictionary.get(key) ?? key, params),
 };
 
 let dom: Window;

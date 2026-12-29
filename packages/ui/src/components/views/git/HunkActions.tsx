@@ -32,7 +32,7 @@ export const HunkActions = React.memo<HunkActionsProps>(function HunkActions({
         'pointer-events-auto transition-opacity',
         !(revealed || busyHunk?.index === index) && 'opacity-0 hover:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100',
       )}>
-      <div className="flex items-center gap-0.5 rounded-full border border-[var(--interactive-border)]/45 bg-[var(--surface-background)]/95 px-1 py-0.5 shadow-sm backdrop-blur-md">
+      <div className="tr-glass-popover tr-glass-floating flex items-center gap-0.5 rounded-md px-1 py-0.5">
         {actions.map((action) => {
           const label = t(action === 'stage' ? 'diffView.hunk.stageTitle'
             : action === 'unstage' ? 'diffView.hunk.unstageTitle' : 'diffView.hunk.discardTitle', { index: index + 1 });
@@ -47,7 +47,7 @@ export const HunkActions = React.memo<HunkActionsProps>(function HunkActions({
                     variant="ghost"
                     size="xs"
                     className={cn(
-                      'rounded-full bg-transparent text-muted-foreground hover:bg-transparent hover:text-foreground',
+                      'rounded-sm bg-transparent text-muted-foreground hover:bg-transparent hover:text-foreground',
                       action === 'discard' && 'text-[var(--status-error)] hover:text-[var(--status-error)]',
                       action === 'stage' && 'text-[var(--status-success)] hover:text-[var(--status-success)]',
                     )}

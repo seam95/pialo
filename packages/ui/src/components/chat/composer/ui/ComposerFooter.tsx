@@ -138,7 +138,7 @@ function ComposerFooterView(props: ComposerFooterProps) {
             {isMobile ? (
                 <>
                     <div className="flex w-full items-center justify-between gap-x-1.5">
-                        <div className="composer-mobile-actions flex items-center gap-x-2 ps-1">
+                        <div className="composer-mobile-actions flex min-w-0 shrink items-center gap-x-2 overflow-hidden ps-1">
                             <ComposerAttachmentControls
                                 footerIconButtonClass={footerIconButtonClass}
                                 iconSizeClass={iconSizeClass}
@@ -200,7 +200,7 @@ function ComposerFooterView(props: ComposerFooterProps) {
                 </>
             ) : (
                 <>
-                    <div className={cn("flex items-center flex-shrink-0", footerGapClass)}>
+                    <div className={cn("flex min-w-0 shrink items-center overflow-hidden", footerGapClass)}>
                         <ComposerAttachmentControls
                             footerIconButtonClass={footerIconButtonClass}
                             iconSizeClass={iconSizeClass}
@@ -224,7 +224,7 @@ function ComposerFooterView(props: ComposerFooterProps) {
                             isBtw={isBtw}
                         />
                     </div>
-                    <div className="flex items-center flex-1 justify-end gap-x-2" data-dictation-chain="true">
+                    <div className="flex min-w-0 flex-1 items-center justify-end gap-x-2" data-dictation-chain="true">
                         {isBtw ? <ModelControls className={cn('flex-1 min-w-0 justify-end')} sessionId={modelSessionId ?? null} selection={btwSelection} rememberVariantPicks={false} modelSelectorOpen={btwModelSelectorOpen} onModelSelectorOpenChange={onBtwModelSelectorOpenChange} /> : pinnedSelection ? <ModelControls className={cn('flex-1 min-w-0 justify-end')} sessionId={currentSessionId} selection={pinnedSelection} rememberVariantPicks /> : <MemoModelControls className={cn('flex-1 min-w-0 justify-end')} />}
                         {!isBtw ? <MemoComposerDictation
                             radius={chatInputRadius}

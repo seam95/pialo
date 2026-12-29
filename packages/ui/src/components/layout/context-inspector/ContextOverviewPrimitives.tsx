@@ -18,7 +18,7 @@ export const SegmentedButton: React.FC<{
     aria-pressed={active}
     onClick={onClick}
     className={cn(
-      'rounded-[5px] px-2 py-0.5 typography-micro transition-colors',
+      'rounded-sm px-2 py-0.5 typography-micro transition-colors',
       active
         ? 'tr-raised bg-[var(--surface-elevated)] font-medium text-foreground'
         : 'text-muted-foreground hover:text-foreground',
@@ -29,5 +29,5 @@ export const SegmentedButton: React.FC<{
 );
 
 export const OverviewCard: React.FC<{ children: React.ReactNode; className?: string }> = ({ children, className }) => (
-  <section className={cn('tr-tile rounded-[10px] p-4', className)}>{children}</section>
+  <section className={cn('tr-tile rounded-lg p-4', className)}>{children}</section>
 );

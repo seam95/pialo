@@ -20,8 +20,8 @@ type SessionSearchInputProps = {
   quiet?: boolean;
 };
 
-const FIELD_CLASS = 'rounded-md border border-border tr-raised tr-field hover:[&:not(:focus-within)]:[background-image:linear-gradient(var(--interactive-hover),var(--interactive-hover))]';
-const QUIET_REST_CLASS = 'rounded-md border border-transparent hover:bg-interactive-hover';
+const FIELD_CLASS = 'rounded-md tr-raised tr-field hover:[&:not(:focus-within)]:[background-image:linear-gradient(var(--interactive-hover),var(--interactive-hover))]';
+const QUIET_REST_CLASS = 'rounded-md hover:bg-interactive-hover';
 const BARE_INPUT_CLASS = 'h-6 min-w-0 flex-1 rounded-none border-0 bg-transparent p-0 shadow-none dark:bg-transparent typography-ui-label text-foreground hover:[&:not(:focus)]:[background-image:none]';
 
 export function SessionSearchInput({
@@ -78,6 +78,7 @@ export function SessionSearchInput({
   return (
     <div
       data-session-search-input
+      role="presentation"
       onMouseDown={(event) => {
         if (event.target instanceof Element && event.target.closest('input, button')) return;
         event.preventDefault();

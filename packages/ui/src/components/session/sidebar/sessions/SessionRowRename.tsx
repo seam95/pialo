@@ -58,7 +58,6 @@ export function SessionRowRename({
         value={draft}
         onChange={(event) => setDraft(event.target.value)}
         className="flex-1 min-w-0 bg-transparent typography-ui-label outline-none placeholder:text-muted-foreground"
-        autoFocus
         placeholder={t('sessions.sidebar.session.menu.rename')}
         onKeyDown={(event) => handleSessionRenameKeyDown(event, onCancel)}
       />

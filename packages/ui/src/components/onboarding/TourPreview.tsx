@@ -130,17 +130,17 @@ export const TourPreview: React.FC<TourPreviewProps> = ({ step, enterpriseMode }
 
         <div dir="ltr" className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,0.82fr)_minmax(0,1.18fr)]">
           <div className="space-y-1">
-            <div className="flex items-center justify-between gap-1.5 rounded-md bg-interactive-selection px-2 py-1.5 text-[11px] font-mono text-interactive-selection-foreground">
+            <div className="flex items-center justify-between gap-1.5 rounded-md bg-interactive-selection px-2 py-1.5 text-2xs font-mono text-interactive-selection-foreground">
               <span className="min-w-0 truncate">session.ts</span>
-              <DiffCount added={14} removed={6} className="text-[10px]" />
+              <DiffCount added={14} removed={6} className="text-2xs" />
             </div>
-            <div className="flex items-center justify-between gap-1.5 rounded-md px-2 py-1.5 text-[11px] font-mono text-muted-foreground">
+            <div className="flex items-center justify-between gap-1.5 rounded-md px-2 py-1.5 text-2xs font-mono text-muted-foreground">
               <span className="min-w-0 truncate">session.test.ts</span>
-              <DiffCount added={28} removed={0} hideZero className="text-[10px]" />
+              <DiffCount added={28} removed={0} hideZero className="text-2xs" />
             </div>
           </div>
 
-          <div className="min-w-0 overflow-hidden rounded-lg border border-edge-muted bg-[var(--syntax-background)] py-1.5 font-mono text-[11px] leading-5">
+          <div className="min-w-0 overflow-hidden rounded-lg border border-edge-muted bg-[var(--syntax-background)] py-1.5 font-mono text-2xs leading-5">
             <div className="truncate px-2.5 text-[var(--syntax-comment)]">
               {'  const ms = retryAfterMs ?? 1500'}
             </div>
@@ -176,14 +176,14 @@ export const TourPreview: React.FC<TourPreviewProps> = ({ step, enterpriseMode }
     return (
       <div className={FRAME_CLASS} aria-hidden="true">
         <div className={`${INSET_CLASS} p-2.5 space-y-1.5`} dir="ltr">
-          <div className="flex items-center justify-between gap-2 text-[11px] font-mono">
+          <div className="flex items-center justify-between gap-2 text-2xs font-mono">
             <span className="inline-flex min-w-0 items-center gap-1.5 text-foreground">
               <Icon name="terminal" className="size-3.5 shrink-0 text-[var(--status-info)]" />
               <span className="truncate">$ bun test src/auth</span>
             </span>
             <span className="shrink-0 tabular-nums text-[var(--status-success-text)]">14 passed · 1.2s</span>
           </div>
-          <div className="space-y-0.5 ps-5 font-mono text-[11px] text-muted-foreground">
+          <div className="space-y-0.5 ps-5 font-mono text-2xs text-muted-foreground">
             <div className="truncate">✓ refreshes expired session token</div>
             <div className="truncate">✓ deduplicates concurrent refreshes</div>
           </div>
@@ -197,7 +197,7 @@ export const TourPreview: React.FC<TourPreviewProps> = ({ step, enterpriseMode }
           <div dir="ltr" className="flex h-12 items-end gap-1.5 pt-1">
             {latencyBars.map((bar) => (
               <div key={bar.label} className="flex h-full flex-1 items-end">
-                <span className={`block w-full rounded-t-[3px] ${bar.tone}`} style={{ height: bar.height }} />
+                <span className={`block w-full rounded-t-sm ${bar.tone}`} style={{ height: bar.height }} />
               </div>
             ))}
           </div>
@@ -256,7 +256,7 @@ export const TourPreview: React.FC<TourPreviewProps> = ({ step, enterpriseMode }
               <Icon name="computer" className="size-3.5 shrink-0" />
               <span>{t('tour.preview.remote.desktopLabel')}</span>
             </div>
-            <div dir="ltr" className="truncate font-mono text-[11px] text-foreground">fix/token-refresh</div>
+            <div dir="ltr" className="truncate font-mono text-2xs text-foreground">fix/token-refresh</div>
           </div>
 
           <div className="space-y-1.5 border-t border-edge-muted pt-2 typography-micro">
@@ -280,7 +280,7 @@ export const TourPreview: React.FC<TourPreviewProps> = ({ step, enterpriseMode }
               <Icon name="smartphone" className="size-3.5 shrink-0 text-[var(--primary-base)]" />
               <span className="truncate">{t('tour.preview.remote.approvalTitle')}</span>
             </div>
-            <div dir="ltr" className="truncate rounded-md bg-[var(--syntax-background)] px-2 py-1 font-mono text-[11px] text-foreground">
+            <div dir="ltr" className="truncate rounded-md bg-[var(--syntax-background)] px-2 py-1 font-mono text-2xs text-foreground">
               git push origin fix/token-refresh
             </div>
           </div>

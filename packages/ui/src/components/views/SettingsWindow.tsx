@@ -1,5 +1,5 @@
 import React from 'react';
-import { Dialog } from '@base-ui/react/dialog';
+import { Dialog, DialogDescription, DialogOverlay, DialogPopup, DialogPortal } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
 import { useI18n } from '@/lib/i18n';
 import { registerCloseTabTarget } from '@/lib/closeTabTarget';
@@ -38,23 +38,17 @@ export const SettingsWindow: React.FC<SettingsWindowProps> = ({ open, onOpenChan
   }, [hasOpenFloatingMenu, onOpenChange, open]);
 
   return (
-    <Dialog.Root
+    <Dialog
       open={open}
       onOpenChange={(next) => {
         if (!next && hasOpenFloatingMenu()) return;
         onOpenChange(next);
       }}
     >
-      <Dialog.Portal>
-        <Dialog.Backdrop
-          className={cn(
-            'tr-glass-backdrop fixed inset-0 z-50',
-            'transition-opacity duration-150 ease-out',
-            'data-[starting-style]:opacity-0 data-[ending-style]:opacity-0',
-          )}
-        />
+      <DialogPortal>
+        <DialogOverlay />
         <div className="fixed inset-0 z-50 flex items-center justify-center pointer-events-none">
-          <Dialog.Popup
+          <DialogPopup
             ref={popupRef}
             aria-describedby={descriptionId}
             initialFocus={focusSettingsSearch}
@@ -63,19 +57,19 @@ export const SettingsWindow: React.FC<SettingsWindowProps> = ({ open, onOpenChan
               'w-[90vw] max-w-[1200px] h-[85vh] max-h-[900px]',
               'tr-window-corners tr-modal-shadow overflow-hidden origin-center',
               'bg-background',
-              'transition-all duration-150 ease-out',
+              'transition-[opacity,transform,filter] duration-150 ease-out',
               'data-[starting-style]:opacity-0 data-[starting-style]:scale-[0.98]',
               'data-[ending-style]:opacity-0 data-[ending-style]:scale-[0.98]',
               'data-[nested-dialog-open]:brightness-[0.55] dark:data-[nested-dialog-open]:brightness-[0.4]',
             )}
           >
-            <Dialog.Description id={descriptionId} className="sr-only">
+            <DialogDescription id={descriptionId} className="sr-only">
               {t('settings.window.description')}
-            </Dialog.Description>
+            </DialogDescription>
             <SettingsView onClose={() => onOpenChange(false)} isWindowed />
-          </Dialog.Popup>
+          </DialogPopup>
         </div>
-      </Dialog.Portal>
-    </Dialog.Root>
+      </DialogPortal>
+    </Dialog>
   );
 };

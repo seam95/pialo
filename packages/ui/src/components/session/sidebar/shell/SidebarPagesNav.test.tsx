@@ -96,9 +96,14 @@ describe('SidebarPagesNav', () => {
   test('the open page is marked, and a closed one is not', async () => {
     await render(<SidebarPagesNav />);
     expect(pageButton('archive')?.getAttribute('aria-current')).toBeNull();
+    expect(pageButton('archive')?.querySelector('[data-surface-accent="number"]')).not.toBeNull();
+    expect(pageButton('scheduledTasks')?.querySelector('[data-surface-accent="keyword"]')).not.toBeNull();
+    expect(pageButton('usageStats')?.querySelector('[data-surface-accent="type"]')).not.toBeNull();
 
     await act(async () => { useUIStore.setState({ isArchivePageOpen: true }); });
     expect(pageButton('archive')?.getAttribute('aria-current')).toBe('page');
+    expect(pageButton('archive')?.getAttribute('data-accent-active')).toBe('true');
     expect(pageButton('scheduledTasks')?.getAttribute('aria-current')).toBeNull();
+    expect(pageButton('scheduledTasks')?.getAttribute('data-accent-active')).toBeNull();
   });
 });

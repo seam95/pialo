@@ -600,7 +600,12 @@ export const DiffView: React.FC<DiffViewProps> = ({
                     </>
                 )}
                 {showFileSidebar && !isTreeMode && (
-                    <section className="hidden lg:flex w-72 flex-col rounded-xl border border-edge bg-background/70 overflow-hidden">
+                    <section
+                        className={cn(
+                            'hidden lg:flex w-72 flex-col overflow-hidden',
+                            flushContent ? 'border-e border-edge-muted bg-background' : 'tr-tile rounded-lg',
+                        )}
+                    >
                         <div className="flex items-center justify-between px-3 py-1.5 border-b border-edge-muted">
                             <span className="typography-ui-header font-semibold text-foreground">{t('diffView.section.files')}</span>
                             <span className="typography-meta text-muted-foreground">{changedFiles.length}</span>

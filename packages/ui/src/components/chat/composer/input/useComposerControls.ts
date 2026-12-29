@@ -87,7 +87,7 @@ export function useComposerControls({
     const footerPaddingClass = isMobile ? 'px-1.5 py-1.5' : 'px-2.5 py-1.5';
 
     const footerTextButtonClass = cn(
-        'group inline-flex w-fit flex-shrink-0 cursor-pointer items-center gap-1 overflow-hidden rounded-md whitespace-nowrap select-none',
+        'group inline-flex w-fit min-w-0 shrink cursor-pointer items-center gap-1 overflow-hidden rounded-md whitespace-nowrap select-none',
         'transition-colors duration-120 ease-out',
         'hover:bg-interactive-hover data-[popup-open]:bg-interactive-hover active:bg-interactive-active',
         'disabled:cursor-not-allowed',

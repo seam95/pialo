@@ -4,6 +4,7 @@ import type { IconName } from '@/components/icon/icons';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { TooltipLabelWithShortcut } from '@/components/ui/action-toolbar';
 import { formatShortcutForDisplay, getEffectiveShortcutCombo, type ShortcutActionId } from '@/lib/shortcuts';
+import type { SurfaceAccent } from '@/lib/surfaces/registry';
 import { cn } from '@/lib/utils';
 import { useI18n, type I18nKey } from '@/lib/i18n';
 import { useUIStore } from '@/stores/useUIStore';
@@ -11,15 +12,16 @@ import { useUIStore } from '@/stores/useUIStore';
 type SidebarPage = {
   id: 'archive' | 'scheduledTasks' | 'usageStats';
   icon: IconName;
+  accent: SurfaceAccent;
   labelKey: I18nKey;
   shortcut: ShortcutActionId | null;
   setOpen: (open: boolean) => void;
 };
 
 const SIDEBAR_PAGES: readonly SidebarPage[] = [
-  { id: 'archive', icon: 'archive', labelKey: 'sessions.sidebar.nav.archive', shortcut: 'open_archive', setOpen: (open) => useUIStore.getState().setArchivePageOpen(open) },
-  { id: 'scheduledTasks', icon: 'calendar-schedule', labelKey: 'sessions.sidebar.nav.scheduledTasks', shortcut: null, setOpen: (open) => useUIStore.getState().setScheduledTasksDialogOpen(open) },
-  { id: 'usageStats', icon: 'bar-chart-2', labelKey: 'usageStats.openAction', shortcut: null, setOpen: (open) => useUIStore.getState().setUsageStatsPageOpen(open) },
+  { id: 'archive', icon: 'archive', accent: 'number', labelKey: 'sessions.sidebar.nav.archive', shortcut: 'open_archive', setOpen: (open) => useUIStore.getState().setArchivePageOpen(open) },
+  { id: 'scheduledTasks', icon: 'calendar-schedule', accent: 'keyword', labelKey: 'sessions.sidebar.nav.scheduledTasks', shortcut: null, setOpen: (open) => useUIStore.getState().setScheduledTasksDialogOpen(open) },
+  { id: 'usageStats', icon: 'bar-chart-2', accent: 'type', labelKey: 'usageStats.openAction', shortcut: null, setOpen: (open) => useUIStore.getState().setUsageStatsPageOpen(open) },
 ];
 
 export function SidebarPagesNav(): React.ReactNode {
@@ -46,12 +48,13 @@ export function SidebarPagesNav(): React.ReactNode {
             onClick={() => page.setOpen(!open)}
             aria-current={open ? 'page' : undefined}
             data-sidebar-page={page.id}
+            data-accent-active={open ? 'true' : undefined}
             className={cn(
-              'my-0.5 flex w-full cursor-pointer items-center gap-2 rounded-md py-[5px] px-2 text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50',
+              'group my-0.5 flex w-full cursor-pointer items-center gap-2 rounded-md py-[5px] px-2 text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50',
               open ? 'tr-selected text-interactive-selection-foreground' : 'hover:bg-interactive-hover/60',
             )}
           >
-            <Icon name={page.icon} className={cn('h-4 w-4 shrink-0', open ? undefined : 'text-muted-foreground')} />
+            <Icon name={page.icon} data-surface-accent={page.accent} className="tr-accent-icon h-4 w-4 shrink-0" />
             <span className="min-w-0 truncate typography-ui-label">{label}</span>
           </button>;
           if (!shortcut) return <React.Fragment key={page.id}>{row}</React.Fragment>;

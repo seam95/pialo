@@ -159,7 +159,9 @@ export const RightToolsHeader: React.FC<RightToolsHeaderProps> = ({
           variant="active-pill"
           intrinsicWidth
           pillSize="form"
-          activePillButtonClassName="px-2.5 typography-meta font-medium"
+          activePillInsetClassName="gap-0.5 py-0.5 px-px"
+          activePillButtonClassName="rounded-md px-2.5 typography-ui-label font-medium"
+          activePillIndicatorClassName="rounded-md bg-[var(--surface-elevated)] shadow-[inset_0_0_0_1px_var(--tr-elevation-ring)]"
           className="app-region-no-drag h-7 min-w-0 max-w-[calc(100%-2rem)]"
           tabContextMenu={renderTabContextMenu}
         />

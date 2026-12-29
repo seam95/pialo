@@ -43,7 +43,7 @@ export const EmojiAutocomplete = React.forwardRef<EmojiAutocompleteHandle, Emoji
     [searchQuery, table],
   );
   const [selectedIndex, setSelectedIndex] = React.useState(0);
-  const itemRefs = React.useRef<(HTMLDivElement | null)[]>([]);
+  const itemRefs = React.useRef<(HTMLButtonElement | null)[]>([]);
 
   React.useEffect(() => setSelectedIndex(0), [results]);
   React.useEffect(() => {
@@ -81,21 +81,24 @@ export const EmojiAutocomplete = React.forwardRef<EmojiAutocompleteHandle, Emoji
   return (
     <div
       ref={containerRef}
-      className="absolute z-[100] min-w-0 w-full max-w-[280px] max-h-64 tr-glass-popover tr-glass-floating rounded-xl bottom-full mb-2 inset-s-0 flex flex-col"
+      className="absolute z-dropdown min-w-0 w-full max-w-[280px] max-h-64 tr-glass-popover tr-glass-floating rounded-lg bottom-full mb-2 inset-s-0 flex flex-col"
       style={mobileMaxHeight !== undefined ? { ...style, maxHeight: mobileMaxHeight } : style}
     >
       <ScrollableOverlay preventOverscroll outerClassName="flex-1 min-h-0" className="p-1">
         {results.map((entry, index) => (
-          <div
+          <button
+            type="button"
+            tabIndex={-1}
             key={entry.emoji}
             ref={(el) => { itemRefs.current[index] = el; }}
-            className={cn('flex items-center gap-2 px-2 py-1.5 cursor-pointer rounded-lg typography-ui-label', index === selectedIndex && 'bg-interactive-selection')}
+            className={cn('flex w-full items-center gap-2 px-2 py-1.5 cursor-pointer rounded-md typography-ui-label', index === selectedIndex && 'bg-interactive-selection')}
+            onMouseDown={(event) => event.preventDefault()}
             onClick={() => onEmojiSelect(entry.emoji)}
             onMouseMove={() => setSelectedIndex(index)}
           >
             <span className="w-5 shrink-0 text-center text-base leading-none">{entry.emoji}</span>
             <span className="min-w-0 truncate text-foreground">:{entry.names[0]}:</span>
-          </div>
+          </button>
         ))}
       </ScrollableOverlay>
     </div>

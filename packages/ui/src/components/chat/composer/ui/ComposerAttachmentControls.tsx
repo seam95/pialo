@@ -33,7 +33,7 @@ export const ComposerAttachmentControls = React.memo(function ComposerAttachment
     } = props;
 
     return (
-        <div className="flex items-center gap-x-1.5">
+        <div className="flex shrink-0 items-center gap-x-1.5">
             <div className="relative inline-flex">
                 {props.onOpenMobileSheet && !filesOnly ? (
                     <button

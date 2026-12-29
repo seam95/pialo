@@ -12,7 +12,7 @@ export const SessionTreeGuides: React.FC<{ guides: readonly SessionTreeGuide[]; 
         <span
           key={level}
           aria-hidden
-          className="pointer-events-none absolute top-0 h-1/2 rounded-es-[3px] border-s border-b border-muted-foreground/25"
+          className="pointer-events-none absolute top-0 h-1/2 rounded-es-sm border-s border-b border-muted-foreground/25"
           style={{ insetInlineStart: inset, width: CORNER_WIDTH_PX }}
         />
       ) : (

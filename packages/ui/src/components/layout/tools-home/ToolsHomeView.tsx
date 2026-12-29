@@ -6,7 +6,6 @@ import { PermissionCard } from '@/components/chat/PermissionCard';
 import { openPiSubagentTab, openSubagentSessionTab, subagentStatusLabelKey } from '@/components/chat/subagents/panel';
 import { useSubagentRows } from '@/components/chat/work-status/useSubagentRows';
 import { Icon } from '@/components/icon/Icon';
-import type { IconName } from '@/components/icon/icons';
 import { FileTypeIcon } from '@/components/icons/FileTypeIcon';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -19,7 +18,7 @@ import { useSubagentList } from '@/hooks/useSubagentList';
 import { useI18n } from '@/lib/i18n';
 import { piClient } from '@/lib/pi/client';
 import { formatShortcutForDisplay, getEffectiveShortcutCombo } from '@/lib/shortcuts';
-import { visibleToolsHomeSurfaces } from '@/lib/surfaces/registry';
+import { CONTEXT_SURFACES, visibleToolsHomeSurfaces } from '@/lib/surfaces/registry';
 import { cn } from '@/lib/utils';
 import { useFileSearchStore } from '@/stores/useFileSearchStore';
 import { useGitStore } from '@/stores/useGitStore';
@@ -382,7 +381,7 @@ export const ToolsHomeView: React.FC<ToolsHomeViewProps> = ({
           ) : (
             <div className="mx-auto w-full max-w-[456px] space-y-1.5">
               {pluginsState.packages.map((pkg) => (
-                <div key={`${pkg.scope}:${pkg.source}`} className="flex items-center justify-between gap-2 rounded-lg border border-border/50 bg-[var(--surface-elevated)] px-3 py-2.5 typography-meta">
+                <div key={`${pkg.scope}:${pkg.source}`} className="flex items-center justify-between gap-2 rounded-md border border-edge-muted bg-[var(--surface-elevated)] px-3 py-2.5 typography-meta">
                   <span dir="ltr" className="min-w-0 flex-1 truncate font-mono text-foreground">{pkg.source}</span>
                   <span className="shrink-0 typography-micro text-muted-foreground">{t(pkg.enabled ? 'toolsHome.plugins.enabled' : 'toolsHome.plugins.disabled')}</span>
                 </div>
@@ -403,12 +402,125 @@ export const ToolsHomeView: React.FC<ToolsHomeViewProps> = ({
     inputRef.current?.focus({ preventScroll: true });
   };
 
+  const renderListItem = (item: ToolsHomeItem, idx: number) => {
+    const selected = idx === effectiveActiveIndex;
+    if (item.kind === 'subagent') {
+      const { subagent } = item;
+      return (
+        <div
+          key={item.key}
+          className={cn(
+            'flex min-h-9 w-full items-center gap-1 rounded-md pe-1.5 transition-colors',
+            selected ? 'bg-interactive-selection text-interactive-selection-foreground' : 'hover:bg-interactive-hover',
+          )}
+        >
+          <button
+            ref={(node) => {
+              if (node) itemRefs.current.set(idx, node);
+              else itemRefs.current.delete(idx);
+            }}
+            type="button"
+            onMouseEnter={() => setActiveIndex(idx)}
+            onClick={() => activateItem(item)}
+            title={subagent.error}
+            className="flex min-h-9 min-w-0 flex-1 items-center gap-2.5 px-3.5 py-1.5 text-start typography-ui-label"
+          >
+            <Icon name="ai-agent" className="size-4 shrink-0 text-muted-foreground" />
+            <span dir="auto" className="min-w-0 flex-1 truncate text-foreground">
+              {subagent.title}
+            </span>
+            {subagent.status ? (
+              <span className="inline-flex shrink-0 items-center gap-1.5 typography-micro text-muted-foreground">
+                {subagent.running ? (
+                  <RunningTaskDot active={visible} />
+                ) : subagent.status === 'failed' ? (
+                  <span className="size-1.5 shrink-0 rounded-full bg-[var(--status-error)]" aria-hidden="true" />
+                ) : null}
+                <span>{t(subagentStatusLabelKey(subagent.status))}</span>
+              </span>
+            ) : null}
+          </button>
+          {subagent.kind === 'pi' && subagent.running && subagent.executionId ? (
+            <Button
+              type="button"
+              size="xs"
+              variant="ghost"
+              className="shrink-0"
+              onClick={() => {
+                void subagentList.stop(subagent.childSessionId, subagent.executionId)
+                  .catch(() => toast.error(t('chat.toolPart.subagent.stopFailed')));
+              }}
+            >
+              {t('chat.toolPart.background.stopLabel')}
+            </Button>
+          ) : null}
+        </div>
+      );
+    }
+
+    const openTabSurface = item.kind === 'openTab'
+      ? CONTEXT_SURFACES.find((entry) => entry.mode === item.mode)
+      : undefined;
+
+    return (
+      <button
+        key={item.key}
+        ref={(node) => {
+          if (node) itemRefs.current.set(idx, node);
+          else itemRefs.current.delete(idx);
+        }}
+        type="button"
+        onMouseEnter={() => setActiveIndex(idx)}
+        onClick={() => activateItem(item)}
+        className={cn(
+          'flex min-h-9 w-full items-center gap-2.5 rounded-md px-3.5 py-1.5 text-start typography-ui-label transition-colors',
+          selected ? 'bg-interactive-selection text-interactive-selection-foreground' : 'hover:bg-interactive-hover',
+        )}
+      >
+        {item.kind === 'file' ? (
+          <FileTypeIcon filePath={item.path} className="size-4 shrink-0" />
+        ) : item.kind === 'tool' ? (
+          <Icon name={item.tool.icon} className="size-4 shrink-0 text-muted-foreground" />
+        ) : item.kind === 'task' ? (
+          <Icon name="square-activity" className="size-4 shrink-0 text-muted-foreground" />
+        ) : item.mode === 'file' && item.targetPath ? (
+          <FileTypeIcon filePath={item.targetPath} className="size-4 shrink-0" />
+        ) : openTabSurface ? (
+          <Icon name={openTabSurface.icon} className="size-4 shrink-0 text-muted-foreground" />
+        ) : (
+          <Icon name="file-text" className="size-4 shrink-0 text-muted-foreground" />
+        )}
+        <span
+          dir={item.kind === 'task' || item.kind === 'file' ? 'ltr' : 'auto'}
+          className="min-w-0 flex-1 truncate text-foreground"
+        >
+          {item.kind === 'tool' ? item.tool.label : item.kind === 'task' ? item.task.command : item.label}
+        </span>
+        {item.kind === 'tool' && item.tool.target === 'settings-plugins' ? (
+          <Icon name="arrow-right-s" className="size-3.5 shrink-0 text-muted-foreground" />
+        ) : item.kind === 'tool' && item.tool.badge ? (
+          <span dir="ltr" className="shrink-0 typography-micro text-muted-foreground">{item.tool.badge}</span>
+        ) : item.kind === 'task' ? (
+          <span className="inline-flex shrink-0 items-center gap-1.5 typography-micro text-muted-foreground">
+            {item.task.status === 'running' ? (
+              <RunningTaskDot active={visible} />
+            ) : item.task.status === 'failed' ? (
+              <span className="size-1.5 shrink-0 rounded-full bg-[var(--status-error)]" aria-hidden="true" />
+            ) : null}
+            <span>{t(`tasksView.${item.task.status}`)}</span>
+          </span>
+        ) : null}
+      </button>
+    );
+  };
+
   return (
     <div className="flex h-full min-h-0 flex-col bg-background" data-tools-home="true">
       <ScrollableOverlay outerClassName="min-h-0 flex-1" className="px-4 py-5 @[28rem]/tools-content:px-6 @[28rem]/tools-content:pt-9 @[28rem]/tools-content:pb-8" disableHorizontal>
         <div className="mx-auto flex w-full max-w-[456px] flex-col">
           <div className="flex items-center gap-1.5">
             <div
+              role="presentation"
               onMouseDown={(event) => {
                 if (event.target instanceof Element && event.target.closest('button, input')) return;
                 event.preventDefault();
@@ -556,109 +668,7 @@ export const ToolsHomeView: React.FC<ToolsHomeViewProps> = ({
                       </>
                     ) : null}
                     <div className="space-y-0.5">
-                      {group.items.map((item) => {
-                        const idx = flatCursor++;
-                        const selected = idx === effectiveActiveIndex;
-                        if (item.kind === 'subagent') {
-                          const { subagent } = item;
-                          return (
-                            <div
-                              key={item.key}
-                              className={cn(
-                                'flex min-h-9 w-full items-center gap-1 rounded-lg pe-1.5 transition-colors',
-                                selected ? 'bg-interactive-selection text-interactive-selection-foreground' : 'hover:bg-interactive-hover',
-                              )}
-                            >
-                              <button
-                                ref={(node) => {
-                                  if (node) itemRefs.current.set(idx, node);
-                                  else itemRefs.current.delete(idx);
-                                }}
-                                type="button"
-                                onMouseEnter={() => setActiveIndex(idx)}
-                                onClick={() => activateItem(item)}
-                                title={subagent.error}
-                                className="flex min-h-9 min-w-0 flex-1 items-center gap-2.5 px-3.5 py-1.5 text-start typography-ui-label"
-                              >
-                                <Icon name="ai-agent" className="size-4 shrink-0 text-muted-foreground" />
-                                <span dir="auto" className="min-w-0 flex-1 truncate text-foreground">
-                                  {subagent.title}
-                                </span>
-                                {subagent.status ? (
-                                  <span className="inline-flex shrink-0 items-center gap-1.5 typography-micro text-muted-foreground">
-                                    {subagent.running ? (
-                                      <RunningTaskDot active={visible} />
-                                    ) : subagent.status === 'failed' ? (
-                                      <span className="size-1.5 shrink-0 rounded-full bg-[var(--status-error)]" aria-hidden="true" />
-                                    ) : null}
-                                    <span>{t(subagentStatusLabelKey(subagent.status))}</span>
-                                  </span>
-                                ) : null}
-                              </button>
-                              {subagent.kind === 'pi' && subagent.running && subagent.executionId ? (
-                                <Button
-                                  type="button"
-                                  size="xs"
-                                  variant="ghost"
-                                  className="shrink-0"
-                                  onClick={() => {
-                                    void subagentList.stop(subagent.childSessionId, subagent.executionId)
-                                      .catch(() => toast.error(t('chat.toolPart.subagent.stopFailed')));
-                                  }}
-                                >
-                                  {t('chat.toolPart.background.stopLabel')}
-                                </Button>
-                              ) : null}
-                            </div>
-                          );
-                        }
-                        return (
-                          <button
-                            key={item.key}
-                            ref={(node) => {
-                              if (node) itemRefs.current.set(idx, node);
-                              else itemRefs.current.delete(idx);
-                            }}
-                            type="button"
-                            onMouseEnter={() => setActiveIndex(idx)}
-                            onClick={() => activateItem(item)}
-                            className={cn(
-                              'flex min-h-9 w-full items-center gap-2.5 rounded-lg px-3.5 py-1.5 text-start typography-ui-label transition-colors',
-                              selected ? 'bg-interactive-selection text-interactive-selection-foreground' : 'hover:bg-interactive-hover',
-                            )}
-                          >
-                            {item.kind === 'file' ? (
-                              <FileTypeIcon filePath={item.path} className="size-4 shrink-0" />
-                            ) : item.kind === 'tool' ? (
-                              <Icon name={item.tool.icon as IconName} className="size-4 shrink-0 text-muted-foreground" />
-                            ) : item.kind === 'task' ? (
-                              <Icon name="terminal-box" className="size-4 shrink-0 text-muted-foreground" />
-                            ) : (
-                              <Icon name="file-text" className="size-4 shrink-0 text-muted-foreground" />
-                            )}
-                            <span
-                              dir={item.kind === 'task' || item.kind === 'file' ? 'ltr' : 'auto'}
-                              className="min-w-0 flex-1 truncate text-foreground"
-                            >
-                              {item.kind === 'tool' ? item.tool.label : item.kind === 'task' ? item.task.command : item.label}
-                            </span>
-                            {item.kind === 'tool' && item.tool.target === 'settings-plugins' ? (
-                              <Icon name="arrow-right-s" className="size-3.5 shrink-0 text-muted-foreground" />
-                            ) : item.kind === 'tool' && item.tool.badge ? (
-                              <span dir="ltr" className="shrink-0 typography-micro text-muted-foreground">{item.tool.badge}</span>
-                            ) : item.kind === 'task' ? (
-                              <span className="inline-flex shrink-0 items-center gap-1.5 typography-micro text-muted-foreground">
-                                {item.task.status === 'running' ? (
-                                  <RunningTaskDot active={visible} />
-                                ) : item.task.status === 'failed' ? (
-                                  <span className="size-1.5 shrink-0 rounded-full bg-[var(--status-error)]" aria-hidden="true" />
-                                ) : null}
-                                <span>{t(`tasksView.${item.task.status}`)}</span>
-                              </span>
-                            ) : null}
-                          </button>
-                        );
-                      })}
+                      {group.items.map((item) => renderListItem(item, flatCursor++))}
                     </div>
                     {showSubagentFooter ? (
                       <button

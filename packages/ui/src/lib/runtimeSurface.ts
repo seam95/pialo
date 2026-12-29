@@ -32,7 +32,7 @@ const isPhoneViewport = (): boolean => {
     screenWidth || Number.POSITIVE_INFINITY,
   );
   const viewportWidthMatches = Number.isFinite(width)
-    && width <= MOBILE_SURFACE_MAX_WIDTH
+    && width < MOBILE_SURFACE_MAX_WIDTH
     && isTouchOrCoarsePointer();
   const screenShortSideMatches = Number.isFinite(screenWidth)
     && screenWidth > 0

@@ -79,7 +79,7 @@ const ProjectHeaderIdentity: React.FC<ProjectHeaderIdentityProps> = ({
         {projectIconImage ? (
           <span
             className={cn(
-              'items-center justify-center overflow-hidden rounded-[3px]',
+              'items-center justify-center overflow-hidden rounded-sm',
               iconSizeClass,
               chevronInSlot && alwaysShowActions ? 'hidden' : 'inline-flex',
               iconVisibilityClassName,

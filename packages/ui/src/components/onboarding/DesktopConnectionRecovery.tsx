@@ -106,7 +106,7 @@ export function DesktopConnectionRecovery({
               {getRecoveryIcon(config.iconKey)}
             </div>
           </div>
-          <h1 className="typography-ui-header text-xl font-semibold text-foreground">
+          <h1 className="typography-greeting text-2xl text-foreground">
             {t(config.titleKey as Parameters<typeof t>[0])}
           </h1>
           <p className="text-muted-foreground text-sm max-w-sm">

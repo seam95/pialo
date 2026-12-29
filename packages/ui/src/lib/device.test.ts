@@ -84,3 +84,31 @@ describe('getDeviceInfo root classes', () => {
     expect(root.classList.contains('mobile-pointer')).toBe(false);
   });
 });
+
+describe('getDeviceInfo tablet width boundary', () => {
+  test('treats a 768x1024 touch viewport as tablet and 767px as mobile', () => {
+    const originalScreen = Object.getOwnPropertyDescriptor(browser, 'screen');
+    const setViewport = (width: number, height: number) => {
+      browser.happyDOM.setViewport({ width, height });
+      Object.defineProperty(browser, 'screen', {
+        configurable: true,
+        value: { width, height },
+      });
+    };
+    try {
+      useDevice('http://localhost/', 10, { coarse: true, noHover: true });
+      setViewport(768, 1024);
+      const tablet = getDeviceInfo();
+      expect(tablet.isTablet).toBe(true);
+      expect(tablet.isMobile).toBe(false);
+
+      setViewport(767, 1024);
+      const mobile = getDeviceInfo();
+      expect(mobile.isMobile).toBe(true);
+      expect(mobile.isTablet).toBe(false);
+    } finally {
+      if (originalScreen) Object.defineProperty(browser, 'screen', originalScreen);
+      browser.happyDOM.setViewport({ width: 1024, height: 768 });
+    }
+  });
+});

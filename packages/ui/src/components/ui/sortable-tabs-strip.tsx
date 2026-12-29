@@ -46,7 +46,7 @@ export type SortableTabsStripItem = {
 const TabLabelText: React.FC<{ item: SortableTabsStripItem }> = ({ item }) => (
   item.labelFolder ? (
     <span dir="ltr">
-      <span className="text-muted-foreground opacity-70">{item.labelFolder}/</span>{item.label}
+      <span className="text-muted-foreground">{item.labelFolder}/</span>{item.label}
     </span>
   ) : <>{item.label}</>
 );
@@ -63,6 +63,7 @@ type SortableTabsStripProps = {
   variant?: 'default' | 'active-pill' | 'animated';
   activePillInsetClassName?: string;
   activePillButtonClassName?: string;
+  activePillIndicatorClassName?: string;
   pillSize?: 'toolbar' | 'form';
   inactiveTabsIconOnly?: boolean;
   iconOnly?: boolean;
@@ -138,6 +139,7 @@ export const SortableTabsStrip: React.FC<SortableTabsStripProps> = ({
   variant = 'default',
   activePillInsetClassName,
   activePillButtonClassName,
+  activePillIndicatorClassName,
   pillSize = 'toolbar',
   inactiveTabsIconOnly = false,
   animateActivePill,
@@ -473,7 +475,8 @@ export const SortableTabsStrip: React.FC<SortableTabsStripProps> = ({
           <div
             className={cn(
               // oxlint-disable-next-line pialo/no-physical-sides -- positioned from offsetLeft, which is physical in either direction
-              'pointer-events-none absolute left-0 top-0 z-0 rounded-sm bg-interactive-selection',
+              'pointer-events-none absolute left-0 top-0 z-0',
+              activePillIndicatorClassName ?? 'rounded-sm bg-interactive-selection',
               shouldAnimateActivePill && pillTransitionEnabled
                 && (nonCompositedIndicator ? 'pill-tabs__indicator--is-animated-layout' : 'pill-tabs__indicator--is-animated')
             )}
@@ -495,7 +498,7 @@ export const SortableTabsStrip: React.FC<SortableTabsStripProps> = ({
           <div
             className={cn(
               // oxlint-disable-next-line pialo/no-physical-sides -- positioned from offsetLeft, which is physical in either direction
-              'pointer-events-none absolute left-0 -bottom-px z-10 h-[2px] rounded-t-[1px] bg-foreground',
+              'pointer-events-none absolute left-0 -bottom-px z-10 h-[2px] rounded-t-sm bg-foreground',
               pillTransitionEnabled && 'underline-tabs__indicator--is-animated'
             )}
             style={{
@@ -524,11 +527,17 @@ export const SortableTabsStrip: React.FC<SortableTabsStripProps> = ({
             <span
               role="button"
               tabIndex={-1}
-              className={cn('absolute inset-0 z-20 flex !min-h-0 !min-w-0 items-center justify-center rounded-sm text-muted-foreground transition-opacity hover:text-foreground', alwaysShowCloseControls ? 'opacity-100' : 'opacity-0 group-hover:opacity-100')}
+              className={cn('absolute inset-0 z-20 flex !min-h-0 !min-w-0 items-center justify-center rounded-sm transition-opacity hover:text-foreground', alwaysShowCloseControls ? 'opacity-100' : 'opacity-0 group-hover:opacity-100')}
               onPointerDown={(event) => {
                 event.stopPropagation();
               }}
               onClick={(event) => {
+                event.stopPropagation();
+                onClose?.(item.id);
+              }}
+              onKeyDown={(event) => {
+                if (event.key !== 'Enter' && event.key !== ' ') return;
+                event.preventDefault();
                 event.stopPropagation();
                 onClose?.(item.id);
               }}
@@ -574,6 +583,7 @@ export const SortableTabsStrip: React.FC<SortableTabsStripProps> = ({
 
           const tabElement = (
             <div
+                role="presentation"
                 ref={(element) => setTabRef(item.id, element)}
                 onAuxClick={handleAuxClick}
                 onMouseDown={handleMouseDown}
@@ -684,10 +694,10 @@ export const SortableTabsStrip: React.FC<SortableTabsStripProps> = ({
                       usesActivePillIndicator
                         ? (isActive
                           ? 'text-muted-foreground hover:bg-transparent hover:text-foreground'
-                          : 'text-muted-foreground opacity-0 hover:bg-transparent hover:text-foreground group-hover:opacity-100')
+                          : 'opacity-0 hover:bg-transparent hover:text-foreground group-hover:opacity-100')
                         : (isActive
                           ? 'text-muted-foreground hover:bg-interactive-hover/60 hover:text-foreground'
-                          : 'text-muted-foreground opacity-0 hover:bg-interactive-hover/80 hover:text-foreground group-hover:opacity-100')
+                          : 'opacity-0 hover:bg-interactive-hover/80 hover:text-foreground group-hover:opacity-100')
                     )}
                     aria-label={closeLabel}
                   >

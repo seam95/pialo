@@ -16,7 +16,7 @@ const GROUP_LABEL_KEYS = {
 } as const satisfies Record<ReleaseNotesGroupKey, string>;
 
 const MARKDOWN_CLASS = 'typography-markdown-body text-foreground leading-relaxed break-words [&_a]:!text-[var(--primary-base)] [&_a]:!no-underline [&_a:hover]:!underline';
-const GROUP_HEADING_CLASS = 'mb-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground';
+const GROUP_HEADING_CLASS = 'mb-1.5 typography-micro font-medium text-muted-foreground';
 const TEXT_BUTTON_CLASS = 'typography-meta text-[var(--primary-base)] hover:underline';
 
 const openLinksExternally = (event: React.MouseEvent) => {
@@ -73,7 +73,7 @@ export const ReleaseNotesBody: React.FC<ReleaseNotesBodyProps> = ({ notes, folde
     const nonEmptyRest = rest.filter((group) => group.bullets.length > 0);
     return (
       <div onClickCapture={openLinksExternally} className="space-y-3">
-        {notes.title && <p className="text-[15px] font-semibold text-foreground">{notes.title}</p>}
+        {notes.title && <p className="typography-ui-label font-semibold text-foreground">{notes.title}</p>}
         {notes.intro && <div className={MARKDOWN_CLASS}><Markdown content={notes.intro} /></div>}
         {highlights.map((line, index) => (
           <div key={index} className="flex items-start gap-2.5">

@@ -105,7 +105,7 @@ export const FileMentionAutocomplete = React.forwardRef<FileMentionHandle, FileM
   const previousViewRef = React.useRef<MentionRows | null>(null);
   const [marqueeWidth, setMarqueeWidth] = React.useState(360);
   const [selectedOverflow, setSelectedOverflow] = React.useState<{ index: number; duration: number } | null>(null);
-  const itemRefs = React.useRef<(HTMLDivElement | null)[]>([]);
+  const itemRefs = React.useRef<(HTMLButtonElement | null)[]>([]);
   const { listRef, onKeyboardNavigate } = useAutocompleteSelectionScroll(selectedIndex, itemRefs);
   const labelRefs = React.useRef<(HTMLSpanElement | null)[]>([]);
   const measureRefs = React.useRef<(HTMLSpanElement | null)[]>([]);
@@ -457,7 +457,7 @@ export const FileMentionAutocomplete = React.forwardRef<FileMentionHandle, FileM
   return (
       <div
         ref={containerRef}
-        className="absolute z-[100] min-w-0 w-full max-w-[560px] max-h-64 tr-glass-popover tr-glass-floating rounded-xl bottom-full mb-2 inset-s-0 flex flex-col"
+        className="absolute z-dropdown min-w-0 w-full max-w-[560px] max-h-64 tr-glass-popover tr-glass-floating rounded-lg bottom-full mb-2 inset-s-0 flex flex-col"
         style={mobileMaxHeight !== undefined ? { ...style, maxHeight: mobileMaxHeight } : style}
       >
         <ScrollableOverlay ref={listRef} preventOverscroll outerClassName="flex-1 min-h-0" className="p-1">
@@ -482,13 +482,16 @@ export const FileMentionAutocomplete = React.forwardRef<FileMentionHandle, FileM
               const marqueeDuration = selectedOverflow?.index === rowIndex ? selectedOverflow.duration : 2.6;
 
               return (
-                <div
+                <button
+                  type="button"
+                  tabIndex={-1}
                   key={`recent-${file.path}`}
                   ref={(el) => { itemRefs.current[rowIndex] = el; }}
                   className={cn(
-                    "flex items-center gap-2 px-2 py-1.5 cursor-pointer typography-ui-label rounded-lg",
+                    "flex w-full items-center gap-2 px-2 py-1.5 cursor-pointer typography-ui-label rounded-md",
                     isSelected && "bg-interactive-selection"
                   )}
+                  onMouseDown={(event) => event.preventDefault()}
                   onClick={() => handleFileSelect(file)}
                   onMouseMove={() => { setSelectedIndex(rowIndex); }}
                 >
@@ -520,7 +523,7 @@ export const FileMentionAutocomplete = React.forwardRef<FileMentionHandle, FileM
                       </span>
                     )}
                   </span>
-                </div>
+                </button>
               );
             })}
             {view.recentFiles.length > 0 && view.results.length > 0 && (
@@ -535,12 +538,15 @@ export const FileMentionAutocomplete = React.forwardRef<FileMentionHandle, FileM
               const marqueeDuration = selectedOverflow?.index === rowIndex ? selectedOverflow.duration : 2.6;
 
               const item = (
-                <div
+                <button
+                  type="button"
+                  tabIndex={-1}
                   ref={(el) => { itemRefs.current[rowIndex] = el; }}
                     className={cn(
-                      "flex items-center gap-2 px-2 py-1.5 cursor-pointer typography-ui-label rounded-lg",
+                      "flex w-full items-center gap-2 px-2 py-1.5 cursor-pointer typography-ui-label rounded-md",
                       isSelected && "bg-interactive-selection"
                   )}
+                  onMouseDown={(event) => event.preventDefault()}
                   onClick={() => handleFileSelect(file)}
                   onMouseMove={() => { setSelectedIndex(rowIndex); }}
                 >
@@ -574,7 +580,7 @@ export const FileMentionAutocomplete = React.forwardRef<FileMentionHandle, FileM
                       </span>
                     )}
                   </span>
-                </div>
+                </button>
               );
 
               return (
@@ -592,20 +598,23 @@ export const FileMentionAutocomplete = React.forwardRef<FileMentionHandle, FileM
               const project = directory ? directory.split('/').filter(Boolean).pop() : null;
               const detail = [project, session.time.archived ? t('chat.fileMentionAutocomplete.sessionArchived') : null].filter(Boolean).join(' · ');
               return (
-                <div
+                <button
+                  type="button"
+                  tabIndex={-1}
                   key={`session-${session.id}`}
                   ref={(el) => { itemRefs.current[rowIndex] = el; }}
                   className={cn(
-                    'flex items-center gap-2 px-2 py-1.5 cursor-pointer typography-ui-label rounded-lg',
+                    'flex w-full items-center gap-2 px-2 py-1.5 cursor-pointer typography-ui-label rounded-md',
                     selectedIndex === rowIndex && 'bg-interactive-selection',
                   )}
+                  onMouseDown={(event) => event.preventDefault()}
                   onClick={() => onSessionSelect?.(session)}
                   onMouseMove={() => { setSelectedIndex(rowIndex); }}
                 >
                   <Icon name="chat-3" className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
                   <span className="max-w-[60%] shrink-0 truncate font-medium">{session.title}</span>
                   <AutocompleteRowDetail description={detail} />
-                </div>
+                </button>
               );
             })}
           </div>

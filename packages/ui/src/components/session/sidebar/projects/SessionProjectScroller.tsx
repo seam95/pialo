@@ -485,7 +485,7 @@ function SessionProjectScrollerComponent({ model, view, actions }: SessionProjec
       return (
         <div className="mt-0.5 flex items-center gap-1.5 pe-1.5" style={{ paddingInlineStart: rowTextInset }}>
           {row.more ? control('more') : null}
-          {row.more && row.fewer ? <span aria-hidden="true" className="typography-micro text-muted-foreground/50">·</span> : null}
+          {row.more && row.fewer ? <span aria-hidden="true" className="typography-micro text-muted-foreground">·</span> : null}
           {row.fewer ? control('fewer') : null}
         </div>
       );

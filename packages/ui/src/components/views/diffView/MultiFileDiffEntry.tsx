@@ -496,7 +496,7 @@ export const MultiFileDiffEntry = React.memo<MultiFileDiffEntryProps>(({
 
     return (
         <div ref={setSectionRef} className="scroll-mt-9">
-            <div className="sticky top-0 z-30 bg-[var(--surface-elevated)]/90 backdrop-blur-md supports-[backdrop-filter]:bg-[var(--surface-elevated)]/80">
+            <div className="sticky top-0 z-30 bg-[var(--surface-elevated)]">
                 <div
                     role="button"
                     tabIndex={0}

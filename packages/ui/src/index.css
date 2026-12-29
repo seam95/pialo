@@ -1416,8 +1416,7 @@ diffs-container {
 
 .effort-slider__rail[data-max='true'] {
   box-shadow:
-    0 0 16px -3px var(--effort-energy),
-    inset 0 0 0 1px color-mix(in oklab, var(--effort-energy) 55%, transparent);
+    inset 0 0 0 1px color-mix(in oklab, var(--effort-energy) 70%, transparent);
 }
 
 .effort-slider__energy {
@@ -1449,7 +1448,6 @@ diffs-container {
   block-size: 3px;
   border-radius: 50%;
   background: color-mix(in oklab, white 70%, var(--effort-energy));
-  box-shadow: 0 0 4px color-mix(in oklab, var(--effort-energy) 70%, transparent);
   opacity: 0.95;
 }
 
@@ -1757,17 +1755,19 @@ diffs-container {
   }
 }
 
-.pill-tabs__track {
-  padding-inline: 0.125rem;
-}
-
-@container pill-tabs (max-width: 23rem) {
+@layer components {
   .pill-tabs__track {
-    padding-inline: 1px;
+    padding-inline: 0.125rem;
   }
 
-  .pill-tabs__button {
-    padding-inline: 0.5rem;
+  @container pill-tabs (max-width: 23rem) {
+    .pill-tabs__track {
+      padding-inline: 1px;
+    }
+
+    .pill-tabs__button {
+      padding-inline: 0.5rem;
+    }
   }
 }
 
@@ -2112,18 +2112,28 @@ diffs-container {
 }
 
 .markdown-content h1 {
-  font-size: calc(var(--text-markdown) * 1.28);
+  font-size: calc(var(--text-markdown) * 1.5);
+  line-height: 1.25;
+  letter-spacing: -0.02em;
 }
 
 .markdown-content h2 {
-  font-size: calc(var(--text-markdown) * 1.15);
+  font-size: calc(var(--text-markdown) * 1.3);
+  line-height: 1.3;
+  letter-spacing: -0.015em;
 }
 
 .markdown-content h3 {
-  font-size: calc(var(--text-markdown) * 1.07);
+  font-size: calc(var(--text-markdown) * 1.15);
+  line-height: 1.35;
+  letter-spacing: -0.01em;
 }
 
-.markdown-content h4,
+.markdown-content h4 {
+  font-size: calc(var(--text-markdown) * 1.04);
+  line-height: 1.4;
+}
+
 .markdown-content h5,
 .markdown-content h6 {
   font-size: var(--text-markdown);
@@ -2137,18 +2147,21 @@ diffs-container {
 }
 
 .tr-file-preview .markdown-content h1 {
-  font-size: 1.28em;
+  font-size: 1.5em;
 }
 
 .tr-file-preview .markdown-content h2 {
-  font-size: 1.15em;
+  font-size: 1.3em;
 }
 
 .tr-file-preview .markdown-content h3 {
-  font-size: 1.07em;
+  font-size: 1.15em;
 }
 
-.tr-file-preview .markdown-content h4,
+.tr-file-preview .markdown-content h4 {
+  font-size: 1.04em;
+}
+
 .tr-file-preview .markdown-content h5,
 .tr-file-preview .markdown-content h6 {
   font-size: 1em;

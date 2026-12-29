@@ -53,7 +53,7 @@ const WorkStatusMcpAlert: React.FC<{
     <button
       type="button"
       data-work-status-mcp-alert="true"
-      className="mx-2 mt-2 flex items-center gap-2 rounded-md px-2 py-1.5 text-start text-[0.75rem] font-medium"
+      className="mx-2 mt-2 flex items-center gap-2 rounded-md px-2 py-1.5 text-start text-xs font-medium"
       style={{ backgroundColor: 'var(--status-warning-background)', color: 'var(--status-warning-text)' }}
       onClick={() => {
         const first = mcpIssues[0];
@@ -222,7 +222,7 @@ export const WorkStatusPanel: React.FC<Props> = ({
                 <ScrollShadow ref={restore} onScroll={handleScroll} size={24} className="tr-hide-scrollbar min-h-0 flex-1 overflow-y-auto overflow-x-hidden p-2">
                   <WorkStatusPanelCard settleKey={visible ? sessionId ?? '' : null}>
                     <div className="flex h-7 shrink-0 items-center justify-between gap-2 px-1.5" data-work-status-header="true">
-                      <span className="truncate text-[0.8125rem] font-medium text-foreground">{t('chat.workStatus.title')}</span>
+                      <span className="truncate typography-micro font-medium text-foreground">{t('chat.workStatus.title')}</span>
                       <Tooltip>
                         <TooltipTrigger asChild>
                           <button

@@ -71,7 +71,7 @@ export function MobilePillComposer(props: MobilePillComposerProps) {
             <div
                 className={cn(
                     'flex min-w-0 flex-col',
-                    topRow || bottomRow ? 'rounded-[1.25rem]' : 'rounded-full',
+                    topRow || bottomRow ? 'rounded-[var(--radius-composer)]' : 'rounded-full',
                 )}
             >
             <div
@@ -79,12 +79,12 @@ export function MobilePillComposer(props: MobilePillComposerProps) {
                 data-composer-box="true"
                 className={cn(
                     'tr-surface-floating tr-composer-surface tr-glass-floating tr-composer-sheen flex min-w-0 flex-col',
-                    topRow || bottomRow ? 'rounded-[1.25rem]' : 'rounded-full',
+                    topRow || bottomRow ? 'rounded-[var(--radius-composer)]' : 'rounded-full',
                 )}
             >
             {topRow}
             {attachments}
-            <div className="flex h-12 min-w-0 items-center gap-x-0.5 ps-2.5 pe-3.5">
+            <div className="flex h-12 min-w-0 items-center gap-x-0.5 ps-1.5 pe-3.5">
                 <div className="composer-mobile-actions flex flex-shrink-0 items-center">
                     <ComposerAttachmentControls
                         footerIconButtonClass={footerIconButtonClass}
@@ -102,7 +102,7 @@ export function MobilePillComposer(props: MobilePillComposerProps) {
                     <span
                         className={cn(
                             'truncate typography-ui-label',
-                            message.trim() ? 'text-foreground' : 'text-muted-foreground/40',
+                            message.trim() ? 'text-foreground' : 'text-muted-foreground',
                         )}
                     >
                         {message.trim()

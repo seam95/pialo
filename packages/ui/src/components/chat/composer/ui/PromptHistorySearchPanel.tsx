@@ -151,13 +151,13 @@ function PromptHistorySearchPanelView({ history, initialQuery, olderRequest, onP
     };
 
     return (
-        <div ref={panelRef} data-prompt-history-search onKeyDownCapture={handleKeyDown} onBlur={handleBlur} onMouseDown={handleMouseDown}>
+        <div ref={panelRef} data-prompt-history-search role="presentation" onKeyDownCapture={handleKeyDown} onBlur={handleBlur} onMouseDown={handleMouseDown}>
             <ComposerFloatingPanel
                 role="dialog"
                 ariaLabel={t('chat.promptHistorySearch.title')}
                 maxHeight={panelMaxHeight}
                 header={<>
-                    <Icon name="search" className="size-3.5 shrink-0 text-muted-foreground/70" />
+                    <Icon name="search" className="size-3.5 shrink-0 text-muted-foreground" />
                     <input
                         ref={inputRef}
                         data-prompt-history-search-input
@@ -213,6 +213,11 @@ function PromptHistorySearchPanelView({ history, initialQuery, olderRequest, onP
                                     data-history-index={candidate.index}
                                     onPointerDown={(event) => event.preventDefault()}
                                     onClick={() => onPick(candidate)}
+                                    onKeyDown={(event) => {
+                                        if (event.key !== 'Enter' && event.key !== ' ') return;
+                                        event.preventDefault();
+                                        onPick(candidate);
+                                    }}
                                     className="aria-selected:bg-interactive-selection aria-selected:text-interactive-selection-foreground hover:bg-interactive-hover flex cursor-pointer flex-col items-stretch gap-0.5 rounded-sm px-2.5 py-2 typography-meta outline-hidden select-none"
                                 >
                                     <span data-prompt-history-search-row-text dir="auto" className="line-clamp-2 tr-ui-start-align">

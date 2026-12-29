@@ -249,6 +249,7 @@ test('a quiet field rests without field chrome and takes it once focused or fill
   try {
     const field = resting.host.querySelector('[data-session-search-input]');
     expect(field?.className).not.toContain('tr-field');
+    expect(field?.className).not.toContain('border-transparent');
     await act(async () => { resting.input.focus(); });
     expect(field?.className).toContain('tr-field');
   } finally { await resting.cleanup(); }

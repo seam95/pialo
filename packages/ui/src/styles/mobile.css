@@ -88,15 +88,7 @@
     min-height: 0;
   }
 
-  /* Composer footer icon buttons (sessions / attach): hug the icon so the group
-     stays tight, while named text pickers (permission mode) keep their label
-     width. The container only renders in the mobile JSX, so no pointer/runtime
-     gating is needed; !important overrides both the w-8 utility and the global
-     mobile touch-target min-width regardless of cascade layer or specificity. */
-  .composer-mobile-actions button:not([data-composer-text-trigger]) {
-    width: 1.5rem !important;
-    min-width: 0 !important;
-  }
+  /* Keep composer footer mobile icon buttons at the 36px touch target floor. */
 
   /* Improve input field touch targets */
   :root.mobile-pointer:not(.desktop-runtime) input,
@@ -360,7 +352,7 @@
 }
 
 /* Phase 6: Home indicator blur gradient fix */
-@media (display-mode: standalone) and (max-width: 768px) {
+@media (display-mode: standalone) and (max-width: 767px) {
   .pwa-dialog-content {
     --pwa-dialog-padding: clamp(0.75rem, 3vw, 1.25rem);
     top: auto;

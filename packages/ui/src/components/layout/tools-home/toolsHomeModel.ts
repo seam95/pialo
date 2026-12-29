@@ -1,3 +1,5 @@
+import type { IconName } from '@/components/icon/icons';
+
 export type ToolsHomeOpenTab = {
   id: string;
   mode: string;
@@ -11,7 +13,7 @@ export type ToolsHomeToolEntry = {
   description: string;
   keywords: readonly string[];
   badge?: string;
-  icon: string;
+  icon: IconName;
   target: 'right' | 'bottom-terminal' | 'settings-plugins';
   mode: string;
 };

@@ -78,6 +78,10 @@ const DialogOverlay = React.forwardRef<
 });
 DialogOverlay.displayName = "DialogOverlay";
 
+function DialogPopup({ className, ...props }: React.ComponentProps<typeof BaseDialog.Popup>) {
+  return <BaseDialog.Popup data-slot="dialog-popup" className={className} {...props} />
+}
+
 type DialogContentProps = Omit<React.ComponentProps<typeof BaseDialog.Popup>, "children"> & {
   showCloseButton?: boolean
   backdropProps?: React.ComponentProps<typeof DialogOverlay>
@@ -134,7 +138,7 @@ function DialogContent({
           data-slot="dialog-content"
           data-state-slot="dialog"
           className={cn(
-            "relative pointer-events-auto outline-none bg-background flex flex-col w-full max-w-lg max-h-full gap-4 p-5 tr-modal-shadow overflow-y-auto overlay-scrollbar-target origin-center",
+            "relative pointer-events-auto outline-none bg-background flex flex-col w-full max-w-lg max-h-full gap-4 p-6 tr-modal-shadow overflow-y-auto overlay-scrollbar-target origin-center",
             !fullWindow && "tr-window-corners pwa-dialog-content",
             "transition-all duration-150 ease-out",
             "data-[starting-style]:opacity-0 data-[starting-style]:scale-[0.98]",
@@ -216,6 +220,9 @@ export {
   DialogDescription,
   DialogFooter,
   DialogHeader,
+  DialogOverlay,
+  DialogPopup,
+  DialogPortal,
   DialogTitle,
   DialogTrigger,
 }

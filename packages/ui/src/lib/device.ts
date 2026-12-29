@@ -91,8 +91,8 @@ export function getDeviceInfo(): DeviceInfo {
   const hasTouchOnlyPointer = prefersCoarsePointer || noHover;
   const hasTouchInput = hasTouchOnlyPointer || (!isDesktopShellRuntime && maxTouchPoints > 0);
 
-  const isTabletWidth = width > BREAKPOINTS.md && width <= BREAKPOINTS.lg;
-  const isMobileWidth = width <= BREAKPOINTS.md;
+  const isTabletWidth = width >= BREAKPOINTS.md && width <= BREAKPOINTS.lg;
+  const isMobileWidth = width < BREAKPOINTS.md;
 
   let isMobile = hasTouchInput && isMobileWidth;
   let isTablet = hasTouchInput && !isMobile && (isTabletWidth || isExplicitTablet);
@@ -273,7 +273,7 @@ const isTabletStandalonePwaRuntime = (): boolean => {
   if (typeof window === 'undefined' || isDesktopShell()) return false;
 
   const maxTouchPoints = typeof navigator !== 'undefined' ? navigator.maxTouchPoints ?? 0 : 0;
-  return isStandalonePwaRuntime() && maxTouchPoints > 0 && window.innerWidth > BREAKPOINTS.md;
+  return isStandalonePwaRuntime() && maxTouchPoints > 0 && window.innerWidth >= BREAKPOINTS.md;
 };
 
 export function useTabletStandalonePwaRuntime(): boolean {

@@ -213,14 +213,14 @@ export const MobileOverlayPanel: React.FC<MobileOverlayPanelProps> = ({
   const content = (
     <div
       className={cn(
-        'tr-keyboard-inset-surface tr-keyboard-inset-snap tr-bottom-safe-surface fixed inset-0 z-[60] flex flex-col bg-surface-overlay transition-opacity duration-200 ease-out',
+        'tr-keyboard-inset-surface tr-keyboard-inset-snap tr-bottom-safe-surface fixed inset-0 z-modal flex flex-col bg-surface-overlay transition-opacity duration-200 ease-out',
         entered ? 'opacity-100' : 'opacity-0',
       )}
       ref={surfaceRef}
-      role="dialog"
-      aria-label={title}
-      aria-modal="true"
-      onClick={onClose}
+      role="presentation"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
       style={{
         paddingLeft: `calc(${chatInsets.left}px + var(--tr-safe-area-left, 0px))`,
         paddingRight: `calc(${chatInsets.right}px + var(--tr-safe-area-right, 0px))`,
@@ -229,6 +229,9 @@ export const MobileOverlayPanel: React.FC<MobileOverlayPanelProps> = ({
         <div
           ref={sheetRef}
           tabIndex={-1}
+          role="dialog"
+          aria-label={title}
+          aria-modal="true"
           className={cn(
             'tr-surface-elevated mt-auto flex max-h-[calc(100dvh-0.75rem)] min-h-0 w-full flex-col rounded-t-xl border-x border-t border-edge bg-surface-elevated shadow-none outline-none pwa-overlay-panel',
             'mx-auto max-w-lg',
@@ -238,7 +241,6 @@ export const MobileOverlayPanel: React.FC<MobileOverlayPanelProps> = ({
             transform: entered ? 'none' : 'translateY(100%)',
             transition: `transform ${ENTER_DURATION_MS}ms cubic-bezier(0.32, 0.72, 0, 1)`,
           }}
-          onClick={(event) => event.stopPropagation()}
         >
         {(() => {
           const closeButton = (

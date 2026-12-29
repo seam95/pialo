@@ -1013,7 +1013,7 @@ export const ModelControls: React.FC<ModelControlsProps> = ({
                         {showsVariant && isInherited ? <span className="typography-meta text-muted-foreground">{variantTooltipText}</span> : null}
                     </div>
                     <div className="flex flex-col gap-1.5">
-                        <span className="typography-meta font-semibold uppercase tracking-wide text-muted-foreground">{t('chat.modelControls.capabilities')}</span>
+                        <span className="typography-micro font-medium text-muted-foreground">{t('chat.modelControls.capabilities')}</span>
                         <div className="flex flex-wrap items-center gap-1.5">
                             {currentCapabilityIcons.length > 0 ? (
                                 currentCapabilityIcons.map(({ key, icon, label }) =>
@@ -1025,7 +1025,7 @@ export const ModelControls: React.FC<ModelControlsProps> = ({
                         </div>
                     </div>
                     <div className="flex flex-col gap-1.5">
-                        <span className="typography-meta font-semibold uppercase tracking-wide text-muted-foreground">{t('chat.modelControls.modalities')}</span>
+                        <span className="typography-micro font-medium text-muted-foreground">{t('chat.modelControls.modalities')}</span>
                         <div className="flex flex-col gap-1">
                             <div className="flex items-center justify-between gap-3">
                                 <span className="typography-meta font-medium text-muted-foreground">{t('chat.modelControls.input')}</span>
@@ -1050,7 +1050,7 @@ export const ModelControls: React.FC<ModelControlsProps> = ({
                         </div>
                     </div>
                     <div className="flex flex-col gap-1.5">
-                        <span className="typography-meta font-semibold uppercase tracking-wide text-muted-foreground">{t('chat.modelControls.costPerMillion')}</span>
+                        <span className="typography-micro font-medium text-muted-foreground">{t('chat.modelControls.costPerMillion')}</span>
                         {costRows.map((row) => (
                             <div key={row.label} className="flex items-center justify-between gap-3">
                                 <span className="typography-meta font-medium text-muted-foreground">{row.label}</span>
@@ -1059,7 +1059,7 @@ export const ModelControls: React.FC<ModelControlsProps> = ({
                         ))}
                     </div>
                     <div className="flex flex-col gap-1.5">
-                        <span className="typography-meta font-semibold uppercase tracking-wide text-muted-foreground">{t('chat.modelControls.limits')}</span>
+                        <span className="typography-micro font-medium text-muted-foreground">{t('chat.modelControls.limits')}</span>
                         {limitRows.map((row) => (
                             <div key={row.label} className="flex items-center justify-between gap-3">
                                 <span className="typography-meta font-medium text-muted-foreground">{row.label}</span>
@@ -1068,7 +1068,7 @@ export const ModelControls: React.FC<ModelControlsProps> = ({
                         ))}
                     </div>
                     <div className="flex flex-col gap-1.5">
-                        <span className="typography-meta font-semibold uppercase tracking-wide text-muted-foreground">{t('chat.modelControls.metadata')}</span>
+                        <span className="typography-micro font-medium text-muted-foreground">{t('chat.modelControls.metadata')}</span>
                         <div className="flex items-center justify-between gap-3">
                             <span className="typography-meta font-medium text-muted-foreground">{t('chat.modelControls.knowledge')}</span>
                             <span className="typography-meta font-medium text-foreground">{formatKnowledge(currentMetadata.knowledge)}</span>
@@ -1363,7 +1363,7 @@ export const ModelControls: React.FC<ModelControlsProps> = ({
 
         return (
             <span className="model-controls__variant flex flex-shrink-0 items-center gap-1">
-                <span aria-hidden="true" className={cn('model-controls__variant-slash text-muted-foreground/60', controlTextSize)}>/</span>
+                <span aria-hidden="true" className={cn('model-controls__variant-slash text-muted-foreground', controlTextSize)}>/</span>
                 <span className={cn('model-controls__variant-label', controlTextSize, 'font-medium lowercase', getEffortToneClass(currentVariant))}>
                     {displayVariant}
                 </span>
@@ -1389,14 +1389,14 @@ export const ModelControls: React.FC<ModelControlsProps> = ({
                     'cursor-pointer hover:bg-transparent',
                 )}
             >
-                <span aria-hidden="true" className={cn('model-controls__variant-slash text-muted-foreground/60', controlTextSize)}>/</span>
+                <span aria-hidden="true" className={cn('model-controls__variant-slash text-muted-foreground', controlTextSize)}>/</span>
                 <span
                     className={cn(
                         'model-controls__variant-label',
                         controlTextSize,
                         'font-medium min-w-0 truncate lowercase',
                         getEffortToneClass(currentVariant),
-                        getEffortTone(currentVariant) === 'default' ? 'group-hover:text-foreground' : 'group-hover:opacity-100',
+                        getEffortTone(currentVariant) === 'default' && 'group-hover:text-foreground',
                         isMobile && 'max-w-[60px]',
                         isDesktop && 'max-w-[180px]',
                     )}

@@ -13,7 +13,12 @@ describe('right tools surface registry', () => {
       'plugins',
     ]);
     const terminal = CONTEXT_SURFACES.find((s) => s.id === 'terminal');
+    const tasks = CONTEXT_SURFACES.find((s) => s.id === 'tasks');
+    const diff = CONTEXT_SURFACES.find((s) => s.id === 'diff');
+    const editor = CONTEXT_SURFACES.find((s) => s.id === 'editor');
     expect(terminal?.target).toBe('bottom-terminal');
+    expect(tasks?.icon).not.toBe(terminal?.icon);
+    expect(diff?.icon).not.toBe(editor?.icon);
   });
 
   test('omits subagents always and hides tasks and empty side chat in empty tools home', () => {

@@ -71,7 +71,7 @@ export const MobileHeader: React.FC<{
   return (
     <>
       <header
-        className="tr-mobile-header relative z-30 flex shrink-0 items-center gap-1 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80"
+        className="tr-mobile-header relative z-30 flex shrink-0 items-center gap-1 bg-background"
         style={{ paddingTop: 'var(--tr-safe-area-top, 0px)' }}
       >
         <div className="flex h-[var(--tr-header-height,56px)] w-full items-center gap-1 px-2">
@@ -136,9 +136,11 @@ export const MobileHeader: React.FC<{
             <Icon name="pencil-ruler-2" className="size-5" />
             {hasUncommittedChanges ? (
               <span
-                className="absolute inset-e-1.5 top-1.5 size-2.5 rounded-full border-2 border-[var(--background)] bg-[var(--status-warning)]"
+                className="absolute inset-e-1 top-1 flex size-3 items-center justify-center rounded-full border border-[var(--background)] bg-[var(--status-warning)] text-[var(--status-warning-foreground,var(--background))]"
                 aria-hidden
-              />
+              >
+                <span className="size-1 rounded-full bg-current" />
+              </span>
             ) : null}
           </button>
         </div>

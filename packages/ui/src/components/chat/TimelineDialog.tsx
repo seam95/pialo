@@ -181,6 +181,9 @@ const TimelineDialogBody: React.FC<TimelineDialogBodyProps> = ({
 
     const itemRefs = React.useRef<(HTMLDivElement | null)[]>([]);
     const listRef = React.useRef<HTMLDivElement | null>(null);
+    const focusSearchInput = React.useCallback((node: HTMLInputElement | null) => {
+        node?.focus();
+    }, []);
     const pendingLoadAnchorRef = React.useRef<{ messageId: string; top: number } | null>(null);
     const preservingLoadPositionRef = React.useRef(false);
 
@@ -322,7 +325,7 @@ const TimelineDialogBody: React.FC<TimelineDialogBodyProps> = ({
         <>
             <button
                 type="button"
-                className="text-[0.6875rem] uppercase tracking-wide text-muted-foreground hover:text-foreground"
+                className="typography-micro text-muted-foreground hover:text-foreground"
                 onClick={() => {
                     void onScrollByTurnOffset?.(-1);
                     onOpenChange(false);
@@ -330,10 +333,10 @@ const TimelineDialogBody: React.FC<TimelineDialogBodyProps> = ({
             >
                 {t('chat.timeline.actions.previousTurn')}
             </button>
-            <span className="text-muted-foreground/50">/</span>
+            <span className="text-muted-foreground">/</span>
             <button
                 type="button"
-                className="text-[0.6875rem] uppercase tracking-wide text-muted-foreground hover:text-foreground"
+                className="typography-micro text-muted-foreground hover:text-foreground"
                 onClick={() => {
                     onResumeToLatest?.();
                     onOpenChange(false);
@@ -396,7 +399,7 @@ const TimelineDialogBody: React.FC<TimelineDialogBodyProps> = ({
                 <div className="relative mt-2 shrink-0">
                     <Icon name="search" className="absolute inset-s-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                     <Input
-                        autoFocus
+                        ref={focusSearchInput}
                         placeholder={t('chat.timeline.searchPlaceholder')}
                         value={searchQuery}
                         onChange={(e) => onSearchQueryChange(e.target.value)}
@@ -448,7 +451,7 @@ const TimelineDialogBody: React.FC<TimelineDialogBodyProps> = ({
                             return (
                                 <React.Fragment key={message.info.id}>
                                     {showDateGroup && (
-                                        <div className="sticky top-0 z-10 flex items-center gap-3 bg-background/95 py-2 backdrop-blur-sm">
+                                        <div className="sticky top-0 z-10 flex items-center gap-3 bg-background py-2">
                                             <div className="h-px flex-1 bg-edge" />
                                             <span className="typography-meta text-muted-foreground">
                                                 {dateGroup}
@@ -460,12 +463,20 @@ const TimelineDialogBody: React.FC<TimelineDialogBodyProps> = ({
                                         ref={(element) => {
                                             itemRefs.current[index] = element;
                                         }}
+                                        role="button"
+                                        tabIndex={0}
                                         data-timeline-message-id={message.info.id}
                                         className={cn(
                                             "group flex items-center gap-3 py-1.5 hover:bg-interactive-hover/30 rounded transition-colors cursor-pointer",
                                             isSelected && "bg-interactive-selection text-interactive-selection-foreground"
                                         )}
                                         onClick={() => void navigateToMessage(message.info.id)}
+                                        onKeyDown={(event) => {
+                                            if (event.target !== event.currentTarget) return;
+                                            if (event.key !== 'Enter' && event.key !== ' ') return;
+                                            event.preventDefault();
+                                            void navigateToMessage(message.info.id);
+                                        }}
                                         onMouseEnter={() => setSelectedIndex(index)}
                                     >
                                         <span className={cn(

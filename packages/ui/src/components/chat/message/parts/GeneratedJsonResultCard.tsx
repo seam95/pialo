@@ -44,7 +44,7 @@ export const GeneratedJsonResultCard: React.FC<{ result: GeneratedResult }> = ({
   return (
     <div data-component="generated-json-result" className="my-4 group tr-tile overflow-hidden rounded-lg">
       <div className="flex items-center justify-between border-b border-edge px-3 py-1.5">
-        <span className="font-mono text-[0.8125rem] text-muted-foreground">
+        <span className="font-mono typography-micro text-muted-foreground">
           {result.kind === 'commit'
             ? t('chat.generatedResult.commit.title')
             : t('chat.generatedResult.pullRequest.title')}
@@ -56,7 +56,7 @@ export const GeneratedJsonResultCard: React.FC<{ result: GeneratedResult }> = ({
             size="xs"
             onClick={() => { void handleCopy(); }}
             aria-label={copied ? t('chat.generatedResult.actions.copied') : t('chat.generatedResult.actions.copy')}
-            className="text-muted-foreground hover:text-foreground md:opacity-0 md:group-hover:opacity-100"
+            className="text-muted-foreground hover:text-foreground md:invisible md:group-hover:visible"
           >
             {copied ? <Icon name="check" className="size-3.5" /> : <Icon name="file-copy" className="size-3.5" />}
           </Button>
@@ -81,13 +81,13 @@ export const GeneratedJsonResultCard: React.FC<{ result: GeneratedResult }> = ({
           <>
             {result.title ? (
               <div>
-                <div className="typography-micro uppercase tracking-[0.12em] text-muted-foreground">{t('chat.generatedResult.pullRequest.titleLabel')}</div>
+                <div className="typography-micro font-medium text-muted-foreground">{t('chat.generatedResult.pullRequest.titleLabel')}</div>
                 <div className="mt-1 typography-ui-label text-foreground">{result.title}</div>
               </div>
             ) : null}
             {result.body ? (
               <div>
-                <div className="typography-micro uppercase tracking-[0.12em] text-muted-foreground">{t('chat.generatedResult.pullRequest.bodyLabel')}</div>
+                <div className="typography-micro font-medium text-muted-foreground">{t('chat.generatedResult.pullRequest.bodyLabel')}</div>
                 <pre className="mt-1 whitespace-pre-wrap break-words text-sm leading-relaxed text-muted-foreground font-sans">{result.body}</pre>
               </div>
             ) : null}

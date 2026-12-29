@@ -15,13 +15,13 @@ const TONE_CLASS = {
 } satisfies Record<SettingsCardTone, string>;
 
 export const SettingsCardPill: React.FC<{ tone: SettingsCardTone; children: React.ReactNode }> = ({ tone, children }) => (
-  <span className={cn('max-w-40 shrink-0 truncate rounded-full px-2 py-0.5 text-[0.625rem] font-medium', TONE_CLASS[tone])}>
+  <span className={cn('max-w-40 shrink-0 truncate rounded-sm px-2 py-0.5 typography-micro font-medium leading-tight', TONE_CLASS[tone])}>
     {children}
   </span>
 );
 
 export const SettingsCardChip: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <span className="tr-tile-inset shrink-0 rounded-full px-2 py-px text-[0.625rem] font-medium">
+  <span className="tr-tile-inset shrink-0 rounded-sm px-2 py-0.5 typography-micro font-medium leading-tight">
     {children}
   </span>
 );

@@ -2,13 +2,18 @@ import type { Theme } from '@/types/theme'
 import { getReadableThemeColors } from '@/lib/theme/readableColors'
 
 const CHART_SERIES = {
-  dark: ['#60a5fa', '#2dd4bf', '#a78bfa', '#f472b6', '#a3e635'],
-  light: ['#2563eb', '#0d9488', '#7c3aed', '#db2777', '#65a30d'],
+  dark: ['#7b9ec9', '#c4ab88', '#4a9496', '#a597ba', '#d18878', '#75a398'],
+  light: ['#49658a', '#8f7a5e', '#3e8583', '#756a85', '#a65d4f', '#52736b'],
 } as const
 
 const SERIES_COUNT = 6
 
-export const chartSeriesColors = (theme: Theme): string[] => [theme.colors.primary.base, ...CHART_SERIES[theme.metadata.variant]]
+export const chartSeriesColors = (theme: Theme): string[] => {
+  const primary = theme.colors.primary.base
+  const primaryLower = primary.toLowerCase()
+  const rest = CHART_SERIES[theme.metadata.variant].filter((color) => color.toLowerCase() !== primaryLower)
+  return [primary, ...rest.slice(0, SERIES_COUNT - 1)]
+}
 
 export const seriesColor = (index: number) => `var(--tr-series-${(index % SERIES_COUNT) + 1})`
 

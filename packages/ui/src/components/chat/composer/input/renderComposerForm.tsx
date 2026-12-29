@@ -208,7 +208,7 @@ export function renderComposerForm({
         >
             {showDesktopDraftPresentation ? (
                 <div className={cn('chat-input-column mb-7 text-center', draftPresentationClassName)}>
-                    <h1 className="typography-greeting text-balance text-[1.75rem] text-foreground md:text-[2rem]">
+                    <h1 className="typography-greeting text-balance text-3xl text-foreground md:text-4xl">
                         {renderDraftTitle(draftHeading, draftProjectLabel)}
                     </h1>
                 </div>

@@ -47,7 +47,7 @@ import { titlebarControlsWidthReaderRef } from './titlebarControlsWidth';
 import { useLayoutAnimationMs } from '@/hooks/useLayoutAnimationMs';
 import { LAYOUT_ANIMATION_EASING } from '@/lib/layoutAnimation';
 
-const DESKTOP_HEADER_ICON_BUTTON_CLASS = 'app-region-no-drag inline-flex h-6 w-6 items-center justify-center gap-2 rounded-md typography-ui-label font-medium text-muted-foreground hover:text-foreground data-[popup-open]:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 transition-colors';
+const DESKTOP_HEADER_ICON_BUTTON_CLASS = 'app-region-no-drag inline-flex size-7 items-center justify-center gap-2 rounded-md typography-ui-label font-medium text-muted-foreground hover:text-foreground data-[popup-open]:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none transition-colors';
 
 
 const normalize = (value: string): string => {
@@ -681,11 +681,11 @@ export const Header: React.FC<HeaderProps> = ({ narrowSingleView = false }) => {
             <TooltipContent side="bottom">{t('header.mainSurface.backToChat')}</TooltipContent>
           </Tooltip>
           <div className="me-3 flex min-w-0 flex-col items-start px-1 py-0.5 -my-0.5 text-start">
-            <span className="tr-truncate typography-ui-label text-[0.875rem] font-normal leading-tight text-foreground max-w-full">
+            <span className="tr-truncate typography-meta font-normal leading-tight text-foreground max-w-full">
               {activeSurfaceHeader.title}
             </span>
             {activeSurfaceHeader.subtitle ? (
-              <span className="tr-truncate typography-micro text-[0.65625rem] font-normal leading-tight text-muted-foreground max-w-full">
+              <span className="tr-truncate text-2xs font-normal leading-tight text-muted-foreground max-w-full">
                 {activeSurfaceHeader.subtitle}
               </span>
             ) : null}
@@ -727,7 +727,7 @@ export const Header: React.FC<HeaderProps> = ({ narrowSingleView = false }) => {
                     onChange={(event) => setHeaderSessionTitleDraft(event.target.value)}
                     onKeyDown={(event) => handleSessionRenameKeyDown(event, () => setIsRenamingHeaderSession(false))}
                     placeholder={t('sessions.sidebar.session.menu.rename')}
-                    className="min-w-0 flex-1 bg-transparent typography-ui-label text-[0.875rem] font-normal leading-tight outline-none placeholder:text-muted-foreground"
+                    className="min-w-0 flex-1 bg-transparent typography-meta font-normal leading-tight outline-none placeholder:text-muted-foreground"
                   />
                   <button
                     type="submit"
@@ -748,7 +748,7 @@ export const Header: React.FC<HeaderProps> = ({ narrowSingleView = false }) => {
                   </button>
                 </form>
               ) : isNewSessionDraftOpen ? null : (
-                <span dir="auto" className="tr-ui-start-align tr-truncate typography-ui-label text-[0.875rem] font-normal leading-tight text-foreground max-w-full">
+                <span dir="auto" className="tr-ui-start-align tr-truncate typography-meta font-normal leading-tight text-foreground max-w-full">
                   {currentSessionTitle}
                 </span>
               )}
@@ -756,8 +756,8 @@ export const Header: React.FC<HeaderProps> = ({ narrowSingleView = false }) => {
                 <span className={cn(
                   'flex min-w-0 max-w-full items-center gap-1.5 truncate font-normal leading-tight',
                   isNewSessionDraftOpen
-                    ? 'typography-ui-label text-[0.875rem] text-foreground'
-                    : 'typography-micro text-[0.65625rem] text-muted-foreground',
+                    ? 'typography-meta text-foreground'
+                    : 'text-2xs text-muted-foreground',
                 )}>
                   {activeProjectLabel ? <span dir="auto" className="truncate">{activeProjectLabel}</span> : null}
                   {!isNewSessionDraftOpen && worktreeBadgeKind ? (
@@ -838,7 +838,7 @@ export const Header: React.FC<HeaderProps> = ({ narrowSingleView = false }) => {
                     onChange={(event) => setHeaderSessionTitleDraft(event.target.value)}
                     onKeyDown={(event) => handleSessionRenameKeyDown(event, () => setIsRenamingHeaderSession(false))}
                     placeholder={t('sessions.sidebar.session.menu.rename')}
-                    className="min-w-0 flex-1 bg-transparent text-[0.8125rem] font-medium leading-4 outline-none placeholder:text-muted-foreground"
+                    className="min-w-0 flex-1 bg-transparent typography-ui-label font-medium leading-4 outline-none placeholder:text-muted-foreground"
                   />
                   <button
                     type="submit"
@@ -859,7 +859,7 @@ export const Header: React.FC<HeaderProps> = ({ narrowSingleView = false }) => {
                   </button>
                 </form>
               ) : (
-                <span dir="auto" className="block tr-ui-start-align text-[0.8125rem] font-medium leading-4 text-foreground max-w-full">
+                <span dir="auto" className="block tr-ui-start-align typography-ui-label font-medium leading-4 text-foreground max-w-full">
                   {isNewSessionDraftOpen ? t('sessions.switcher.draftTitle') : currentSessionTitle}
                 </span>
               )}
@@ -878,7 +878,7 @@ export const Header: React.FC<HeaderProps> = ({ narrowSingleView = false }) => {
           {collapseHeaderControls ? (
             <HeaderOverflowMenu buttonClassName={DESKTOP_HEADER_ICON_BUTTON_CLASS} />
           ) : (
-            <>
+            <div className="flex shrink-0 items-center gap-1">
               {!activeSurfaceHeader ? (
                 <HeaderProjectControls buttonClassName={DESKTOP_HEADER_ICON_BUTTON_CLASS} />
               ) : null}
@@ -886,7 +886,7 @@ export const Header: React.FC<HeaderProps> = ({ narrowSingleView = false }) => {
               {!activeSurfaceHeader && !isMobile ? (
                 <HeaderWorkspaceToggles buttonClassName={DESKTOP_HEADER_ICON_BUTTON_CLASS} />
               ) : null}
-            </>
+            </div>
           )}
         </div>
         )}

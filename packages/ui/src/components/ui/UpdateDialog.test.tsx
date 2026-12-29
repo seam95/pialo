@@ -180,5 +180,11 @@ describe('UpdateDialog', () => {
 
     expect(win.document.body.textContent ?? '').toContain('Plain notes');
     expect(win.document.querySelector('svg[viewBox="0 0 220 112"]')).toBeNull();
+    const restartButton = [...win.document.querySelectorAll('button')].find((btn) =>
+      btn.textContent?.includes('Restart to Update'),
+    );
+    expect(restartButton?.getAttribute('data-slot')).toBe('button');
+    expect(restartButton?.className).toContain('bg-foreground');
+    expect(restartButton?.className).not.toContain('bg-[var(--status-success)]');
   });
 });

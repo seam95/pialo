@@ -458,7 +458,7 @@ export const WorkStatusFlatRows: React.FC<Props> = ({
     ) : null,
     diff: () => repositoryEnabled && changed ? (
       <WorkStatusRow
-        icon="file-edit"
+        icon="file-diff"
         label={t('chat.workStatus.item.diff')}
         value={(
           <>
@@ -510,7 +510,7 @@ export const WorkStatusFlatRows: React.FC<Props> = ({
                 ? { backgroundColor: 'var(--status-error-background)', color: 'var(--status-error-text)' }
                 : { backgroundColor: 'var(--status-warning-background)', color: 'var(--status-warning-text)' }}
             >
-              <span className="truncate text-[0.75rem] tabular-nums">
+              <span className="truncate text-xs tabular-nums">
                 {autoCompactRemaining !== null
                   ? t('contextInspector.window.toAutoCompact', { tokens: formatContextTokens(autoCompactRemaining) })
                   : t('contextInspector.window.free', { tokens: formatContextTokens(freeRemaining ?? 0) })}
@@ -693,7 +693,7 @@ export const WorkStatusFlatRows: React.FC<Props> = ({
       const canOpenDesktop = !mobileActions && !isMobile && Boolean(directory);
       return (
         <WorkStatusRow
-          icon="terminal-box"
+          icon="square-activity"
           label={t('chat.workStatus.item.jobs')}
           value={<><span>{runningJobsCount}</span>{canOpenDesktop ? <RowChevron /> : null}</>}
           onClick={canOpenDesktop && directory ? () => { openContextPanelTab(directory, { mode: 'tasks', dedupeKey: 'tasks' }); leaveWorkStatus?.('tools'); } : undefined}

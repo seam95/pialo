@@ -60,7 +60,7 @@ export const TimelineProjectIcon: React.FC<{ project: TimelineRowProject; label:
   const labelProps = label ? { role: 'img', 'aria-label': label } : {};
   const mark = project.iconImage
     ? <span
-      className="inline-flex h-3 w-3 flex-shrink-0 items-center justify-center overflow-hidden rounded-[3px]"
+      className="inline-flex h-3 w-3 flex-shrink-0 items-center justify-center overflow-hidden rounded-sm"
       style={project.iconBackground ? { backgroundColor: project.iconBackground } : undefined}
       {...labelProps}
     >
@@ -82,7 +82,7 @@ export const TimelineProjectName: React.FC<{ project: TimelineRowProject; fallba
     >
       {name}
     </span>
-    {separated ? <span aria-hidden="true" className="flex-shrink-0 typography-micro text-muted-foreground/50">·</span> : null}
+    {separated ? <span aria-hidden="true" className="flex-shrink-0 typography-micro text-muted-foreground">·</span> : null}
   </>;
 };
 
@@ -140,14 +140,14 @@ export const SessionTimelineRowBody: React.FC<Props> = ({
   );
   const titleWithLead = <>{titleLead}{titleLine}</>;
   if (compact) {
-    return <div className={cn('@container relative flex w-full min-w-0 items-center gap-1', actionsReserveClass)}>
+    return <div className={cn('@container relative flex w-full min-w-0 items-center gap-2', actionsReserveClass)}>
       {titleWithLead}
       {meta}
     </div>;
   }
   const secondLine = Boolean(leadToggle || leadIcon || branchLine || zombieIndicator);
   return <div className="flex w-full min-w-0 flex-col gap-px">
-    <div className={cn('@container relative flex h-5 w-full min-w-0 items-center gap-1', actionsReserveClass)}>
+    <div className={cn('@container relative flex h-5 w-full min-w-0 items-center gap-2', actionsReserveClass)}>
       {titleWithLead}
       {meta}
     </div>

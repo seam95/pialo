@@ -194,7 +194,7 @@ export function ScheduledTasksView({ layout, onLeave }: {
       <span className="inline-flex min-w-0 items-center gap-1.5">
         {project.iconImage ? (
           <span
-            className="inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center overflow-hidden rounded-[3px]"
+            className="inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center overflow-hidden rounded-sm"
             style={project.iconBackground ? { backgroundColor: project.iconBackground } : undefined}
           >
             <ProjectIconImage
@@ -672,7 +672,7 @@ export function ScheduledTasksView({ layout, onLeave }: {
                     {nextAt ? (
                       <>
                         <span className="text-foreground">{formatRelativeTime(nextAt, t)}</span>
-                        <span className="text-muted-foreground/50">·</span>
+                        <span className="text-muted-foreground">·</span>
                         <span>{formatClockTime(nextAt)}</span>
                       </>
                     ) : (
@@ -701,7 +701,7 @@ export function ScheduledTasksView({ layout, onLeave }: {
                             {statusLabel}
                           </span>
                         ) : null}
-                        <span className="text-muted-foreground/50">·</span>
+                        <span className="text-muted-foreground">·</span>
                         <span>{formatRelativeTime(lastAt, t)}</span>
                       </>
                     ) : (

@@ -90,7 +90,7 @@ export function LocalSetupScreen({
       <div className="w-full max-w-md">
         <header className="flex flex-col items-center text-center">
           <PialoLogo width={48} height={48} />
-          <h1 className="mt-6 text-xl font-semibold tracking-tight text-foreground">
+          <h1 className="mt-6 typography-greeting text-2xl text-foreground">
             {t('onboarding.localSetup.title')}
           </h1>
           <p className="mt-2 text-sm text-muted-foreground">

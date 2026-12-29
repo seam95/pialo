@@ -326,6 +326,50 @@ describe('ToolsHomeView, QuickOpenFileDialog & useGuardedTabClose', () => {
     expect(useUIStore.getState().contextPanelByDirectory[DIR]?.tabs.some((tab) => tab.mode === 'tasks' && tab.dedupeKey === 'tasks')).toBe(true);
   });
 
+  test('renders tools as flat monochrome rows and keeps keyboard navigation contiguous', async () => {
+    useUIStore.getState().openContextDiff(DIR, 'src/app.ts');
+    const openTabs = useUIStore.getState().contextPanelByDirectory[DIR]?.tabs ?? [];
+    const diffTabId = openTabs[0]?.id ?? 'diff';
+    await act(async () => {
+      root.render(
+        <SyncRuntimeContext.Provider value={syncRuntime}>
+          <I18nProvider>
+            <TooltipProvider>
+              <ToolsHomeView
+                directoryKey={DIR}
+                effectiveDirectory={DIR}
+                visible
+                openTabs={openTabs}
+                tabLabels={new Map([[diffTabId, 'Changes']])}
+              />
+            </TooltipProvider>
+          </I18nProvider>
+        </SyncRuntimeContext.Provider>,
+      );
+    });
+
+    const toolRows = [...host.querySelectorAll<HTMLButtonElement>('[data-tools-home-group="tools"] .space-y-0\\.5 > button')];
+    expect(toolRows).toHaveLength(4);
+    expect(host.querySelector('[data-tools-home-primary-tools="true"]')).toBeNull();
+    expect(host.querySelector('[data-surface-accent]')).toBeNull();
+
+    const input = host.querySelector<HTMLInputElement>('input');
+    for (let step = 0; step < 4; step += 1) {
+      await act(async () => {
+        input?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+      });
+    }
+    expect(toolRows[3]?.className).toContain('bg-interactive-selection');
+
+    const setter = Object.getOwnPropertyDescriptor(dom.HTMLInputElement.prototype, 'value')?.set;
+    await act(async () => {
+      setter?.call(input, 'Changes');
+      input?.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const openDiffIcon = host.querySelector('[data-tools-home-group="openTabs"] use');
+    expect(openDiffIcon?.getAttribute('href') ?? openDiffIcon?.getAttribute('xlink:href')).toBe('#tr-file-diff');
+  });
+
   test('renders QuickOpenFileDialog and ToolsHomeView safely when recentFilesByDirectory has no entry for current directory', async () => {
     useUIStore.setState({ recentFilesByDirectory: {} });
     await act(async () => {

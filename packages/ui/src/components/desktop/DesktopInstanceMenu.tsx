@@ -1,4 +1,5 @@
 import React from 'react';
+import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -218,13 +219,14 @@ function DesktopInstanceMenuContent({ className }: Props): React.ReactNode {
                   </div>
                 </div>
                 {remoteUpdateInfo?.available ? (
-                  <button
+                  <Button
                     type="button"
-                    className="shrink-0 rounded-md bg-[var(--primary-base)] px-3 py-1.5 typography-ui-label font-medium text-[var(--primary-foreground)] hover:opacity-90"
+                    size="sm"
+                    className="shrink-0"
                     onClick={openRemoteInstanceUpdate}
                   >
                     {t('header.services.remoteUpdate.actions.open')}
-                  </button>
+                  </Button>
                 ) : null}
               </div>
             </div>

@@ -22,8 +22,7 @@ import {
   useSortable,
 } from '@dnd-kit/sortable';
 import { CSS as DndCSS } from '@dnd-kit/utilities';
-import { ContextMenu } from '@base-ui/react/context-menu';
-import { ContextMenu as ContextMenuRoot, ContextMenuContent } from '@/components/ui/context-menu';
+import { ContextMenu as ContextMenuRoot, ContextMenuContent, ContextMenuTrigger } from '@/components/ui/context-menu';
 import type { Session } from '@/lib/pi/model';
 
 import { contextSessionMenuSlots, type SessionMenuSlots } from '@/components/session/sidebar/sessions/sessionMenuSlots';
@@ -117,7 +116,7 @@ const SessionTabItem: React.FC<{
       >
         <Tooltip>
         <TooltipTrigger asChild>
-        <ContextMenu.Trigger
+        <ContextMenuTrigger
               render={(triggerProps) => (
                 <div
                   {...triggerProps}
@@ -173,7 +172,7 @@ const SessionTabItem: React.FC<{
                           aria-label={t('header.sessionTabs.closeTab')}
                           onClick={(event) => { event.stopPropagation(); onClose(tab.id); }}
                           onPointerDown={(event) => event.stopPropagation()}
-                          className="absolute inset-0 flex items-center justify-center rounded text-muted-foreground opacity-0 hover:text-foreground focus-visible:opacity-100 group-hover/session-tab:opacity-100"
+                          className="absolute inset-0 flex items-center justify-center rounded opacity-0 hover:text-foreground focus-visible:opacity-100 group-hover/session-tab:opacity-100"
                         >
                           <Icon name="close" className="size-3.5" />
                         </button>
@@ -190,7 +189,7 @@ const SessionTabItem: React.FC<{
                     >
                       {isActive ? children : (
                         <div className="flex min-w-0 flex-col justify-center">
-                          <span dir="auto" className="block max-w-full tr-ui-start-align text-[0.8125rem] font-medium leading-4">{title}</span>
+                          <span dir="auto" className="block max-w-full tr-ui-start-align typography-ui-label font-medium leading-4">{title}</span>
                         </div>
                       )}
                     </div>
@@ -408,7 +407,7 @@ export const SessionTabsStrip: React.FC<{
             >
               <Icon name="edit" className="me-1.5 size-3.5 shrink-0" />
               <div className="session-tab-title min-w-0 flex-1 overflow-hidden whitespace-nowrap italic">
-                <span dir="auto" className="block max-w-full tr-ui-start-align text-[0.8125rem] font-medium leading-4">
+                <span dir="auto" className="block max-w-full tr-ui-start-align typography-ui-label font-medium leading-4">
                   {draftFirstLine || t('sessions.switcher.draftTitle')}
                 </span>
               </div>

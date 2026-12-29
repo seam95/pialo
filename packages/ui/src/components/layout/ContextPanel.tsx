@@ -18,8 +18,8 @@ import { CONTEXT_SURFACES } from '@/lib/surfaces/registry';
 import { cn } from '@/lib/utils';
 import {
   MAIN_AREA_MIN_WIDTH,
-  RIGHT_TOOLS_DEFAULT_WIDTH,
   RIGHT_TOOLS_MIN_WIDTH,
+  resolveDefaultRightToolsWidth,
 } from '@/lib/workspace/zones';
 import { normalizeContextPanelDirectoryKey, useUIStore, type ContextPanelMode } from '@/stores/useUIStore';
 import { filterContextPanelTabsForOwner, parseSubagentSessionTabDedupeKey } from '@/stores/ui/contextTabs';
@@ -50,15 +50,16 @@ const getTabIcon = (
     return tab.targetPath ? <FileTypeIcon filePath={tab.targetPath} className="h-3.5 w-3.5" /> : undefined;
   }
   if (tab.mode === 'home') return <Icon name="tools" className="h-3.5 w-3.5" />;
-  if (tab.mode === 'tasks') return <Icon name="terminal-box" className="h-3.5 w-3.5" />;
+  const surface = CONTEXT_SURFACES.find((entry) => entry.mode === tab.mode);
   if (tab.mode === 'chat' || tab.mode === 'subagents') {
     if (parsePiSubagentTabDedupeKey(tab.dedupeKey)) {
       return <PiSubagentTabIcon dedupeKey={tab.dedupeKey ?? ''} />;
     }
     const sessionId = getSessionIDFromDedupeKey(tab.dedupeKey) ?? parseSubagentSessionTabDedupeKey(tab.dedupeKey);
-    return sessionId ? <ChatTabIcon sessionId={sessionId} /> : <Icon name={tab.mode === 'subagents' ? 'ai-agent' : 'chat-4'} className="h-3.5 w-3.5" />;
+    return sessionId
+      ? <ChatTabIcon sessionId={sessionId} />
+      : <Icon name={surface?.icon ?? (tab.mode === 'subagents' ? 'ai-agent' : 'chat-4')} className="h-3.5 w-3.5" />;
   }
-  const surface = CONTEXT_SURFACES.find((entry) => entry.mode === tab.mode);
   return surface ? <Icon name={surface.icon} className="h-3.5 w-3.5" /> : undefined;
 };
 
@@ -110,6 +111,7 @@ export const ContextPanel: React.FC<{ narrowSingleView?: boolean; hiddenByBottom
   const pinContextPanelTab = useUIStore((state) => state.pinContextPanelTab);
   const toggleContextPanelExpanded = useUIStore((state) => state.toggleContextPanelExpanded);
   const setContextZoneSize = useUIStore((state) => state.setContextZoneSize);
+  const resetContextZoneSize = useUIStore((state) => state.resetContextZoneSize);
   const setActiveContextPanelTab = useUIStore((state) => state.setActiveContextPanelTab);
   const reorderContextPanelTabs = useUIStore((state) => state.reorderContextPanelTabs);
   const openToolsHome = useUIStore((state) => state.openToolsHome);
@@ -135,7 +137,6 @@ export const ContextPanel: React.FC<{ narrowSingleView?: boolean; hiddenByBottom
   const activeTab = useClosingZoneTab(storedRightActiveTab, isOpen);
   const isExpanded = useUIStore((state) => isOpen && !narrowSingleView && state.expandedContextZone === 'right');
 
-  const defaultSize = RIGHT_TOOLS_DEFAULT_WIDTH;
   const minSize = RIGHT_TOOLS_MIN_WIDTH;
   const reserveOther = MAIN_AREA_MIN_WIDTH;
 
@@ -144,6 +145,7 @@ export const ContextPanel: React.FC<{ narrowSingleView?: boolean; hiddenByBottom
   const [availableSize, setAvailableSize] = React.useState<number | null>(null);
   const [previewSize, setPreviewSize] = React.useState<number | null>(null);
   const wasOpenRef = React.useRef(false);
+  const defaultSize = resolveDefaultRightToolsWidth(availableSize);
 
   React.useLayoutEffect(() => {
     const parent = panelRef.current?.parentElement;
@@ -293,7 +295,7 @@ export const ContextPanel: React.FC<{ narrowSingleView?: boolean; hiddenByBottom
           defaultSize={defaultSize}
           onPreviewResize={setPreviewSize}
           onResize={(next) => { setPreviewSize(null); setContextZoneSize('right', next); }}
-          onReset={() => { setPreviewSize(null); setContextZoneSize('right', defaultSize); }}
+          onReset={() => { setPreviewSize(null); resetContextZoneSize('right'); }}
         />
       ) : null}
       <DockedPanelSurfaceContext.Provider value>

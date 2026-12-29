@@ -63,7 +63,7 @@ export const CommandAutocomplete = React.forwardRef<CommandAutocompleteHandle, C
   const [catalogLoadFailed, setCatalogLoadFailed] = React.useState(false);
   const [selectedIndex, setSelectedIndex] = React.useState(0);
   const selectedIndexRef = React.useRef(0);
-  const itemRefs = React.useRef<(HTMLDivElement | null)[]>([]);
+  const itemRefs = React.useRef<(HTMLButtonElement | null)[]>([]);
   const { listRef, onKeyboardNavigate } = useAutocompleteSelectionScroll(selectedIndex, itemRefs);
   const containerRef = React.useRef<HTMLDivElement | null>(null);
   useHeightMorph(containerRef);
@@ -213,18 +213,20 @@ export const CommandAutocomplete = React.forwardRef<CommandAutocompleteHandle, C
   return (
     <div
       ref={containerRef}
-      className="absolute z-[100] min-w-0 w-full max-w-[560px] max-h-64 tr-glass-popover tr-glass-floating rounded-xl bottom-full mb-2 inset-s-0 flex flex-col"
+      className="absolute z-dropdown min-w-0 w-full max-w-[560px] max-h-64 tr-glass-popover tr-glass-floating rounded-lg bottom-full mb-2 inset-s-0 flex flex-col"
       style={mobileMaxHeight !== undefined ? { ...style, maxHeight: mobileMaxHeight } : style}
     >
       <ScrollableOverlay ref={listRef} preventOverscroll outerClassName="flex-1 min-h-0" className="p-1">
           <div>
             {commands.map((command, index) => {
               return (
-                <div
+                <button
+                  type="button"
+                  tabIndex={-1}
                   key={command.id}
                   ref={(el) => { itemRefs.current[index] = el; }}
                   className={cn(
-                    "flex items-center gap-2 px-2 py-1.5 cursor-pointer rounded-lg typography-ui-label",
+                    "flex items-center gap-2 px-2 py-1.5 cursor-pointer rounded-md typography-ui-label",
                     index === selectedIndex && "bg-interactive-selection"
                   )}
                   onMouseDown={(event) => event.preventDefault()}
@@ -280,7 +282,7 @@ export const CommandAutocomplete = React.forwardRef<CommandAutocompleteHandle, C
                     scope={command.source === 'builtin' ? 'pi' : command.source}
                     description={command.description}
                   />
-                </div>
+                </button>
               );
             })}
             {commands.length === 0 && (

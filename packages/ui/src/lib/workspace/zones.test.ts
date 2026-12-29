@@ -10,6 +10,7 @@ import {
   UPPER_ROW_MIN_HEIGHT,
   WORKSPACE_DUAL_PANE_MIN_WIDTH,
   keepZoneViewsOnTabs,
+  resolveDefaultRightToolsWidth,
   zoneOfMode,
   zoneViewsSchema,
 } from './zones';
@@ -25,12 +26,19 @@ describe('workspace zones', () => {
   test('exports V8 layout dimension constants', () => {
     expect(RIGHT_TOOLS_DEFAULT_WIDTH).toBe(684);
     expect(RIGHT_TOOLS_MIN_WIDTH).toBe(330);
-    expect(MAIN_AREA_MIN_WIDTH).toBe(332);
-    expect(WORKSPACE_DUAL_PANE_MIN_WIDTH).toBe(662);
+    expect(MAIN_AREA_MIN_WIDTH).toBe(380);
+    expect(WORKSPACE_DUAL_PANE_MIN_WIDTH).toBe(710);
     expect(BOTTOM_TERMINAL_DEFAULT_HEIGHT).toBe(308);
     expect(BOTTOM_TERMINAL_MIN_HEIGHT).toBe(165);
     expect(UPPER_ROW_MIN_HEIGHT).toBe(216);
     expect(NARROW_SINGLE_VIEW_MAX_WIDTH).toBe(780);
+  });
+
+  test('scales default right tools width proportionally on narrower desktop windows', () => {
+    expect(resolveDefaultRightToolsWidth(null)).toBe(RIGHT_TOOLS_DEFAULT_WIDTH);
+    expect(resolveDefaultRightToolsWidth(1024)).toBe(471);
+    expect(resolveDefaultRightToolsWidth(640)).toBe(RIGHT_TOOLS_MIN_WIDTH);
+    expect(resolveDefaultRightToolsWidth(1800)).toBe(RIGHT_TOOLS_DEFAULT_WIDTH);
   });
 
   test('stored zone views load closed when missing, malformed or pointing at a closed tab', () => {

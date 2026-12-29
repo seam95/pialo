@@ -263,6 +263,7 @@ function MarkdownCodeBlock({ children, className, node, command, ...props }: Cod
   return (
     <div
       data-tr-code-source={copySource}
+      role="presentation"
       onClick={handleFileClick}
       onKeyDown={handleFileClick}
     >
@@ -272,7 +273,7 @@ function MarkdownCodeBlock({ children, className, node, command, ...props }: Cod
           <div className="pointer-events-none absolute top-0 end-0 flex items-center">
             <div
               data-streamdown="code-block-actions"
-              className="pointer-events-auto flex shrink-0 items-center gap-2 rounded-md border border-sidebar bg-sidebar/80 px-1.5 py-1 supports-[backdrop-filter]:bg-sidebar/70 supports-[backdrop-filter]:backdrop-blur"
+              className="pointer-events-auto flex shrink-0 items-center gap-2 rounded-md border border-sidebar bg-sidebar px-1.5 py-1"
             >
               <HoverTooltip label={t(copied ? 'markdownRenderer.code.actions.copiedTitle' : 'markdownRenderer.code.actions.copyTitle')}>
                 <Button

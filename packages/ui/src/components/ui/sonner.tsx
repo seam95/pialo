@@ -98,7 +98,15 @@ function useCenteredOnAnchor(container: HTMLElement | null, anchorSelector: stri
         return
       }
       const { left, width } = anchor.getBoundingClientRect()
-      list.style.setProperty("left", `${Math.round(left + width / 2)}px`)
+      const measuredToastWidth = list.getBoundingClientRect().width
+      const toastWidth = measuredToastWidth > 0 ? measuredToastWidth : Math.min(356, window.innerWidth - 48)
+      const edgeSafePx = 20
+      const minCenter = Math.ceil(toastWidth / 2) + edgeSafePx
+      const rawCenter = Math.round(left + width / 2)
+      const clampedCenter = window.innerWidth >= minCenter * 2
+        ? Math.min(window.innerWidth - minCenter, Math.max(minCenter, rawCenter))
+        : Math.round(window.innerWidth / 2)
+      list.style.setProperty("left", `${clampedCenter}px`)
     }
 
     apply()
@@ -130,7 +138,7 @@ type ToastLayout = "corner" | "banner"
 
 const CORNER_CLASS_NAMES = {
   closeButton:
-    "absolute top-1 start-1 z-[1] flex -translate-x-1/2 -translate-y-1/2 rtl:translate-x-1/2 items-center justify-center rounded-full !border-0 !bg-transparent p-0 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none",
+    "absolute top-1 start-1 z-raised flex -translate-x-1/2 -translate-y-1/2 rtl:translate-x-1/2 items-center justify-center rounded-full !border-0 !bg-transparent p-0 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none",
   toast:
     "tr-surface-elevated group/toast toast flex w-[var(--width)] flex-wrap items-start gap-2 rounded-[var(--radius-xl)] px-3.5 py-3 text-foreground data-[expanded=false]:data-[front=false]:[&>*]:opacity-0 [&_[data-button]]:self-center [&_[data-button]]:ms-auto [&_[data-cancel]+[data-button]]:ms-0",
   content: "flex min-w-0 flex-col [[data-icon]+&]:max-w-[calc(100%-1.875rem)] [[data-sonner-toast]:has([data-cancel])_&]:w-full",

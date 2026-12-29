@@ -1,6 +1,5 @@
 import React from 'react';
-import { ContextMenu } from '@base-ui/react/context-menu';
-import { ContextMenu as ContextMenuRoot } from '@/components/ui/context-menu';
+import { ContextMenu as ContextMenuRoot, ContextMenuTrigger } from '@/components/ui/context-menu';
 import { openContextMenuFromKeyboard } from '@/components/ui/contextMenuKeyboard';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { Icon } from '@/components/icon/Icon';
@@ -296,10 +295,11 @@ function SessionNodeItemComponent(props: SessionNodeItemProps): React.ReactNode 
     <React.Fragment key={session.id}>
       <DraggableSessionRow sessionId={session.id} dragKey={dragKey ?? sessionRowKey} ownerKey={folderOwnerKey ?? selectionScopeKey} sessionDirectory={sessionDirectory ?? null} sessionTitle={sessionTitle} archivedBucket={archivedBucket}>
         <ContextMenuRoot open={isContextMenuOpen} onOpenChange={menus.handleContextMenuOpenChange} onOpenChangeComplete={menus.handleMenuOpenChangeComplete}>
-          <ContextMenu.Trigger
+          <ContextMenuTrigger
             onKeyDown={openContextMenuFromKeyboard}
             render={
               <div
+                role="presentation"
                 data-session-row={session.id}
                 data-session-row-box=""
                 data-session-scope={selectionScopeKey ?? ''}
@@ -394,7 +394,7 @@ function SessionNodeItemComponent(props: SessionNodeItemProps): React.ReactNode 
             menuContent={menus.sessionMenuContent}
             quickPin={showQuickPinAction && sessionDirectory ? { pinned: isPinnedSession, directory: sessionDirectory } : null}
           />
-          </ContextMenu.Trigger>
+          </ContextMenuTrigger>
           {menus.contextMenuContent}
         </ContextMenuRoot>
       </DraggableSessionRow>

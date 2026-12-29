@@ -1616,7 +1616,7 @@ export const TunnelSettings: React.FC = () => {
           {renderedSessionRecords.map((record) => {
             const badge = SESSION_BADGES[record.mode];
             const modeBadgeClass = BADGE_TONE_CLASSES[badge.tone].badge;
-            const statusDotClass = record.isActive ? BADGE_TONE_CLASSES[badge.tone].dot : 'text-muted-foreground/50';
+            const statusDotClass = record.isActive ? BADGE_TONE_CLASSES[badge.tone].dot : 'text-muted-foreground';
             const modeLabel = t(badge.labelKey);
 
             return (
@@ -1625,7 +1625,7 @@ export const TunnelSettings: React.FC = () => {
                 className="flex flex-wrap items-center gap-x-2 gap-y-1 tr-tile rounded-md px-3 py-2"
               >
                 <Icon name="checkbox-blank-circle-fill" className={cn('size-2.5 shrink-0', statusDotClass)} />
-                <span className={cn('rounded-full px-2 py-0.5 text-[0.625rem] font-medium', modeBadgeClass)}>
+                <span className={cn('rounded-sm px-2 py-0.5 typography-micro font-medium leading-tight', modeBadgeClass)}>
                   {modeLabel}
                 </span>
                 <span className="typography-meta text-muted-foreground">

@@ -9,12 +9,20 @@ export const CONTEXT_ZONES: readonly ContextZone[] = ['right', 'bottom'];
 
 export const RIGHT_TOOLS_DEFAULT_WIDTH = 684;
 export const RIGHT_TOOLS_MIN_WIDTH = 330;
-export const MAIN_AREA_MIN_WIDTH = 332;
-export const WORKSPACE_DUAL_PANE_MIN_WIDTH = 662;
+export const MAIN_AREA_MIN_WIDTH = 380;
+export const WORKSPACE_DUAL_PANE_MIN_WIDTH = 710;
 export const BOTTOM_TERMINAL_DEFAULT_HEIGHT = 308;
 export const BOTTOM_TERMINAL_MIN_HEIGHT = 165;
 export const UPPER_ROW_MIN_HEIGHT = 216;
 export const NARROW_SINGLE_VIEW_MAX_WIDTH = 780;
+
+export const resolveDefaultRightToolsWidth = (availableWidth: number | null): number => {
+  if (availableWidth === null || !Number.isFinite(availableWidth) || availableWidth <= 0) {
+    return RIGHT_TOOLS_DEFAULT_WIDTH;
+  }
+  const proportional = Math.round(availableWidth * 0.46);
+  return Math.min(RIGHT_TOOLS_DEFAULT_WIDTH, Math.max(RIGHT_TOOLS_MIN_WIDTH, proportional));
+};
 
 export type ContextZonePlacement = Partial<Record<ContextPanelMode, ContextZone>> & { '*'?: 'bottom' };
 

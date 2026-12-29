@@ -741,7 +741,7 @@ the same Mark all as read.
   `SidebarPagesNav` use 8px outer padding, the scroller balances its fixed 6px
   overlay scrollbar gutter with `ps-2 pe-0.5` so row fills and the `+` button
   end on the same 8px edge, `SidebarPagesNav` leaves 16px below it before the
-  first section, and top-level rows use a 16px leading slot with an 8px gap.
+  first section (its three page icons stay neutral `var(--muted-foreground)` at rest, revealing low-saturation `syntax.*` entity accents via `data-surface-accent` / `.tr-accent-icon` only on hover or when active), and top-level rows use a 16px leading slot with an 8px gap.
   A zone's label is a bare muted word at the micro size (`typography-micro`), with no icon, and
   the widest gap above it (16px: with the user's sections there are more of
   them, and 20px left wide empty bands, maintainer 2026-11-01); dropping zone

@@ -20,6 +20,7 @@ export const createWorkspaceActions: UIStoreSlice<
   | 'toggleContextPanelExpanded'
   | 'setExpandedContextZone'
   | 'setContextZoneSize'
+  | 'resetContextZoneSize'
   | 'setContextZoneExpandedChatSize'
   | 'moveContextSurfaceToZone'
   | 'setContextRailDock'
@@ -130,6 +131,15 @@ export const createWorkspaceActions: UIStoreSlice<
 
   setContextZoneSize: (zone, size) => {
     set((state) => ({ contextZoneSizes: { ...state.contextZoneSizes, [zone]: clampContextZoneSize(zone, size) } }));
+  },
+
+  resetContextZoneSize: (zone) => {
+    set((state) => {
+      if (!(zone in state.contextZoneSizes)) return state;
+      const next = { ...state.contextZoneSizes };
+      delete next[zone];
+      return { contextZoneSizes: next };
+    });
   },
 
   setContextZoneExpandedChatSize: (zone, size) => {

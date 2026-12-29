@@ -335,6 +335,7 @@ export interface UIStore {
   toggleContextPanelExpanded: (directory: string, zone?: ContextZone) => void;
   setExpandedContextZone: (zone: ContextZone | null) => void;
   setContextZoneSize: (zone: ContextZone, size: number) => void;
+  resetContextZoneSize: (zone: ContextZone) => void;
   setContextZoneExpandedChatSize: (zone: ContextZone, size: number) => void;
   moveContextSurfaceToZone: (mode: ContextPanelMode, zone: ContextZone) => void;
   setContextRailDock: (dock: RailDock) => void;

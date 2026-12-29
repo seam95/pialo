@@ -217,7 +217,7 @@ export const MainLayout: React.FC = () => {
 
     useUpdatePolling();
 
-    React.useEffect(() => {
+    React.useLayoutEffect(() => {
         const previous = useUIStore.getState().isMobile;
         if (previous !== isMobile) {
             setIsMobile(isMobile);

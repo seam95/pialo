@@ -116,6 +116,9 @@ describe('TourDialog', () => {
     const dialog = document.querySelector('.pialo-tour');
     if (!dialog) throw new Error('Tour dialog did not render');
 
+    expect(dialog.querySelector('use[href="#tr-pialo"]')).not.toBeNull();
+    expect(dialog.querySelector('use[href="#tr-sparkling"]')).toBeNull();
+
     await act(async () => {
       const event = new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true });
       dialog.dispatchEvent(event);

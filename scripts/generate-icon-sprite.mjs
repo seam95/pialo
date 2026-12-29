@@ -257,6 +257,19 @@ const addTypedIconNameRecords = (content) => {
     addIconLiterals(content.slice(openBraceIndex + 1, closeBraceIndex))
     recordRegex.lastIndex = closeBraceIndex + 1
   }
+
+  const satisfiesRecordRegex = /(?:=|\breturn|\bdefault)\s*\(?\s*{/g
+  while ((match = satisfiesRecordRegex.exec(content)) !== null) {
+    const openBraceIndex = match.index + match[0].length - 1
+    const closeBraceIndex = findMatchingBrace(content, openBraceIndex)
+    if (closeBraceIndex === -1) continue
+
+    const trailing = content.slice(closeBraceIndex + 1, closeBraceIndex + 220)
+    if (/^\s*\)?\s*(?:as\s+const\s+)?satisfies\s+(?:(?:Readonly|Partial)<)?Record<[\s\S]*?\bIconName\b/.test(trailing)) {
+      addIconLiterals(content.slice(openBraceIndex + 1, closeBraceIndex))
+      satisfiesRecordRegex.lastIndex = closeBraceIndex + 1
+    }
+  }
 }
 
 const addIconNameVariableAssignments = (content) => {

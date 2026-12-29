@@ -664,6 +664,8 @@ describe('useUIStore zone sizes', () => {
     store.setContextZoneSize('right', 100);
     store.setContextZoneSize('bottom', 50);
     expect(useUIStore.getState().contextZoneSizes).toEqual({ right: 330, bottom: 165 });
+    store.resetContextZoneSize('right');
+    expect(useUIStore.getState().contextZoneSizes).toEqual({ bottom: 165 });
   });
 
   test('another project or worktree opens the zone at the same size', () => {

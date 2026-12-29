@@ -217,7 +217,7 @@ export function WorktreeWorkRow(props: Props): React.ReactNode {
       role="button"
       tabIndex={0}
       className={cn(
-        'absolute inset-0 inline-flex items-center justify-center rounded-md text-muted-foreground opacity-0 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+        'absolute inset-0 inline-flex items-center justify-center rounded-md opacity-0 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
         !alwaysShowActions && 'group-hover/work:opacity-100 group-has-[:focus-visible]/work:opacity-100',
       )}
       aria-label={expanded ? t('sessions.sidebar.group.collapseAria', { label }) : t('sessions.sidebar.group.expandAria', { label })}
@@ -356,6 +356,7 @@ export function WorktreeWorkRow(props: Props): React.ReactNode {
   );
   const titleNode = renaming ? (
     <form
+      role="presentation"
       className="flex min-w-0 flex-1 items-center gap-1"
       onSubmit={(event) => {
         event.preventDefault();
@@ -412,6 +413,7 @@ export function WorktreeWorkRow(props: Props): React.ReactNode {
     <ContextMenu disabled={renaming}>
     <ContextMenuTrigger render={<div className={cn(worktreeRemoving && 'opacity-60')} aria-busy={worktreeRemoving || undefined} />}>
       <div
+        role="presentation"
         style={{ paddingInlineStart: detailed ? sessionDetailedRowPaddingLeft(depth) : sessionTreeRowPaddingLeft(depth) }}
         onClick={(event) => {
           if (isRowBoxClick(event)) openWork(event);

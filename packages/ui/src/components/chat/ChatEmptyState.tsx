@@ -2,6 +2,7 @@ import React from 'react';
 import { Icon } from '@/components/icon/Icon';
 import { Button } from '@/components/ui/button';
 import { PialoLogo } from '@/components/ui/PialoLogo';
+import { renderGreetingPunctuation } from '@/components/chat/composer/input/ComposerDraftTitle';
 import { useThemeSystem } from '@/contexts/useThemeSystem';
 import { useI18n } from '@/lib/i18n';
 import { sessionEvents } from '@/lib/sessionEvents';
@@ -30,8 +31,8 @@ const ChatEmptyState: React.FC = () => {
                 </div>
             ) : (
                 <div className="flex max-w-sm flex-col items-center gap-3 text-center">
-                    <span className="typography-greeting text-[1.5rem] text-foreground">
-                        {t('chat.emptyState.startNewChat')}
+                    <span className="typography-greeting text-2xl text-foreground">
+                        {renderGreetingPunctuation(t('chat.emptyState.startNewChat'))}
                     </span>
                     <p className="typography-meta text-muted-foreground">
                         {t(hasProjects ? 'chat.emptyState.hasProjectsHint' : 'chat.emptyState.noProjectsHint')}

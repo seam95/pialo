@@ -1,8 +1,8 @@
 import React from 'react';
 
-export function useAutocompleteSelectionScroll(
+export function useAutocompleteSelectionScroll<T extends HTMLElement>(
   selectedIndex: number,
-  itemRefs: React.RefObject<(HTMLDivElement | null)[]>,
+  itemRefs: React.RefObject<(T | null)[]>,
 ) {
   const listRef = React.useRef<HTMLElement | null>(null);
   const [keyboardRequest, onKeyboardNavigate] = React.useReducer((value: number) => value + 1, 0);

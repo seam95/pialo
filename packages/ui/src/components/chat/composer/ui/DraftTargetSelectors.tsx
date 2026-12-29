@@ -179,7 +179,7 @@ export function ProjectLabel({ project, theme }: { project: DraftTargetProject; 
         <span className="inline-flex min-w-0 items-center gap-1.5">
             {project.iconImage ? (
                 <span
-                    className="inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center overflow-hidden rounded-[3px]"
+                    className="inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center overflow-hidden rounded-sm"
                     style={project.iconBackground ? { backgroundColor: project.iconBackground } : undefined}
                 >
                     <ProjectIconImage

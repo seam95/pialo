@@ -94,7 +94,7 @@ const DetailMetricRow: React.FC<{
     <div
       className={cn(
         'flex items-center justify-between gap-2 rounded-sm px-1 text-muted-foreground',
-        touch ? 'min-h-8 py-1 typography-meta' : 'min-h-6 py-0.5 text-[0.75rem] leading-4',
+        touch ? 'min-h-8 py-1 typography-meta' : 'min-h-6 py-0.5 text-xs leading-4',
       )}
       tabIndex={tooltip ? 0 : undefined}
     >
@@ -181,7 +181,7 @@ export const WorkStatusStatsDetail: React.FC<{
   return (
     <InlineDetailGroup detailId="stats" touch={touch}>
       {showPreviousTurn ? (
-        <div className={cn('px-1 pb-0.5 text-muted-foreground', touch ? 'typography-meta' : 'text-[0.6875rem] leading-4')}>
+        <div className={cn('px-1 pb-0.5 text-muted-foreground', touch ? 'typography-meta' : 'text-2xs leading-4')}>
           {t('chat.workStatus.telemetry.previousTurn')}
         </div>
       ) : null}
@@ -355,7 +355,7 @@ export const WorkStatusPlanDetail: React.FC<{
         <div className="space-y-0.5">
           {entry.status === 'error' ? (
             <div className="flex items-center justify-between gap-2 rounded-sm bg-[var(--status-error-background)] px-2 py-1.5 text-[var(--status-error-text)]">
-              <span className="min-w-0 truncate text-[0.75rem]">{t('chat.workStatus.tasks.loadFailed')}</span>
+              <span className="min-w-0 truncate text-xs">{t('chat.workStatus.tasks.loadFailed')}</span>
               {scope ? (
                 <Button type="button" variant="ghost" size="xs" onClick={() => void load(scope)}>
                   {t('chat.workStatus.tasks.retry')}
@@ -373,7 +373,7 @@ export const WorkStatusPlanDetail: React.FC<{
                 aria-current={inProgress ? 'step' : undefined}
                 className={cn(
                   'flex items-start gap-2 rounded-sm px-1',
-                  touch ? 'py-1.5 typography-meta' : 'py-1 text-[0.75rem] leading-4',
+                  touch ? 'py-1.5 typography-meta' : 'py-1 text-xs leading-4',
                   inProgress ? 'font-medium text-foreground' : 'text-muted-foreground',
                 )}
               >
@@ -409,7 +409,7 @@ export const WorkStatusPlanDetail: React.FC<{
               onClick={onToggleShowAll}
               className={cn(
                 'flex w-full items-center gap-2 rounded-sm px-1 text-start text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--interactive-focus-ring)]',
-                touch ? 'min-h-10 py-1.5 typography-meta' : 'min-h-6 py-0.5 text-[0.75rem] leading-4',
+                touch ? 'min-h-10 py-1.5 typography-meta' : 'min-h-6 py-0.5 text-xs leading-4',
               )}
             >
               <Icon
@@ -461,7 +461,7 @@ export const WorkStatusPinnedDetail: React.FC<{
               dir="auto"
               className={cn(
                 'min-w-0 flex-1 truncate text-start text-foreground hover:underline',
-                touch ? 'typography-meta' : 'text-[0.75rem] leading-4',
+                touch ? 'typography-meta' : 'text-xs leading-4',
               )}
               aria-label={t('chat.workStatus.dialog.jumpToMessage')}
               onClick={() => {
@@ -557,7 +557,7 @@ export const WorkStatusImagesDetail: React.FC<{
               return (
                 <ContextMenu key={item.id}>
                   <ContextMenuTrigger
-                    render={<button type="button" />}
+                    render={<button type="button" aria-label={label} />}
                     ref={watch}
                     {...stripKeyProps(item.id)}
                     aria-label={label}

@@ -34,7 +34,7 @@ export const ProjectIconPreview: React.FC<{ form: ProjectIdentityFormState; clas
   if (form.effectiveHasImageIcon && form.showImagePreview) {
     return (
       <span
-        className={cn('inline-flex items-center justify-center overflow-hidden rounded-[4px]', className)}
+        className={cn('inline-flex items-center justify-center overflow-hidden rounded-sm', className)}
         style={form.iconBackground ? { backgroundColor: form.iconBackground } : undefined}
       >
         {form.hasPendingUploadImageIcon && form.pendingUploadIconPreviewUrl ? (

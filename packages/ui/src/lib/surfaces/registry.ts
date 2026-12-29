@@ -15,6 +15,8 @@ type BuiltInContextSurfaceId =
 
 export type ContextSurfaceId = BuiltInContextSurfaceId;
 
+export type SurfaceAccent = 'number' | 'function' | 'type' | 'keyword' | 'string' | 'operator';
+
 export type ContextSurfaceDescriptor = {
   id: ContextSurfaceId;
   mode: ContextPanelMode;
@@ -32,7 +34,7 @@ export const CONTEXT_SURFACES: readonly ContextSurfaceDescriptor[] = [
     id: 'diff',
     descriptionKey: 'contextRail.surface.diff.unifiedDescription',
     mode: 'diff',
-    icon: 'git-branch',
+    icon: 'file-diff',
     labelKey: 'contextPanel.mode.diff',
     availability: 'always',
     keywords: ['diff', 'git', 'changes', 'review', 'stage', 'commit', '更改', '审查'],
@@ -54,7 +56,7 @@ export const CONTEXT_SURFACES: readonly ContextSurfaceDescriptor[] = [
     id: 'context',
     descriptionKey: 'contextRail.surface.context.description',
     mode: 'context',
-    icon: 'pie-chart',
+    icon: 'gauge',
     labelKey: 'contextPanel.mode.context',
     availability: 'always',
     keywords: ['context', 'tokens', 'trajectory', 'usage', 'stats', '上下文', '轨迹'],
@@ -85,7 +87,7 @@ export const CONTEXT_SURFACES: readonly ContextSurfaceDescriptor[] = [
     id: 'tasks',
     descriptionKey: 'toolsHome.tool.tasksDescription',
     mode: 'tasks',
-    icon: 'terminal-box',
+    icon: 'square-activity',
     labelKey: 'contextPanel.mode.tasks',
     availability: 'always',
     keywords: ['tasks', 'jobs', 'background', 'logs', 'shell', '后台', '任务', '日志'],
@@ -95,7 +97,7 @@ export const CONTEXT_SURFACES: readonly ContextSurfaceDescriptor[] = [
     id: 'plugins',
     descriptionKey: 'toolsHome.tool.pluginsDescription',
     mode: 'home',
-    icon: 'plug-2',
+    icon: 'blocks',
     labelKey: 'toolsHome.tool.plugins',
     availability: 'always',
     keywords: ['plugins', 'extensions', 'addons', 'manage', '插件', '扩展'],

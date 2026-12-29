@@ -378,6 +378,9 @@ const SectionEditor: React.FC<{ draft: CustomSidebarSection }> = ({ draft }) => 
   const foldersMap = useSessionFoldersStore((state) => state.foldersMap);
   const projectLabelOf = (project: (typeof projects)[number]): string => project.label?.trim() || formatDirectoryName(project.path, null) || project.path;
   const [phraseDraft, setPhraseDraft] = React.useState<string | null>(null);
+  const focusPhraseInput = React.useCallback((node: HTMLInputElement | null) => {
+    if (node) node.focus();
+  }, []);
   const nameId = React.useId();
   const byProjects = draft.grouping === 'project';
   const optionsOf = (category: ConditionCategory): readonly ConditionOption[] => {
@@ -508,7 +511,7 @@ const SectionEditor: React.FC<{ draft: CustomSidebarSection }> = ({ draft }) => 
                     ))}
                     {phraseDraft !== null ? (
                       <input
-                        autoFocus
+                        ref={focusPhraseInput}
                         value={phraseDraft}
                         maxLength={SIDEBAR_SECTION_TEXT_MAX}
                         placeholder={t('sessions.sidebar.sections.textPlaceholder')}

@@ -106,7 +106,7 @@ export function ThemeAppearancePicker() {
         title={t('settings.pialo.visual.section.colorMode')}
         settingsItem="appearance.color-mode"
       >
-        <div role="radiogroup" aria-label={t('settings.pialo.visual.section.colorMode')} className="tr-recessed grid grid-cols-3 gap-1 rounded-2xl bg-[color-mix(in_srgb,var(--foreground)_4%,transparent)] p-1 @xl:gap-1.5">
+        <div role="radiogroup" aria-label={t('settings.pialo.visual.section.colorMode')} className="tr-recessed grid grid-cols-3 gap-1 rounded-[var(--radius-composer)] bg-[color-mix(in_srgb,var(--foreground)_4%,transparent)] p-1 @xl:gap-1.5">
           {MODE_OPTIONS.map((option, index) => {
             const selected = themeMode === option.value;
             return (
@@ -135,7 +135,7 @@ export function ThemeAppearancePicker() {
                 }}
                 className={cn(
                   'cursor-pointer select-none',
-                  'flex min-w-0 flex-col items-center gap-0.5 rounded-lg px-1.5 pt-1.5 pb-0.5 typography-ui-label focus-visible:outline-none',
+                  'flex min-w-0 flex-col items-center gap-1.5 rounded-lg px-1.5 pt-1.5 pb-2 typography-ui-label focus-visible:outline-none',
                   selected
                     ? 'tr-raised bg-[var(--surface-background)] text-foreground dark:bg-[var(--surface-elevated)]'
                     : 'text-muted-foreground hover:text-foreground focus-visible:bg-interactive-hover',
@@ -146,7 +146,7 @@ export function ThemeAppearancePicker() {
                     layout={layout}
                     theme={option.value === 'light' ? shownLight : shownDark}
                     splitWith={option.value === 'system' ? shownLight : undefined}
-                    className="w-full rounded-lg"
+                    className="w-full rounded-sm"
                   />
                 ) : null}
                 <span className="w-full truncate text-center">{t(option.labelKey)}</span>
@@ -343,7 +343,7 @@ function ThemeList({ themes, emptyText, selectedId, ariaLabel, touch, onSelect, 
         if (!(next instanceof Node && event.currentTarget.contains(next))) onPreview(null);
       }}
       className={cn(
-        'tr-tile relative max-h-[20.5rem] scroll-py-3 overflow-y-auto rounded-xl px-1 py-3',
+        'tr-tile relative max-h-[20.5rem] scroll-py-3 overflow-y-auto rounded-lg px-1 py-3',
         fade.top && fade.bottom && '[mask-image:linear-gradient(transparent,#000_0.75rem,#000_calc(100%-0.75rem),transparent)]',
         fade.top && !fade.bottom && '[mask-image:linear-gradient(transparent,#000_0.75rem)]',
         !fade.top && fade.bottom && '[mask-image:linear-gradient(#000_calc(100%-0.75rem),transparent)]',

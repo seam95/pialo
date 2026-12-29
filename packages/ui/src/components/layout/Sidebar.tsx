@@ -246,7 +246,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, isMobile, insetWorkspa
         >
             {isOpen && (
                 <div
-                    className="group/sizer absolute z-[35] flex w-[7px] cursor-col-resize touch-none select-none items-center justify-center"
+                    className="group/sizer absolute z-overlay flex w-[7px] cursor-col-resize touch-none select-none items-center justify-center"
                     style={resizeHandleStyle}
                     onPointerDown={handlePointerDown}
                     onPointerMove={handlePointerMove}
@@ -281,7 +281,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, isMobile, insetWorkspa
                     className={cn(
                         'flex h-full shrink-0 flex-col',
                         peeking
-                            ? 'absolute inset-s-0 top-0 z-[25] bg-sidebar shadow-xl'
+                            ? 'absolute inset-s-0 top-0 z-raised bg-sidebar shadow-xl'
                             : 'relative z-10',
                         isResizing && 'pointer-events-none',
                         !isOpen && !peeking && 'pointer-events-none select-none opacity-0'

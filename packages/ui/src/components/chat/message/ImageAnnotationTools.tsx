@@ -148,7 +148,7 @@ const keepPictureFocus = (editor: Annotation) => (event: React.MouseEvent) => {
 export function AnnotationBar({ editor, fit }: Props) {
   return (
     <div className="pointer-events-none absolute inset-x-0 bottom-3 z-20 flex justify-center">
-      <div data-image-annotator-ui="" onMouseDown={keepPictureFocus(editor)} className="tr-glass-popover tr-glass-floating pointer-events-auto flex items-center gap-3 rounded-xl p-1">
+      <div data-image-annotator-ui="" role="toolbar" onMouseDown={keepPictureFocus(editor)} className="tr-glass-popover tr-glass-floating pointer-events-auto flex items-center gap-3 rounded-xl p-1">
         <DrawingTools editor={editor} fit={fit} />
         <HistoryTools editor={editor} />
         <AddButton editor={editor} />
@@ -162,9 +162,10 @@ export function AnnotationDock({ editor, fit }: Props) {
     <div className="relative mx-auto mb-2 w-fit max-w-[calc(100%-1rem)]">
       <div
         data-image-annotator-ui=""
+        role="toolbar"
         inert={editor.editing !== null}
         onMouseDown={keepPictureFocus(editor)}
-        className={cn('tr-glass-popover tr-glass-floating flex flex-col gap-1 rounded-2xl p-1.5', editor.editing && 'invisible')}
+        className={cn('tr-glass-popover tr-glass-floating flex flex-col gap-1 rounded-[var(--radius-composer)] p-1.5', editor.editing && 'invisible')}
       >
         <DrawingTools editor={editor} fit={fit} phone />
         <div className="flex items-center justify-between gap-2">
@@ -186,12 +187,15 @@ function TextField({ editor }: { editor: Annotation }) {
   const keepFieldFocus = (event: React.MouseEvent) => {
     if (!(event.target instanceof HTMLTextAreaElement)) event.preventDefault();
   };
+  const setInputRef = React.useCallback((node: HTMLTextAreaElement | null) => {
+    input.current = node;
+    if (node) node.focus();
+  }, [input]);
   return (
-    <div data-image-annotator-ui="" onMouseDown={keepFieldFocus}>
+    <div data-image-annotator-ui="" role="presentation" onMouseDown={keepFieldFocus}>
       <FloatingCommentPill hasText={Boolean(draftText.trim())} onCancel={editor.cancelText} onSubmit={editor.commitText} submitLabel={t('chat.imageViewer.annotation.place')} submitIcon="check">
         <textarea
-          ref={input}
-          autoFocus
+          ref={setInputRef}
           rows={1}
           value={draftText}
           onChange={(event) => editor.setDraftText(event.currentTarget.value)}
@@ -235,7 +239,7 @@ export function AnnotationConfirmation({ editor }: { editor: Annotation }) {
   const { t } = useI18n();
   return (
     <Dialog open={Boolean(editor.pending)} onOpenChange={(open) => { if (!open && !editor.busy) editor.keep(); }}>
-      <DialogContent className="max-w-md" layerClassName="z-[80]" backdropProps={{ className: 'z-[80]' }} showCloseButton={false} finalFocus={focusPicture}>
+      <DialogContent className="max-w-md" layerClassName="z-dropdown" backdropProps={{ className: 'z-dropdown' }} showCloseButton={false} finalFocus={focusPicture}>
         <DialogTitle>{t('chat.imageViewer.annotation.confirm')}</DialogTitle>
         <DialogFooter>
           <Button size="sm" variant="outline" disabled={editor.busy} onClick={editor.keep}>{t('chat.imageViewer.annotation.keep')}</Button>

@@ -316,7 +316,7 @@ export const UpdateDialog: React.FC<UpdateDialogProps> = ({
             <p className="typography-meta text-muted-foreground">
               {runtimeType === 'desktop' ? 'Pialo Desktop' : isWebRuntime ? 'Pialo Server' : 'Pialo'}
             </p>
-            <DialogTitle className="mt-1 text-[21px] font-semibold leading-tight text-foreground">
+            <DialogTitle className="mt-1 text-xl font-semibold leading-tight text-foreground">
               {isWebUpdating
                 ? t('updateDialog.header.updating')
                 : info?.version && !parseCanaryVersion(info.version) && changelog
@@ -333,7 +333,7 @@ export const UpdateDialog: React.FC<UpdateDialogProps> = ({
                   <span className="text-muted-foreground">{describeVersion(info.currentVersion, info.version)}</span>
                 )}
                 {info?.currentVersion && info?.version && (
-                  <span className="text-muted-foreground/50">→</span>
+                  <span className="text-muted-foreground">→</span>
                 )}
                 {info?.version && (
                   <span className="text-[var(--primary-base)] font-medium">{describeVersion(info.version, info.currentVersion)}</span>
@@ -364,7 +364,7 @@ export const UpdateDialog: React.FC<UpdateDialogProps> = ({
               <div key={info?.version}>
                 {changelog.kind === 'raw' ? (
                   <div
-                    className="py-1 typography-markdown-body text-foreground leading-relaxed break-words [&_a]:!text-[var(--primary-base)] [&_a]:!no-underline [&_a:hover]:!underline [&_h3]:!mt-4 [&_h3]:!mb-1.5 [&_h3]:!text-xs [&_h3]:!font-medium [&_h3]:!uppercase [&_h3]:!tracking-wide [&_h3]:!text-muted-foreground [&_h3:first-child]:!mt-0"
+                    className="py-1 typography-markdown-body text-foreground leading-relaxed break-words [&_a]:!text-[var(--primary-base)] [&_a]:!no-underline [&_a:hover]:!underline [&_h3]:!mt-4 [&_h3]:!mb-1.5 [&_h3]:!text-[length:var(--text-micro)] [&_h3]:!font-medium [&_h3]:!text-muted-foreground [&_h3:first-child]:!mt-0"
                     onClickCapture={(e) => {
                       const target = e.target as HTMLElement;
                       const a = target.closest('a');
@@ -396,7 +396,7 @@ export const UpdateDialog: React.FC<UpdateDialogProps> = ({
                             </Heading>
                           )}
                           <div
-                            className="typography-markdown-body text-foreground leading-relaxed break-words [&_a]:!text-[var(--primary-base)] [&_a]:!no-underline [&_a:hover]:!underline [&_h3]:!mt-4 [&_h3]:!mb-1.5 [&_h3]:!text-xs [&_h3]:!font-medium [&_h3]:!uppercase [&_h3]:!tracking-wide [&_h3]:!text-muted-foreground [&_h3:first-child]:!mt-0"
+                            className="typography-markdown-body text-foreground leading-relaxed break-words [&_a]:!text-[var(--primary-base)] [&_a]:!no-underline [&_a:hover]:!underline [&_h3]:!mt-4 [&_h3]:!mb-1.5 [&_h3]:!text-[length:var(--text-micro)] [&_h3]:!font-medium [&_h3]:!text-muted-foreground [&_h3:first-child]:!mt-0"
                             onClickCapture={(e) => {
                               const target = e.target as HTMLElement;
                               const a = target.closest('a');
@@ -512,53 +512,53 @@ export const UpdateDialog: React.FC<UpdateDialogProps> = ({
 
             <div className="ms-auto flex max-w-full flex-wrap items-center justify-end gap-2">
               {manualDesktopInstall && releaseUrl && (
-                <button
+                <Button
                   onClick={() => void handleOpenExternal(info?.downloadUrl || releaseUrl)}
-                  className="flex items-center justify-center gap-2 px-5 py-2 rounded-md text-sm font-medium bg-[var(--primary-base)] text-[var(--primary-foreground)] hover:opacity-90 transition-opacity"
+                  size="default"
                 >
                   <Icon name="external-link" className="h-4 w-4" />
                   {t('updateDialog.actions.downloadUpdate')}
-                </button>
+                </Button>
               )}
 
               {!isWebRuntime && !isMobileRuntime && !manualDesktopInstall && !downloaded && !downloading && (
-                <button
+                <Button
                   onClick={onDownload}
-                  className="flex items-center justify-center gap-2 px-5 py-2 rounded-md text-sm font-medium bg-[var(--primary-base)] text-[var(--primary-foreground)] hover:opacity-90 transition-opacity"
+                  size="default"
                 >
                   <Icon name="download" className="h-4 w-4" />
                   {updateError ? t('common.image.retry') : t('updateDialog.actions.downloadUpdate')}
-                </button>
+                </Button>
               )}
 
               {!isWebRuntime && !isMobileRuntime && !manualDesktopInstall && downloading && (
-                <button
+                <Button
                   disabled
-                  className="flex items-center justify-center gap-2 px-5 py-2 rounded-md text-sm font-medium bg-[var(--primary-base)]/50 text-[var(--primary-foreground)] cursor-not-allowed"
+                  size="default"
                 >
                   <Spinner className="h-4 w-4" />
                   {t('updateDialog.status.downloading')}
-                </button>
+                </Button>
               )}
 
               {!isWebRuntime && !isMobileRuntime && !manualDesktopInstall && downloaded && installing && (
-                <button
+                <Button
                   disabled
-                  className="flex items-center justify-center gap-2 px-5 py-2 rounded-md text-sm font-medium bg-[var(--status-success)]/50 text-white cursor-not-allowed"
+                  size="default"
                 >
                   <Spinner className="h-4 w-4" />
                   {t('updateDialog.status.restarting')}
-                </button>
+                </Button>
               )}
 
               {!isWebRuntime && !isMobileRuntime && !manualDesktopInstall && downloaded && !installing && (
-                <button
+                <Button
                   onClick={onRestart}
-                  className="flex items-center justify-center gap-2 px-5 py-2 rounded-md text-sm font-medium bg-[var(--status-success)] text-white hover:opacity-90 transition-opacity"
+                  size="default"
                 >
                   <Icon name="restart" className="h-4 w-4" />
                   {t('updateDialog.actions.restartToUpdate')}
-                </button>
+                </Button>
               )}
 
               {isMobileRuntime && (
@@ -572,32 +572,33 @@ export const UpdateDialog: React.FC<UpdateDialogProps> = ({
               )}
 
               {isWebRuntime && webUpdateState === 'failed' && (
-                <button
+                <Button
                   onClick={() => onOpenChange(false)}
-                  className="flex items-center justify-center gap-2 px-5 py-2 rounded-md text-sm font-medium border border-[var(--border)] text-foreground hover:bg-[var(--interactive-hover)] transition-colors"
+                  variant="outline"
+                  size="default"
                 >
                   {t('dialog.common.actions.close')}
-                </button>
+                </Button>
               )}
 
               {isWebRuntime && !isWebUpdating && webUpdateState !== 'failed' && !desktopHostInstall && !manualDesktopInstall && (
-                <button
+                <Button
                   onClick={handleWebUpdate}
-                  className="flex items-center justify-center gap-2 px-5 py-2 rounded-md text-sm font-medium bg-[var(--primary-base)] text-[var(--primary-foreground)] hover:opacity-90 transition-opacity disabled:cursor-not-allowed disabled:opacity-50"
+                  size="default"
                 >
                   <Icon name="download" className="h-4 w-4" />
                   {t('updateDialog.actions.updateNow')}
-                </button>
+                </Button>
               )}
 
               {isWebRuntime && isWebUpdating && (
-                <button
+                <Button
                   disabled
-                  className="flex items-center justify-center gap-2 px-5 py-2 rounded-md text-sm font-medium bg-[var(--primary-base)]/50 text-[var(--primary-foreground)] cursor-not-allowed"
+                  size="default"
                 >
                   <Spinner className="h-4 w-4" />
                   {t('updateDialog.status.updating')}
-                </button>
+                </Button>
               )}
             </div>
           </div>

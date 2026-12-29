@@ -14,9 +14,9 @@ export const getModelDisplayName = (
 
 const EFFORT_TONE_CLASS = {
     default: 'text-muted-foreground',
-    info: 'text-[var(--status-info-text)] opacity-75',
-    warning: 'text-[var(--status-warning-text)] opacity-75',
-    error: 'text-[var(--status-error-text)] opacity-75',
+    info: 'text-muted-foreground',
+    warning: 'text-foreground',
+    error: 'text-[var(--effort-energy)]',
 } as const;
 
 type EffortTone = keyof typeof EFFORT_TONE_CLASS;

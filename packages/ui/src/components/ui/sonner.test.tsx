@@ -19,6 +19,7 @@ describe('Toaster', () => {
 
   beforeEach(() => {
     windowInstance = new Window();
+    windowInstance.happyDOM.setViewport({ width: 1440, height: 900 });
     Object.assign(globalThis, {
       window: windowInstance,
       document: windowInstance.document,
@@ -112,5 +113,69 @@ describe('Toaster', () => {
     }
 
     expect(list?.style.left).toBe('838px');
+  });
+
+  test('clamps a top-center toast away from the left viewport edge', async () => {
+    const anchor = document.createElement('div');
+    anchor.setAttribute('data-chat-area', '');
+    anchor.getBoundingClientRect = () => new windowInstance.DOMRect(0, 49, 340, 719);
+    document.body.append(anchor);
+
+    await act(async () => root.render(<Toaster position="top-center" centerOn="[data-chat-area]" />));
+    await act(async () => {
+      toast('Install Pialo');
+    });
+
+    let list: HTMLElement | null = null;
+    for (let tries = 0; tries < 100; tries += 1) {
+      await settle();
+      list = document.querySelector<HTMLElement>('[data-sonner-toaster]');
+      if (list?.style.left) break;
+    }
+
+    expect(Number.parseInt(list?.style.left ?? '0', 10)).toBeGreaterThanOrEqual(198);
+  });
+
+  test('clamps a top-center toast away from the right edge even on subpixel overflow', async () => {
+    const anchor = document.createElement('div');
+    anchor.setAttribute('data-chat-area', '');
+    anchor.getBoundingClientRect = () => new windowInstance.DOMRect(1000.4, 49, 440, 719);
+    document.body.append(anchor);
+
+    await act(async () => root.render(<Toaster position="top-center" centerOn="[data-chat-area]" />));
+    await act(async () => {
+      toast('Saved');
+    });
+
+    let list: HTMLElement | null = null;
+    for (let tries = 0; tries < 100; tries += 1) {
+      await settle();
+      list = document.querySelector<HTMLElement>('[data-sonner-toaster]');
+      if (list?.style.left) break;
+    }
+
+    expect(Number.parseInt(list?.style.left ?? '0', 10)).toBeLessThanOrEqual(1242);
+  });
+
+  test('uses the rendered toast width when clamping zoomed toasts near the edge', async () => {
+    const anchor = document.createElement('div');
+    anchor.setAttribute('data-chat-area', '');
+    anchor.getBoundingClientRect = () => new windowInstance.DOMRect(0, 49, 340, 719);
+    document.body.append(anchor);
+
+    await act(async () => root.render(<Toaster position="top-center" centerOn="[data-chat-area]" />));
+    await act(async () => {
+      toast('Zoomed toast');
+    });
+    await settle();
+
+    const list = document.querySelector<HTMLElement>('[data-sonner-toaster]');
+    if (!list) throw new Error('Missing toaster element');
+    list.getBoundingClientRect = () => new windowInstance.DOMRect(0, 0, 444, 60);
+    await act(async () => {
+      windowInstance.dispatchEvent(new windowInstance.Event('resize'));
+    });
+
+    expect(list.style.left).toBe('242px');
   });
 });

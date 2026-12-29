@@ -184,7 +184,7 @@ export const WorkspacePaneSizer: React.FC<WorkspacePaneSizerProps> = ({
         <div
           data-workspace-sizer-badge=""
           className={cn(
-            'pointer-events-none absolute z-40 rounded-md border border-edge-muted bg-popover px-2 py-0.5 font-mono text-[11px] text-popover-foreground shadow-sm whitespace-nowrap',
+            'pointer-events-none absolute z-40 rounded-md border border-edge-muted bg-popover px-2 py-0.5 font-mono text-2xs text-popover-foreground shadow-sm whitespace-nowrap',
             isVertical ? 'bottom-full mb-1.5' : 'inset-s-full ms-1.5',
           )}
         >

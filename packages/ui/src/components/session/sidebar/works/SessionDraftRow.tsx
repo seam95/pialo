@@ -45,6 +45,7 @@ export function SessionDraftRow({ draft, depth, detailed: detailedRequested, mix
 
   return (
     <div
+      role="presentation"
       style={{ paddingInlineStart: detailed ? sessionDetailedRowPaddingLeft(depth) : sessionTreeRowPaddingLeft(depth) }}
       onClick={(event) => {
         if (isRowBoxClick(event)) open();

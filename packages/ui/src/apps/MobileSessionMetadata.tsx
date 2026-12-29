@@ -61,7 +61,9 @@ const ContextProgressIcon: React.FC<{ percentage: number | null }> = ({ percenta
         cy={size / 2}
         r={radius}
         fill="none"
-        stroke="var(--interactive-border)"
+        stroke={percentage === null
+          ? 'color-mix(in srgb, var(--muted-foreground) 48%, transparent)'
+          : 'color-mix(in srgb, var(--foreground) 24%, transparent)'}
         strokeWidth={stroke}
       />
       {percentage === null ? null : (
@@ -193,7 +195,7 @@ const SessionMetadataOverlay: React.FC<{
         role="dialog"
         aria-label={t('mobile.header.openMetadataAria')}
         className={cn(
-          'tr-surface-elevated overflow-y-auto overscroll-contain rounded-[20px] border border-edge bg-surface-elevated p-2 shadow-[0_4px_12px_rgb(0_0_0_/_0.08)] will-change-transform',
+          'tr-surface-elevated overflow-y-auto overscroll-contain rounded-[var(--radius-composer)] border border-edge bg-surface-elevated p-2 shadow-[0_4px_12px_rgb(0_0_0_/_0.08)] will-change-transform',
           isPopover ? 'absolute origin-top-left' : 'mx-3 mt-2',
           isExiting ? 'pointer-events-none' : 'pointer-events-auto',
         )}
@@ -330,9 +332,7 @@ export const MobileSessionMetadataButton = React.memo(function MobileSessionMeta
         style={{ touchAction: 'manipulation' }}
       >
         <ContextProgressIcon
-          percentage={contextDisplay?.state === 'measured'
-            ? contextDisplay.percentage
-            : contextDisplay?.state === 'compacted' ? null : 0}
+          percentage={contextDisplay?.state === 'measured' ? contextDisplay.percentage : null}
         />
       </button>
       <SessionMetadataOverlay

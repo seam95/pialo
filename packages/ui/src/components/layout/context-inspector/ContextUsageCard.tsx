@@ -1,6 +1,7 @@
 import React from 'react';
 
 import type { SessionContextBreakdown, SessionStats } from '@pialo/contracts';
+import { Icon } from '@/components/icon/Icon';
 import { Button } from '@/components/ui/button';
 import { ScrollableOverlay } from '@/components/ui/ScrollableOverlay';
 import { formatContextTokens } from '@/components/chat/work-status/contextUsage';
@@ -110,15 +111,15 @@ const StepMetricsTable: React.FC<{
                       <span className="ms-1.5 text-muted-foreground">T{step.turn}</span>
                     ) : null}
                     {step.flag === 'cache_miss' ? (
-                      <span className="ms-1.5 inline-flex items-center rounded bg-[var(--status-warning-background)] px-1.5 py-0.5 text-[0.6875rem] font-medium text-[var(--status-warning-text)]">
+                      <span className="ms-1.5 inline-flex items-center rounded bg-[var(--status-warning-background)] px-1.5 py-0.5 text-2xs font-medium text-[var(--status-warning-text)]">
                         {t('contextInspector.overview.event.cacheMiss')}
                       </span>
                     ) : step.flag === 'compaction' ? (
-                      <span className="ms-1.5 inline-flex items-center rounded bg-[var(--status-info-background)] px-1.5 py-0.5 text-[0.6875rem] font-medium text-[var(--status-info-text)]">
+                      <span className="ms-1.5 inline-flex items-center rounded bg-[var(--status-info-background)] px-1.5 py-0.5 text-2xs font-medium text-[var(--status-info-text)]">
                         {t('contextInspector.overview.event.compaction')}
                       </span>
                     ) : step.flag === 'spike' ? (
-                      <span className="ms-1.5 inline-flex items-center rounded bg-[var(--status-warning-background)] px-1.5 py-0.5 text-[0.6875rem] font-medium text-[var(--status-warning-text)]">
+                      <span className="ms-1.5 inline-flex items-center rounded bg-[var(--status-warning-background)] px-1.5 py-0.5 text-2xs font-medium text-[var(--status-warning-text)]">
                         {t('contextInspector.overview.event.spike')}
                       </span>
                     ) : null}
@@ -242,7 +243,15 @@ export const ContextUsageCard: React.FC<Props> = ({
 
   const cacheHitContent = (
     <>
-      <div className="typography-micro text-muted-foreground">{t('contextInspector.usage.cacheHit')}</div>
+      <div className="flex items-center justify-between gap-1">
+        <span className="typography-micro text-muted-foreground">{t('contextInspector.usage.cacheHit')}</span>
+        {cacheMissCount > 0 ? (
+          <Icon
+            name="arrow-right-s"
+            className="size-3.5 shrink-0 text-muted-foreground transition-colors group-hover/cache-miss:text-foreground"
+          />
+        ) : null}
+      </div>
       <div className="mt-0.5 typography-ui-label font-semibold tabular-nums text-foreground">
         {percentText(cacheHit)}
       </div>
@@ -275,20 +284,20 @@ export const ContextUsageCard: React.FC<Props> = ({
         </SegmentedGroup>
       </div>
 
-      <div className="mt-3 grid grid-cols-2 gap-2 @[30rem]/usage-card:grid-cols-4">
+      <div className="mt-3 grid grid-cols-2 border-y border-edge-muted @[30rem]/usage-card:grid-cols-4">
         {cacheMissCount > 0 ? (
           <button
             type="button"
-            className="tr-tile-inset cursor-pointer rounded-md px-2.5 py-2 text-start transition-colors hover:bg-interactive-hover"
+            className="group/cache-miss cursor-pointer border-b border-e border-edge-muted bg-[color-mix(in_srgb,var(--status-warning)_5%,transparent)] px-2.5 py-2 text-start transition-colors hover:bg-interactive-hover @[30rem]/usage-card:border-b-0"
             onClick={() => onInspectTarget({ latestCacheMiss: true })}
           >
             {cacheHitContent}
           </button>
         ) : (
-          <div className="tr-tile-inset rounded-md px-2.5 py-2">{cacheHitContent}</div>
+          <div className="border-b border-e border-edge-muted px-2.5 py-2 @[30rem]/usage-card:border-b-0 @[30rem]/usage-card:ps-0">{cacheHitContent}</div>
         )}
 
-        <div className="tr-tile-inset rounded-md px-2.5 py-2">
+        <div className="border-b border-edge-muted px-2.5 py-2 @[30rem]/usage-card:border-b-0 @[30rem]/usage-card:border-e @[30rem]/usage-card:px-3">
           <div className="typography-micro text-muted-foreground">{t('contextInspector.usage.cost')}</div>
           <div className="mt-0.5 typography-ui-label font-semibold tabular-nums text-foreground">
             {cost === null ? '--' : formatMoney(cost)}
@@ -300,7 +309,7 @@ export const ContextUsageCard: React.FC<Props> = ({
           ) : null}
         </div>
 
-        <div className="tr-tile-inset rounded-md px-2.5 py-2">
+        <div className="border-e border-edge-muted px-2.5 py-2 @[30rem]/usage-card:px-3">
           <div className="typography-micro text-muted-foreground">{t('contextInspector.overview.inOut')}</div>
           <div className="mt-0.5 typography-ui-label font-semibold tabular-nums text-foreground" dir="auto">
             {tokenText(inputTokens)} / {tokenText(outputTokens)}
@@ -310,7 +319,7 @@ export const ContextUsageCard: React.FC<Props> = ({
           ) : null}
         </div>
 
-        <div className="tr-tile-inset rounded-md px-2.5 py-2">
+        <div className="px-2.5 py-2 @[30rem]/usage-card:pe-0 @[30rem]/usage-card:ps-3">
           <div className="typography-micro text-muted-foreground">{t('contextInspector.overview.timingRate')}</div>
           <div className="mt-0.5 typography-ui-label font-semibold tabular-nums text-foreground" dir="auto">
             {timingPrimary}
