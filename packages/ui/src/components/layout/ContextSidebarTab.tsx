@@ -268,7 +268,7 @@ const FamilyList: React.FC<{
             <span dir="auto" className="min-w-0 flex-1 truncate text-foreground tr-ui-start-align">
               {subagent.description}
             </span>
-            <span className="shrink-0 font-mono text-[0.72rem] text-muted-foreground">{subagent.role}</span>
+            <span className="shrink-0 font-mono typography-micro text-muted-foreground">{subagent.role}</span>
           </button>
         );
       })}
@@ -437,12 +437,14 @@ const ContextPanelContentInner: React.FC = () => {
               serverBreakdown={serverBreakdown}
               stats={stats}
               statsError={statsError}
+              modelName={providerModel.modelName !== '-' ? providerModel.modelName : null}
               autoCompactEnabled={autoCompactEnabled}
               reserveTokens={reserveTokens}
               contextWindow={contextWindow}
               loadedSkillCount={loadedSkills.length}
               partialTailCount={partialTailCount}
               familySlot={familySlot}
+              familyCount={familyMemberCount > 0 ? familyMemberCount : null}
               onInspectTarget={inspectTarget}
               onOpenFile={openFile}
               onOpenSettings={(page, itemId) => openSettingsAt(page, itemId)}

@@ -1,5 +1,6 @@
 import React from 'react';
 
+import { Button } from '@/components/ui/button';
 import { formatContextTokens } from '@/components/chat/work-status/contextUsage';
 import { formatTelemetryDuration } from '@/components/chat/work-status/telemetry';
 import { useI18n, type I18nKey } from '@/lib/i18n';
@@ -16,6 +17,7 @@ type Props = {
   reserveTokens: number | null;
   selectedStepId?: string | null;
   autoScale?: boolean;
+  onToggleAutoScale?: () => void;
   onSelectStep: (stepId: string) => void;
 };
 
@@ -39,7 +41,7 @@ const segmentLabelKey = {
 
 type SegmentKey = keyof typeof segmentLabelKey;
 type Segment = { key: SegmentKey; value: number; color: string };
-type LegendEntry = { key: string; labelKey: I18nKey; color: string; dot?: boolean };
+type LegendEntry = { key: string; labelKey: I18nKey; color: string };
 
 const CHART_MODE_LABEL_KEYS = {
   stack: 'contextInspector.overview.trend.composition',
@@ -94,7 +96,6 @@ const legendFor = (mode: TrendMode, hasCacheMiss: boolean): LegendEntry[] => {
       key: 'cache_miss',
       labelKey: 'contextInspector.overview.event.cacheMiss',
       color: 'var(--status-warning)',
-      dot: true,
     });
   }
   return base;
@@ -115,6 +116,7 @@ export const ContextTrendChart: React.FC<Props> = ({
   reserveTokens,
   selectedStepId = null,
   autoScale = true,
+  onToggleAutoScale,
   onSelectStep,
 }) => {
   const { t } = useI18n();
@@ -159,7 +161,7 @@ export const ContextTrendChart: React.FC<Props> = ({
 
   if (steps.length === 0) {
     return (
-      <div className="tr-tile-inset flex h-[152px] w-full items-center justify-center rounded-md typography-micro text-muted-foreground">
+      <div className="tr-tile flex h-[152px] w-full items-center justify-center rounded-md typography-micro text-muted-foreground">
         {t('contextInspector.overview.activity.empty')}
       </div>
     );
@@ -176,22 +178,77 @@ export const ContextTrendChart: React.FC<Props> = ({
 
   const gridValues = [0, ceiling / 2, ceiling];
   const hoveredStep = hovered !== null ? steps[hovered] ?? null : null;
-  const hoveredSegments = hoveredStep !== null ? segmentsFor(hoveredStep, mode) : [];
-  const hoveredFraction = hovered !== null && steps.length > 0 ? (hovered + 0.5) / steps.length : 0;
-  const tooltipOnLeft = hoveredFraction > 0.58;
+  const hoveredSegments = hoveredStep !== null ? segmentsFor(hoveredStep, mode).filter((segment) => segment.value > 0) : [];
 
   return (
     <div className="space-y-1.5">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 typography-micro text-muted-foreground">
-        {legend.map((entry) => (
-          <span key={entry.key} className="inline-flex items-center gap-1.5">
-            <span
-              className={cn('size-2 shrink-0', entry.dot ? 'rounded-full' : 'rounded-[2px]')}
-              style={{ backgroundColor: entry.color }}
-            />
-            <span>{t(entry.labelKey)}</span>
-          </span>
-        ))}
+      <div className="flex min-h-6 flex-wrap items-center justify-between gap-x-3 gap-y-1 typography-micro text-muted-foreground">
+        {hoveredStep !== null ? (
+          <div
+            data-trend-readout={hoveredStep.id}
+            className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5 tabular-nums"
+          >
+            <span className="shrink-0 font-medium text-foreground">
+              {t('contextInspector.evolution.step', { index: hoveredStep.index + 1 })}
+            </span>
+            {hoveredStep.flag === 'cache_miss' ? (
+              <span className="shrink-0 rounded-sm bg-[var(--status-warning-background)] px-1 py-0.5 font-medium text-[var(--status-warning-text)]">
+                {t('contextInspector.overview.event.cacheMiss')}
+              </span>
+            ) : hoveredStep.flag === 'compaction' ? (
+              <span className="shrink-0 rounded-sm bg-[var(--status-info-background)] px-1 py-0.5 font-medium text-[var(--status-info-text)]">
+                {t('contextInspector.overview.event.compaction')}
+              </span>
+            ) : hoveredStep.flag === 'spike' ? (
+              <span className="shrink-0 rounded-sm bg-[var(--status-warning-background)] px-1 py-0.5 font-medium text-[var(--status-warning-text)]">
+                {t('contextInspector.overview.event.spike')}
+              </span>
+            ) : null}
+            {hoveredStep.cacheHitPercent !== null && mode !== 'latency' ? (
+              <span className="shrink-0 tabular-nums">{hoveredStep.cacheHitPercent.toFixed(1)}%</span>
+            ) : null}
+            {hoveredStep.cost !== null ? (
+              <span className="shrink-0 font-medium text-foreground">{formatMoney(hoveredStep.cost)}</span>
+            ) : null}
+            {hoveredSegments.map((segment) => (
+              <span
+                key={segment.key}
+                title={t(segmentLabelKey[segment.key])}
+                className="inline-flex shrink-0 items-center gap-1"
+              >
+                <span className="size-1.5 shrink-0 rounded-full" style={{ backgroundColor: segment.color }} />
+                <span className="font-medium text-foreground">
+                  {mode === 'latency' ? formatTelemetryDuration(segment.value) : formatContextTokens(segment.value)}
+                </span>
+              </span>
+            ))}
+            {hoveredStep.delta !== null && hoveredStep.delta > 0 && mode === 'stack' ? (
+              <span className="shrink-0 text-[var(--status-warning-text)]">+{formatContextTokens(hoveredStep.delta)}</span>
+            ) : null}
+          </div>
+        ) : (
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
+            {legend.map((entry) => (
+              <span key={entry.key} className="inline-flex shrink-0 items-center gap-1.5">
+                <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: entry.color }} />
+                <span>{t(entry.labelKey)}</span>
+              </span>
+            ))}
+          </div>
+        )}
+        {mode === 'stack' && onToggleAutoScale ? (
+          <Button
+            variant="ghost"
+            size="xs"
+            aria-pressed={autoScale}
+            className="shrink-0 text-muted-foreground hover:text-foreground"
+            onClick={onToggleAutoScale}
+          >
+            {autoScale
+              ? t('contextInspector.overview.trend.scaleAuto')
+              : t('contextInspector.overview.trend.scaleWindow')}
+          </Button>
+        ) : null}
       </div>
       <div className="relative" dir="ltr">
         <svg
@@ -251,7 +308,7 @@ export const ContextTrendChart: React.FC<Props> = ({
                 role={step.stepId !== null ? 'button' : undefined}
                 tabIndex={step.stepId !== null ? 0 : undefined}
                 aria-label={step.stepId !== null ? t('contextInspector.evolution.step', { index: step.index + 1 }) : undefined}
-                opacity={dimmed ? 0.45 : 1}
+                opacity={dimmed ? 0.35 : 1}
                 onMouseEnter={() => setHovered(index)}
                 onMouseLeave={() => setHovered(null)}
                 onFocus={() => setHovered(index)}
@@ -333,59 +390,6 @@ export const ContextTrendChart: React.FC<Props> = ({
             );
           })}
         </svg>
-        {hoveredStep !== null ? (
-          <div
-            className="tr-glass-popover tr-glass-floating pointer-events-none absolute top-1 z-10 min-w-44 rounded-lg px-2.5 py-2"
-            style={tooltipOnLeft ? { left: '8px' } : { right: '62px' }}
-            dir="auto"
-          >
-            <div className="flex items-center justify-between gap-3 typography-micro font-medium text-foreground">
-              <span className="tabular-nums">
-                {t('contextInspector.evolution.step', { index: hoveredStep.index + 1 })}
-              </span>
-              {hoveredStep.flag === 'cache_miss' ? (
-                <span className="text-[var(--status-warning-text)]">
-                  {t('contextInspector.overview.event.cacheMiss')}
-                </span>
-              ) : hoveredStep.flag === 'compaction' ? (
-                <span className="text-primary">
-                  {t('contextInspector.overview.event.compaction')}
-                </span>
-              ) : null}
-            </div>
-            <div className="mt-1 space-y-0.5">
-              {hoveredSegments.filter((segment) => segment.value > 0).map((segment) => (
-                <div key={segment.key} className="flex items-center justify-between gap-4 typography-micro text-muted-foreground">
-                  <span className="inline-flex items-center gap-1.5">
-                    <span className="size-1.5 rounded-full" style={{ backgroundColor: segment.color }} />
-                    {t(segmentLabelKey[segment.key])}
-                  </span>
-                  <span className="tabular-nums text-foreground">
-                    {mode === 'latency' ? formatTelemetryDuration(segment.value) : formatContextTokens(segment.value)}
-                  </span>
-                </div>
-              ))}
-              {hoveredStep.delta !== null && hoveredStep.delta > 0 && mode === 'stack' ? (
-                <div className="flex items-center justify-between gap-4 typography-micro text-muted-foreground">
-                  <span>+Δ</span>
-                  <span className="tabular-nums text-foreground">+{formatContextTokens(hoveredStep.delta)}</span>
-                </div>
-              ) : null}
-              {hoveredStep.cacheHitPercent !== null && mode !== 'latency' ? (
-                <div className="flex items-center justify-between gap-4 typography-micro text-muted-foreground">
-                  <span>{t('contextInspector.usage.cacheHit')}</span>
-                  <span className="tabular-nums text-foreground">{hoveredStep.cacheHitPercent.toFixed(1)}%</span>
-                </div>
-              ) : null}
-              {hoveredStep.cost !== null ? (
-                <div className="flex items-center justify-between gap-4 border-t border-edge-muted pt-1 typography-micro text-muted-foreground">
-                  <span>{t('contextInspector.usage.cost')}</span>
-                  <span className="tabular-nums text-foreground">{formatMoney(hoveredStep.cost)}</span>
-                </div>
-              ) : null}
-            </div>
-          </div>
-        ) : null}
       </div>
     </div>
   );

@@ -438,6 +438,13 @@ const findTextButton = (label: string): HTMLButtonElement | undefined => (
   allButtons().find((button) => button.textContent?.trim() === label && !button.hasAttribute('aria-label'))
 );
 
+const findActivityTab = (label: string): HTMLButtonElement | undefined => (
+  Array.from(document.querySelectorAll<HTMLButtonElement>('button[role="tab"]')).find((button) => {
+    const text = button.textContent?.trim() ?? '';
+    return text === label || text.startsWith(`${label} `);
+  })
+);
+
 beforeEach(async () => {
   observedWidth = 900;
   harness = createHarness();
@@ -679,16 +686,68 @@ describe('context panel views', () => {
     await act(async () => clickButton(file));
     expect(openContextFile).toHaveBeenCalled();
 
-    await act(async () => clickButton(findTextButton('Commands')));
+    await act(async () => clickButton(findActivityTab('Commands')));
     const command = harness.host.querySelector('button[aria-label="bun test"]');
     expect(command).not.toBeNull();
     await act(async () => clickButton(command));
     expect(harness.host.textContent).not.toContain('Current context');
 
     await act(async () => clickButton(findButton('Overview')));
-    await act(async () => clickButton(findTextButton('Events')));
+    expect(findActivityTab('Files')?.textContent?.trim()).toBe('Files 2');
+    expect(findActivityTab('Commands')?.textContent?.trim()).toBe('Commands 1');
+    expect(findActivityTab('Events')?.textContent?.trim()).toBe('Events 1');
+    await act(async () => clickButton(findActivityTab('Events')));
     const event = harness.host.querySelector('button[data-event-kind="compaction"]');
     expect(event).not.toBeNull();
+  });
+
+  test('takes over the hero readout on breakdown hover and switches the chart legend into an inline readout on bar hover', async () => {
+    await render();
+    const heroValue = harness.host.querySelector('[data-context-hero-value]');
+    expect(heroValue?.textContent).toBe('60K');
+    expect(harness.host.querySelector('[data-context-hero-focus]')).toBeNull();
+
+    const toolOutputRow = findButton('Tool output');
+    expect(toolOutputRow).toBeDefined();
+    await act(async () => {
+      toolOutputRow?.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+    });
+    expect(harness.host.querySelector('[data-context-hero-focus="tool_results"]')?.textContent).toContain('Tool output');
+    expect(harness.host.querySelector('[data-context-hero-value]')?.textContent).toContain('30K');
+
+    await act(async () => {
+      toolOutputRow?.dispatchEvent(new MouseEvent('mouseout', { bubbles: true }));
+    });
+    expect(harness.host.querySelector('[data-context-hero-focus]')).toBeNull();
+
+    const bar = harness.host.querySelector('svg [data-trend-step="step:a1"]');
+    expect(bar).not.toBeNull();
+    expect(harness.host.querySelector('[data-trend-readout]')).toBeNull();
+    await act(async () => {
+      bar?.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+    });
+    const readout = harness.host.querySelector('[data-trend-readout="step:a1"]');
+    expect(readout).not.toBeNull();
+    expect(readout?.textContent).toContain('Step 1');
+    expect(readout?.textContent).toContain('80.0%');
+    expect(readout?.textContent).toContain('$0.03');
+    expect(findTextButton('Auto scale')).toBeDefined();
+
+    await act(async () => {
+      bar?.dispatchEvent(new MouseEvent('mouseout', { bubbles: true }));
+    });
+    expect(harness.host.querySelector('[data-trend-readout]')).toBeNull();
+
+    const filesTab = findActivityTab('Files');
+    const commandsTab = findActivityTab('Commands');
+    expect(filesTab?.tabIndex).toBe(0);
+    expect(commandsTab?.tabIndex).toBe(-1);
+    filesTab?.focus();
+    await act(async () => {
+      filesTab?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    });
+    expect(findActivityTab('Commands')?.getAttribute('aria-selected')).toBe('true');
+    expect(findActivityTab('Commands')?.tabIndex).toBe(0);
   });
 
   test('switches focus cleanly when jumping from a step to a command from overview', async () => {
@@ -702,7 +761,7 @@ describe('context panel views', () => {
     expect(findButton('Request #1')?.getAttribute('aria-pressed')).toBe('true');
 
     await act(async () => clickButton(findButton('Overview')));
-    await act(async () => clickButton(findTextButton('Commands')));
+    await act(async () => clickButton(findActivityTab('Commands')));
     const command = harness.host.querySelector('button[aria-label="bun test"]');
     await act(async () => clickButton(command));
     await act(async () => {
@@ -752,7 +811,7 @@ describe('context panel views', () => {
 
   test('hides the family tab without family members and shows it with a subagent', async () => {
     await render();
-    expect(findTextButton('Family')).toBeUndefined();
+    expect(findActivityTab('Family')).toBeUndefined();
 
     usePiSubagentsStore.setState({
       bySession: {
@@ -776,8 +835,8 @@ describe('context panel views', () => {
       await Promise.resolve();
       await Promise.resolve();
     });
-    expect(findTextButton('Family')).toBeDefined();
-    await act(async () => clickButton(findTextButton('Family')));
+    expect(findActivityTab('Family')?.textContent?.trim()).toBe('Family 1');
+    await act(async () => clickButton(findActivityTab('Family')));
     expect(harness.host.textContent).toContain('Review the diff');
   });
 
@@ -850,7 +909,7 @@ describe('context panel views', () => {
       await Promise.resolve();
       await Promise.resolve();
     });
-    expect(findTextButton('Family')).toBeDefined();
+    expect(findActivityTab('Family')).toBeDefined();
   });
 });
 
@@ -1074,7 +1133,7 @@ describe('trajectory inspector', () => {
 
   test('jumps from an overview command to the exact tool record', async () => {
     await render();
-    await act(async () => clickButton(findTextButton('Commands')));
+    await act(async () => clickButton(findActivityTab('Commands')));
     const command = harness.host.querySelector('button[aria-label="bun test"]');
     expect(command).not.toBeNull();
     await act(async () => clickButton(command));

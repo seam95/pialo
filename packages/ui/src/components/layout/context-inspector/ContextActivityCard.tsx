@@ -24,6 +24,7 @@ type Props = {
   serverBreakdown: SessionContextBreakdown | null;
   partialTailCount: number | null;
   familySlot?: React.ReactNode;
+  familyCount?: number | null;
   onInspectTarget: (target: RequestInspectTarget) => void;
   onOpenFile: (path: string) => void;
 };
@@ -59,7 +60,7 @@ const eventBadgeClass = (kind: InspectorEventKind): string => {
   if (kind === 'compaction' || kind === 'model_switch') {
     return 'bg-[var(--status-info-background)] text-[var(--status-info-text)]';
   }
-  return 'bg-[var(--surface-subtle)] text-muted-foreground';
+  return 'tr-tile text-muted-foreground';
 };
 
 export const ContextActivityCard: React.FC<Props> = ({
@@ -67,6 +68,7 @@ export const ContextActivityCard: React.FC<Props> = ({
   serverBreakdown,
   partialTailCount,
   familySlot,
+  familyCount = null,
   onInspectTarget,
   onOpenFile,
 }) => {
@@ -83,37 +85,38 @@ export const ContextActivityCard: React.FC<Props> = ({
   const rangeLabel = partialTailCount !== null
     ? t('contextInspector.overview.recentRange', { count: partialTailCount })
     : null;
-  const maxFileTokens = Math.max(1, ...files.map((file) => file.tokens));
 
-  const tabs: Array<{ id: ActivityTab; label: string }> = [
-    { id: 'files', label: t('contextInspector.overview.activity.files') },
-    { id: 'commands', label: t('contextInspector.overview.activity.commands') },
-    { id: 'events', label: t('contextInspector.overview.activity.events') },
+  const tabs: Array<{ id: ActivityTab; label: string; count: number | null }> = [
+    { id: 'files', label: t('contextInspector.overview.activity.files'), count: files.length },
+    { id: 'commands', label: t('contextInspector.overview.activity.commands'), count: commands.entries.length },
+    { id: 'events', label: t('contextInspector.overview.activity.events'), count: events.length },
   ];
-  if (hasFamily) tabs.push({ id: 'family', label: t('contextInspector.tab.family') });
-
-  const activeCount = effectiveTab === 'files'
-    ? files.length
-    : effectiveTab === 'commands'
-      ? commands.entries.length
-      : effectiveTab === 'events'
-        ? events.length
-        : null;
+  if (hasFamily) {
+    tabs.push({ id: 'family', label: t('contextInspector.tab.family'), count: familyCount });
+  }
 
   return (
     <OverviewCard className="@container/act-card">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <SegmentedGroup>
-          {tabs.map((entry) => (
-            <SegmentedButton key={entry.id} active={effectiveTab === entry.id} onClick={() => setTab(entry.id)}>
-              {entry.label}
-            </SegmentedButton>
-          ))}
-        </SegmentedGroup>
-        <span className="typography-micro tabular-nums text-muted-foreground">
-          {activeCount !== null ? activeCount : null}
-          {rangeLabel ? `${activeCount !== null ? ' · ' : ''}${rangeLabel}` : ''}
-        </span>
+      <div className="flex items-end justify-between gap-2 border-b border-edge-muted">
+        <div className="min-w-0 flex-1 overflow-x-auto scrollbar-none">
+          <SegmentedGroup variant="underline" aria-label={t('contextInspector.view.overview')}>
+            {tabs.map((entry) => (
+              <SegmentedButton
+                key={entry.id}
+                active={effectiveTab === entry.id}
+                count={entry.count}
+                onClick={() => setTab(entry.id)}
+              >
+                {entry.label}
+              </SegmentedButton>
+            ))}
+          </SegmentedGroup>
+        </div>
+        {rangeLabel ? (
+          <span className="shrink-0 whitespace-nowrap pb-2 typography-micro tabular-nums text-muted-foreground">
+            {rangeLabel}
+          </span>
+        ) : null}
       </div>
 
       <div className="mt-2.5 max-h-60">
@@ -121,53 +124,44 @@ export const ContextActivityCard: React.FC<Props> = ({
           files.length > 0 ? (
             <ScrollableOverlay outerClassName="max-h-60" disableHorizontal>
               <div className="space-y-0.5">
-                {files.map((file) => {
-                  const barPercent = Math.max(4, Math.round((file.tokens / maxFileTokens) * 100));
-                  return (
-                    <button
-                      key={file.path}
-                      type="button"
-                      aria-label={file.path}
-                      title={file.path}
-                      onClick={() => onOpenFile(file.path)}
-                      className="flex w-full items-center gap-2 rounded-sm px-1.5 py-1 text-start typography-micro transition-colors hover:bg-interactive-hover"
-                    >
-                      <span dir="ltr" className="min-w-0 flex-1 truncate tr-ui-start-align">
-                        <span className="font-medium text-foreground">{file.name || file.path}</span>
-                        {file.directory ? (
-                          <span className="ms-1.5 font-mono text-[0.72rem] text-muted-foreground">
-                            {file.directory}
-                          </span>
-                        ) : null}
-                      </span>
-                      {file.addedLines > 0 || file.removedLines > 0 ? (
-                        <DiffCount
-                          added={file.addedLines}
-                          removed={file.removedLines}
-                          hideZero
-                          className="font-mono text-[0.72rem]"
-                        />
-                      ) : file.reads > 0 ? (
-                        <span className="shrink-0 typography-micro text-muted-foreground">
-                          {t('contextInspector.overview.reads', { count: file.reads })}
+                {files.map((file) => (
+                  <button
+                    key={file.path}
+                    type="button"
+                    aria-label={file.path}
+                    title={file.path}
+                    onClick={() => onOpenFile(file.path)}
+                    className="-mx-1.5 flex min-h-8 w-[calc(100%+0.75rem)] items-center gap-2 rounded-sm px-1.5 py-1 text-start typography-micro transition-colors hover:bg-interactive-hover"
+                  >
+                    <span dir="ltr" className="min-w-0 flex-1 truncate tr-ui-start-align">
+                      <span className="font-medium text-foreground">{file.name || file.path}</span>
+                      {file.directory ? (
+                        <span className="ms-1.5 font-mono text-muted-foreground">
+                          {file.directory}
                         </span>
                       ) : null}
-                      <span className="hidden h-1 w-10 shrink-0 overflow-hidden rounded-full bg-[color-mix(in_srgb,var(--foreground)_7%,transparent)] @[26rem]/act-card:block">
-                        <span
-                          className="block h-full rounded-full"
-                          style={{ width: `${barPercent}%`, backgroundColor: 'var(--chart-3)' }}
-                        />
+                    </span>
+                    {file.addedLines > 0 || file.removedLines > 0 ? (
+                      <DiffCount
+                        added={file.addedLines}
+                        removed={file.removedLines}
+                        hideZero
+                        className="font-mono typography-micro"
+                      />
+                    ) : file.reads > 0 ? (
+                      <span className="shrink-0 typography-micro text-muted-foreground">
+                        {t('contextInspector.overview.reads', { count: file.reads })}
                       </span>
-                      <span className="w-11 shrink-0 text-end font-medium tabular-nums text-foreground">
-                        {formatContextTokens(file.tokens)}
-                      </span>
-                    </button>
-                  );
-                })}
+                    ) : null}
+                    <span className="w-12 shrink-0 text-end font-medium tabular-nums text-foreground">
+                      {formatContextTokens(file.tokens)}
+                    </span>
+                  </button>
+                ))}
               </div>
             </ScrollableOverlay>
           ) : (
-            <div className="py-2 typography-micro text-muted-foreground">
+            <div className="py-5 text-center typography-micro text-muted-foreground">
               {t('contextInspector.overview.activity.empty')}
             </div>
           )
@@ -187,7 +181,7 @@ export const ContextActivityCard: React.FC<Props> = ({
                       if (entry.toolCallId !== undefined) onInspectTarget({ toolCallId: entry.toolCallId });
                       else if (entry.entryId !== undefined) onInspectTarget({ entryId: entry.entryId });
                     }}
-                    className="flex w-full items-center gap-2 rounded-sm px-1.5 py-1 text-start typography-micro transition-colors hover:bg-interactive-hover"
+                    className="-mx-1.5 flex min-h-8 w-[calc(100%+0.75rem)] items-center gap-2 rounded-sm px-1.5 py-1 text-start typography-micro transition-colors hover:bg-interactive-hover"
                   >
                     <span
                       className="size-1.5 shrink-0 rounded-full"
@@ -199,7 +193,7 @@ export const ContextActivityCard: React.FC<Props> = ({
                             : 'var(--status-success)',
                       }}
                     />
-                    <span dir="ltr" className="min-w-0 flex-1 truncate font-mono text-[0.75rem] text-foreground tr-ui-start-align">
+                    <span dir="ltr" className="min-w-0 flex-1 truncate font-mono text-foreground tr-ui-start-align">
                       {entry.command}
                     </span>
                     {entry.durationMs !== null ? (
@@ -208,7 +202,7 @@ export const ContextActivityCard: React.FC<Props> = ({
                       </span>
                     ) : null}
                     {entry.outputTokens > 0 ? (
-                      <span className="w-11 shrink-0 text-end tabular-nums text-muted-foreground">
+                      <span className="w-12 shrink-0 text-end tabular-nums text-muted-foreground">
                         {formatContextTokens(entry.outputTokens)}
                       </span>
                     ) : null}
@@ -217,7 +211,7 @@ export const ContextActivityCard: React.FC<Props> = ({
               </div>
             </ScrollableOverlay>
           ) : (
-            <div className="py-2 typography-micro text-muted-foreground">
+            <div className="py-5 text-center typography-micro text-muted-foreground">
               {t('contextInspector.overview.activity.empty')}
             </div>
           )
@@ -234,12 +228,12 @@ export const ContextActivityCard: React.FC<Props> = ({
                   const interactive = event.kind === 'cache_miss' || event.entryId !== undefined;
                   const rowInner = (
                     <>
-                      <span className={cn('shrink-0 rounded px-1.5 py-0.5 text-[0.6875rem] font-medium', eventBadgeClass(event.kind))}>
+                      <span className={cn('shrink-0 rounded-sm px-1.5 py-0.5 typography-micro font-medium', eventBadgeClass(event.kind))}>
                         {eventLabel}
                       </span>
                       <span className="min-w-0 flex-1 truncate text-foreground">{detail}</span>
                       {clock ? (
-                        <span className="shrink-0 font-mono text-[0.7rem] tabular-nums text-muted-foreground">
+                        <span className="shrink-0 font-mono tabular-nums text-muted-foreground">
                           {clock}
                         </span>
                       ) : null}
@@ -250,7 +244,7 @@ export const ContextActivityCard: React.FC<Props> = ({
                       <div
                         key={event.id}
                         data-event-kind={event.kind}
-                        className="flex w-full items-center gap-2 px-1.5 py-1 text-start typography-micro"
+                        className="-mx-1.5 flex min-h-8 w-[calc(100%+0.75rem)] items-center gap-2 px-1.5 py-1 text-start typography-micro"
                       >
                         {rowInner}
                       </div>
@@ -266,7 +260,7 @@ export const ContextActivityCard: React.FC<Props> = ({
                         if (event.kind === 'cache_miss') onInspectTarget({ latestCacheMiss: true });
                         else if (event.entryId !== undefined) onInspectTarget({ entryId: event.entryId });
                       }}
-                      className="flex w-full items-center gap-2 rounded-sm px-1.5 py-1 text-start typography-micro transition-colors hover:bg-interactive-hover"
+                      className="-mx-1.5 flex min-h-8 w-[calc(100%+0.75rem)] items-center gap-2 rounded-sm px-1.5 py-1 text-start typography-micro transition-colors hover:bg-interactive-hover"
                     >
                       {rowInner}
                     </button>
@@ -275,7 +269,7 @@ export const ContextActivityCard: React.FC<Props> = ({
               </div>
             </ScrollableOverlay>
           ) : (
-            <div className="py-2 typography-micro text-muted-foreground">
+            <div className="py-5 text-center typography-micro text-muted-foreground">
               {t('contextInspector.overview.activity.empty')}
             </div>
           )

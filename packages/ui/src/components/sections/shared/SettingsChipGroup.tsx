@@ -1,6 +1,7 @@
 import React from 'react';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { useSlidingIndicator } from '@/hooks/useSlidingIndicator';
 import { cn } from '@/lib/utils';
 
 interface SettingsChipOption<T extends string> {
@@ -112,15 +113,37 @@ export const SettingsChipTrack: React.FC<SettingsChipTrackProps> = ({
   className,
   'aria-label': ariaLabel,
 }) => {
+  const trackRef = React.useRef<HTMLDivElement>(null);
+  const { rect, animated } = useSlidingIndicator(trackRef, {
+    activeSelector: '[data-sliding-chip-active="true"]',
+  });
+
   return (
     <div
+      ref={trackRef}
       role="group"
       aria-label={ariaLabel}
+      data-sliding-indicator={rect ? 'ready' : undefined}
       className={cn(
-        'tr-recessed inline-flex max-w-full flex-wrap items-center gap-0.5 rounded-md p-0.5',
+        'tr-recessed relative inline-flex max-w-full flex-wrap items-center gap-0.5 rounded-md p-0.5',
         className,
       )}
     >
+      {rect ? (
+        <span
+          aria-hidden="true"
+          className={cn(
+            // oxlint-disable-next-line pialo/no-physical-sides -- positioned from offsetLeft, which is physical in either direction
+            'tr-sliding-indicator tr-raised absolute left-0 top-0 z-0 rounded-sm bg-[var(--surface-elevated)]',
+            animated && 'tr-sliding-indicator--animated',
+          )}
+          style={{
+            transform: `translate3d(${rect.left}px, ${rect.top}px, 0)`,
+            width: `${rect.width}px`,
+            height: `${rect.height}px`,
+          }}
+        />
+      ) : null}
       {children}
     </div>
   );
@@ -149,8 +172,9 @@ export const SettingsChip: React.FC<SettingsChipProps> = ({
       variant="ghost"
       size="sm"
       aria-pressed={selected}
+      data-sliding-chip-active={selected && !selectedClassName ? 'true' : undefined}
       className={cn(
-        'rounded-sm !font-normal',
+        'tr-segmented-btn relative z-10 rounded-sm !font-normal',
         selected
           ? selectedClassName
             ?? 'tr-raised bg-[var(--surface-elevated)] text-foreground hover:bg-[var(--surface-elevated)]'

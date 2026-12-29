@@ -2,7 +2,7 @@ import React from 'react';
 
 import type { SessionContextBreakdown, SessionStats } from '@pialo/contracts';
 import { Icon } from '@/components/icon/Icon';
-import { Button } from '@/components/ui/button';
+import { NumberTicker } from '@/components/ui/number-ticker';
 import { ScrollableOverlay } from '@/components/ui/ScrollableOverlay';
 import { formatContextTokens } from '@/components/chat/work-status/contextUsage';
 import { formatTelemetryDuration, formatTelemetryTokens } from '@/components/chat/work-status/telemetry';
@@ -61,24 +61,24 @@ const StepMetricsTable: React.FC<{
 
   if (reversed.length === 0) {
     return (
-      <div className="tr-tile-inset flex h-28 items-center justify-center rounded-md typography-micro text-muted-foreground">
+      <div className="tr-tile flex h-28 items-center justify-center rounded-md typography-micro text-muted-foreground">
         {t('contextInspector.overview.activity.empty')}
       </div>
     );
   }
 
   return (
-    <div className="overflow-hidden rounded-md border border-edge-muted">
+    <div className="overflow-hidden">
       <ScrollableOverlay outerClassName="max-h-56" disableHorizontal={false}>
         <table className="w-full border-collapse text-start typography-micro tabular-nums">
           <thead>
-            <tr className="sticky top-0 z-10 border-b border-edge bg-[var(--surface-muted)] text-muted-foreground">
-              <th className="px-2.5 py-1.5 text-start font-medium">{t('contextInspector.overview.steps.columnStep')}</th>
-              <th className="px-2.5 py-1.5 text-start font-medium">{t('contextInspector.overview.steps.columnWindow')}</th>
-              <th className="px-2.5 py-1.5 text-end font-medium">{t('contextInspector.overview.steps.columnOutput')}</th>
-              <th className="px-2.5 py-1.5 text-end font-medium">{t('contextInspector.overview.steps.columnCache')}</th>
-              <th className="px-2.5 py-1.5 text-start font-medium">{t('contextInspector.overview.steps.columnDuration')}</th>
-              <th className="px-2.5 py-1.5 text-end font-medium">{t('contextInspector.overview.steps.columnCost')}</th>
+            <tr className="sticky top-0 z-10 border-b border-edge-muted bg-[var(--surface-elevated)] text-muted-foreground">
+              <th className="py-2 pe-2.5 ps-1 text-start font-medium">{t('contextInspector.overview.steps.columnStep')}</th>
+              <th className="px-2.5 py-2 text-start font-medium">{t('contextInspector.overview.steps.columnWindow')}</th>
+              <th className="px-2.5 py-2 text-end font-medium">{t('contextInspector.overview.steps.columnOutput')}</th>
+              <th className="px-2.5 py-2 text-end font-medium">{t('contextInspector.overview.steps.columnCache')}</th>
+              <th className="px-2.5 py-2 text-start font-medium">{t('contextInspector.overview.steps.columnDuration')}</th>
+              <th className="py-2 pe-1 ps-2.5 text-end font-medium">{t('contextInspector.overview.steps.columnCost')}</th>
             </tr>
           </thead>
           <tbody>
@@ -105,37 +105,37 @@ const StepMetricsTable: React.FC<{
                     step.stepId !== null && 'cursor-pointer hover:bg-interactive-hover',
                   )}
                 >
-                  <td className="whitespace-nowrap px-2.5 py-1.5">
+                  <td className="whitespace-nowrap py-2 pe-2.5 ps-1">
                     <span className="font-medium text-foreground">#{step.index + 1}</span>
                     {step.turn > 0 ? (
                       <span className="ms-1.5 text-muted-foreground">T{step.turn}</span>
                     ) : null}
                     {step.flag === 'cache_miss' ? (
-                      <span className="ms-1.5 inline-flex items-center rounded bg-[var(--status-warning-background)] px-1.5 py-0.5 text-2xs font-medium text-[var(--status-warning-text)]">
+                      <span className="ms-1.5 inline-flex items-center rounded-sm bg-[var(--status-warning-background)] px-1.5 py-0.5 typography-micro font-medium text-[var(--status-warning-text)]">
                         {t('contextInspector.overview.event.cacheMiss')}
                       </span>
                     ) : step.flag === 'compaction' ? (
-                      <span className="ms-1.5 inline-flex items-center rounded bg-[var(--status-info-background)] px-1.5 py-0.5 text-2xs font-medium text-[var(--status-info-text)]">
+                      <span className="ms-1.5 inline-flex items-center rounded-sm bg-[var(--status-info-background)] px-1.5 py-0.5 typography-micro font-medium text-[var(--status-info-text)]">
                         {t('contextInspector.overview.event.compaction')}
                       </span>
                     ) : step.flag === 'spike' ? (
-                      <span className="ms-1.5 inline-flex items-center rounded bg-[var(--status-warning-background)] px-1.5 py-0.5 text-2xs font-medium text-[var(--status-warning-text)]">
+                      <span className="ms-1.5 inline-flex items-center rounded-sm bg-[var(--status-warning-background)] px-1.5 py-0.5 typography-micro font-medium text-[var(--status-warning-text)]">
                         {t('contextInspector.overview.event.spike')}
                       </span>
                     ) : null}
                   </td>
-                  <td className="whitespace-nowrap px-2.5 py-1.5 text-foreground">
+                  <td className="whitespace-nowrap px-2.5 py-2 text-foreground">
                     {step.windowTokens !== null ? formatContextTokens(step.windowTokens) : '--'}
                     {step.delta !== null && step.delta > 0 ? (
                       <span className="ms-1 text-[var(--status-warning-text)]">+{formatContextTokens(step.delta)}</span>
                     ) : null}
                   </td>
-                  <td className="whitespace-nowrap px-2.5 py-1.5 text-end text-muted-foreground">
+                  <td className="whitespace-nowrap px-2.5 py-2 text-end text-muted-foreground">
                     {step.outputTokens !== null ? formatContextTokens(step.outputTokens) : '--'}
                   </td>
                   <td
                     className={cn(
-                      'whitespace-nowrap px-2.5 py-1.5 text-end',
+                      'whitespace-nowrap px-2.5 py-2 text-end',
                       step.cacheHitPercent !== null && step.cacheHitPercent < 50
                         ? 'text-[var(--status-warning-text)]'
                         : 'text-foreground',
@@ -143,7 +143,7 @@ const StepMetricsTable: React.FC<{
                   >
                     {percentText(step.cacheHitPercent)}
                   </td>
-                  <td className="whitespace-nowrap px-2.5 py-1.5">
+                  <td className="whitespace-nowrap px-2.5 py-2">
                     {step.durationMs !== null ? (
                       <div className="flex items-center gap-2">
                         <span className="h-1.5 w-12 shrink-0 overflow-hidden rounded-full bg-[color-mix(in_srgb,var(--foreground)_8%,transparent)]">
@@ -158,7 +158,7 @@ const StepMetricsTable: React.FC<{
                       <span className="text-muted-foreground">--</span>
                     )}
                   </td>
-                  <td className="whitespace-nowrap px-2.5 py-1.5 text-end text-muted-foreground">
+                  <td className="whitespace-nowrap py-2 pe-1 ps-2.5 text-end text-muted-foreground">
                     {step.cost !== null ? formatMoney(step.cost) : '--'}
                   </td>
                 </tr>
@@ -252,8 +252,8 @@ export const ContextUsageCard: React.FC<Props> = ({
           />
         ) : null}
       </div>
-      <div className="mt-0.5 typography-ui-label font-semibold tabular-nums text-foreground">
-        {percentText(cacheHit)}
+      <div className="mt-1 typography-metric-value tabular-nums text-foreground">
+        <NumberTicker value={percentText(cacheHit)} />
       </div>
       {cacheMissCount > 0 ? (
         <div className="mt-0.5 typography-micro tabular-nums text-[var(--status-warning-text)]">
@@ -267,14 +267,14 @@ export const ContextUsageCard: React.FC<Props> = ({
     <OverviewCard className="@container/usage-card">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <span className="typography-ui-label font-medium text-foreground">{t('contextInspector.usage.title')}</span>
+          <h2 className="typography-micro font-medium text-muted-foreground">{t('contextInspector.usage.title')}</h2>
           {rangeLabel && mode === 'session' ? (
-            <span className="tr-tile-inset rounded px-1.5 py-0.5 typography-micro tabular-nums text-muted-foreground">
+            <span className="tr-tile rounded-sm px-1.5 py-0.5 typography-micro tabular-nums text-muted-foreground">
               {rangeLabel}
             </span>
           ) : null}
         </div>
-        <SegmentedGroup>
+        <SegmentedGroup variant="subtle">
           <SegmentedButton active={mode === 'session'} onClick={() => setMode('session')}>
             {t('contextInspector.overview.total')}
           </SegmentedButton>
@@ -284,23 +284,23 @@ export const ContextUsageCard: React.FC<Props> = ({
         </SegmentedGroup>
       </div>
 
-      <div className="mt-3 grid grid-cols-2 border-y border-edge-muted @[30rem]/usage-card:grid-cols-4">
+      <div className="mt-3.5 grid grid-cols-2 gap-x-4 gap-y-3 @[30rem]/usage-card:grid-cols-4">
         {cacheMissCount > 0 ? (
           <button
             type="button"
-            className="group/cache-miss cursor-pointer border-b border-e border-edge-muted bg-[color-mix(in_srgb,var(--status-warning)_5%,transparent)] px-2.5 py-2 text-start transition-colors hover:bg-interactive-hover @[30rem]/usage-card:border-b-0"
+            className="group/cache-miss -mx-2 -my-1.5 cursor-pointer rounded-md bg-[color-mix(in_srgb,var(--status-warning)_7%,transparent)] px-2 py-1.5 text-start transition-colors hover:bg-[color-mix(in_srgb,var(--status-warning)_12%,transparent)]"
             onClick={() => onInspectTarget({ latestCacheMiss: true })}
           >
             {cacheHitContent}
           </button>
         ) : (
-          <div className="border-b border-e border-edge-muted px-2.5 py-2 @[30rem]/usage-card:border-b-0 @[30rem]/usage-card:ps-0">{cacheHitContent}</div>
+          <div className="min-w-0">{cacheHitContent}</div>
         )}
 
-        <div className="border-b border-edge-muted px-2.5 py-2 @[30rem]/usage-card:border-b-0 @[30rem]/usage-card:border-e @[30rem]/usage-card:px-3">
+        <div className="min-w-0">
           <div className="typography-micro text-muted-foreground">{t('contextInspector.usage.cost')}</div>
-          <div className="mt-0.5 typography-ui-label font-semibold tabular-nums text-foreground">
-            {cost === null ? '--' : formatMoney(cost)}
+          <div className="mt-1 typography-metric-value tabular-nums text-foreground">
+            <NumberTicker value={cost === null ? '--' : formatMoney(cost)} />
           </div>
           {mode === 'session' && stats?.tokens.reasoning !== undefined && stats.tokens.reasoning > 0 ? (
             <div className="mt-0.5 truncate typography-micro tabular-nums text-muted-foreground">
@@ -309,20 +309,20 @@ export const ContextUsageCard: React.FC<Props> = ({
           ) : null}
         </div>
 
-        <div className="border-e border-edge-muted px-2.5 py-2 @[30rem]/usage-card:px-3">
+        <div className="min-w-0">
           <div className="typography-micro text-muted-foreground">{t('contextInspector.overview.inOut')}</div>
-          <div className="mt-0.5 typography-ui-label font-semibold tabular-nums text-foreground" dir="auto">
-            {tokenText(inputTokens)} / {tokenText(outputTokens)}
+          <div className="mt-1 typography-metric-value tabular-nums text-foreground" dir="auto">
+            <NumberTicker value={`${tokenText(inputTokens)} / ${tokenText(outputTokens)}`} />
           </div>
           {inOutSub ? (
             <div className="mt-0.5 truncate typography-micro tabular-nums text-muted-foreground">{inOutSub}</div>
           ) : null}
         </div>
 
-        <div className="px-2.5 py-2 @[30rem]/usage-card:pe-0 @[30rem]/usage-card:ps-3">
+        <div className="min-w-0">
           <div className="typography-micro text-muted-foreground">{t('contextInspector.overview.timingRate')}</div>
-          <div className="mt-0.5 typography-ui-label font-semibold tabular-nums text-foreground" dir="auto">
-            {timingPrimary}
+          <div className="mt-1 typography-metric-value tabular-nums text-foreground" dir="auto">
+            <NumberTicker value={timingPrimary} />
           </div>
           {timingSub ? (
             <div className="mt-0.5 truncate typography-micro tabular-nums text-muted-foreground" dir="auto">
@@ -336,42 +336,27 @@ export const ContextUsageCard: React.FC<Props> = ({
         <div className="mt-2 typography-micro text-[var(--status-warning-text)]">{statsError}</div>
       ) : null}
 
-      <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 border-t border-edge-muted pt-3">
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-edge-muted pt-3.5">
         <div className="flex flex-wrap items-center gap-2">
           {trendView === 'chart' ? (
-            <>
-              <SegmentedGroup>
-                <SegmentedButton active={trendMode === 'stack'} onClick={() => setTrendMode('stack')}>
-                  {t('contextInspector.overview.trend.composition')}
-                </SegmentedButton>
-                <SegmentedButton active={trendMode === 'cache'} onClick={() => setTrendMode('cache')}>
-                  {t('contextInspector.overview.trend.cache')}
-                </SegmentedButton>
-                <SegmentedButton active={trendMode === 'latency'} onClick={() => setTrendMode('latency')}>
-                  {t('contextInspector.overview.trend.latency')}
-                </SegmentedButton>
-              </SegmentedGroup>
-              {trendMode === 'stack' ? (
-                <Button
-                  variant="ghost"
-                  size="xs"
-                  aria-pressed={autoScale}
-                  className="text-muted-foreground hover:text-foreground"
-                  onClick={() => setAutoScale((value) => !value)}
-                >
-                  {autoScale
-                    ? t('contextInspector.overview.trend.scaleAuto')
-                    : t('contextInspector.overview.trend.scaleWindow')}
-                </Button>
-              ) : null}
-            </>
+            <SegmentedGroup variant="subtle">
+              <SegmentedButton active={trendMode === 'stack'} onClick={() => setTrendMode('stack')}>
+                {t('contextInspector.overview.trend.composition')}
+              </SegmentedButton>
+              <SegmentedButton active={trendMode === 'cache'} onClick={() => setTrendMode('cache')}>
+                {t('contextInspector.overview.trend.cache')}
+              </SegmentedButton>
+              <SegmentedButton active={trendMode === 'latency'} onClick={() => setTrendMode('latency')}>
+                {t('contextInspector.overview.trend.latency')}
+              </SegmentedButton>
+            </SegmentedGroup>
           ) : (
-            <span className="typography-micro text-muted-foreground">
+            <span className="typography-micro tabular-nums text-muted-foreground">
               {t('contextInspector.overview.stepsCount', { count: steps.length })}
             </span>
           )}
         </div>
-        <SegmentedGroup>
+        <SegmentedGroup variant="tray">
           <SegmentedButton active={trendView === 'chart'} onClick={() => setTrendView('chart')}>
             {t('contextInspector.overview.trend.viewChart')}
           </SegmentedButton>
@@ -389,6 +374,7 @@ export const ContextUsageCard: React.FC<Props> = ({
             contextWindow={contextWindow}
             reserveTokens={reserveTokens}
             autoScale={autoScale}
+            onToggleAutoScale={() => setAutoScale((value) => !value)}
             onSelectStep={handleSelectStep}
           />
         ) : (

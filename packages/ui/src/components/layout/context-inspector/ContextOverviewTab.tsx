@@ -6,6 +6,7 @@ import type {
 } from '@pialo/contracts';
 import { Icon } from '@/components/icon/Icon';
 import { Button } from '@/components/ui/button';
+import { NumberTicker } from '@/components/ui/number-ticker';
 import { ScrollableOverlay } from '@/components/ui/ScrollableOverlay';
 import { WorkStatusSegmentedMeter } from '@/components/chat/work-status/WorkStatusSegmentedMeter';
 import { formatContextTokens } from '@/components/chat/work-status/contextUsage';
@@ -38,12 +39,14 @@ type Props = {
   serverBreakdown: SessionContextBreakdown | null;
   stats: SessionStats | null;
   statsError: string | null;
+  modelName?: string | null;
   autoCompactEnabled: boolean | null;
   reserveTokens: number | null;
   contextWindow: number;
   loadedSkillCount: number;
   partialTailCount: number | null;
   familySlot?: React.ReactNode;
+  familyCount?: number | null;
   onInspectTarget: (target: RequestInspectTarget) => void;
   onOpenFile: (path: string) => void;
   onOpenSettings: (page: string, itemId?: string | null) => void;
@@ -100,7 +103,7 @@ const GroupItemRow: React.FC<{
         dir={item.kind === 'instruction_file' || item.kind === 'skill' ? 'ltr' : undefined}
         className={cn(
           'min-w-0 flex-1 truncate text-foreground tr-ui-start-align',
-          isMono && 'font-mono text-[0.75rem]',
+          isMono && 'font-mono',
         )}
         title={item.detail ?? item.name}
       >
@@ -110,8 +113,8 @@ const GroupItemRow: React.FC<{
       <span className="shrink-0 tabular-nums text-muted-foreground">{formatContextTokens(item.tokens)}</span>
     </>
   );
-  const interactiveClass = 'flex w-full items-center gap-2 rounded-sm px-1.5 py-1 text-start typography-micro transition-colors hover:bg-interactive-hover';
-  const staticClass = 'flex w-full items-center gap-2 px-1.5 py-1 text-start typography-micro';
+  const interactiveClass = 'flex min-h-7 w-full items-center gap-2 rounded-sm px-1.5 py-1 text-start typography-micro transition-colors hover:bg-interactive-hover';
+  const staticClass = 'flex min-h-7 w-full items-center gap-2 px-1.5 py-1 text-start typography-micro';
 
   if (item.kind === 'instruction_file' || item.kind === 'skill') {
     return (
@@ -139,7 +142,6 @@ const GroupItemRow: React.FC<{
 
 const GroupRow: React.FC<{
   group: OverviewBreakdownGroup;
-  maxTokens: number;
   expanded: boolean;
   highlighted: boolean;
   onHover: (id: OverviewBreakdownGroupId | null) => void;
@@ -149,7 +151,6 @@ const GroupRow: React.FC<{
   onOpenSettings: (page: string, itemId?: string | null) => void;
 }> = ({
   group,
-  maxTokens,
   expanded,
   highlighted,
   onHover,
@@ -162,7 +163,6 @@ const GroupRow: React.FC<{
   const label = t(groupLabel(group.id));
   const hasItems = group.items.length > 0;
   const isUserGroup = group.id === 'user';
-  const barPercent = maxTokens > 0 ? Math.max(4, Math.round((group.tokens / maxTokens) * 100)) : 0;
 
   const isInteractive = isUserGroup || hasItems;
   const rowInner = (
@@ -172,15 +172,9 @@ const GroupRow: React.FC<{
       ) : (
         <span className="size-3.5 shrink-0" />
       )}
-      <span className="size-2.5 shrink-0 rounded-[2.5px]" style={{ backgroundColor: group.color }} />
+      <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: group.color }} />
       <span className="min-w-0 flex-1 truncate font-medium text-foreground">{label}</span>
-      <span className="hidden h-1 w-16 shrink-0 overflow-hidden rounded-full bg-[color-mix(in_srgb,var(--foreground)_7%,transparent)] @[24rem]/ctx-card:block">
-        <span
-          className="block h-full rounded-full"
-          style={{ width: `${barPercent}%`, backgroundColor: group.color }}
-        />
-      </span>
-      <span className="w-13 shrink-0 text-end font-medium tabular-nums text-foreground">
+      <span className="w-14 shrink-0 text-end font-medium tabular-nums text-foreground">
         {formatContextTokens(group.tokens)}
       </span>
       <span className="w-11 shrink-0 text-end tabular-nums text-muted-foreground">
@@ -198,8 +192,10 @@ const GroupRow: React.FC<{
           aria-expanded={hasItems && !isUserGroup ? expanded : undefined}
           onMouseEnter={() => onHover(group.id)}
           onMouseLeave={() => onHover(null)}
+          onFocus={() => onHover(group.id)}
+          onBlur={() => onHover(null)}
           className={cn(
-            '-mx-1.5 flex w-[calc(100%+0.75rem)] items-center gap-2 rounded-sm px-1.5 py-1 text-start typography-micro transition-colors',
+            '-mx-1.5 flex min-h-8 w-[calc(100%+0.75rem)] items-center gap-2 rounded-sm px-1.5 py-1 text-start typography-micro transition-colors',
             highlighted ? 'bg-interactive-hover' : 'hover:bg-interactive-hover',
           )}
           onClick={() => {
@@ -217,7 +213,7 @@ const GroupRow: React.FC<{
           onMouseEnter={() => onHover(group.id)}
           onMouseLeave={() => onHover(null)}
           className={cn(
-            '-mx-1.5 flex w-[calc(100%+0.75rem)] items-center gap-2 rounded-sm px-1.5 py-1 text-start typography-micro',
+            '-mx-1.5 flex min-h-8 w-[calc(100%+0.75rem)] items-center gap-2 rounded-sm px-1.5 py-1 text-start typography-micro',
             highlighted && 'bg-interactive-hover',
           )}
         >
@@ -225,7 +221,7 @@ const GroupRow: React.FC<{
         </div>
       )}
       {expanded && hasItems ? (
-        <div className="mt-0.5 mb-1.5 ms-4 space-y-0.5 border-s border-edge-muted ps-2.5">
+        <div className="mb-1.5 ms-4 mt-0.5 space-y-0.5 border-s border-edge-muted ps-2.5">
           {group.items.map((item) => (
             <GroupItemRow
               key={item.id}
@@ -258,24 +254,24 @@ const ResourceGroupRow: React.FC<{
         aria-label={label}
         aria-expanded={expanded}
         onClick={onToggle}
-        className="-mx-1.5 flex w-[calc(100%+0.75rem)] items-center gap-2 rounded-sm px-1.5 py-1 text-start typography-micro transition-colors hover:bg-interactive-hover"
+        className="-mx-1.5 flex min-h-8 w-[calc(100%+0.75rem)] items-center gap-2 rounded-sm px-1.5 py-1 text-start typography-micro transition-colors hover:bg-interactive-hover"
       >
         <Icon name={expanded ? 'arrow-down-s' : 'arrow-right-s'} className="size-3.5 shrink-0 text-muted-foreground" />
         <span className="min-w-0 flex-1 truncate text-foreground">{label}</span>
         <span className="shrink-0 tabular-nums text-muted-foreground">{group.count}</span>
       </button>
       {expanded ? (
-        <div className="mt-0.5 mb-1.5 ms-4 max-h-44 border-s border-edge-muted ps-2.5">
+        <div className="mb-1.5 ms-4 mt-0.5 max-h-44 border-s border-edge-muted ps-2.5">
           <ScrollableOverlay outerClassName="max-h-44" disableHorizontal>
             <div className="space-y-0.5">
               {group.items.map((entry) => {
                 const rowContent = (
                   <>
-                    <span dir="ltr" className="min-w-0 truncate font-mono text-[0.75rem] text-foreground tr-ui-start-align" title={entry.path ?? entry.name}>
+                    <span dir="ltr" className="min-w-0 truncate font-mono typography-micro text-foreground tr-ui-start-align" title={entry.path ?? entry.name}>
                       {entry.name}
                     </span>
                     {entry.detail && entry.detail !== entry.name ? (
-                      <span dir="ltr" className="min-w-0 flex-1 truncate font-mono text-[0.7rem] text-muted-foreground tr-ui-start-align" title={entry.detail}>
+                      <span dir="ltr" className="min-w-0 flex-1 truncate font-mono typography-micro text-muted-foreground tr-ui-start-align" title={entry.detail}>
                         {entry.detail}
                       </span>
                     ) : (
@@ -291,7 +287,7 @@ const ResourceGroupRow: React.FC<{
                       key={entry.id}
                       type="button"
                       onClick={() => onOpenFile(filePath)}
-                      className="flex w-full items-center gap-2 rounded-sm px-1.5 py-0.5 text-start typography-micro transition-colors hover:bg-interactive-hover"
+                      className="flex min-h-7 w-full items-center gap-2 rounded-sm px-1.5 py-1 text-start typography-micro transition-colors hover:bg-interactive-hover"
                     >
                       {rowContent}
                     </button>
@@ -303,14 +299,14 @@ const ResourceGroupRow: React.FC<{
                       key={entry.id}
                       type="button"
                       onClick={() => onOpenSettings('mcp')}
-                      className="flex w-full items-center gap-2 rounded-sm px-1.5 py-0.5 text-start typography-micro transition-colors hover:bg-interactive-hover"
+                      className="flex min-h-7 w-full items-center gap-2 rounded-sm px-1.5 py-1 text-start typography-micro transition-colors hover:bg-interactive-hover"
                     >
                       {rowContent}
                     </button>
                   );
                 }
                 return (
-                  <div key={entry.id} className="flex w-full items-center gap-2 px-1.5 py-0.5 typography-micro">
+                  <div key={entry.id} className="flex min-h-7 w-full items-center gap-2 px-1.5 py-1 typography-micro">
                     {rowContent}
                   </div>
                 );
@@ -329,6 +325,7 @@ const CurrentContextCard: React.FC<
     | 'records'
     | 'view'
     | 'serverBreakdown'
+    | 'modelName'
     | 'autoCompactEnabled'
     | 'reserveTokens'
     | 'contextWindow'
@@ -341,6 +338,7 @@ const CurrentContextCard: React.FC<
   records,
   view,
   serverBreakdown,
+  modelName,
   autoCompactEnabled,
   reserveTokens,
   contextWindow,
@@ -375,7 +373,6 @@ const CurrentContextCard: React.FC<
   const toAutoCompact = effectiveReserve !== null && windowTokens > 0
     ? Math.max(0, windowTokens - usedTokens - effectiveReserve)
     : null;
-  const maxGroupTokens = Math.max(1, ...model.groups.map((group) => group.tokens));
 
   const segments = React.useMemo<ContextBreakdownSegment[]>(() => {
     const groups = model.groups.map((group) => ({
@@ -396,95 +393,117 @@ const CurrentContextCard: React.FC<
     return groups;
   }, [model.groups, model.sinceLastUpdateTokens, windowTokens]);
 
-  const autoCompactStatusRow = autoCompactEnabled === null ? null : (
-    <div className="tr-tile-inset mt-3 flex flex-wrap items-center justify-between gap-2 rounded-md px-2.5 py-1.5">
-      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 typography-micro text-muted-foreground">
-        <span className="font-medium text-foreground">
-          {autoCompactEnabled && effectiveReserve !== null
-            ? t('contextInspector.window.autoCompactAt', { tokens: formatContextTokens(effectiveReserve) })
-            : t('contextInspector.window.autoCompactOff')}
-        </span>
-        {!compacted && toAutoCompact !== null ? (
-          <span className="tabular-nums">
-            {t('contextInspector.window.toAutoCompact', { tokens: formatContextTokens(toAutoCompact) })}
-          </span>
-        ) : null}
-      </div>
-      <Button
-        variant="ghost"
-        size="xs"
-        className="shrink-0 gap-1 text-muted-foreground hover:text-foreground"
-        onClick={() => onOpenSettings('behavior', 'sessions.compaction-auto')}
-      >
-        <Icon name="settings-3" className="size-3" />
-        <span>{t('contextInspector.window.autoCompactSettings')}</span>
-      </Button>
-    </div>
-  );
+  const focusedDisplay = React.useMemo(() => {
+    if (!focusedSegment) return null;
+    if (focusedSegment === 'since_last_update' && model.sinceLastUpdateTokens > 0) {
+      return {
+        id: 'since_last_update',
+        label: t('contextInspector.overview.sinceLastUpdate'),
+        tokens: model.sinceLastUpdateTokens,
+        percent: windowTokens > 0 ? (model.sinceLastUpdateTokens / windowTokens) * 100 : null,
+        color: 'color-mix(in srgb, var(--foreground) 32%, transparent)',
+      };
+    }
+    const group = model.groups.find((entry) => entry.id === focusedSegment);
+    if (!group) return null;
+    return {
+      id: group.id,
+      label: t(groupLabel(group.id)),
+      tokens: group.tokens,
+      percent: group.percent,
+      color: group.color,
+    };
+  }, [focusedSegment, model.groups, model.sinceLastUpdateTokens, t, windowTokens]);
 
   const hasSecondaryRows = (!compacted && model.freeRow !== null) || model.deferredRows.length > 0;
+  const hasResources = model.resources.length > 0;
+  const hasFooter = autoCompactEnabled !== null || lastCompactedAt !== null;
 
   return (
     <OverviewCard className="@container/ctx-card">
-      <h2 className="sr-only">{t('contextInspector.overview.current')}</h2>
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="typography-micro font-medium text-muted-foreground">
+          {t('contextInspector.overview.current')}
+        </h2>
+        {modelName ? (
+          <span
+            dir="ltr"
+            className="tr-tile max-w-44 truncate rounded-sm px-1.5 py-0.5 typography-micro text-muted-foreground"
+            title={modelName}
+          >
+            {modelName}
+          </span>
+        ) : null}
+      </div>
+
       {compacted ? (
-        <div className="typography-ui-label text-foreground">{t('contextInspector.window.compacted')}</div>
+        <div className="mt-2 typography-ui-label text-foreground">{t('contextInspector.window.compacted')}</div>
       ) : (
         <>
-          <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-            <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-              <span
-                className={cn(
-                  'typography-ui-header font-semibold tabular-nums',
-                  percentUsed !== null && percentUsed >= 92
-                    ? 'text-[var(--status-error-text)]'
-                    : percentUsed !== null && percentUsed >= 85
-                      ? 'text-[var(--status-warning-text)]'
-                      : 'text-foreground',
-                )}
-              >
-                {percentUsed !== null
-                  ? t('contextInspector.window.percent', { percent: percentText(percentUsed).replace('%', '') })
-                  : '--'}
+          <div className="mt-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1.5">
+            <div className="flex min-w-0 items-baseline gap-2">
+              <span data-context-hero-value="" className="typography-metric-hero shrink-0 tabular-nums text-foreground">
+                <NumberTicker value={formatContextTokens(focusedDisplay ? focusedDisplay.tokens : usedTokens)} />
               </span>
-              <span className="typography-micro tabular-nums text-muted-foreground">
-                {formatContextTokens(usedTokens)} / {formatContextTokens(windowTokens)}
-              </span>
+              {focusedDisplay ? (
+                <span
+                  data-context-hero-focus={focusedDisplay.id}
+                  className="inline-flex min-w-0 items-center gap-1.5 typography-micro text-muted-foreground"
+                >
+                  <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: focusedDisplay.color }} />
+                  <span className="truncate font-medium text-foreground">{focusedDisplay.label}</span>
+                  <span className="shrink-0 tabular-nums">{percentText(focusedDisplay.percent)}</span>
+                </span>
+              ) : (
+                <span className="typography-meta shrink-0 tabular-nums text-muted-foreground">
+                  / {formatContextTokens(windowTokens)}
+                </span>
+              )}
             </div>
-            <div className="flex items-center gap-2 typography-micro tabular-nums text-muted-foreground">
-              {model.fallback ? <span>{t('contextInspector.overview.fallback')}</span> : null}
-              <span>{t('contextInspector.window.free', { tokens: formatContextTokens(remaining) })}</span>
-            </div>
+            <span
+              className={cn(
+                'shrink-0 rounded-sm px-2 py-0.5 typography-micro font-medium tabular-nums',
+                percentUsed !== null && percentUsed >= 92
+                  ? 'bg-[var(--status-error-background)] text-[var(--status-error-text)]'
+                  : percentUsed !== null && percentUsed >= 85
+                    ? 'bg-[var(--status-warning-background)] text-[var(--status-warning-text)]'
+                    : 'tr-tile text-muted-foreground',
+              )}
+            >
+              {percentUsed !== null
+                ? t('contextInspector.window.percent', { percent: percentText(percentUsed).replace('%', '') })
+                : '--'}
+            </span>
           </div>
 
-          <div className="mt-2.5">
+          <div className="mt-3 py-1">
             <WorkStatusSegmentedMeter
               segments={segments}
               className="mx-0 my-0"
               barHeightClass="h-2"
               reservePercent={reservePercent}
               reserveTooltip={t('contextInspector.window.reserve')}
+              protrudeReserveMark
               focusedSegmentId={focusedSegment}
               onSegmentHover={setFocusedSegment}
-              formatTooltip={(segment) => {
-                if (segment.id === 'since_last_update') {
-                  return `${t('contextInspector.overview.sinceLastUpdate')} · ${formatContextTokens(segment.tokens)} (${percentText(segment.percent)})`;
-                }
-                // SAFETY: all non-delta segments were built directly from model.groups.
-                const groupId = segment.id as OverviewBreakdownGroupId;
-                return `${t(groupLabel(groupId))} · ${formatContextTokens(segment.tokens)} (${percentText(segment.percent)})`;
-              }}
             />
           </div>
 
-          {autoCompactStatusRow}
+          <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 typography-micro tabular-nums text-muted-foreground">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+              <span>{t('contextInspector.window.free', { tokens: formatContextTokens(remaining) })}</span>
+              {model.fallback ? <span>· {t('contextInspector.overview.fallback')}</span> : null}
+            </div>
+            {toAutoCompact !== null ? (
+              <span>{t('contextInspector.window.toAutoCompact', { tokens: formatContextTokens(toAutoCompact) })}</span>
+            ) : null}
+          </div>
 
           <div className="mt-3 space-y-0.5">
             {model.groups.map((group) => (
               <GroupRow
                 key={group.id}
                 group={group}
-                maxTokens={maxGroupTokens}
                 expanded={expanded[group.id] === true}
                 highlighted={focusedSegment === group.id}
                 onHover={setFocusedSegment}
@@ -495,11 +514,18 @@ const CurrentContextCard: React.FC<
               />
             ))}
             {model.sinceLastUpdateTokens > 0 ? (
-              <div className="flex items-center gap-2 py-1 typography-micro text-muted-foreground">
+              <div
+                onMouseEnter={() => setFocusedSegment('since_last_update')}
+                onMouseLeave={() => setFocusedSegment(null)}
+                className={cn(
+                  '-mx-1.5 flex min-h-8 w-[calc(100%+0.75rem)] items-center gap-2 rounded-sm px-1.5 py-1 typography-micro text-muted-foreground',
+                  focusedSegment === 'since_last_update' && 'bg-interactive-hover',
+                )}
+              >
                 <span className="size-3.5 shrink-0" />
-                <span className="size-2.5 shrink-0 rounded-[2.5px] bg-[color-mix(in_srgb,var(--foreground)_32%,transparent)]" />
+                <span className="size-2 shrink-0 rounded-full bg-[color-mix(in_srgb,var(--foreground)_32%,transparent)]" />
                 <span className="min-w-0 flex-1 truncate">{t('contextInspector.overview.sinceLastUpdate')}</span>
-                <span className="w-13 shrink-0 text-end tabular-nums text-foreground">
+                <span className="w-14 shrink-0 text-end tabular-nums text-foreground">
                   {formatContextTokens(model.sinceLastUpdateTokens)}
                 </span>
                 <span className="w-11 shrink-0 text-end tabular-nums">
@@ -511,56 +537,83 @@ const CurrentContextCard: React.FC<
         </>
       )}
 
-      {compacted ? autoCompactStatusRow : null}
-
-      {hasSecondaryRows ? (
-        <div className="mt-2.5 space-y-0.5 border-t border-edge-muted pt-2.5">
-          {!compacted && model.freeRow !== null ? (
-            <div className="flex items-center gap-2 py-0.5 typography-micro text-muted-foreground">
-              <span className="size-3.5 shrink-0" />
-              <span className="size-2.5 shrink-0 rounded-[2.5px]" style={{ backgroundColor: model.freeRow.color }} />
-              <span className="min-w-0 flex-1 truncate">{t('chat.workStatus.context.category.freeSpace')}</span>
-              <span className="w-13 shrink-0 text-end tabular-nums text-foreground">
-                {formatContextTokens(model.freeRow.tokens)}
-              </span>
-              <span className="w-11 shrink-0 text-end tabular-nums">{percentText(model.freeRow.percent)}</span>
+      {hasSecondaryRows || hasResources ? (
+        <div className="mt-3 space-y-2 border-t border-edge-muted pt-2.5">
+          {hasSecondaryRows ? (
+            <div className="space-y-0.5">
+              {!compacted && model.freeRow !== null ? (
+                <div className="flex min-h-7 items-center gap-2 py-0.5 typography-micro text-muted-foreground">
+                  <span className="size-3.5 shrink-0" />
+                  <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: model.freeRow.color }} />
+                  <span className="min-w-0 flex-1 truncate">{t('chat.workStatus.context.category.freeSpace')}</span>
+                  <span className="w-14 shrink-0 text-end tabular-nums text-foreground">
+                    {formatContextTokens(model.freeRow.tokens)}
+                  </span>
+                  <span className="w-11 shrink-0 text-end tabular-nums">{percentText(model.freeRow.percent)}</span>
+                </div>
+              ) : null}
+              {model.deferredRows.map((row) => (
+                <div key={row.id} className="flex min-h-7 items-center gap-2 py-0.5 typography-micro text-muted-foreground">
+                  <span className="size-3.5 shrink-0" />
+                  <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: row.color }} />
+                  <span className="min-w-0 flex-1 truncate">{t(CONTEXT_BREAKDOWN_LABEL_KEYS[row.id])}</span>
+                  <span className="w-14 shrink-0 text-end tabular-nums text-foreground">
+                    {formatContextTokens(row.tokens)}
+                  </span>
+                  <span className="w-11 shrink-0 text-end tabular-nums">--</span>
+                </div>
+              ))}
             </div>
           ) : null}
-          {model.deferredRows.map((row) => (
-            <div key={row.id} className="flex items-center gap-2 py-0.5 typography-micro text-muted-foreground">
-              <span className="size-3.5 shrink-0" />
-              <span className="size-2.5 shrink-0 rounded-[2.5px]" style={{ backgroundColor: row.color }} />
-              <span className="min-w-0 flex-1 truncate">{t(CONTEXT_BREAKDOWN_LABEL_KEYS[row.id])}</span>
-              <span className="w-13 shrink-0 text-end tabular-nums text-foreground">
-                {formatContextTokens(row.tokens)}
-              </span>
-              <span className="w-11 shrink-0 text-end tabular-nums">--</span>
+
+          {hasResources ? (
+            <div className="space-y-0.5">
+              {model.resources.map((group) => (
+                <ResourceGroupRow
+                  key={group.id}
+                  group={group}
+                  expanded={expandedResources[group.id] === true}
+                  onToggle={() => setExpandedResources((current) => ({
+                    ...current,
+                    [group.id]: !(current[group.id] === true),
+                  }))}
+                  onOpenFile={onOpenFile}
+                  onOpenSettings={onOpenSettings}
+                />
+              ))}
             </div>
-          ))}
+          ) : null}
         </div>
       ) : null}
 
-      {model.resources.length > 0 ? (
-        <div className="mt-2.5 space-y-0.5 border-t border-edge-muted pt-2.5">
-          {model.resources.map((group) => (
-            <ResourceGroupRow
-              key={group.id}
-              group={group}
-              expanded={expandedResources[group.id] === true}
-              onToggle={() => setExpandedResources((current) => ({
-                ...current,
-                [group.id]: !(current[group.id] === true),
-              }))}
-              onOpenFile={onOpenFile}
-              onOpenSettings={onOpenSettings}
-            />
-          ))}
-        </div>
-      ) : null}
-
-      {lastCompactedAt !== null ? (
-        <div className="mt-2.5 border-t border-edge-muted pt-2 typography-micro text-muted-foreground">
-          {t('contextInspector.window.lastCompacted', { date: formatShortDate(lastCompactedAt) })}
+      {hasFooter ? (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-edge-muted pt-2.5">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 typography-micro text-muted-foreground">
+            {autoCompactEnabled !== null ? (
+              <span>
+                {autoCompactEnabled && effectiveReserve !== null
+                  ? t('contextInspector.window.autoCompactAt', { tokens: formatContextTokens(effectiveReserve) })
+                  : t('contextInspector.window.autoCompactOff')}
+              </span>
+            ) : null}
+            {lastCompactedAt !== null ? (
+              <span>
+                {autoCompactEnabled !== null ? '· ' : ''}
+                {t('contextInspector.window.lastCompacted', { date: formatShortDate(lastCompactedAt) })}
+              </span>
+            ) : null}
+          </div>
+          {autoCompactEnabled !== null ? (
+            <Button
+              variant="ghost"
+              size="xs"
+              className="shrink-0 gap-1 text-muted-foreground hover:text-foreground"
+              onClick={() => onOpenSettings('behavior', 'sessions.compaction-auto')}
+            >
+              <Icon name="settings-3" className="size-3" />
+              <span>{t('contextInspector.window.autoCompactSettings')}</span>
+            </Button>
+          ) : null}
         </div>
       ) : null}
     </OverviewCard>
@@ -573,6 +626,7 @@ export const ContextOverviewTab: React.FC<Props> = (props) => (
       records={props.records}
       view={props.view}
       serverBreakdown={props.serverBreakdown}
+      modelName={props.modelName}
       autoCompactEnabled={props.autoCompactEnabled}
       reserveTokens={props.reserveTokens}
       contextWindow={props.contextWindow}
@@ -596,6 +650,7 @@ export const ContextOverviewTab: React.FC<Props> = (props) => (
       serverBreakdown={props.serverBreakdown}
       partialTailCount={props.partialTailCount}
       familySlot={props.familySlot}
+      familyCount={props.familyCount}
       onInspectTarget={props.onInspectTarget}
       onOpenFile={props.onOpenFile}
     />

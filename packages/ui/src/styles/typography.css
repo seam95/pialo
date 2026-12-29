@@ -33,6 +33,20 @@
     line-height: round(1.45em, 1px);
   }
 
+  .typography-metric-hero {
+    font-size: var(--text-metric-hero);
+    font-weight: 500;
+    line-height: round(1.25em, 1px);
+    letter-spacing: -0.02em;
+  }
+
+  .typography-metric-value {
+    font-size: var(--text-metric-value);
+    font-weight: 500;
+    line-height: round(1.3em, 1px);
+    letter-spacing: -0.015em;
+  }
+
   .typography-greeting {
     font-family: var(--font-serif);
     font-weight: 400;
@@ -677,4 +691,105 @@
 [data-message-selecting] [data-user-message-actions],
 [data-message-selecting] [data-message-footer] button {
   visibility: hidden;
+}
+
+.tr-sliding-indicator {
+  pointer-events: none;
+  will-change: transform;
+}
+
+.tr-sliding-indicator--animated {
+  transition-property: transform, width, height, opacity;
+  transition-duration: 240ms;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tr-sliding-indicator--underline {
+  transform-origin: left center;
+}
+
+.tr-sliding-indicator--underline.tr-sliding-indicator--animated {
+  transition-property: transform, opacity;
+  transition-duration: 240ms;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tr-segmented-btn {
+  transition-property: color, transform;
+  transition-duration: 150ms;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tr-segmented-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+[data-sliding-indicator="ready"] [data-sliding-chip-active="true"] {
+  background-color: transparent;
+  background-image: none;
+  box-shadow: none;
+}
+
+[data-sliding-indicator="ready"] [data-sliding-chip-active="true"]:hover {
+  background-color: transparent;
+}
+
+.tr-number-ticker {
+  display: inline-flex;
+  align-items: baseline;
+  font-variant-numeric: tabular-nums;
+}
+
+.tr-number-ticker__slot {
+  display: inline-block;
+  position: relative;
+  height: 1.2em;
+  line-height: 1.2em;
+  overflow: hidden;
+  vertical-align: -0.15em;
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    #000 14%,
+    #000 86%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    #000 14%,
+    #000 86%,
+    transparent 100%
+  );
+}
+
+.tr-number-ticker__reel {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2em;
+  will-change: transform;
+}
+
+.tr-number-ticker__reel--rolling {
+  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tr-number-ticker__digit {
+  display: block;
+  height: 1.2em;
+  line-height: 1.2em;
+  text-align: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tr-sliding-indicator--animated,
+  .tr-sliding-indicator--underline.tr-sliding-indicator--animated,
+  .tr-segmented-btn,
+  .tr-number-ticker__reel--rolling {
+    transition: none;
+  }
+
+  .tr-segmented-btn:active:not(:disabled) {
+    transform: none;
+  }
 }
