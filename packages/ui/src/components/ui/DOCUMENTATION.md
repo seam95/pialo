@@ -179,9 +179,9 @@ Authentication and connection loaders hand off without fading; the mobile shell 
 
 Both version rows occupy space from the first frame so asynchronous lookups leave the dialog height unchanged. An undefined version means loading and null means a completed lookup without a version; server failure can fall back to the desktop shell version.
 
-### Why the logo is the app icon picture
+### Why the in-app logo is a borderless dual-tone vector mark
 
-`PialoLogo.tsx` renders `/logo-light-512x512.png`, the same tile the packaged app and Dock show, at the requested size. One picture keeps the sidebar, splash, About dialog and app icon identical, and it cannot drift from the artwork the icons are built from. The trade-off is theme colour: the tile carries its own light background, so the logo no longer follows `currentColor`. A waiting app pulses the picture instead of lighting the old tiers; the `LevitatingLogo` easter egg still animates the retired cube and is a separate drawing.
+`PialoLogo.tsx` renders the vector geometry generated into `pialoMark.ts` from `scripts/brand/mark.mjs`: the D-shaped arc inherits `currentColor` (`text-foreground`) and the forward chevron uses `--primary-base` (verdigris `#1b6669` in light mode, `#5db6b8` in dark mode, or the active custom theme's primary). Rendering an open vector instead of the raster app tile keeps empty states, splash screens, sign-in and About free of a bright light square on dark surfaces while sharing identical geometry with the Dock, PWA and favicon tiles. A waiting app pulses opacity on the vector; the `LevitatingLogo` easter egg still animates the retired cube and is a separate drawing.
 
 ### Why celebrations keep their own colours and deterministic spread
 

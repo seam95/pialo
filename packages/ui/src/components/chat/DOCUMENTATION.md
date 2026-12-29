@@ -291,17 +291,9 @@ Default takes the first step. It has no level name and is not "weaker than
 off", which is how the order can read; a separate Default control next to the
 slider would say it better, at the cost of a thumb with no step to stand on.
 
-### Why the effort ramp gets a colour of its own
+### Why the effort ramp uses verdigris without an outer glow
 
-Violet is the one hue in the interface that means more effort instead of a
-state. The neutral ramp it replaced carried the order and nothing else; at
-four or five steps the neighbouring levels looked the same at a glance, and
-the top level had nothing to glow with. `--effort-energy` holds a fixed hue
-and changes only its lightness between the light and dark theme, so a user's
-imported theme cannot turn the ramp into a status colour. The stars are
-fill, not a count of levels, and they stay still: a starfield that drifts
-while the menu is open is an infinite animation, and the menu can stay open
-for minutes.
+The effort slider previously used a saturated violet glow (`box-shadow: 0 0 16px`) that clashed with the restrained neutral chrome and stood out as a neon accent. `--effort-energy` now tracks the high-step verdigris brand palette (`#145255` light, `#7dcacc` dark) and uses a crisp 1px inset ring at the top level instead of an outer glow, keeping focus on state and content. The stars remain fill rather than a level count and stay still so an open menu never runs an infinite animation.
 
 ### Why the fill follows the pointer and submits on release
 

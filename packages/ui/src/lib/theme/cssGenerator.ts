@@ -245,9 +245,9 @@ const sidebarBaseRgb = hexToRgb(theme.colors.surface.muted);
     const isDark = theme.metadata.variant === 'dark';
     let palette: [string, string, string, string, string, string];
     if (id === 'pialo-light') {
-      palette = ['#2563eb', '#0d9488', '#64748b', '#0284c7', '#475569', '#bfcfe3'];
+      palette = ['#1b6669', '#49658a', '#8f7a5e', '#3e8583', '#756a85', '#cce0df'];
     } else if (id === 'pialo-dark') {
-      palette = ['#60a5fa', '#2dd4bf', '#cbd5e1', '#38bdf8', '#94a3b8', '#476282'];
+      palette = ['#5db6b8', '#7b9ec9', '#c4ab88', '#4a9496', '#a597ba', '#344d4e'];
     } else {
       palette = [
         theme.colors.primary.base,

@@ -41,20 +41,24 @@ test('the pixel cube is outlined: no cube pixel touches an empty one', () => {
   }
 });
 
-test('the app tile is solid up to its rounded edge', async () => {
-  const { data, info } = await sharp(await logoMaster()).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
-  const alphaAt = (x, y) => data[(y * info.width + x) * info.channels + 3];
-  expect([alphaAt(0, 0), alphaAt(info.width - 1, 0), alphaAt(0, info.height - 1), alphaAt(info.width - 1, info.height - 1)]).toEqual([0, 0, 0, 0]);
-  // Inside the corners' radius the tile is a solid picture; a hole there means
-  // the cut followed a shadow or a noise edge instead of the tile's outline.
-  const inset = Math.round(info.width * 0.08);
-  let holes = 0;
-  for (let y = inset; y < info.height - inset; y += 1) {
-    for (let x = inset; x < info.width - inset; x += 1) {
-      if (alphaAt(x, y) !== 255) holes += 1;
+test('the app tile is solid up to its rounded edge in both light and dark variants', async () => {
+  const light = await sharp(await logoMaster('light')).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const dark = await sharp(await logoMaster('dark')).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  for (const { data, info } of [light, dark]) {
+    const alphaAt = (x, y) => data[(y * info.width + x) * info.channels + 3];
+    expect([alphaAt(0, 0), alphaAt(info.width - 1, 0), alphaAt(0, info.height - 1), alphaAt(info.width - 1, info.height - 1)]).toEqual([0, 0, 0, 0]);
+    const inset = Math.round(info.width * 0.08);
+    let holes = 0;
+    for (let y = inset; y < info.height - inset; y += 1) {
+      for (let x = inset; x < info.width - inset; x += 1) {
+        if (alphaAt(x, y) !== 255) holes += 1;
+      }
     }
+    expect(holes).toBe(0);
   }
-  expect(holes).toBe(0);
+  const sampleAt = (buf, x, y) => buf.data[(y * buf.info.width + x) * buf.info.channels];
+  expect(sampleAt(light, 512, 60)).toBeGreaterThan(220);
+  expect(sampleAt(dark, 512, 60)).toBeLessThan(60);
 });
 
 test('the menu bar mark is one flat colour without the app tile', async () => {

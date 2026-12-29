@@ -85,9 +85,9 @@
     --card-foreground: #161616;
     --popover: #ffffff;
     --popover-foreground: #161616;
-    --primary: #2563eb;
+    --primary: #1b6669;
     --primary-foreground: #ffffff;
-    --effort-energy: oklch(0.62 0.2 290);
+    --effort-energy: #145255;
     --secondary: #f1f1ef;
     --secondary-foreground: #161616;
     --muted: #f5f5f4;
@@ -98,22 +98,22 @@
     --destructive-foreground: #ffffff;
     --border: rgb(22 22 22 / 0.09);
     --input: rgb(22 22 22 / 0.12);
-    --ring: rgb(37 99 235 / 0.35);
+    --ring: rgb(27 102 105 / 0.35);
     --radius: 0.5rem;
-    --chart-1: #2563eb;
-    --chart-2: #0d9488;
-    --chart-3: #64748b;
-    --chart-4: #0284c7;
-    --chart-5: #475569;
-    --chart-muted: #bfcfe3;
+    --chart-1: #1b6669;
+    --chart-2: #49658a;
+    --chart-3: #8f7a5e;
+    --chart-4: #3e8583;
+    --chart-5: #756a85;
+    --chart-muted: #cce0df;
     --sidebar: #f5f5f4;
     --sidebar-foreground: #161616;
-    --sidebar-primary: #2563eb;
+    --sidebar-primary: #1b6669;
     --sidebar-primary-foreground: #ffffff;
     --sidebar-accent: #ebebea;
     --sidebar-accent-foreground: #161616;
     --sidebar-border: rgb(22 22 22 / 0.09);
-    --sidebar-ring: rgb(37 99 235 / 0.35);
+    --sidebar-ring: rgb(27 102 105 / 0.35);
   }
 
   /* Shortcuts read in the interface font, the way tooltips show them. The
@@ -158,9 +158,9 @@
     --card-foreground: #f2f2f2;
     --popover: #202020;
     --popover-foreground: #f2f2f2;
-    --primary: #60a5fa;
+    --primary: #5db6b8;
     --primary-foreground: #151515;
-    --effort-energy: oklch(0.74 0.16 296);
+    --effort-energy: #7dcacc;
     --secondary: #242424;
     --secondary-foreground: #f2f2f2;
     --muted: #111111;
@@ -171,21 +171,21 @@
     --destructive-foreground: #ffffff;
     --border: rgb(255 255 255 / 0.09);
     --input: rgb(255 255 255 / 0.12);
-    --ring: rgb(96 165 250 / 0.4);
-    --chart-1: #60a5fa;
-    --chart-2: #2dd4bf;
-    --chart-3: #cbd5e1;
-    --chart-4: #38bdf8;
-    --chart-5: #94a3b8;
-    --chart-muted: #476282;
+    --ring: rgb(93 182 184 / 0.4);
+    --chart-1: #5db6b8;
+    --chart-2: #7b9ec9;
+    --chart-3: #c4ab88;
+    --chart-4: #4a9496;
+    --chart-5: #a597ba;
+    --chart-muted: #344d4e;
     --sidebar: #111111;
     --sidebar-foreground: #f2f2f2;
-    --sidebar-primary: #60a5fa;
+    --sidebar-primary: #5db6b8;
     --sidebar-primary-foreground: #151515;
     --sidebar-accent: #222222;
     --sidebar-accent-foreground: #f2f2f2;
     --sidebar-border: rgb(255 255 255 / 0.09);
-    --sidebar-ring: rgb(96 165 250 / 0.4);
+    --sidebar-ring: rgb(93 182 184 / 0.4);
   }
 
   * {
@@ -914,12 +914,15 @@ html[data-glass-redraw-guard] body::before {
 
   /* Text utilities follow the interface font size setting, like the semantic
      --text-* sizes. The paired line heights are unitless and keep their ratio. */
+  --text-2xs: calc(0.6875rem * var(--font-scale));
   --text-xs: calc(0.75rem * var(--font-scale));
   --text-sm: calc(0.875rem * var(--font-scale));
   --text-base: calc(1rem * var(--font-scale));
   --text-lg: calc(1.125rem * var(--font-scale));
   --text-xl: calc(1.25rem * var(--font-scale));
   --text-2xl: calc(1.5rem * var(--font-scale));
+  --text-3xl: calc(1.75rem * var(--font-scale));
+  --text-4xl: calc(2rem * var(--font-scale));
 
   --radius-none: 0;
   --radius-sm: 0.375rem; /* 6px: rows, menu items & tab pills */
@@ -1223,6 +1226,48 @@ html[data-glass-redraw-guard] body::before {
   .agent-list-item.active {
     background: rgb(from var(--agent-color-bg) r g b / 0.1);
     border-color: rgb(from var(--agent-color) r g b / 0.2);
+  }
+
+  [data-surface-accent="number"] {
+    --tr-surface-accent: var(--syntax-number);
+  }
+
+  [data-surface-accent="function"] {
+    --tr-surface-accent: var(--syntax-function);
+  }
+
+  [data-surface-accent="type"] {
+    --tr-surface-accent: var(--syntax-type);
+  }
+
+  [data-surface-accent="keyword"] {
+    --tr-surface-accent: var(--syntax-keyword);
+  }
+
+  [data-surface-accent="string"] {
+    --tr-surface-accent: var(--syntax-string);
+  }
+
+  [data-surface-accent="operator"] {
+    --tr-surface-accent: var(--syntax-operator);
+  }
+
+  [data-surface-accent] {
+    --tr-surface-accent-ink: color-mix(in srgb, var(--tr-surface-accent, var(--foreground)) 52%, var(--foreground));
+  }
+
+  .dark [data-surface-accent] {
+    --tr-surface-accent-ink: color-mix(in srgb, var(--tr-surface-accent, var(--foreground)) 68%, var(--foreground));
+  }
+
+  .tr-accent-icon {
+    color: var(--muted-foreground);
+    transition: color 120ms ease;
+  }
+
+  :is(.group:hover, .group:focus-visible, .group:has(:focus-visible), [data-accent-active="true"]) .tr-accent-icon,
+  .tr-accent-icon[data-accent-active="true"] {
+    color: var(--tr-surface-accent-ink, var(--foreground));
   }
 }
 
