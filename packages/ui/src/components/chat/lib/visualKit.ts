@@ -2,8 +2,8 @@ import type { Theme } from '@/types/theme'
 import { getReadableThemeColors } from '@/lib/theme/readableColors'
 
 const CHART_SERIES = {
-  dark: ['#7b9ec9', '#c4ab88', '#4a9496', '#a597ba', '#d18878', '#75a398'],
-  light: ['#49658a', '#8f7a5e', '#3e8583', '#756a85', '#a65d4f', '#52736b'],
+  dark: ['#6eb0be', '#c2ae8f', '#6b75cc', '#b889ab', '#d18878', '#75a398'],
+  light: ['#2f7a8a', '#8c7a62', '#6e76c9', '#8a5c7e', '#a65d4f', '#52736b'],
 } as const
 
 const SERIES_COUNT = 6

@@ -9,17 +9,17 @@ export const PIALO_CHEVRON_PATH =
 export const PIALO_BRAND_PALETTE = {
   light: {
     tileTop: '#ffffff',
-    tileBottom: '#f0f3f2',
+    tileBottom: '#f2f2f5',
     stroke: 'rgba(22,22,22,0.09)',
     mark: '#161616',
-    accent: '#1b6669',
+    accent: '#4650b5',
   },
   dark: {
-    tileTop: '#232627',
-    tileBottom: '#141617',
+    tileTop: '#242428',
+    tileBottom: '#141416',
     stroke: 'rgba(255,255,255,0.12)',
     mark: '#f2f2f2',
-    accent: '#5db6b8',
+    accent: '#8d97ec',
   },
 };
 
@@ -49,7 +49,7 @@ export const pialoInlineSplashMarkup = () => (
   '<g transform="translate(-50 -50) scale(4.166667)">'
   + pialoMarkInner({
     color: 'currentColor',
-    chevronColor: 'var(--splash-accent, #1b6669)',
+    chevronColor: 'var(--splash-accent, #4650b5)',
     chevronOpacity: 1,
   })
   + '</g>'
@@ -77,11 +77,11 @@ export const pialoTileSvg = ({ size = 1024, variant = 'light' } = {}) => {
 export const pialoFaviconSvg = () => (
   '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 24 24" fill="none">'
   + '<style>'
-  + `.tile{fill:#f6f8f7;stroke:${PIALO_BRAND_PALETTE.light.stroke}}`
+  + `.tile{fill:#f6f6f8;stroke:${PIALO_BRAND_PALETTE.light.stroke}}`
   + `.body{fill:${PIALO_BRAND_PALETTE.light.mark}}`
   + `.accent{fill:${PIALO_BRAND_PALETTE.light.accent}}`
   + '@media (prefers-color-scheme:dark){'
-  + `.tile{fill:#1b1e1f;stroke:${PIALO_BRAND_PALETTE.dark.stroke}}`
+  + `.tile{fill:#1b1b1f;stroke:${PIALO_BRAND_PALETTE.dark.stroke}}`
   + `.body{fill:${PIALO_BRAND_PALETTE.dark.mark}}`
   + `.accent{fill:${PIALO_BRAND_PALETTE.dark.accent}}`
   + '}'

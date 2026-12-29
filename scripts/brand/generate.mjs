@@ -71,7 +71,7 @@ const imageSvgFromPng = (png, size) => (
   + `<image width="${size}" height="${size}" href="${dataUri(png)}"/></svg>\n`
 );
 
-const logoOn = async (size, background = '#f5f7f6') => sharp(await logoPng(size, 'light'))
+const logoOn = async (size, background = '#f5f5f7') => sharp(await logoPng(size, 'light'))
   .flatten({ background })
   .png()
   .toBuffer();
@@ -114,7 +114,7 @@ const imageOutputs = async () => {
     put(join(WEB_PUBLIC, `pwa-maskable-${size}.png`), await composeOnSquare({
       png: await logoPng(Math.round(size * 0.8), 'light'),
       size,
-      background: { r: 245, g: 247, b: 246, alpha: 1 },
+      background: { r: 245, g: 245, b: 247, alpha: 1 },
     }));
   }
   put(join(WEB_PUBLIC, 'logo-dark-512x512.png'), await logoPng(512, 'dark'));

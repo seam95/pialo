@@ -85,9 +85,9 @@
     --card-foreground: #161616;
     --popover: #ffffff;
     --popover-foreground: #161616;
-    --primary: #1b6669;
+    --primary: #4650b5;
     --primary-foreground: #ffffff;
-    --effort-energy: #145255;
+    --effort-energy: #384199;
     --secondary: #f1f1ef;
     --secondary-foreground: #161616;
     --muted: #f5f5f4;
@@ -98,22 +98,22 @@
     --destructive-foreground: #ffffff;
     --border: rgb(22 22 22 / 0.09);
     --input: rgb(22 22 22 / 0.12);
-    --ring: rgb(27 102 105 / 0.35);
+    --ring: rgb(70 80 181 / 0.35);
     --radius: 0.5rem;
-    --chart-1: #1b6669;
-    --chart-2: #49658a;
-    --chart-3: #8f7a5e;
-    --chart-4: #3e8583;
-    --chart-5: #756a85;
-    --chart-muted: #cce0df;
+    --chart-1: #4650b5;
+    --chart-2: #2f7a8a;
+    --chart-3: #8c7a62;
+    --chart-4: #6e76c9;
+    --chart-5: #8a5c7e;
+    --chart-muted: #d8daf2;
     --sidebar: #f5f5f4;
     --sidebar-foreground: #161616;
-    --sidebar-primary: #1b6669;
+    --sidebar-primary: #4650b5;
     --sidebar-primary-foreground: #ffffff;
     --sidebar-accent: #ebebea;
     --sidebar-accent-foreground: #161616;
     --sidebar-border: rgb(22 22 22 / 0.09);
-    --sidebar-ring: rgb(27 102 105 / 0.35);
+    --sidebar-ring: rgb(70 80 181 / 0.35);
   }
 
   /* Shortcuts read in the interface font, the way tooltips show them. The
@@ -158,9 +158,9 @@
     --card-foreground: #f2f2f2;
     --popover: #202020;
     --popover-foreground: #f2f2f2;
-    --primary: #5db6b8;
+    --primary: #8d97ec;
     --primary-foreground: #151515;
-    --effort-energy: #7dcacc;
+    --effort-energy: #a9b0f2;
     --secondary: #242424;
     --secondary-foreground: #f2f2f2;
     --muted: #111111;
@@ -171,21 +171,21 @@
     --destructive-foreground: #ffffff;
     --border: rgb(255 255 255 / 0.09);
     --input: rgb(255 255 255 / 0.12);
-    --ring: rgb(93 182 184 / 0.4);
-    --chart-1: #5db6b8;
-    --chart-2: #7b9ec9;
-    --chart-3: #c4ab88;
-    --chart-4: #4a9496;
-    --chart-5: #a597ba;
-    --chart-muted: #344d4e;
+    --ring: rgb(141 151 236 / 0.4);
+    --chart-1: #8d97ec;
+    --chart-2: #6eb0be;
+    --chart-3: #c2ae8f;
+    --chart-4: #6b75cc;
+    --chart-5: #b889ab;
+    --chart-muted: #303457;
     --sidebar: #111111;
     --sidebar-foreground: #f2f2f2;
-    --sidebar-primary: #5db6b8;
+    --sidebar-primary: #8d97ec;
     --sidebar-primary-foreground: #151515;
     --sidebar-accent: #222222;
     --sidebar-accent-foreground: #f2f2f2;
     --sidebar-border: rgb(255 255 255 / 0.09);
-    --sidebar-ring: rgb(93 182 184 / 0.4);
+    --sidebar-ring: rgb(141 151 236 / 0.4);
   }
 
   * {

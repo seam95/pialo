@@ -2,13 +2,13 @@
 
 ## Ownership
 
-`scripts/brand` owns every drawing of the Pialo logo. `mark.mjs` is the single vector source for the D-and-chevron mark and brand accent palette (verdigris `#1b6669` light / `#5db6b8` dark): it builds the one-colour in-app `pialo` sprite glyph, the borderless dual-tone splash markup, the adaptive `prefers-color-scheme` `favicon.svg`, the light and dark rounded tiles, the monochrome menu-bar mark, and the generated `packages/ui/src/components/ui/pialoMark.ts` module. `logo-source.mjs` rasterises the vector tiles, menu-bar templates, and macOS Icon Composer appearance layers with `sharp`. `raster.mjs` builds the `.ico` container and the pixel cube Canary still uses; `generate.mjs` writes each file where its runtime reads it. `bun run brand:generate` rewrites all of them; `bun run brand:generate --check` fails when any generated text output (including `pialoMark.ts`, `favicon.svg`, app SVGs, `AppIcon.icon/icon.json`, and the three inline splash blocks) drifts from `mark.mjs`. `geometry.mjs` keeps the Canary drawings and the small file-type glyph.
+`scripts/brand` owns every drawing of the Pialo logo. `mark.mjs` is the single vector source for the D-and-chevron mark and brand accent palette (indigo `#4650b5` light / `#8d97ec` dark): it builds the one-colour in-app `pialo` sprite glyph, the borderless dual-tone splash markup, the adaptive `prefers-color-scheme` `favicon.svg`, the light and dark rounded tiles, the monochrome menu-bar mark, and the generated `packages/ui/src/components/ui/pialoMark.ts` module. `logo-source.mjs` rasterises the vector tiles, menu-bar templates, and macOS Icon Composer appearance layers with `sharp`. `raster.mjs` builds the `.ico` container and the pixel cube Canary still uses; `generate.mjs` writes each file where its runtime reads it. `bun run brand:generate` rewrites all of them; `bun run brand:generate --check` fails when any generated text output (including `pialoMark.ts`, `favicon.svg`, app SVGs, `AppIcon.icon/icon.json`, and the three inline splash blocks) drifts from `mark.mjs`. `geometry.mjs` keeps the Canary drawings and the small file-type glyph.
 
 One vector mark covers every release surface:
 
 | Placement | Where it shows |
 |---|---|
-| Dual-appearance layered Icon Composer document (`packages/electron/resources/icons/AppIcon.icon`) | macOS Dock and Finder (light stone tile / dark charcoal tile with verdigris chevron) |
+| Dual-appearance layered Icon Composer document (`packages/electron/resources/icons/AppIcon.icon`) | macOS Dock and Finder (light stone tile / dark charcoal tile with indigo chevron) |
 | Vector-rasterised rounded tiles (`logo-light-*` / `logo-dark-*`, `icon.ico`, PWA icons) | Windows and Linux, phone home screens, PWA, and README light/dark badges |
 | Borderless dual-tone vector (`PialoLogo.tsx` and inline splash SVGs) | Every splash, About, sign-in, headless landing page, and empty state (`currentColor` arc + `--primary-base` / `--splash-accent` chevron) |
 | Adaptive vector `favicon.svg` | Browser tabs, switching between light and dark tiles via `prefers-color-scheme` |
@@ -37,7 +37,7 @@ The menu bar shows a template image, so macOS keeps only its alpha and applies i
 
 ### Why AppIcon.icon uses two appearance-tinted layers instead of one flat tile
 
-Splitting the D-shaped arc (`mark-d.png`) and chevron (`mark-chevron.png`) into white masks with `fill-specializations` lets Icon Composer and `actool` render native macOS light, dark, clear and tinted appearances from the same verdigris palette instead of freezing one light tile across every appearance.
+Splitting the D-shaped arc (`mark-d.png`) and chevron (`mark-chevron.png`) into white masks with `fill-specializations` lets Icon Composer and `actool` render native macOS light, dark, clear and tinted appearances from the same indigo palette instead of freezing one light tile across every appearance.
 
 ### Why the small Windows sizes are downscaled from the vector master
 

@@ -24,7 +24,7 @@ retain their exact authored background. Bodies and gutters use the same fill.
 
 `color.ts` owns alpha composition and readable text selection. A solid status foreground is not the text for a tinted alert. `readableColors.ts` computes the palette used by `cssGenerator.ts` and the theme schematic, including the corrected selection foreground. Color calculations run when the theme changes, not on each button render or session update.
 
-`cssGenerator.ts` emits `--chart-1..5` and `--chart-muted` per active theme instead of relying on static fallbacks in `design-system.css`. Pialo defaults stay in a restrained verdigris, slate-blue, and warm-taupe mineral ramp (`--chart-muted` is a soft pale-verdigris base in light mode and deep pine-slate in dark mode for large-area fills like cache reads so the chart does not shout); other built-in and custom themes derive the same slots from their primary, syntax type, muted foreground, info, and keyword roles.
+`cssGenerator.ts` emits `--chart-1..5` and `--chart-muted` per active theme instead of relying on static fallbacks in `design-system.css`. Pialo defaults stay in a restrained indigo, slate-teal, and warm-taupe ramp (`--chart-muted` is a soft pale-indigo base in light mode and deep indigo-slate in dark mode for large-area fills like cache reads so the chart does not shout); other built-in and custom themes derive the same slots from their primary, syntax type, muted foreground, info, and keyword roles.
 
 For authoring and supported fields, see `docs/CUSTOM_THEMES.md`. Surface semantics belong to `.agents/skills/theme-system/references/tokens-and-examples.md`.
 
@@ -35,7 +35,7 @@ Palette files are not retuned to conceal incorrect role usage.
 
 Default Pialo palettes (`pialo-light` and `pialo-dark`) follow a four-step
 neutral warm-stone and charcoal ladder with crisp 1px hairlines and restrained
-verdigris accents (`#1b6669` light, `#5db6b8` dark; `pr.blocked` uses amber
+indigo accents (`#4650b5` light, `#8d97ec` dark; `pr.blocked` uses amber
 `#d97706` / `#f59e0b`):
 sidebar sits darkest (`#f5f5f4` light, `#111111` dark), canvas sits in the
 middle (`#fcfcfb` light, `#151515` dark), docked panels take the intermediate

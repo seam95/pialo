@@ -291,9 +291,9 @@ Default takes the first step. It has no level name and is not "weaker than
 off", which is how the order can read; a separate Default control next to the
 slider would say it better, at the cost of a thumb with no step to stand on.
 
-### Why the effort ramp uses verdigris without an outer glow
+### Why the effort ramp uses indigo without an outer glow
 
-The effort slider previously used a saturated violet glow (`box-shadow: 0 0 16px`) that clashed with the restrained neutral chrome and stood out as a neon accent. `--effort-energy` now tracks the high-step verdigris brand palette (`#145255` light, `#7dcacc` dark) and uses a crisp 1px inset ring at the top level instead of an outer glow, keeping focus on state and content. The stars remain fill rather than a level count and stay still so an open menu never runs an infinite animation.
+The effort slider previously used a saturated violet glow (`box-shadow: 0 0 16px`) that clashed with the restrained neutral chrome and stood out as a neon accent. `--effort-energy` now tracks the high-step indigo brand palette (`#384199` light, `#a9b0f2` dark) and uses a crisp 1px inset ring at the top level instead of an outer glow, keeping focus on state and content. The stars remain fill rather than a level count and stay still so an open menu never runs an infinite animation.
 
 ### Why the fill follows the pointer and submits on release
 

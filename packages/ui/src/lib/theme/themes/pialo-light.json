@@ -3,7 +3,7 @@
     "id": "pialo-light",
     "name": "Pialo",
     "variant": "light",
-    "description": "Neutral warm-stone surfaces with crisp hairline borders, high-contrast ink controls, and restrained verdigris accents (light variant)",
+    "description": "Neutral warm-stone surfaces with crisp hairline borders, high-contrast ink controls, and restrained indigo accents (light variant)",
     "version": "2.0.0",
     "author": "Pialo",
     "tags": [
@@ -16,10 +16,10 @@
   },
   "colors": {
     "primary": {
-      "base": "#1b6669",
-      "hover": "#145255",
-      "active": "#0e3f42",
-      "muted": "#1b666980"
+      "base": "#4650b5",
+      "hover": "#384199",
+      "active": "#2c337d",
+      "muted": "#4650b580"
     },
     "surface": {
       "background": "#fcfcfb",
@@ -34,7 +34,7 @@
       "border": "#16161617",
       "selection": "#16161612",
       "borderHover": "#1616162e",
-      "focusRing": "#1b666959",
+      "focusRing": "#4650b559",
       "cursor": "#161616",
       "hover": "#1616160a",
       "active": "#16161614"

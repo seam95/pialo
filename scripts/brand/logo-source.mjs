@@ -1,8 +1,16 @@
 import sharp from 'sharp';
 
-import { pialoLayerSvg, pialoTileSvg, pialoTrayMarkSvg } from './mark.mjs';
+import { PIALO_BRAND_PALETTE, pialoLayerSvg, pialoTileSvg, pialoTrayMarkSvg } from './mark.mjs';
 
 export const MASTER_SIZE = 1024;
+
+const hexToSrgb = (hex) => {
+  const clean = hex.replace('#', '');
+  const r = (parseInt(clean.slice(0, 2), 16) / 255).toFixed(5);
+  const g = (parseInt(clean.slice(2, 4), 16) / 255).toFixed(5);
+  const b = (parseInt(clean.slice(4, 6), 16) / 255).toFixed(5);
+  return `srgb:${r},${g},${b},1.00000`;
+};
 
 const masterPromises = new Map();
 
@@ -33,8 +41,8 @@ export const appIconDocument = () => ({
     {
       value: {
         'linear-gradient': [
-          'srgb:1.00000,1.00000,1.00000,1.00000',
-          'srgb:0.94118,0.95294,0.94902,1.00000',
+          hexToSrgb(PIALO_BRAND_PALETTE.light.tileTop),
+          hexToSrgb(PIALO_BRAND_PALETTE.light.tileBottom),
         ],
         orientation: {
           start: { x: 0.5, y: 0 },
@@ -46,8 +54,8 @@ export const appIconDocument = () => ({
       appearance: 'dark',
       value: {
         'linear-gradient': [
-          'srgb:0.13725,0.14902,0.15294,1.00000',
-          'srgb:0.07843,0.08627,0.09020,1.00000',
+          hexToSrgb(PIALO_BRAND_PALETTE.dark.tileTop),
+          hexToSrgb(PIALO_BRAND_PALETTE.dark.tileBottom),
         ],
         orientation: {
           start: { x: 0.5, y: 0 },
@@ -63,16 +71,16 @@ export const appIconDocument = () => ({
           'image-name': 'mark-d.png',
           name: 'mark-d',
           'fill-specializations': [
-            { value: { solid: 'srgb:0.08627,0.08627,0.08627,1.00000' } },
-            { appearance: 'dark', value: { solid: 'srgb:0.94902,0.94902,0.94902,1.00000' } },
+            { value: { solid: hexToSrgb(PIALO_BRAND_PALETTE.light.mark) } },
+            { appearance: 'dark', value: { solid: hexToSrgb(PIALO_BRAND_PALETTE.dark.mark) } },
           ],
         },
         {
           'image-name': 'mark-chevron.png',
           name: 'mark-chevron',
           'fill-specializations': [
-            { value: { solid: 'srgb:0.10588,0.40000,0.41176,1.00000' } },
-            { appearance: 'dark', value: { solid: 'srgb:0.36471,0.71373,0.72157,1.00000' } },
+            { value: { solid: hexToSrgb(PIALO_BRAND_PALETTE.light.accent) } },
+            { appearance: 'dark', value: { solid: hexToSrgb(PIALO_BRAND_PALETTE.dark.accent) } },
           ],
         },
       ],

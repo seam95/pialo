@@ -214,7 +214,7 @@ const buildStartupSplashHtml = () => {
       :root {
         --splash-background: ${splashBgLight};
         --splash-stroke: ${splashFgLight};
-        --splash-accent: #1b6669;
+        --splash-accent: #4650b5;
       }
       body {
         margin: 0;
@@ -229,7 +229,7 @@ const buildStartupSplashHtml = () => {
         :root {
           --splash-background: ${splashBgDark};
           --splash-stroke: ${splashFgDark};
-          --splash-accent: #5db6b8;
+          --splash-accent: #8d97ec;
         }
       }
       .stack {
@@ -249,7 +249,7 @@ const buildStartupSplashHtml = () => {
   <body>
     <div class="stack">
       <svg width="120" height="120" viewBox="-50 -50 100 100" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Pialo loading icon">
-        <!-- brand:flat-logo:start --><g transform="translate(-50 -50) scale(4.166667)"><g transform="translate(-3.017 -3.01) scale(0.014665)"><path d="M309 358 L1202.5 358 A537.5 537.5 0 0 1 1202.5 1433 L1076 1433 L1253 1228 L1166 1126 A231 231 0 1 0 1191 665 L575 665 Z" fill="currentColor"/><path d="M308 767 L710 767 L1113 1230 L710 1689 L308 1689 L709 1226 Z" fill="var(--splash-accent, #1b6669)"/></g></g><!-- brand:flat-logo:end -->
+        <!-- brand:flat-logo:start --><g transform="translate(-50 -50) scale(4.166667)"><g transform="translate(-3.017 -3.01) scale(0.014665)"><path d="M309 358 L1202.5 358 A537.5 537.5 0 0 1 1202.5 1433 L1076 1433 L1253 1228 L1166 1126 A231 231 0 1 0 1191 665 L575 665 Z" fill="currentColor"/><path d="M308 767 L710 767 L1113 1230 L710 1689 L308 1689 L709 1226 Z" fill="var(--splash-accent, #4650b5)"/></g></g><!-- brand:flat-logo:end -->
       </svg>
     </div>
   </body>

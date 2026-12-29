@@ -3,7 +3,7 @@
     "id": "pialo-dark",
     "name": "Pialo",
     "variant": "dark",
-    "description": "Layered neutral charcoal surfaces with crisp hairline borders, high-contrast ink controls, and restrained verdigris accents (dark variant)",
+    "description": "Layered neutral charcoal surfaces with crisp hairline borders, high-contrast ink controls, and restrained indigo accents (dark variant)",
     "version": "2.0.0",
     "author": "Pialo",
     "tags": [
@@ -16,10 +16,10 @@
   },
   "colors": {
     "primary": {
-      "base": "#5db6b8",
-      "hover": "#7dcacc",
-      "active": "#459ea0",
-      "muted": "#5db6b880"
+      "base": "#8d97ec",
+      "hover": "#a9b0f2",
+      "active": "#7580e0",
+      "muted": "#8d97ec80"
     },
     "surface": {
       "background": "#151515",
@@ -33,7 +33,7 @@
       "border": "#ffffff12",
       "selection": "#ffffff14",
       "borderHover": "#ffffff2e",
-      "focusRing": "#5db6b859",
+      "focusRing": "#8d97ec59",
       "hover": "#ffffff0f",
       "active": "#ffffff1a"
     },
