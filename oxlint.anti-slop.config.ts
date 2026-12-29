@@ -65,6 +65,8 @@ export default defineConfig({
         "pialo/no-arbitrary-font-size": "error",
         "pialo/no-off-ladder-radius": "error",
         "pialo/no-direct-base-ui-popups": "error",
+        "pialo/no-hardcoded-ui-color": "error",
+        "pialo/no-control-size-override": "error",
         "jsx-a11y/alt-text": "error",
         "jsx-a11y/anchor-is-valid": "error",
         "jsx-a11y/click-events-have-key-events": "error",

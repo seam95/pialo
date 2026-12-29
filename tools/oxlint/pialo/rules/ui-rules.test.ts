@@ -72,4 +72,28 @@ describe("pialo UI lint rules", () => {
     expect(lintFixture(featureFile, `import { Popover } from "@base-ui/react/popover";\nexport const A = Popover;`)).toContain("pialo(no-direct-base-ui-popups)");
     expect(lintFixture(primitiveFile, `import { Popover } from "@base-ui/react/popover";\nexport const A = Popover;`)).not.toContain("pialo(no-direct-base-ui-popups)");
   });
+
+  test("no-hardcoded-ui-color flags palette classes and literal inline colors, allows semantic tokens", () => {
+    expect(lintFixture(featureFile, `export const A = () => <div className="bg-blue-500" />;`)).toContain("pialo(no-hardcoded-ui-color)");
+    expect(lintFixture(featureFile, `export const A = () => <div className={cn("p-2", "hover:text-red-600")} />;`)).toContain("pialo(no-hardcoded-ui-color)");
+    expect(lintFixture(featureFile, `export const A = () => <div className="border-[#abc]" />;`)).toContain("pialo(no-hardcoded-ui-color)");
+    expect(lintFixture(featureFile, `export const A = () => <div style={{ color: "#fff", backgroundColor: "rgb(1, 2, 3)" }} />;`)).toContain("pialo(no-hardcoded-ui-color)");
+    expect(lintFixture(featureFile, `export const A = () => <div className="bg-surface-elevated text-foreground hover:bg-interactive-hover" style={{ color: "var(--primary-text)", backgroundColor: "color-mix(in srgb, var(--status-info) 8%, var(--surface-elevated))" }} />;`)).not.toContain("pialo(no-hardcoded-ui-color)");
+    expect(lintFixture(featureFile, `export const A = () => <div style={{ color: themeColor }}>use bg-blue-500 in prose</div>;`)).not.toContain("pialo(no-hardcoded-ui-color)");
+    expect(lintFixture("packages/ui/src/components/sample/Demo.test.tsx", `export const A = () => <div className="bg-blue-500" style={{ color: "#fff" }} />;`)).not.toContain("pialo(no-hardcoded-ui-color)");
+    expect(lintFixture(primitiveFile, `export const A = () => <div className="bg-blue-500" />;`)).not.toContain("pialo(no-hardcoded-ui-color)");
+  });
+
+  test("no-control-size-override flags redundant shared-control overrides and allows variants and exceptions", () => {
+    expect(lintFixture(featureFile, `import { Button } from "@/components/ui/button";\nexport const A = () => <Button size="icon" className="h-7 w-7 shrink-0">x</Button>;`)).toContain("pialo(no-control-size-override)");
+    expect(lintFixture(featureFile, `import { Button as B } from "@/components/ui/button";\nexport const A = () => <B size="icon" className="size-7">x</B>;`)).toContain("pialo(no-control-size-override)");
+    expect(lintFixture(featureFile, `import { Input } from "@/components/ui/input";\nexport const A = () => <Input className="w-full h-7" />;`)).toContain("pialo(no-control-size-override)");
+    expect(lintFixture(featureFile, `import { SelectTrigger } from "@/components/ui/select";\nexport const A = () => <SelectTrigger className="h-7 w-40" />;`)).toContain("pialo(no-control-size-override)");
+    expect(lintFixture(featureFile, `import { Button } from "@/components/ui/button";\nexport const A = () => <Button size="sm" className="h-8">x</Button>;`)).not.toContain("pialo(no-control-size-override)");
+    expect(lintFixture(featureFile, `import { Button } from "@/components/ui/button";\nexport const A = () => <Button size="icon" className="max-md:h-7 max-md:w-7">x</Button>;`)).not.toContain("pialo(no-control-size-override)");
+    expect(lintFixture(featureFile, `import { Input } from "@/components/ui/input";\nexport const A = () => <Input inputSize="compact" className="h-7" />;`)).not.toContain("pialo(no-control-size-override)");
+    expect(lintFixture(featureFile, `import { Button } from "./other";\nexport const A = () => <Button size="icon" className="h-7 w-7">x</Button>;`)).not.toContain("pialo(no-control-size-override)");
+    expect(lintFixture(featureFile, `export const A = () => <button className="h-7 w-7">x</button>;`)).not.toContain("pialo(no-control-size-override)");
+    expect(lintFixture(primitiveFile, `import { Button } from "./button";\nexport const A = () => <Button size="icon" className="h-7 w-7">x</Button>;`)).not.toContain("pialo(no-control-size-override)");
+  });
 });

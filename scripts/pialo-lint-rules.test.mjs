@@ -116,6 +116,16 @@ const CASES = [
       ');',
     ].join('\n'),
   },
+  {
+    rule: 'no-hardcoded-ui-color',
+    file: 'packages/ui/src/components/session/Panel.tsx',
+    source: "export const Panel = () => <div className=\"bg-blue-500\" style={{ color: '#fff' }} />;\n",
+  },
+  {
+    rule: 'no-control-size-override',
+    file: 'packages/ui/src/components/session/Panel.tsx',
+    source: "import { Button } from '@/components/ui/button';\nexport const Panel = () => <Button size=\"icon\" className=\"h-7 w-7\">x</Button>;\n",
+  },
 ];
 
 const directory = mkdtempSync(path.join(tmpdir(), 'pialo-lint-rules-'));
@@ -153,7 +163,7 @@ test('every Pialo rule rejects the code it owns', () => {
 });
 
 test('a clean file passes the rules that would flag ordinary code', () => {
-  for (const rule of ['no-comments', 'no-timers', 'no-raw-fetch', 'no-valueof-type-escape', 'no-short-enum-select']) {
+  for (const rule of ['no-comments', 'no-timers', 'no-raw-fetch', 'no-valueof-type-escape', 'no-short-enum-select', 'no-hardcoded-ui-color', 'no-control-size-override']) {
     const output = lint(rule, 'packages/ui/src/lib/clean.ts', 'export const value = 1;\n');
     assert.doesNotMatch(output, new RegExp(rule), `${rule} reported a clean file:\n${output}`);
   }

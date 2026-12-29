@@ -26,6 +26,8 @@ import { noArbitraryZIndexRule } from "./rules/no-arbitrary-z-index.ts";
 import { noArbitraryFontSizeRule } from "./rules/no-arbitrary-font-size.ts";
 import { noOffLadderRadiusRule } from "./rules/no-off-ladder-radius.ts";
 import { noDirectBaseUiPopupsRule } from "./rules/no-direct-base-ui-popups.ts";
+import { noHardcodedUiColorRule } from "./rules/no-hardcoded-ui-color.ts";
+import { noControlSizeOverrideRule } from "./rules/no-control-size-override.ts";
 
 /**
  * Pialo's own lint rules. `oxlint.config.ts` runs the ones the code
@@ -61,6 +63,8 @@ const pialoPlugin = eslintCompatPlugin({
     "no-arbitrary-font-size": noArbitraryFontSizeRule,
     "no-off-ladder-radius": noOffLadderRadiusRule,
     "no-direct-base-ui-popups": noDirectBaseUiPopupsRule,
+    "no-hardcoded-ui-color": noHardcodedUiColorRule,
+    "no-control-size-override": noControlSizeOverrideRule,
   },
 });
 

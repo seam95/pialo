@@ -20,3 +20,13 @@ export function isUnder(filename: string, folders: readonly string[]): boolean {
   const posix = toPosix(filename);
   return folders.some((folder) => posix.includes(folder));
 }
+
+export function isBusinessUiFile(filename: string): boolean {
+  const posix = toPosix(filename);
+  return posix.includes("/packages/ui/src/components/")
+    && !isTestFile(filename)
+    && !posix.includes("/packages/ui/src/components/ui/")
+    && !posix.includes("/packages/ui/src/components/icon/")
+    && !posix.includes(".generated.")
+    && !posix.endsWith(".d.ts");
+}
