@@ -31,18 +31,21 @@ import type { ProjectSetupState } from './useProjectSetup';
 const CommandInput: React.FC<{
   value: string;
   disabled?: boolean;
-  autoFocus?: boolean;
+  focusOnMount?: boolean;
   placeholder?: string;
   ariaLabel: string;
   onCommit: (text: string) => void;
-}> = ({ value, disabled, autoFocus, placeholder, ariaLabel, onCommit }) => {
+}> = ({ value, disabled, focusOnMount, placeholder, ariaLabel, onCommit }) => {
   const [draft, setDraft] = React.useState(value);
   React.useEffect(() => setDraft(value), [value]);
+  const focusRef = React.useCallback((element: HTMLInputElement | null) => {
+    if (element && focusOnMount) element.focus();
+  }, [focusOnMount]);
   return (
     <Input
       value={draft}
       disabled={disabled}
-      autoFocus={autoFocus}
+      ref={focusRef}
       placeholder={placeholder}
       aria-label={ariaLabel}
       onChange={(event) => setDraft(event.target.value)}
@@ -98,7 +101,7 @@ const SetupCommands: React.FC<{ projectRef: ProjectRef; setup: ProjectSetup; set
                 ) : null}
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
-                    <Button type="button" variant="ghost" size="icon" className="h-7 w-7 shrink-0 text-muted-foreground" aria-label={t('settings.projects.worktrees.commandMenuAria')} disabled={!editable}>
+                    <Button type="button" variant="ghost" size="icon-sm" className="shrink-0 text-muted-foreground" aria-label={t('settings.projects.worktrees.commandMenuAria')} disabled={!editable}>
                       <Icon name="more" className="size-4" />
                     </Button>
                   </DropdownMenuTrigger>
@@ -123,7 +126,7 @@ const SetupCommands: React.FC<{ projectRef: ProjectRef; setup: ProjectSetup; set
         <div className="flex max-w-[40rem] items-center gap-2 ps-6">
           <CommandInput
             value=""
-            autoFocus
+            focusOnMount
             placeholder={t('settings.pialo.worktrees.setup.commandPlaceholder')}
             ariaLabel={t('settings.pialo.worktrees.setup.addCommand')}
             onCommit={(command) => {

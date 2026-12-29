@@ -63,6 +63,7 @@ This folder owns runtime-independent controls and their Base UI integration, inc
 - `ActionToolbar` callers keep the status slot's width stable and report menu openings to focus owners. Button recognition attributes also reach folded menu items; `onMenuSelect` handles actions whose transient completion check would disappear with the menu.
 - Checkbox and radio fill follows React props from the first paint. Their selected marks stay neutral, primary colour stays reserved for primary actions, and a real outline remains visible during hover and press.
 - Dropdown trigger callers add layout classes only. Shared trigger geometry and interaction colours come from `dropdownTriggerVariants`; raised controls use the canvas tone in light themes because the elevated tone is darker than the page.
+- Shared control heights and square icon sizes live in `control-sizes.ts`: compact buttons `sm`, compact inputs, and desktop dropdown triggers are 28px, and compact icon-only actions use `icon-sm` (28×28); standard buttons, default inputs and `icon` sizes are 32px; touch triggers keep a 44px minimum. Each component variant owns its padding, typography, radius and icon rules; callers choose a variant instead of overriding height or square size. `xs` (24px), `lg` (36px), `ToolbarButton` (24px with a 14px icon), `SettingsChipGroup` (32px track), and mobile form-control floors remain their own exceptions.
 - Exact Ctrl+N/P remain dropdown navigation commands during composition; other composing keys pass through. Physical key codes preserve those commands on non-Latin layouts.
 - Dates use local ISO dates, and a date picker that becomes disabled closes its calendar so an answer from another device cannot change a frozen field. Mobile sheet search stays above the list and avoids autofocus so the keyboard does not cover the choices.
 - CodeMirror read-only mode disables both direct editing and state-changing commands. Widget containers belong to the editor instance and survive viewport disposal; detached edits map the remembered scroll snapshot through document changes.
@@ -286,6 +287,10 @@ Observing the whole document would query on every streamed token, so only the to
 ### Why a centered toast measures the chat column
 
 Sonner centers a toast on the viewport, so an open sidebar or side panel leaves it off-center over the chat. `centerOn` names the column a centered toast belongs to, and the toaster writes that column's center as the list's inline left. A ResizeObserver on the anchor keeps the toast centered while the sidebar width is dragged or a side panel opens. Below Sonner's 600px breakpoint its own full-width banner layout wins, so the inline left is removed there.
+
+### Why compact icon actions have their own size
+
+Project action and worktree command menus repeated `h-7 w-7` on top of `size="icon"`. The shared height table now owns `icon-sm` (28×28) next to the standard `icon` (32×32), while document toolbar actions keep their denser 24px control.
 
 ### Why animated text uses one CSS sweep
 

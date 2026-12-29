@@ -1,15 +1,28 @@
 import { realpathSync } from 'node:fs';
+import { createServer as createNetServer } from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { createServer } from 'vite';
+import { createServer as createViteServer } from 'vite';
 
 const previewDirectory = path.dirname(fileURLToPath(import.meta.url));
 const uiDirectory = path.resolve(previewDirectory, '../..');
 const repoRoot = path.resolve(uiDirectory, '../..');
 
-export async function startDesignSystemServer({ logLevel = 'error' } = {}) {
-  const server = await createServer({
+const findFreePort = () => new Promise((resolvePort, reject) => {
+  const probe = createNetServer();
+  probe.once('error', reject);
+  probe.listen(0, 'localhost', () => {
+    const port = probe.address()?.port ?? 0;
+    probe.close((error) => {
+      if (error) reject(error);
+      else resolvePort(port);
+    });
+  });
+});
+
+export async function startDesignSystemServer({ logLevel = 'error', port } = {}) {
+  const server = await createViteServer({
     configFile: false,
     root: previewDirectory,
     cacheDir: path.join(previewDirectory, 'node_modules/.vite'),
@@ -25,7 +38,7 @@ export async function startDesignSystemServer({ logLevel = 'error' } = {}) {
     },
     server: {
       host: 'localhost',
-      port: 0,
+      port: port ?? await findFreePort(),
       strictPort: true,
       fs: {
         allow: [

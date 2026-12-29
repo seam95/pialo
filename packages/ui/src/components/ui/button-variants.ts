@@ -1,6 +1,7 @@
 import { cva } from "class-variance-authority"
 
 import { cn } from "@/lib/utils"
+import { CONTROL_SIZE_CLASSES } from "./control-sizes"
 
 const SOLID_PRIMARY = [
   "tr-raised-button",
@@ -57,11 +58,12 @@ export const buttonVariants = cva(
         link: "text-[var(--primary-text)] underline-offset-4 hover:underline",
       },
       size: {
-        default: "h-8 px-3 has-[>svg]:px-2.5",
-        sm: "h-7 gap-1.5 px-2.5 has-[>svg]:px-2",
-        xs: "h-6 gap-1 px-2 typography-micro has-[>svg]:px-1.5 rounded-sm",
-        lg: "h-9 px-4 has-[>svg]:px-3.5 rounded-lg",
-        icon: "size-8",
+        default: `${CONTROL_SIZE_CLASSES.standardHeight} px-3 has-[>svg]:px-2.5`,
+        sm: `${CONTROL_SIZE_CLASSES.compactHeight} gap-1.5 px-2.5 has-[>svg]:px-2`,
+        xs: `${CONTROL_SIZE_CLASSES.buttonXsHeight} gap-1 px-2 typography-micro has-[>svg]:px-1.5 rounded-sm`,
+        lg: `${CONTROL_SIZE_CLASSES.buttonLgHeight} px-4 has-[>svg]:px-3.5 rounded-lg`,
+        icon: CONTROL_SIZE_CLASSES.icon,
+        "icon-sm": CONTROL_SIZE_CLASSES.iconSm,
       },
     },
     defaultVariants: {

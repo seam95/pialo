@@ -1,5 +1,7 @@
 import { cva } from 'class-variance-authority';
 
+import { CONTROL_SIZE_CLASSES } from './control-sizes';
+
 export const dropdownTriggerVariants = cva(
   [
     'tr-surface-elevated tr-raised flex items-center justify-between gap-1.5 rounded-md bg-[var(--surface-elevated)] text-foreground',
@@ -13,9 +15,9 @@ export const dropdownTriggerVariants = cva(
   {
     variants: {
       size: {
-        default: "h-7 min-h-7 px-2.5 [&_svg:not([class*='size-'])]:size-4",
-        mobile: "h-8 min-h-8 px-3 [&_svg:not([class*='size-'])]:size-4",
-        touch: "h-11 min-h-11 px-3 [&_svg:not([class*='size-'])]:size-4",
+        default: `${CONTROL_SIZE_CLASSES.compactHeight} ${CONTROL_SIZE_CLASSES.compactMinHeight} px-2.5 [&_svg:not([class*='size-'])]:size-4`,
+        mobile: `${CONTROL_SIZE_CLASSES.standardHeight} ${CONTROL_SIZE_CLASSES.standardMinHeight} px-3 [&_svg:not([class*='size-'])]:size-4`,
+        touch: `${CONTROL_SIZE_CLASSES.touchHeight} ${CONTROL_SIZE_CLASSES.touchMinHeight} px-3 [&_svg:not([class*='size-'])]:size-4`,
       },
     },
     defaultVariants: {

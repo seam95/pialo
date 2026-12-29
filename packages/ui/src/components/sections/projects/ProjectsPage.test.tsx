@@ -56,7 +56,7 @@ describe('ProjectsPage', () => {
       HTMLInputElement: dom.HTMLInputElement,
       DocumentFragment: dom.DocumentFragment, MutationObserver: dom.MutationObserver,
       ResizeObserver: dom.ResizeObserver, MouseEvent: dom.MouseEvent,
-      PointerEvent: dom.PointerEvent, Event: dom.Event, CustomEvent: dom.CustomEvent,
+      PointerEvent: dom.PointerEvent, KeyboardEvent: dom.KeyboardEvent, Event: dom.Event, CustomEvent: dom.CustomEvent,
       FocusEvent: dom.FocusEvent,
       getComputedStyle: dom.getComputedStyle.bind(dom),
       requestAnimationFrame: dom.requestAnimationFrame.bind(dom),
@@ -313,6 +313,99 @@ describe('ProjectsPage', () => {
     } finally {
       projects.pop();
     }
+  });
+
+  test('project action and worktree command menus keep their accessible names and close with Escape', async () => {
+    const gitApi = await import('@/lib/gitApi');
+    const gitRepoSpy = spyOn(gitApi, 'checkIsGitRepository').mockResolvedValue(true);
+    const previousRestoreSpies = restoreSpies;
+    restoreSpies = () => {
+      previousRestoreSpies();
+      gitRepoSpy.mockRestore();
+    };
+    const action = { id: 'lint', name: 'Run lint', command: 'bun run lint' };
+    const setup = setupWith(['echo ready']);
+    const withEntries = {
+      ...setup,
+      shared: { ...setup.shared, status: 'ok', projectActions: [] },
+      personal: { ...setup.personal, projectActions: [action] },
+    };
+    respond = async (input) => {
+      const pathname = new URL(String(input), 'http://localhost/').pathname;
+      if (/\/api\/projects\/[^/]+\/config$/.test(pathname)) return Response.json(withEntries);
+      return notFound(input);
+    };
+
+    await render({ selectedId: 'alpha' });
+    let actionMenu: HTMLButtonElement | null = null;
+    let commandMenu: HTMLButtonElement | null = null;
+    for (let tick = 0; tick < 80 && (!actionMenu || !commandMenu); tick += 1) {
+      await flushAct();
+      actionMenu = document.querySelector<HTMLButtonElement>('button[aria-label="Action options"]');
+      commandMenu = document.querySelector<HTMLButtonElement>('button[aria-label="Command options"]');
+    }
+    expect(actionMenu).not.toBeNull();
+    expect(commandMenu).not.toBeNull();
+    expect(actionMenu!.disabled).toBe(false);
+    expect(commandMenu!.disabled).toBe(false);
+
+    const openMenu = async (button: HTMLButtonElement) => {
+      await act(async () => {
+        button.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0, clientX: 4, clientY: 4 }));
+      });
+      for (let tick = 0; tick < 30 && button.getAttribute('aria-expanded') !== 'true'; tick += 1) await flushAct();
+      expect(button.getAttribute('aria-expanded')).toBe('true');
+      expect(document.querySelector('[role="menu"]')).not.toBeNull();
+    };
+    const closeMenu = async (button: HTMLButtonElement) => {
+      await act(async () => {
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      });
+      for (let tick = 0; tick < 30 && button.getAttribute('aria-expanded') === 'true'; tick += 1) await flushAct();
+      expect(button.getAttribute('aria-expanded')).toBe('false');
+    };
+
+    await openMenu(actionMenu!);
+    await closeMenu(actionMenu!);
+    await openMenu(commandMenu!);
+    await closeMenu(commandMenu!);
+  });
+
+  test('invalid shared project config keeps personal entries and their command menu usable', async () => {
+    const gitApi = await import('@/lib/gitApi');
+    const gitRepoSpy = spyOn(gitApi, 'checkIsGitRepository').mockResolvedValue(true);
+    const previousRestoreSpies = restoreSpies;
+    restoreSpies = () => {
+      previousRestoreSpies();
+      gitRepoSpy.mockRestore();
+    };
+    const action = { id: 'lint', name: 'Run lint', command: 'bun run lint' };
+    const setup = setupWith(['echo ready']);
+    const withEntries = {
+      ...setup,
+      shared: { ...setup.shared, status: 'invalid', reason: 'broken', setupWorktree: [], projectActions: [] },
+      personal: { ...setup.personal, setupWorktree: ['echo ready'], projectActions: [action] },
+    };
+    respond = async (input) => {
+      const pathname = new URL(String(input), 'http://localhost/').pathname;
+      if (/\/api\/projects\/[^/]+\/config$/.test(pathname)) return Response.json(withEntries);
+      return notFound(input);
+    };
+
+    await render({ selectedId: 'alpha' });
+    let commandMenu: HTMLButtonElement | null = null;
+    let actionMenu: HTMLButtonElement | null = null;
+    for (let tick = 0; tick < 80 && (!actionMenu || !commandMenu); tick += 1) {
+      await flushAct();
+      actionMenu = document.querySelector<HTMLButtonElement>('button[aria-label="Action options"]');
+      commandMenu = document.querySelector<HTMLButtonElement>('button[aria-label="Command options"]');
+    }
+    expect(document.querySelector('[role="alert"]')?.textContent).toContain('broken');
+    expect(document.querySelectorAll('button[aria-label="Action options"]')).toHaveLength(1);
+    expect(document.querySelectorAll('button[aria-label="Command options"]')).toHaveLength(1);
+    expect(actionMenu?.disabled).toBe(false);
+    expect(commandMenu?.disabled).toBe(false);
+    expect(document.querySelector<HTMLInputElement>('input[aria-label="Setup command 1"]')?.value).toBe('echo ready');
   });
 
   test('saves plan directory on blur, rejects invalid paths inline, and clears saved value', async () => {

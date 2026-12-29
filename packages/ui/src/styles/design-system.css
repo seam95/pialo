@@ -811,7 +811,7 @@ button:enabled:hover > .tr-action-disc:not([data-idle]) {
     0 6px 16px -4px rgb(0 0 0 / 0.4);
 }
 
-/* Modal window corners: 16px radius to stay outer of 12px cards and 14px menus. */
+/* Modal window corners: 16px radius to stay outer of 12px cards and 14px floating panels. */
 .tr-window-corners {
   border-radius: 1rem;
 }
@@ -928,7 +928,7 @@ html[data-glass-redraw-guard] body::before {
   --radius-sm: 0.375rem; /* 6px: rows, menu items & tab pills */
   --radius-md: 0.5rem; /* 8px: buttons & form controls */
   --radius-lg: 0.75rem; /* 12px: workspace panes, cards, code & tables */
-  --radius-xl: 0.875rem; /* 14px: menus & popovers */
+  --radius-xl: 0.875rem; /* 14px: command palette, toasts, skeletons and card tooltips */
   --radius-composer: 1rem; /* 16px: chat composer */
   --radius-full: 9999px;
 

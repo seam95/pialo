@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input';
 import { MobileSheetRow } from '@/components/ui/MobileSheetList';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Spinner } from '@/components/ui/spinner';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { SettingsChipGroup } from '@/components/sections/shared/SettingsChipGroup';
 
 const BUTTON_VARIANTS = [
@@ -65,6 +66,9 @@ const ButtonExample: React.FC = () => {
           </Button>
         ))}
         <Button id="example-button-size-icon" size="icon" aria-label="Icon size">
+          <Icon name="more" className="size-4" />
+        </Button>
+        <Button id="example-button-size-icon-sm" size="icon-sm" aria-label="Small icon size">
           <Icon name="more" className="size-4" />
         </Button>
       </div>
@@ -191,6 +195,19 @@ const SheetRowsExample: React.FC = () => {
   );
 };
 
+const TooltipExample: React.FC = () => (
+  <div data-example="tooltip">
+    <TooltipProvider>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button id="example-tooltip-trigger" size="sm" variant="outline">Card tooltip</Button>
+        </TooltipTrigger>
+        <TooltipContent side="bottom" surface="card">Tooltip details</TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
+  </div>
+);
+
 const VisualFixtures: React.FC = () => (
   <div data-example="visual-fixtures" className="space-y-3">
     <div data-visual="form-controls" className="w-[560px] space-y-3 rounded-lg bg-background p-4 text-foreground">
@@ -202,11 +219,11 @@ const VisualFixtures: React.FC = () => (
       </div>
       <div className="flex items-center gap-2">
         <span className="typography-meta text-muted-foreground">Project actions</span>
-        <Button type="button" variant="ghost" size="icon" className="h-7 w-7 shrink-0 text-muted-foreground" aria-label="Project action options">
+        <Button type="button" variant="ghost" size="icon-sm" className="shrink-0 text-muted-foreground" aria-label="Project action options">
           <Icon name="more" className="size-4" />
         </Button>
         <span className="typography-meta text-muted-foreground">Worktrees</span>
-        <Button type="button" variant="ghost" size="icon" className="h-7 w-7 shrink-0 text-muted-foreground" aria-label="Worktree command options">
+        <Button type="button" variant="ghost" size="icon-sm" className="shrink-0 text-muted-foreground" aria-label="Worktree command options">
           <Icon name="more" className="size-4" />
         </Button>
       </div>
@@ -224,5 +241,6 @@ export const Controls: React.FC = () => (
     <MenuExample />
     <ChipExample />
     <SheetRowsExample />
+    <TooltipExample />
   </section>
 );

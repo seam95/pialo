@@ -123,7 +123,8 @@ test('the preview applies design tokens, themes, examples and isolation', { time
     assert.ok(initialFoundations.radius.md < initialFoundations.radius.lg);
     assert.ok(initialFoundations.radius.lg < initialFoundations.radius.xl);
     assert.ok(initialFoundations.radius.xl < initialFoundations.radius.full);
-    assert.ok(initialFoundations.radius.window > 0);
+    assert.equal(Math.round(initialFoundations.radius.xl), 14);
+    assert.equal(Math.round(initialFoundations.radius.window), 16);
     assert.deepEqual(
       ['p-1', 'p-2', 'p-3', 'p-4', 'p-6', 'p-8'].map((key) => initialFoundations.spacing[key]),
       [4, 8, 12, 16, 24, 32],
@@ -248,9 +249,16 @@ test('the preview applies design tokens, themes, examples and isolation', { time
     for (const variant of ['default', 'destructive', 'info', 'neutral', 'outline', 'chip', 'secondary', 'ghost', 'link']) {
       assert.ok(await page.evaluate(`Boolean(document.querySelector('#example-button-${variant}'))`), `button variant ${variant}`);
     }
-    for (const size of ['xs', 'sm', 'default', 'lg', 'icon']) {
+    for (const size of ['xs', 'sm', 'default', 'lg', 'icon', 'icon-sm']) {
       assert.ok(await page.evaluate(`Boolean(document.querySelector('#example-button-size-${size}'))`), `button size ${size}`);
     }
+    const iconSm = await page.evaluate(`(() => {
+      const element = document.querySelector('#example-button-size-icon-sm');
+      if (!element) return null;
+      const bounds = element.getBoundingClientRect();
+      return { width: bounds.width, height: bounds.height, size: element.getAttribute('data-size') };
+    })()`);
+    assert.deepEqual(iconSm, { width: 28, height: 28, size: 'icon-sm' });
     const loadingWidth = await page.evaluate("document.querySelector('#example-button-loading').getBoundingClientRect().width");
     await page.click('#example-button-loading');
     await waitFor(() => page.evaluate("document.querySelector('#example-button-loading')?.getAttribute('aria-busy') === 'true'"), 'loading state');
@@ -312,6 +320,17 @@ test('the preview applies design tokens, themes, examples and isolation', { time
       await page.evaluate(`document.querySelector(${JSON.stringify(disabledOption)})?.closest('[role="option"]')?.hasAttribute('data-disabled')`),
       true,
     );
+    const selectMetrics = await page.evaluate(`(() => {
+      const content = document.querySelector('[data-slot="select-content"]:not([data-closed])');
+      const scroller = content?.querySelector('.overlay-scrollbar-container');
+      const option = document.querySelector(${JSON.stringify(disabledOption)})?.closest('[role="option"]');
+      return {
+        radius: content ? getComputedStyle(content).borderTopLeftRadius : '',
+        padding: scroller ? getComputedStyle(scroller).paddingTop : '',
+        optionRadius: option ? getComputedStyle(option).borderTopLeftRadius : '',
+      };
+    })()`);
+    assert.deepEqual(selectMetrics, { radius: '12px', padding: '4px', optionRadius: '8px' });
     await page.click(disabledOption);
     await wait(80);
     assert.match(await page.evaluate("document.querySelector('#example-select').textContent"), /Beta/);
@@ -331,6 +350,16 @@ test('the preview applies design tokens, themes, examples and isolation', { time
     if (await menuHighlighted() === null) {
       await page.key({ keyName: 'ArrowDown', code: 'ArrowDown', windowsVirtualKeyCode: 40 });
     }
+    const menuMetrics = await page.evaluate(`(() => {
+      const content = document.querySelector('[data-slot="dropdown-menu-content"]:not([data-closed])');
+      const item = content?.querySelector('[role="menuitem"]');
+      return {
+        radius: content ? getComputedStyle(content).borderTopLeftRadius : '',
+        padding: content ? getComputedStyle(content).paddingTop : '',
+        itemRadius: item ? getComputedStyle(item).borderTopLeftRadius : '',
+      };
+    })()`);
+    assert.deepEqual(menuMetrics, { radius: '12px', padding: '4px', itemRadius: '8px' });
     const highlights = [await menuHighlighted()];
     await page.key({ keyName: 'ArrowDown', code: 'ArrowDown', windowsVirtualKeyCode: 40 });
     highlights.push(await menuHighlighted());
@@ -452,6 +481,10 @@ test('the preview applies design tokens, themes, examples and isolation', { time
       () => page.evaluate("Boolean(document.querySelector('[data-slot=\"dialog-content\"]')) && document.querySelector('[data-slot=\"dialog-content\"]').contains(document.activeElement)"),
       'Dialog to open and receive focus',
     );
+    assert.equal(
+      await page.evaluate("getComputedStyle(document.querySelector('[data-slot=\"dialog-content\"]')).borderTopLeftRadius"),
+      '16px',
+    );
     await page.click('#dialog-project-select');
     const dialogOption = '[data-slot="select-content"]:not([data-closed]) [data-option-value="beta"]';
     await waitFor(() => page.evaluate(`Boolean(document.querySelector(${JSON.stringify(dialogOption)}))`), 'Nested select to open');
@@ -535,6 +568,15 @@ test('the preview applies design tokens, themes, examples and isolation', { time
     assert.match(agentState.failure?.className ?? '', /status-error/);
     assert.notEqual(agentState.runningGlyph?.color, agentState.unreadGlyph?.color);
 
+    await page.hover('#example-tooltip-trigger');
+    await waitFor(() => page.evaluate("Boolean(document.querySelector('[data-slot=\"tooltip-content\"]'))"), 'Card tooltip to open');
+    assert.equal(
+      await page.evaluate("getComputedStyle(document.querySelector('[data-slot=\"tooltip-content\"]')).borderTopLeftRadius"),
+      '14px',
+    );
+    await page.client.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 });
+    await waitFor(() => page.evaluate("!document.querySelector('[data-slot=\"tooltip-content\"]')"), 'Card tooltip to close');
+
     await page.click('#preview-control-reset');
     assert.equal(await clickCount(), '0');
     assert.equal(await page.evaluate("document.querySelector('#example-select')?.textContent?.includes('Alpha')"), true);
@@ -542,6 +584,15 @@ test('the preview applies design tokens, themes, examples and isolation', { time
     assert.equal(await page.evaluate("document.querySelector('[data-example-status=\"confirm-result\"]')?.textContent"), 'none');
     assert.equal(await page.evaluate("document.querySelector('[data-example=\"branch-picker\"] button')?.textContent?.includes('Select branch')"), true);
     assert.equal(await page.evaluate("[...document.querySelectorAll('[data-example=\"chip-group\"] button')].find((button) => button.textContent.trim() === 'Alpha')?.getAttribute('aria-pressed')"), 'true');
+
+    await page.choose('ui-scale', '120');
+    const scaledControls = await page.evaluate(`(() => ({
+      iconSm: document.querySelector('#example-button-size-icon-sm')?.getBoundingClientRect().height,
+      compactInput: document.querySelector('#visual-input-search')?.getBoundingClientRect().height,
+    }))()`);
+    assert.ok(scaledControls.iconSm > 28, `compact icon button follows the interface scale: ${scaledControls.iconSm}`);
+    assert.ok(scaledControls.compactInput > 28, `compact input follows the interface scale: ${scaledControls.compactInput}`);
+    await page.click('#preview-control-reset');
 
     mobilePage = await openPreview({ port: debugPort, url: server.url, mobile: true });
     assert.equal(await mobilePage.evaluate("matchMedia('(pointer: coarse)').matches"), true);
