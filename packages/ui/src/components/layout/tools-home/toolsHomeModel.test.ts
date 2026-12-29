@@ -7,8 +7,8 @@ import {
 } from './toolsHomeModel';
 
 const TOOLS: ToolsHomeToolEntry[] = [
-  { id: 'diff', label: 'Changes', description: 'Review edits', keywords: ['git', 'diff'], icon: 'git-branch', target: 'right', mode: 'diff', badge: '+4 -1' },
-  { id: 'editor', label: 'Files', description: 'Browse files', keywords: ['code'], icon: 'file-edit', target: 'right', mode: 'file', badge: '⌥P' },
+  { id: 'diff', label: 'Changes', description: 'Review edits', keywords: ['git', 'diff'], icon: 'git-branch', target: 'right', mode: 'diff' },
+  { id: 'editor', label: 'Files', description: 'Browse files', keywords: ['code'], icon: 'file-edit', target: 'right', mode: 'file' },
   { id: 'context', label: 'Context', description: 'Inspect tokens', keywords: ['tokens'], icon: 'pie-chart', target: 'right', mode: 'context' },
   { id: 'plugins', label: 'Plugins', description: 'Manage plugins', keywords: ['extensions'], icon: 'stack', target: 'settings-plugins', mode: 'home' },
 ];
@@ -44,15 +44,12 @@ describe('buildToolsHomeSections', () => {
 
     expect(result.mode).toBe('empty');
     expect(result.groups.map((g) => g.id)).toEqual(['tools', 'subagents', 'tasks', 'recent']);
-    expect(result.groups[0]?.count).toBe(4);
-    expect(result.groups[1]?.count).toBe(4);
+    expect(result.groups[0]?.items).toHaveLength(4);
     expect(result.groups[1]?.items).toHaveLength(3);
     expect(result.groups[1]?.hasMore).toBe(true);
-    expect(result.groups[2]?.count).toBe(4);
     expect(result.groups[2]?.items.map((item) => item.kind === 'task' ? item.task.id : '')).toEqual(['t2', 't1', 't3']);
     expect(result.groups[2]?.hasMore).toBe(true);
     expect(result.groups[3]?.items).toHaveLength(5);
-    expect(result.groups[3]?.count).toBe(5);
   });
 
   test('expands subagents in place and respects collapsed, hidden, and error states', () => {
@@ -87,9 +84,8 @@ describe('buildToolsHomeSections', () => {
       collapsedGroups: { recent: true },
     });
     expect(hiddenAndError.groups.map((g) => g.id)).toEqual(['tools', 'subagents', 'recent']);
-    expect(hiddenAndError.groups[1]?.count).toBe(0);
+    expect(hiddenAndError.groups[1]?.items).toHaveLength(0);
     expect(hiddenAndError.groups[2]?.items).toHaveLength(0);
-    expect(hiddenAndError.groups[2]?.count).toBe(1);
   });
 
   test('groups full search hits across openTabs, files, subagents, and tasks without preview caps', () => {

@@ -12,16 +12,13 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { getDropdownNavigationKey } from '@/components/ui/dropdown-navigation';
 import { ScrollableOverlay } from '@/components/ui/ScrollableOverlay';
 import { useWaitingBlink } from '@/hooks/useDurationTicker';
-import { sumGitDiffStats } from '@/lib/gitDiffStats';
-import { useEnsureGitRepoStatus } from '@/hooks/useEnsureGitRepoStatus';
+import { useSlidingHighlight } from '@/hooks/useSlidingHighlight';
 import { useSubagentList } from '@/hooks/useSubagentList';
 import { useI18n } from '@/lib/i18n';
 import { piClient } from '@/lib/pi/client';
-import { formatShortcutForDisplay, getEffectiveShortcutCombo } from '@/lib/shortcuts';
 import { CONTEXT_SURFACES, visibleToolsHomeSurfaces } from '@/lib/surfaces/registry';
 import { cn } from '@/lib/utils';
 import { useFileSearchStore } from '@/stores/useFileSearchStore';
-import { useGitStore } from '@/stores/useGitStore';
 import { useGlobalSessionsStore } from '@/stores/useGlobalSessionsStore';
 import { useUIStore } from '@/stores/useUIStore';
 import { useBackgroundImagesStore } from '@/sync/background-images';
@@ -29,7 +26,7 @@ import { sessionTreeBackgroundTasks, useBackgroundShellsStore } from '@/sync/bac
 import { useSessionUIStore } from '@/sync/session-ui-store';
 import { useDirectorySync, useSessionMessagesSelector } from '@/sync/sync-context';
 import type { State } from '@/sync/types';
-import { RuntimeAPIContext } from '@/contexts/runtimeAPIContext';
+import { getRelativePathLabel } from '../contextPanelPaths';
 import {
   buildToolsHomeSections,
   TOOLS_HOME_PREVIEW_LIMIT,
@@ -51,6 +48,20 @@ type ToolsHomeViewProps = {
 
 const EMPTY_RECENT_FILES: readonly string[] = [];
 
+const splitFileDisplay = (filePath: string, rootDirectory: string) => {
+  const rawRelative = getRelativePathLabel(filePath, rootDirectory).replace(/\\/g, '/');
+  const normalized = rawRelative.replace(/\/+$/, '');
+  if (!normalized) return { name: rawRelative || '/', folder: '', relativePath: rawRelative || '/' };
+  const lastSlash = normalized.lastIndexOf('/');
+  if (lastSlash === -1) return { name: normalized, folder: '', relativePath: normalized };
+  if (lastSlash === 0) return { name: normalized.slice(1), folder: '/', relativePath: normalized };
+  return {
+    name: normalized.slice(lastSlash + 1),
+    folder: normalized.slice(0, lastSlash),
+    relativePath: normalized,
+  };
+};
+
 const RunningTaskDot: React.FC<{ active: boolean }> = ({ active }) => {
   const blink = useWaitingBlink(active);
   return <span className={cn('size-1.5 shrink-0 rounded-full bg-[var(--status-info)]', blink)} aria-hidden="true" />;
@@ -64,9 +75,8 @@ export const ToolsHomeView: React.FC<ToolsHomeViewProps> = ({
   tabLabels,
 }) => {
   const { t } = useI18n();
-  const runtimeAPIs = React.useContext(RuntimeAPIContext);
   const inputRef = React.useRef<HTMLInputElement | null>(null);
-  const itemRefs = React.useRef<Map<number, HTMLButtonElement>>(new Map());
+  const highlightSourceRef = React.useRef<'pointer' | 'keyboard' | null>(null);
   const pluginsRequestRef = React.useRef(0);
   const [query, setQuery] = React.useState('');
   const [activeIndex, setActiveIndex] = React.useState(-1);
@@ -80,7 +90,6 @@ export const ToolsHomeView: React.FC<ToolsHomeViewProps> = ({
   }>({ loading: false, error: false, packages: [] });
 
   const currentSessionId = useSessionUIStore((state) => state.currentSessionId);
-  const shortcutOverrides = useUIStore((state) => state.shortcutOverrides);
   const toolsHomeSections = useUIStore((state) => state.toolsHomeSections);
   const toolsHomeCollapsedGroups = useUIStore((state) => state.toolsHomeCollapsedGroups);
   const recentFiles = useUIStore((state) => (directoryKey ? (state.recentFilesByDirectory[directoryKey] ?? EMPTY_RECENT_FILES) : EMPTY_RECENT_FILES));
@@ -93,22 +102,6 @@ export const ToolsHomeView: React.FC<ToolsHomeViewProps> = ({
   const toggleBottomTerminal = useUIStore((state) => state.toggleBottomTerminal);
   const openSettingsAt = useUIStore((state) => state.openSettingsAt);
   const searchFiles = useFileSearchStore((state) => state.searchFiles);
-
-  const isGitRepoRaw = useGitStore(React.useCallback(
-    (state) => (directoryKey ? state.directories.get(directoryKey)?.isGitRepo ?? null : null),
-    [directoryKey],
-  ));
-  const diffStats = useGitStore(React.useCallback(
-    (state) => (directoryKey ? state.directories.get(directoryKey)?.status?.diffStats ?? null : null),
-    [directoryKey],
-  ));
-  useEnsureGitRepoStatus(visible, directoryKey || null, isGitRepoRaw, runtimeAPIs?.git);
-
-  const diffBadge = React.useMemo(() => {
-    if (!diffStats) return undefined;
-    const { additions, deletions } = sumGitDiffStats(diffStats);
-    return additions > 0 || deletions > 0 ? `+${additions} -${deletions}` : undefined;
-  }, [diffStats]);
 
   const runningById = useBackgroundShellsStore((state) => state.byId);
   const endedById = useBackgroundShellsStore((state) => state.ended);
@@ -188,29 +181,21 @@ export const ToolsHomeView: React.FC<ToolsHomeViewProps> = ({
       { chat: hasMessages },
       { includeSearchOnly: hasQuery },
     );
-    return surfaces.map((surface) => {
-      const badge = surface.id === 'diff'
-        ? diffBadge
-        : surface.id === 'chat'
-          ? '/btw'
-          : surface.shortcutActionId
-            ? formatShortcutForDisplay(getEffectiveShortcutCombo(surface.shortcutActionId, shortcutOverrides), '') || undefined
-            : undefined;
-      return {
-        id: surface.id,
-        label: t(surface.labelKey),
-        description: t(surface.descriptionKey),
-        keywords: surface.keywords,
-        icon: surface.icon,
-        badge,
-        target: surface.target,
-        mode: surface.mode,
-      };
-    });
-  }, [diffBadge, hasMessages, hasQuery, openTabs, shortcutOverrides, t]);
+    return surfaces.map((surface) => ({
+      id: surface.id,
+      label: t(surface.id === 'chat' ? 'toolsHome.tool.chat' : surface.labelKey),
+      description: t(surface.descriptionKey),
+      keywords: surface.keywords,
+      icon: surface.icon,
+      target: surface.target,
+      mode: surface.mode,
+    }));
+  }, [hasMessages, hasQuery, openTabs, t]);
 
   const openPluginsView = () => {
     const requestId = ++pluginsRequestRef.current;
+    highlightSourceRef.current = null;
+    setActiveIndex(-1);
     setPluginsOpen(true);
     setPluginsState({ loading: true, error: false, packages: [] });
     void piClient.listPackages(effectiveDirectory || null)
@@ -229,6 +214,7 @@ export const ToolsHomeView: React.FC<ToolsHomeViewProps> = ({
   React.useEffect(() => {
     if (!visible) return;
     pluginsRequestRef.current += 1;
+    highlightSourceRef.current = null;
     setQuery('');
     setActiveIndex(-1);
     setPluginsOpen(false);
@@ -245,8 +231,10 @@ export const ToolsHomeView: React.FC<ToolsHomeViewProps> = ({
       }
       if (query.length > 0) {
         event.preventDefault();
+        highlightSourceRef.current = null;
         setQuery('');
         setActiveIndex(-1);
+        inputRef.current?.focus({ preventScroll: true });
       }
     };
     window.addEventListener('pialo:tools-home-focus', onFocus);
@@ -289,6 +277,19 @@ export const ToolsHomeView: React.FC<ToolsHomeViewProps> = ({
   const effectiveActiveIndex = activeIndex < 0 || sections.flatItems.length === 0
     ? -1
     : Math.min(activeIndex, sections.flatItems.length - 1);
+
+  const activeItemKey = effectiveActiveIndex >= 0 ? (sections.flatItems[effectiveActiveIndex]?.key ?? '') : '';
+  const highlightLayoutKey = `${sections.mode}:${sections.flatItems.length}:${activeItemKey}:${expandedSubagents}:${pendingSubagentRows.length}:${Number(Boolean(subagentList.error))}:${Number(Boolean(toolsHomeCollapsedGroups.subagents))}${Number(Boolean(toolsHomeCollapsedGroups.tasks))}${Number(Boolean(toolsHomeCollapsedGroups.recent))}`;
+  const {
+    containerRef: listContainerRef,
+    highlightRef,
+    setItemRef: setRowRef,
+    scrollItemIntoView,
+  } = useSlidingHighlight({
+    activeIndex: effectiveActiveIndex,
+    disabled: pluginsOpen,
+    layoutKey: highlightLayoutKey,
+  });
 
   const activateItem = (item: ToolsHomeItem) => {
     if (!directoryKey) return;
@@ -349,8 +350,9 @@ export const ToolsHomeView: React.FC<ToolsHomeViewProps> = ({
         : effectiveActiveIndex <= 0
           ? sections.flatItems.length - 1
           : effectiveActiveIndex - 1;
+      highlightSourceRef.current = 'keyboard';
       setActiveIndex(next);
-      itemRefs.current.get(next)?.scrollIntoView?.({ block: 'nearest' });
+      scrollItemIntoView(next);
       return;
     }
     if (event.key === 'Enter' && effectiveActiveIndex >= 0 && sections.flatItems[effectiveActiveIndex]) {
@@ -397,38 +399,72 @@ export const ToolsHomeView: React.FC<ToolsHomeViewProps> = ({
   let flatCursor = 0;
 
   const clearSearch = () => {
+    highlightSourceRef.current = null;
     setQuery('');
     setActiveIndex(-1);
     inputRef.current?.focus({ preventScroll: true });
   };
 
+  const handleRowMouseEnter = (idx: number) => {
+    highlightSourceRef.current = 'pointer';
+    setActiveIndex(idx);
+  };
+
+  const renderFileLabel = (filePath: string) => {
+    const { name, folder, relativePath } = splitFileDisplay(filePath, effectiveDirectory);
+    return (
+      <span title={relativePath} className="flex min-w-0 flex-1 items-baseline gap-2 overflow-hidden">
+        <span dir="ltr" className={cn('truncate text-foreground', folder ? 'max-w-[70%] shrink-0' : 'min-w-0 flex-1')}>
+          {name}
+        </span>
+        {folder ? (
+          <span dir="ltr" className="min-w-0 flex-1 truncate typography-micro text-muted-foreground">
+            {folder}
+          </span>
+        ) : null}
+      </span>
+    );
+  };
+
   const renderListItem = (item: ToolsHomeItem, idx: number) => {
     const selected = idx === effectiveActiveIndex;
+    const rowIconClassName = cn(
+      'size-4 shrink-0 transition-colors duration-150 motion-reduce:transition-none',
+      selected ? 'text-foreground' : 'text-muted-foreground',
+    );
     if (item.kind === 'subagent') {
       const { subagent } = item;
+      const hasSeparateDescription = subagent.kind === 'pi' && Boolean(subagent.name);
+      const subagentDescription = subagent.label || t('chat.workStatus.subagent.untitled');
       return (
         <div
           key={item.key}
+          ref={(node) => setRowRef(idx, node)}
+          data-active={selected ? 'true' : undefined}
+          onMouseEnter={() => handleRowMouseEnter(idx)}
           className={cn(
-            'flex min-h-9 w-full items-center gap-1 rounded-md pe-1.5 transition-colors',
-            selected ? 'bg-interactive-selection text-interactive-selection-foreground' : 'hover:bg-interactive-hover',
+            'flex min-h-9 w-full items-center gap-1 rounded-md pe-1.5',
+            selected && 'text-interactive-selection-foreground [--foreground:var(--interactive-selection-foreground)]',
           )}
         >
           <button
-            ref={(node) => {
-              if (node) itemRefs.current.set(idx, node);
-              else itemRefs.current.delete(idx);
-            }}
             type="button"
-            onMouseEnter={() => setActiveIndex(idx)}
             onClick={() => activateItem(item)}
-            title={subagent.error}
-            className="flex min-h-9 min-w-0 flex-1 items-center gap-2.5 px-3.5 py-1.5 text-start typography-ui-label"
+            title={subagent.error ?? subagent.title}
+            className="flex min-h-9 min-w-0 flex-1 items-center gap-2.5 px-3 py-1.5 text-start typography-ui-label"
           >
-            <Icon name="ai-agent" className="size-4 shrink-0 text-muted-foreground" />
-            <span dir="auto" className="min-w-0 flex-1 truncate text-foreground">
-              {subagent.title}
-            </span>
+            <Icon name="ai-agent" className={rowIconClassName} />
+            {hasSeparateDescription ? (
+              <span className="flex min-w-0 flex-1 items-baseline gap-1.5 overflow-hidden">
+                <span dir="auto" className="shrink-0 max-w-[45%] truncate text-foreground">{subagent.name}</span>
+                <span className="shrink-0 text-muted-foreground" aria-hidden="true">·</span>
+                <span dir="auto" className="min-w-0 flex-1 truncate text-muted-foreground">{subagentDescription}</span>
+              </span>
+            ) : (
+              <span dir="auto" className="min-w-0 flex-1 truncate text-foreground">
+                {subagent.title}
+              </span>
+            )}
             {subagent.status ? (
               <span className="inline-flex shrink-0 items-center gap-1.5 typography-micro text-muted-foreground">
                 {subagent.running ? (
@@ -465,42 +501,42 @@ export const ToolsHomeView: React.FC<ToolsHomeViewProps> = ({
     return (
       <button
         key={item.key}
-        ref={(node) => {
-          if (node) itemRefs.current.set(idx, node);
-          else itemRefs.current.delete(idx);
-        }}
+        ref={(node) => setRowRef(idx, node)}
         type="button"
-        onMouseEnter={() => setActiveIndex(idx)}
+        data-active={selected ? 'true' : undefined}
+        onMouseEnter={() => handleRowMouseEnter(idx)}
         onClick={() => activateItem(item)}
         className={cn(
-          'flex min-h-9 w-full items-center gap-2.5 rounded-md px-3.5 py-1.5 text-start typography-ui-label transition-colors',
-          selected ? 'bg-interactive-selection text-interactive-selection-foreground' : 'hover:bg-interactive-hover',
+          'flex min-h-9 w-full items-center gap-2.5 rounded-md px-3 py-1.5 text-start typography-ui-label',
+          selected && 'text-interactive-selection-foreground [--foreground:var(--interactive-selection-foreground)]',
         )}
       >
         {item.kind === 'file' ? (
           <FileTypeIcon filePath={item.path} className="size-4 shrink-0" />
         ) : item.kind === 'tool' ? (
-          <Icon name={item.tool.icon} className="size-4 shrink-0 text-muted-foreground" />
+          <Icon name={item.tool.icon} className={rowIconClassName} />
         ) : item.kind === 'task' ? (
-          <Icon name="square-activity" className="size-4 shrink-0 text-muted-foreground" />
+          <Icon name="square-activity" className={rowIconClassName} />
         ) : item.mode === 'file' && item.targetPath ? (
           <FileTypeIcon filePath={item.targetPath} className="size-4 shrink-0" />
         ) : openTabSurface ? (
-          <Icon name={openTabSurface.icon} className="size-4 shrink-0 text-muted-foreground" />
+          <Icon name={openTabSurface.icon} className={rowIconClassName} />
         ) : (
-          <Icon name="file-text" className="size-4 shrink-0 text-muted-foreground" />
+          <Icon name="file-text" className={rowIconClassName} />
         )}
-        <span
-          dir={item.kind === 'task' || item.kind === 'file' ? 'ltr' : 'auto'}
-          className="min-w-0 flex-1 truncate text-foreground"
-        >
-          {item.kind === 'tool' ? item.tool.label : item.kind === 'task' ? item.task.command : item.label}
-        </span>
-        {item.kind === 'tool' && item.tool.target === 'settings-plugins' ? (
-          <Icon name="arrow-right-s" className="size-3.5 shrink-0 text-muted-foreground" />
-        ) : item.kind === 'tool' && item.tool.badge ? (
-          <span dir="ltr" className="shrink-0 typography-micro text-muted-foreground">{item.tool.badge}</span>
-        ) : item.kind === 'task' ? (
+        {item.kind === 'file' ? (
+          renderFileLabel(item.path)
+        ) : item.kind === 'openTab' && item.mode === 'file' && item.targetPath ? (
+          renderFileLabel(item.targetPath)
+        ) : (
+          <span
+            dir={item.kind === 'task' ? 'ltr' : 'auto'}
+            className="min-w-0 flex-1 truncate text-foreground"
+          >
+            {item.kind === 'tool' ? item.tool.label : item.kind === 'task' ? item.task.command : item.label}
+          </span>
+        )}
+        {item.kind === 'task' ? (
           <span className="inline-flex shrink-0 items-center gap-1.5 typography-micro text-muted-foreground">
             {item.task.status === 'running' ? (
               <RunningTaskDot active={visible} />
@@ -518,84 +554,109 @@ export const ToolsHomeView: React.FC<ToolsHomeViewProps> = ({
     <div className="flex h-full min-h-0 flex-col bg-background" data-tools-home="true">
       <ScrollableOverlay outerClassName="min-h-0 flex-1" className="px-4 py-5 @[28rem]/tools-content:px-6 @[28rem]/tools-content:pt-9 @[28rem]/tools-content:pb-8" disableHorizontal>
         <div className="mx-auto flex w-full max-w-[456px] flex-col">
-          <div className="flex items-center gap-1.5">
-            <div
-              role="presentation"
-              onMouseDown={(event) => {
-                if (event.target instanceof Element && event.target.closest('button, input')) return;
-                event.preventDefault();
-                inputRef.current?.focus({ preventScroll: true });
+          <div
+            role="presentation"
+            onMouseDown={(event) => {
+              if (event.target instanceof Element && event.target.closest('button, input')) return;
+              event.preventDefault();
+              inputRef.current?.focus({ preventScroll: true });
+            }}
+            className="tr-surface-elevated tr-field tr-field-quiet flex h-9 w-full min-w-0 items-center gap-2 rounded-md bg-[var(--surface-elevated)] ps-3 pe-1"
+          >
+            <Icon name="search" className="size-4 shrink-0 text-muted-foreground" />
+            <input
+              ref={inputRef}
+              type="text"
+              value={query}
+              onChange={(event) => {
+                const nextQuery = event.target.value;
+                setQuery(nextQuery);
+                if (nextQuery.trim().length > 0) {
+                  highlightSourceRef.current = 'keyboard';
+                  setActiveIndex(0);
+                } else {
+                  highlightSourceRef.current = null;
+                  setActiveIndex(-1);
+                }
               }}
-              className="tr-surface-elevated tr-raised tr-field flex h-10 min-w-0 flex-1 items-center gap-2.5 rounded-full bg-[var(--surface-elevated)] px-3.5"
-            >
-              <Icon name="search" className="size-4 shrink-0 text-muted-foreground" />
-              <input
-                ref={inputRef}
-                type="text"
-                value={query}
-                onChange={(event) => {
-                  const nextQuery = event.target.value;
-                  setQuery(nextQuery);
-                  setActiveIndex(nextQuery.trim().length > 0 ? 0 : -1);
-                }}
-                onKeyDown={handleKeyDown}
-                placeholder={t('toolsHome.searchPlaceholder')}
-                aria-label={t('toolsHome.searchPlaceholder')}
-                spellCheck={false}
-                autoComplete="off"
-                autoCorrect="off"
-                autoCapitalize="off"
-                className="w-full min-w-0 border-0 bg-transparent p-0 typography-ui-label text-foreground outline-none placeholder:text-muted-foreground"
-              />
-              {query ? (
-                <button
-                  type="button"
-                  onClick={clearSearch}
-                  aria-label={t('toolsHome.clearSearch')}
-                  className="inline-flex size-5 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-interactive-hover hover:text-foreground"
-                >
-                  <Icon name="close" className="size-3.5" />
-                </button>
-              ) : null}
-            </div>
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  className="shrink-0 rounded-full text-muted-foreground hover:text-foreground"
-                  aria-label={t('diffView.actions.moreActions')}
-                >
-                  <Icon name="more-2" className="size-4" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="min-w-48">
-                <DropdownMenuItem onSelect={() => setToolsHomeSectionEnabled('subagents', !showSubagents)}>
-                  <Icon name="check" className={cn('me-2 size-3.5 shrink-0', !showSubagents && 'invisible')} />
-                  <span>{t('toolsHome.sections.showSubagents')}</span>
-                </DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => setToolsHomeSectionEnabled('tasks', !toolsHomeSections.tasks)}>
-                  <Icon name="check" className={cn('me-2 size-3.5 shrink-0', !toolsHomeSections.tasks && 'invisible')} />
-                  <span>{t('toolsHome.sections.showTasks')}</span>
-                </DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => setToolsHomeSectionEnabled('recent', !toolsHomeSections.recent)}>
-                  <Icon name="check" className={cn('me-2 size-3.5 shrink-0', !toolsHomeSections.recent && 'invisible')} />
-                  <span>{t('toolsHome.sections.showRecent')}</span>
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+              onKeyDown={handleKeyDown}
+              placeholder={t('toolsHome.searchPlaceholder')}
+              aria-label={t('toolsHome.searchPlaceholder')}
+              spellCheck={false}
+              autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="off"
+              className="w-full min-w-0 border-0 bg-transparent p-0 typography-ui-label text-foreground outline-none placeholder:text-muted-foreground"
+            />
+            {query ? (
+              <button
+                type="button"
+                onClick={clearSearch}
+                aria-label={t('toolsHome.clearSearch')}
+                className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-interactive-hover hover:text-foreground"
+              >
+                <Icon name="close" className="size-3.5" />
+              </button>
+            ) : (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    data-tools-home-menu="true"
+                    className="h-7 w-7 shrink-0 rounded-md p-0 text-muted-foreground hover:text-foreground"
+                    aria-label={t('diffView.actions.moreActions')}
+                  >
+                    <Icon name="more-2" className="size-4" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" sideOffset={8} className="min-w-48">
+                  <DropdownMenuItem onSelect={() => setToolsHomeSectionEnabled('subagents', !showSubagents)}>
+                    <Icon name="check" className={cn('me-2 size-3.5 shrink-0', !showSubagents && 'invisible')} />
+                    <span>{t('toolsHome.sections.showSubagents')}</span>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => setToolsHomeSectionEnabled('tasks', !toolsHomeSections.tasks)}>
+                    <Icon name="check" className={cn('me-2 size-3.5 shrink-0', !toolsHomeSections.tasks && 'invisible')} />
+                    <span>{t('toolsHome.sections.showTasks')}</span>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => setToolsHomeSectionEnabled('recent', !toolsHomeSections.recent)}>
+                    <Icon name="check" className={cn('me-2 size-3.5 shrink-0', !toolsHomeSections.recent && 'invisible')} />
+                    <span>{t('toolsHome.sections.showRecent')}</span>
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
           </div>
 
           {sections.mode === 'search' && sections.flatItems.length === 0 ? (
-            <div className="flex flex-col items-center justify-center gap-2.5 py-12 @[28rem]/tools-content:pe-[38px] text-center">
+            <div className="flex flex-col items-center justify-center gap-2.5 py-12 text-center">
               <span className="typography-meta text-muted-foreground">{t('toolsHome.noMatches')}</span>
               <Button type="button" variant="outline" size="xs" onClick={clearSearch}>
                 {t('toolsHome.clearSearch')}
               </Button>
             </div>
           ) : (
-            <div className={cn('flex flex-col @[28rem]/tools-content:pe-[38px]', sections.mode === 'empty' ? 'mt-3' : 'mt-3.5')}>
+            <div
+              ref={listContainerRef}
+              onMouseLeave={() => {
+                if (highlightSourceRef.current === 'pointer') {
+                  highlightSourceRef.current = null;
+                  setActiveIndex(-1);
+                }
+              }}
+              className={cn('relative flex flex-col', sections.mode === 'empty' ? 'mt-3' : 'mt-3.5')}
+            >
+              <div
+                ref={highlightRef}
+                data-tools-home-highlight="true"
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-0 top-0 rounded-md bg-interactive-selection opacity-0 transition-opacity duration-[180ms] ease-[cubic-bezier(0.22,1,0.36,1)] data-[sliding=true]:transition-[transform,opacity] motion-reduce:transition-none"
+                style={{
+                  height: 36,
+                  transform: 'translate3d(0, 0, 0)',
+                }}
+              />
               {sections.groups.map((group, groupIndex) => {
                 const showHeader = !(sections.mode === 'empty' && group.id === 'tools');
                 const collapsible = sections.mode === 'empty' && (group.id === 'subagents' || group.id === 'tasks' || group.id === 'recent');
@@ -610,7 +671,7 @@ export const ToolsHomeView: React.FC<ToolsHomeViewProps> = ({
                   <section
                     key={group.id}
                     data-tools-home-group={group.id}
-                    className={cn(groupIndex > 0 && 'mt-6')}
+                    className={cn('relative', groupIndex > 0 && 'mt-6')}
                   >
                     {showHeader ? (
                       <button
@@ -619,17 +680,11 @@ export const ToolsHomeView: React.FC<ToolsHomeViewProps> = ({
                         aria-expanded={collapsible ? !collapsed : undefined}
                         onClick={() => { if (collapsible) toggleToolsHomeGroupCollapsed(groupKey); }}
                         className={cn(
-                          'group/section mb-1 flex w-fit max-w-full items-center gap-1.5 rounded-md px-3.5 py-1 text-start typography-meta font-medium text-muted-foreground transition-colors',
+                          'group/section mb-1 flex w-fit max-w-full items-center gap-1 rounded-md px-3 py-1 text-start typography-micro font-medium text-muted-foreground transition-colors',
                           collapsible && 'hover:text-foreground',
                         )}
                       >
                         <span>{groupLabel(group.id)}</span>
-                        <span
-                          data-tools-home-count={group.id}
-                          className="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-interactive-hover px-1.5 typography-micro tabular-nums text-muted-foreground"
-                        >
-                          {group.count}
-                        </span>
                         {collapsible ? (
                           <Icon
                             name="arrow-down-s"
@@ -656,7 +711,7 @@ export const ToolsHomeView: React.FC<ToolsHomeViewProps> = ({
                           </div>
                         ))}
                         {subagentList.error ? (
-                          <div className="mb-1 flex items-center gap-2 rounded-lg bg-[var(--status-error)]/10 px-3.5 py-2">
+                          <div className="mb-1 flex items-center gap-2 rounded-lg bg-[var(--status-error)]/10 px-3 py-2">
                             <span className="min-w-0 flex-1 typography-micro text-muted-foreground">
                               {t('chat.container.sessionLoadError.title')}
                             </span>
@@ -677,7 +732,7 @@ export const ToolsHomeView: React.FC<ToolsHomeViewProps> = ({
                         onClick={() => setExpandedSubagentsSessionId(
                           expandedSubagents ? null : (currentSessionId ?? null),
                         )}
-                        className="mt-0.5 rounded-md px-3.5 py-1.5 typography-meta text-muted-foreground transition-colors hover:text-foreground"
+                        className="mt-0.5 rounded-md px-3 py-1.5 typography-meta text-muted-foreground transition-colors hover:text-foreground"
                       >
                         {t(expandedSubagents ? 'toolsHome.showLess' : 'toolsHome.viewAll')}
                       </button>
@@ -687,7 +742,7 @@ export const ToolsHomeView: React.FC<ToolsHomeViewProps> = ({
                         type="button"
                         data-tools-home-view-all="tasks"
                         onClick={() => { if (directoryKey) openContextSurface(directoryKey, 'tasks'); }}
-                        className="mt-0.5 rounded-md px-3.5 py-1.5 typography-meta text-muted-foreground transition-colors hover:text-foreground"
+                        className="mt-0.5 rounded-md px-3 py-1.5 typography-meta text-muted-foreground transition-colors hover:text-foreground"
                       >
                         {t('toolsHome.viewAll')}
                       </button>

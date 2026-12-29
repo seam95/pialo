@@ -12,7 +12,6 @@ export type ToolsHomeToolEntry = {
   label: string;
   description: string;
   keywords: readonly string[];
-  badge?: string;
   icon: IconName;
   target: 'right' | 'bottom-terminal' | 'settings-plugins';
   mode: string;
@@ -55,7 +54,6 @@ export type ToolsHomeSections = {
   groups: Array<{
     id: ToolsHomeGroupId;
     items: ToolsHomeItem[];
-    count: number;
     hasMore?: boolean;
   }>;
   flatItems: ToolsHomeItem[];
@@ -104,7 +102,7 @@ export function buildToolsHomeSections(input: ToolsHomeInput): ToolsHomeSections
       key: `tool:${tool.id}`,
       tool,
     }));
-    groups.push({ id: 'tools', items: toolItems, count: toolItems.length });
+    groups.push({ id: 'tools', items: toolItems });
 
     if (showSubagents && (subagents.length > 0 || input.hasSubagentError)) {
       const collapsed = Boolean(input.collapsedGroups?.subagents);
@@ -116,7 +114,6 @@ export function buildToolsHomeSections(input: ToolsHomeInput): ToolsHomeSections
       groups.push({
         id: 'subagents',
         items: visible.map((subagent) => ({ kind: 'subagent', key: subagent.key, subagent })),
-        count: subagents.length,
         hasMore: !collapsed && !input.expandedSubagents && subagents.length > TOOLS_HOME_PREVIEW_LIMIT,
       });
     }
@@ -127,7 +124,6 @@ export function buildToolsHomeSections(input: ToolsHomeInput): ToolsHomeSections
       groups.push({
         id: 'tasks',
         items: visible.map((task) => ({ kind: 'task', key: `task:${task.id}`, task })),
-        count: sortedTasks.length,
         hasMore: !collapsed && sortedTasks.length > TOOLS_HOME_PREVIEW_LIMIT,
       });
     }
@@ -139,7 +135,6 @@ export function buildToolsHomeSections(input: ToolsHomeInput): ToolsHomeSections
         items: input.collapsedGroups?.recent
           ? []
           : recentSlice.map((path) => ({ kind: 'file', key: `recent:${path}`, path, label: fileName(path) })),
-        count: recentSlice.length,
       });
     }
 
@@ -187,11 +182,11 @@ export function buildToolsHomeSections(input: ToolsHomeInput): ToolsHomeSections
     .map((task) => ({ kind: 'task', key: `task:${task.id}`, task }));
 
   const groups: ToolsHomeSections['groups'] = [];
-  if (openTabItems.length > 0) groups.push({ id: 'openTabs', items: openTabItems, count: openTabItems.length });
-  if (toolItems.length > 0) groups.push({ id: 'tools', items: toolItems, count: toolItems.length });
-  if (fileItems.length > 0) groups.push({ id: 'files', items: fileItems, count: fileItems.length });
-  if (subagentItems.length > 0) groups.push({ id: 'subagents', items: subagentItems, count: subagentItems.length });
-  if (taskItems.length > 0) groups.push({ id: 'tasks', items: taskItems, count: taskItems.length });
+  if (openTabItems.length > 0) groups.push({ id: 'openTabs', items: openTabItems });
+  if (toolItems.length > 0) groups.push({ id: 'tools', items: toolItems });
+  if (fileItems.length > 0) groups.push({ id: 'files', items: fileItems });
+  if (subagentItems.length > 0) groups.push({ id: 'subagents', items: subagentItems });
+  if (taskItems.length > 0) groups.push({ id: 'tasks', items: taskItems });
 
   return { mode: 'search', groups, flatItems: groups.flatMap((group) => group.items) };
 }

@@ -614,6 +614,22 @@ button:enabled:hover > .tr-action-disc:not([data-idle]) {
     0 0 0 3px color-mix(in srgb, var(--interactive-focus-ring) 35%, transparent);
 }
 
+.tr-field-quiet {
+  --tr-raised-edge: color-mix(in srgb, var(--foreground) 10%, transparent);
+  --tr-raised-edge-width: 1px;
+  box-shadow: inset 0 0 0 var(--tr-raised-edge-width) var(--tr-raised-edge);
+}
+
+.tr-field-quiet:hover:where(:not(:focus, :focus-within)) {
+  --tr-raised-edge: color-mix(in srgb, var(--foreground) 18%, transparent);
+}
+
+.tr-field-quiet:focus,
+.tr-field-quiet:focus-within {
+  --tr-raised-edge: color-mix(in srgb, var(--foreground) 28%, transparent);
+  box-shadow: inset 0 0 0 var(--tr-raised-edge-width) var(--tr-raised-edge);
+}
+
 .tr-field:is([aria-invalid="true"], [data-invalid]),
 .tr-field:is([aria-invalid="true"], [data-invalid]):is(:focus, :focus-within) {
   --tr-raised-edge: var(--status-error);
