@@ -624,7 +624,12 @@ export async function touchTerminalSessions(sessionIds: string[], directory?: st
 export async function listTerminalShells(): Promise<TerminalShellOption[]> {
   const response = await runtimeFetch('/api/terminal/shells');
   if (!response.ok) throw await responseError(response, 'Failed to list terminal shells');
-  const payload = await response.json().catch(() => []);
+  let payload: unknown;
+  try {
+    payload = await response.json();
+  } catch {
+    throw new TerminalRequestError('Failed to list terminal shells', null);
+  }
   return Array.isArray(payload)
     ? payload.filter((entry): entry is TerminalShellOption => (
         entry && typeof entry === 'object' && isTerminalShell(entry.id) && typeof entry.name === 'string' && typeof entry.supportsLogin === 'boolean'

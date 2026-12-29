@@ -194,13 +194,17 @@ const sshPhaseToHostStatus = (
   return 'auth';
 };
 
-const getSshStatusById = async (): Promise<Record<string, DesktopSshInstanceStatus>> => {
-  const statuses = await desktopSshStatus().catch(() => []);
-  const next: Record<string, DesktopSshInstanceStatus> = {};
-  for (const status of statuses) {
-    next[status.id] = status;
+const getSshStatusById = async (): Promise<Record<string, DesktopSshInstanceStatus> | null> => {
+  try {
+    const statuses = await desktopSshStatus();
+    const next: Record<string, DesktopSshInstanceStatus> = {};
+    for (const status of statuses) {
+      next[status.id] = status;
+    }
+    return next;
+  } catch {
+    return null;
   }
-  return next;
 };
 
 const waitForSshReady = async (
@@ -210,13 +214,20 @@ const waitForSshReady = async (
   shouldCancel?: () => boolean,
 ): Promise<DesktopSshInstanceStatus> => {
   const deadline = Date.now() + timeoutMs;
+  let lastStatusError: string | null = null;
   while (Date.now() < deadline) {
     if (shouldCancel?.()) {
       throw new Error(SSH_CONNECT_CANCELLED_ERROR);
     }
 
-    const statuses = await desktopSshStatus(id).catch(() => []);
-    const status = statuses.find((item) => item.id === id);
+    let statuses: DesktopSshInstanceStatus[] | null = null;
+    try {
+      statuses = await desktopSshStatus(id);
+      lastStatusError = null;
+    } catch (err) {
+      lastStatusError = err instanceof Error ? err.message : String(err);
+    }
+    const status = statuses?.find((item) => item.id === id);
     if (status) {
       onUpdate(status);
       if (status.phase === 'ready') {
@@ -233,7 +244,11 @@ const waitForSshReady = async (
     throw new Error(SSH_CONNECT_CANCELLED_ERROR);
   }
 
-  throw new Error('Timed out waiting for SSH connection');
+  throw new Error(
+    lastStatusError
+      ? `Timed out waiting for SSH connection: ${lastStatusError}`
+      : 'Timed out waiting for SSH connection',
+  );
 };
 
 type DesktopHostSwitcherDialogProps = {
@@ -262,6 +277,7 @@ export function DesktopHostSwitcherDialog({
   const [switchingHostId, setSwitchingHostId] = React.useState<string | null>(null);
   const [sshHostIds, setSshHostIds] = React.useState<Record<string, true>>({});
   const [sshStatusesById, setSshStatusesById] = React.useState<Record<string, DesktopSshInstanceStatus>>({});
+  const [sshStatusUnknown, setSshStatusUnknown] = React.useState(false);
   const [switchModal, setSwitchModal] = React.useState<{
     open: boolean;
     kind: 'ssh' | 'check';
@@ -352,13 +368,19 @@ export function DesktopHostSwitcherDialog({
       pruneDesktopHostStatuses((cfg.hosts || []).map((host) => host.id));
       setDefaultHostId(cfg.defaultHostId ?? null);
       setSshHostIds(nextSshHostIds);
-      setSshStatusesById(sshStatusMap);
+      if (sshStatusMap === null) {
+        setSshStatusUnknown(true);
+      } else {
+        setSshStatusesById(sshStatusMap);
+        setSshStatusUnknown(false);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : t('desktopHostSwitcher.error.failedToLoad'));
       setConfigHosts([]);
       setDefaultHostId(null);
       setSshHostIds({});
       setSshStatusesById({});
+      setSshStatusUnknown(false);
     } finally {
       setIsLoading(false);
     }
@@ -377,6 +399,7 @@ export function DesktopHostSwitcherDialog({
       setEditUrl('');
       setSwitchingHostId(null);
       setSwitchModal({ open: false, kind: 'ssh', hostId: null, hostLabel: '', phase: 'idle', detail: null, error: null });
+      setSshStatusUnknown(false);
       setError('');
       return;
     }
@@ -396,7 +419,12 @@ export function DesktopHostSwitcherDialog({
     const run = async () => {
       const statuses = await getSshStatusById();
       if (!cancelled) {
-        setSshStatusesById(statuses);
+        if (statuses === null) {
+          setSshStatusUnknown(true);
+        } else {
+          setSshStatusesById(statuses);
+          setSshStatusUnknown(false);
+        }
       }
     };
     void run();
@@ -898,8 +926,9 @@ export function DesktopHostSwitcherDialog({
                 const isDefault = (defaultHostId || LOCAL_HOST_ID) === host.id;
                 const status = statusById[host.id] || null;
                 const sshStatus = sshStatusesById[host.id] || null;
+                const sshUnknown = isSsh && sshStatusUnknown;
                 const statusKind: HostDisplayStatus = isSsh
-                  ? sshPhaseToHostStatus(sshStatus?.phase)
+                  ? (sshUnknown && !sshStatus ? null : sshPhaseToHostStatus(sshStatus?.phase))
                   : (status?.status ?? (isActive && isRuntimeConnected ? 'ok' : 'checking'));
                 const isEditing = editingId === host.id;
                 const effectiveUrl = isLocal ? localOrigin : (normalizeHostUrl(host.url) || host.url);
@@ -946,8 +975,10 @@ export function DesktopHostSwitcherDialog({
                             </span>
                           )}
                         </div>
-                        <div className={cn('typography-micro truncate', statusTextClass(statusKind))}>
-                          {isSsh ? t(sshPhaseLabelKey(sshStatus?.phase)) : t(statusLabelKey(statusKind))}
+                        <div className={cn('typography-micro truncate', statusTextClass(sshUnknown ? null : statusKind))}>
+                          {isSsh
+                            ? (sshUnknown ? t('desktopHostSwitcher.status.unknown') : t(sshPhaseLabelKey(sshStatus?.phase)))
+                            : t(statusLabelKey(statusKind))}
                           {!isSsh && statusKind === 'ok' && typeof status?.latencyMs === 'number'
                             ? t('desktopHostSwitcher.status.ping', { ms: Math.max(0, Math.round(status.latencyMs)) })
                             : ''}
@@ -961,7 +992,7 @@ export function DesktopHostSwitcherDialog({
 
                     <div className="flex items-center gap-2 flex-shrink-0">
                       {isSsh && !isLocal && (
-                        (sshStatus?.phase === 'idle' || sshStatus?.phase === 'error' || !sshStatus?.phase) ? (
+                        !sshUnknown && (sshStatus?.phase === 'idle' || sshStatus?.phase === 'error' || !sshStatus?.phase) ? (
                           <Button
                             type="button"
                             variant="outline"

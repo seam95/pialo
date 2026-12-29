@@ -24,6 +24,7 @@ const ids = ['error', 'idle', 'ready', 'degraded', 'master_connecting'];
 const connected: string[] = [];
 const switches: Parameters<typeof import('@/lib/runtime-switch').switchRuntimeEndpoint>[0][] = [];
 let failHostRead = false;
+let failSshStatus = false;
 const desktop = await import('@/lib/desktop');
 mock.module('@/lib/desktop', () => ({ ...desktop, isDesktopShell: () => true, isElectronShell: () => true }));
 const hosts = await import('@/lib/desktopHosts');
@@ -40,7 +41,10 @@ const ssh = await import('@/lib/desktopSsh');
 mock.module('@/lib/desktopSsh', () => ({
   ...ssh,
   desktopSshInstancesGet: async () => ({ instances: ids.map((id) => ({ id })) }),
-  desktopSshStatus: async () => ids.map((id) => ({ id, phase: connected.includes(id) ? 'ready' : id, startedByUs: false, retryAttempt: 0, requiresUserAction: false, updatedAtMs: 0 })),
+  desktopSshStatus: async () => {
+    if (failSshStatus) throw new Error('SSH status unavailable');
+    return ids.map((id) => ({ id, phase: connected.includes(id) ? 'ready' : id, startedByUs: false, retryAttempt: 0, requiresUserAction: false, updatedAtMs: 0 }));
+  },
   desktopSshConnect: async (id: string) => { connected.push(id); },
 }));
 mock.module('@/lib/desktopRelayRestore', () => ({ scheduleDesktopHostCandidateRefresh: () => undefined }));
@@ -82,6 +86,35 @@ test('offers connect for error and idle SSH instances only and retries in place'
     expect(switches[0]?.apiBaseUrl).toBe('http://localhost:4321');
   } finally {
     failHostRead = false;
+    failSshStatus = false;
+    await act(async () => root.unmount());
+    container.remove();
+  }
+});
+
+test('shows Unknown instead of Idle when SSH status lookup fails', async () => {
+  failSshStatus = true;
+  const container = document.createElement('div');
+  document.body.append(container);
+  const root = createRoot(container);
+  try {
+    await act(async () => {
+      root.render(
+        <I18nProvider>
+          <DesktopHostSwitcherDialog open embedded onOpenChange={() => undefined} />
+        </I18nProvider>,
+      );
+    });
+    const row = (id: string) => {
+      const label = [...container.querySelectorAll('span')].find((element) => element.textContent === `SSH ${id}`);
+      return label?.closest('.group');
+    };
+    const connect = (id: string) => [...(row(id)?.querySelectorAll('button') ?? [])].find((button) => button.textContent?.trim() === 'Connect');
+    expect(row('idle')?.textContent).toContain('Unknown');
+    expect(row('idle')?.textContent).not.toContain('Idle');
+    expect(connect('idle')).toBeUndefined();
+  } finally {
+    failSshStatus = false;
     await act(async () => root.unmount());
     container.remove();
   }

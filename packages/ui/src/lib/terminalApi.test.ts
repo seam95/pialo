@@ -26,7 +26,7 @@ mock.module('./relay/runtime-socket', () => ({
   },
 }));
 
-const { createTerminalSession, isTerminalCwdMissingError, parseTerminalSession, parseTerminalSessionPurpose, TerminalRequestError, TerminalTransport } = await import('./terminalApi');
+const { createTerminalSession, isTerminalCwdMissingError, listTerminalShells, parseTerminalSession, parseTerminalSessionPurpose, TerminalRequestError, TerminalTransport } = await import('./terminalApi');
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -133,6 +133,15 @@ describe('terminal transport', () => {
       nextFetchResponse = () => new Response(JSON.stringify({ error: 'Invalid working directory' }), { status: 400, headers: { 'content-type': 'application/json' } });
       await expect(createTerminalSession(options)).rejects.toThrow(TerminalRequestError);
       expect(await createTerminalSession(options).then(() => false, isTerminalCwdMissingError)).toBe(false);
+    } finally {
+      nextFetchResponse = () => new Response(null, { status: 500 });
+    }
+  });
+
+  test('throws instead of returning an empty shell list when the response body is invalid JSON', async () => {
+    nextFetchResponse = () => new Response('not-json', { status: 200, headers: { 'content-type': 'application/json' } });
+    try {
+      await expect(listTerminalShells()).rejects.toThrow(TerminalRequestError);
     } finally {
       nextFetchResponse = () => new Response(null, { status: 500 });
     }
