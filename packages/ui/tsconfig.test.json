@@ -16,7 +16,9 @@
     "src/**/*.vitest.ts",
     "src/**/*.vitest.tsx",
     "src/**/*.d.ts",
-    "viz-runtime/**/*.test.ts"
+    "viz-runtime/**/*.test.ts",
+    "tests/design-system/**/*.ts",
+    "tests/design-system/**/*.tsx"
   ],
   "references": [
     {

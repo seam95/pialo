@@ -21,6 +21,8 @@
   "license": "MIT",
   "scripts": {
     "dev": "node ./scripts/dev-web-hmr.mjs",
+    "dev:design-system": "node packages/ui/tests/design-system/server.mjs",
+    "test:design-system": "node --test packages/ui/tests/design-system.browser.test.mjs",
     "pialo-dev": "node scripts/pialo-dev.mjs",
     "build": "bun run build:contracts && bun run --cwd packages/ui build && bun run --cwd packages/web build && bun run --cwd packages/electron build",
     "build:contracts": "bun run --cwd packages/contracts build",

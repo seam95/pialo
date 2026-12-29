@@ -31,7 +31,9 @@
         "viz-runtime/widgets/flame-chart.ts",
         "viz-runtime/widgets/stack-trace.ts",
         "viz-runtime/widgets/waterfall.ts",
-        "viz-runtime/**/*.test.ts"
+        "viz-runtime/**/*.test.ts",
+        "tests/design-system/main.tsx",
+        "tests/design-system/server.mjs"
       ],
       "project": [
         "src/**/*.{ts,tsx}",
