@@ -9,7 +9,7 @@ import { useUIStore } from '@/stores/useUIStore';
 import { useGitStore, useIsGitRepo } from '@/stores/useGitStore';
 import { getRelativeFilePath, toAbsoluteFilePath } from '@/lib/path-utils';
 import { useMobileAppActions } from '@/apps/mobileAppContext';
-import { isStagedStatusFile, isWorkingStatusFile } from '@/components/views/diffView/diffData';
+import { isStagedStatusFile, isWorkingStatusFile } from '@/lib/git/statusClassification';
 
 const splitFilePath = (file: string) => {
     const normalized = file.replace(/\\/g, '/');

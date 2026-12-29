@@ -10,6 +10,7 @@ import { remarkMathCompatibility } from './remarkMathCompatibility';
 import { rehypeMarkdownPolicy, rehypeRestoreMarkdownLinks } from './rehypeMarkdownPolicy';
 import { rehypeTextDirection } from './rehypeTextDirection';
 import { isInvisibleText } from '@/lib/invisibleText';
+export { remarkLiteralText } from './remarkLite';
 
 // external: https://github.com/micromark/micromark#syntax-extensions GFM and CJK registrations merge, so both must disable single tildes.
 const strictTildes = { singleTilde: false } as const;
@@ -88,11 +89,6 @@ function remarkSessionLinks() {
     }
     walk(tree);
   };
-}
-
-export function remarkLiteralText(this: Processor) {
-  const data = this.data();
-  (data.micromarkExtensions ??= []).push({ disable: { null: ['htmlFlow', 'htmlText', 'characterReference'] } });
 }
 
 function remarkVisibleBlocks() {

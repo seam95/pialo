@@ -1,8 +1,41 @@
 
-import { Language } from '@codemirror/language';
+import { Language, type LanguageDescription } from '@codemirror/language';
 import { highlightTree, tagHighlighter, tags as t } from '@lezer/highlight';
-import { codeBlockLanguageResolver } from '@/lib/codemirror/languageByExtension';
 import { isFenceClose, matchFenceOpen, type HighlightRange } from './composerHighlight';
+
+type CodeBlockLanguageResolver = (info: string) => Language | LanguageDescription | null;
+
+let cachedResolver: CodeBlockLanguageResolver | null = null;
+let resolverPromise: Promise<void> | null = null;
+const resolverListeners = new Set<() => void>();
+
+export function hasComposerCodeLanguages(): boolean {
+    return cachedResolver !== null;
+}
+
+export function loadComposerCodeLanguages(onLoaded: () => void): () => void {
+    if (cachedResolver !== null) {
+        onLoaded();
+        return () => undefined;
+    }
+    resolverListeners.add(onLoaded);
+    if (resolverPromise === null) {
+        resolverPromise = import('@/lib/codemirror/languageByExtension')
+            .then((mod) => {
+                cachedResolver = mod.codeBlockLanguageResolver;
+                const listeners = [...resolverListeners];
+                resolverListeners.clear();
+                for (const listener of listeners) listener();
+            })
+            .catch(() => {
+                resolverPromise = null;
+                resolverListeners.clear();
+            });
+    }
+    return () => {
+        resolverListeners.delete(onLoaded);
+    };
+}
 
 const CODE_BG = 'bg-[var(--surface-subtle)]';
 const NEUTRAL_BASE_PRIORITY = 91;
@@ -59,9 +92,9 @@ const pickSyntaxClass = (classes: string): string | null => {
 const MAX_PARSE_LENGTH = 20_000;
 
 const resolveSyncLanguage = (info: string): Language | null => {
-    if (!info) return null;
+    if (!info || cachedResolver === null) return null;
     try {
-        const resolved = codeBlockLanguageResolver(info);
+        const resolved = cachedResolver(info);
         return resolved instanceof Language ? resolved : null;
     } catch {
         return null;
@@ -101,10 +134,12 @@ export function highlightFencedCode(text: string): HighlightRange[] {
         i = k;
         offset = cursor;
 
-        if (!lang || bodyLines.length === 0) continue;
+        if (bodyLines.length === 0) continue;
 
         const code = bodyLines.join('\n');
         if (!code.trim()) continue;
+
+        if (!lang && (!fenceOpen.lang || cachedResolver !== null)) continue;
 
         ranges.push({
             start: bodyStart,
@@ -114,7 +149,7 @@ export function highlightFencedCode(text: string): HighlightRange[] {
             priority: NEUTRAL_BASE_PRIORITY,
         });
 
-        if (code.length > MAX_PARSE_LENGTH) continue;
+        if (!lang || code.length > MAX_PARSE_LENGTH) continue;
 
         try {
             const tree = lang.parser.parse(code);

@@ -3,7 +3,7 @@ import { transformWithEsbuild } from 'vite';
 
 import { escapeRegexLiterals, escapeRemainingWide } from './vite-one-byte-chunks';
 import { dictionaryLocale, localeSliceId, sliceLocale } from './vite-locale-slices';
-import { chunkHasModule, preloadScript, staticImportClosure } from './vite-preload-app-graph';
+import { chunkHasModule, evaluateStartupClosureBudget, preloadScript, staticImportClosure } from './vite-preload-app-graph';
 import { vizAssetContentType, vizAssetRequestOf } from './vite-viz-assets-path';
 import { serveVizAsset } from './vite-viz-assets-serve';
 import { standaloneAssets } from './vite.viz-assets.config';
@@ -178,6 +178,22 @@ describe('preloadAppGraph', () => {
     expect(chunkHasModule(modules, 'D:\\a\\pialo\\packages\\ui\\src\\main.tsx')).toBe(true);
     expect(chunkHasModule(modules, 'D:\\a\\pialo\\packages\\ui\\src\\other.tsx')).toBe(false);
     expect(chunkHasModule({ '/repo/packages/ui/src/main.tsx': {} }, '/repo/packages/ui/src/main.tsx')).toBe(true);
+  });
+
+  test('startup closure budget flags forbidden chunks and byte overflows', () => {
+    const bundle = {
+      'assets/main.js': { type: 'chunk' as const, imports: [], code: 'a'.repeat(100) },
+      'assets/vendor-streamdown-abc.js': { type: 'chunk' as const, imports: [], code: 'b'.repeat(50) },
+    };
+    const result = evaluateStartupClosureBudget(
+      bundle,
+      ['assets/main.js', 'assets/vendor-streamdown-abc.js', 'assets/main.js'],
+      { forbiddenChunkPatterns: [/^assets\/vendor-streamdown-/], maxTotalBytes: 120 },
+    );
+    expect(result.totalBytes).toBe(150);
+    expect(result.errors).toHaveLength(2);
+    expect(result.errors[0]).toContain('vendor-streamdown-abc.js');
+    expect(result.errors[1]).toContain('150 bytes');
   });
 });
 

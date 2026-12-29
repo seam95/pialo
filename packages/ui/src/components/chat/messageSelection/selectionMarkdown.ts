@@ -1,13 +1,13 @@
 import type { Definition, Nodes, Root } from 'mdast';
 import remarkParse from 'remark-parse';
-import { defaultRemarkPlugins } from 'streamdown';
+import remarkGfm from 'remark-gfm';
 import { unified } from 'unified';
 
 import type { SelectableUnit } from './selectableUnits';
 
 type Replacement = { start: number; end: number; render: (rewrite: (start: number, end: number) => string) => string };
 
-const parser = unified().use(remarkParse).use([defaultRemarkPlugins.gfm]);
+const parser = unified().use(remarkParse).use(remarkGfm);
 
 const FENCE_OPEN = /^ {0,3}(`{3,}|~{3,})/;
 

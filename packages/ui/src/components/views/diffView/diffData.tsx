@@ -4,23 +4,12 @@ import { toAbsoluteFilePath } from '@/lib/path-utils';
 import { fileDiffFromPatch, isBinaryPatch } from '@/lib/diff/patchFileDiff';
 import { parseDiffFromFile, type FileDiffMetadata } from '@pierre/diffs';
 import { DiffCount } from '@/components/ui/diff-count';
+import { isNewStatusFile } from '@/lib/git/statusClassification';
 import type { FileEntry, DiffContextMode, DiffData, ComparisonDiffResult } from './types';
 
+export { isNewStatusFile, isStagedStatusFile, isWorkingStatusFile } from '@/lib/git/statusClassification';
+
 export const EMPTY_COMPARISON_DIFF: ComparisonDiffResult = { status: 'loading' };
-export const isNewStatusFile = (file: GitStatus['files'][number]): boolean => {
-    const { index, working_dir: workingDir } = file;
-    return index === 'A' || workingDir === 'A' || index === '?' || workingDir === '?';
-};
-
-export const isStagedStatusFile = (file: GitStatus['files'][number]): boolean => {
-    const indexCode = file.index?.trim();
-    return Boolean(indexCode && indexCode !== '?');
-};
-
-export const isWorkingStatusFile = (file: GitStatus['files'][number]): boolean => {
-    const workingCode = file.working_dir?.trim();
-    return Boolean(workingCode) || file.index === '?';
-};
 
 export const toAbsolutePath = (directory: string, filePath: string): string => {
     return toAbsoluteFilePath(directory, filePath);

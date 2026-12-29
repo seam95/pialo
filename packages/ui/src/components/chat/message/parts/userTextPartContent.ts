@@ -9,9 +9,9 @@ import type { FilePart, Part } from '@/lib/pi/model';
 import { normalizeDroppedPath } from '../../composer/attachments/filePaths';
 import { isEmptyTextPart } from '../partUtils';
 import remarkParse from 'remark-parse';
-import { defaultRemarkPlugins } from 'streamdown';
+import remarkGfm from 'remark-gfm';
 import { unified } from 'unified';
-import { markdownMath, remarkLiteralText } from '../../markdown/streamdownPlugins';
+import { remarkLiteralText, remarkMathSyntaxOnly } from '../../markdown/remarkLite';
 import {
     CHIP_TRAILING_PUNCTUATION,
     buildAttachmentHref,
@@ -142,7 +142,7 @@ const applyHardLineBreaks = (markdown: string): string => {
 
 const LONE_LIST_MARKER_PATTERN = /^\s*([+*-])\s*$/;
 
-const literalSourceParser = unified().use(remarkParse).use(remarkLiteralText).use([defaultRemarkPlugins.gfm, markdownMath.remarkPlugin]);
+const literalSourceParser = unified().use(remarkParse).use(remarkLiteralText).use([remarkGfm, remarkMathSyntaxOnly]);
 const LITERAL_SOURCE_NODES: ReadonlySet<string> = new Set(['code', 'inlineCode', 'math', 'inlineMath', 'image', 'definition']);
 
 const literalSourceRanges = (markdown: string, preserveLinks = false): Array<[number, number]> => {

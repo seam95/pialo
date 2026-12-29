@@ -111,6 +111,23 @@ export default defineConfig({
       appModule: path.resolve(__dirname, '../ui/src/main.tsx'),
       document: 'index.html',
       protocols: ['pialo-ui:'],
+      budget: {
+        maxTotalBytes: 7_050_000,
+        forbiddenChunkPatterns: [
+          /\/vendor-katex-/,
+          /\/vendor-streamdown-/,
+          /\/vendor-parse5-/,
+          /\/vendor-entities-/,
+          /\/vendor-marked-/,
+          /\/vendor-remend-/,
+          /\/vendor-rehype-/,
+          /\/vendor-codemirror-language-data-/,
+          /\/vendor-lezer-(javascript|python|markdown)-/,
+          /\/vendor-elkjs-/,
+          /\/vendor-heic2any-/,
+          /\/vendor-mermaid-/,
+        ],
+      },
     }),
     VitePWA({
       strategies: 'injectManifest',
@@ -201,7 +218,8 @@ export default defineConfig({
           if (packageName === 'react' || packageName === 'react-dom') return 'vendor-react';
           if (packageName === 'zustand' || packageName === 'zustand/middleware') return 'vendor-zustand';
 
-          if (packageName.includes('remark') || packageName.includes('rehype') || packageName === 'react-markdown') return 'vendor-markdown';
+          if (packageName.includes('remark')) return 'vendor-remark';
+          if (packageName.includes('rehype') || packageName === 'react-markdown') return 'vendor-rehype';
           if (packageName === '@base-ui/react' || packageName.startsWith('@base-ui')) return 'vendor-base-ui';
 
           const sanitized = packageName.replace(/^@/, '').replace(/\//g, '-');

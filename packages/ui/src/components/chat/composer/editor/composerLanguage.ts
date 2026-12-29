@@ -1,11 +1,12 @@
 
 import { RangeSetBuilder, StateEffect, StateField, type Transaction } from '@codemirror/state';
-import { Decoration, Direction, EditorView, WidgetType, type DecorationSet } from '@codemirror/view';
+import { Decoration, Direction, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from '@codemirror/view';
 
 import { CHIP_TRAILING_PUNCTUATION, INLINE_REFERENCE_CHIP_CLASS, REFERENCE_CHIP_LABEL_CLASS, SKILL_CHIP_ICON_HREF } from '@/lib/messages/inlineMessageLinks';
 import { getFileTypeIconHref } from '@/lib/fileTypeIcons';
 import { findAttachmentCitationRanges, findLocalFileLinks } from '../../attachmentCitations';
 import { resolveHighlightSegments, DEFAULT_HIGHLIGHT_CLASS, type HighlightRange } from '../../composerHighlight';
+import { hasComposerCodeLanguages, loadComposerCodeLanguages } from '../../composerCodeHighlight';
 import { findSessionLinks, sessionLinkKey } from '@/lib/sessionLinks';
 import { tokenizeComposerWithTokens, type ComposerLanguageContext, type ComposerSkillToken } from '../language/tokenize';
 import type { MentionRange } from '../../composerHighlight';
@@ -23,6 +24,7 @@ const findWebLinks = (text: string): Array<{ start: number; end: number; link: s
 };
 
 export const setLanguageContext = StateEffect.define<ComposerLanguageContext>();
+const refreshCodeLanguages = StateEffect.define<null>();
 
 const languageContextField = StateField.define<ComposerLanguageContext>({
     create: () => EMPTY_CONTEXT,
@@ -271,7 +273,8 @@ const decorationField = StateField.define<DecorationState>({
     create: (state) => decorate(state.doc.toString(), state.field(languageContextField), null),
     update(value, transaction) {
         const contextChanged = transaction.effects.some((effect) => effect.is(setLanguageContext));
-        if (!transaction.docChanged && !contextChanged) return value;
+        const languagesReady = transaction.effects.some((effect) => effect.is(refreshCodeLanguages));
+        if (!transaction.docChanged && !contextChanged && !languagesReady) return value;
         const typingEnd = transaction.docChanged
             ? typedChangeEnd(transaction)
             : value.typingEnd;
@@ -330,10 +333,39 @@ const chipOpening = EditorView.domEventHandlers({
     },
 });
 
+const textMayHaveCodeFence = (text: string): boolean => text.includes('```') || text.includes('~~~');
+
+const codeLanguageLoader = ViewPlugin.fromClass(class {
+    private cancel: (() => void) | null = null;
+
+    constructor(private readonly view: EditorView) {
+        this.maybeLoad();
+    }
+
+    update(update: ViewUpdate) {
+        if (update.docChanged) this.maybeLoad();
+    }
+
+    private maybeLoad() {
+        if (hasComposerCodeLanguages() || this.cancel !== null) return;
+        if (!textMayHaveCodeFence(this.view.state.doc.toString())) return;
+        this.cancel = loadComposerCodeLanguages(() => {
+            this.cancel = null;
+            this.view.dispatch({ effects: refreshCodeLanguages.of(null) });
+        });
+    }
+
+    destroy() {
+        this.cancel?.();
+        this.cancel = null;
+    }
+});
+
 export function composerLanguage(initial: ComposerLanguageContext = EMPTY_CONTEXT) {
     return [
         languageContextField.init(() => initial),
         decorationField,
+        codeLanguageLoader,
         mentionChipDismissal,
         chipOpening,
     ];

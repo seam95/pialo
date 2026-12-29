@@ -1,7 +1,7 @@
 import React from 'react';
 import { useMobileAppActions } from '@/apps/mobileAppContext';
 import { Icon } from '@/components/icon/Icon';
-import { isStagedStatusFile, isWorkingStatusFile } from '@/components/views/diffView/diffData';
+import { isStagedStatusFile, isWorkingStatusFile } from '@/lib/git/statusClassification';
 import { useEffectiveDirectory } from '@/hooks/useEffectiveDirectory';
 import { getRelativeFilePath, toAbsoluteFilePath } from '@/lib/path-utils';
 import { useGitStore, useIsGitRepo } from '@/stores/useGitStore';

@@ -182,6 +182,7 @@
         "react-dom": "^19.1.1",
         "react-drawio": "1.0.7",
         "rehype-sanitize": "6.0.0",
+        "remark-gfm": "^4.0.1",
         "simple-git": "^4.0.2",
         "sonner": "^2.0.7",
         "sql.js": "1.16.0",
