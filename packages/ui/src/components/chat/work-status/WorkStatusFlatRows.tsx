@@ -174,58 +174,6 @@ const EndSlotPlaceholder: React.FC = () => {
   return <span aria-hidden className="size-3.5 shrink-0" />;
 };
 
-const ContextUsageMeter: React.FC<{
-  percent: number;
-  tone: 'safe' | 'warn' | 'critical' | null;
-  thresholdPercent: number | null;
-  tooltip: React.ReactNode;
-  touch: boolean;
-}> = ({ percent, tone, thresholdPercent, tooltip, touch }) => {
-  const clamped = Number.isFinite(percent) ? Math.max(0, Math.min(100, percent)) : 0;
-  const fillColor = tone === 'critical'
-    ? 'var(--status-error)'
-    : tone === 'warn'
-      ? 'var(--status-warning)'
-      : 'color-mix(in srgb, var(--foreground) 36%, transparent)';
-  const showTick = thresholdPercent !== null && thresholdPercent > 0 && thresholdPercent < 100;
-  const meter = (
-    <div
-      data-context-meter=""
-      className={cn(
-        'relative flex items-center py-0.5',
-        touch ? 'mx-2.5 mb-1.5' : 'ms-[27px] me-[26px] mb-1.5',
-      )}
-      tabIndex={tooltip ? 0 : undefined}
-    >
-      <div className="h-[3px] w-full overflow-hidden rounded-full bg-[color-mix(in_srgb,var(--foreground)_8%,transparent)] dark:bg-[color-mix(in_srgb,var(--foreground)_14%,transparent)]">
-        <div
-          className={cn('h-full rounded-full transition-opacity duration-150 motion-reduce:transition-none', clamped > 0 && 'min-w-[3px]')}
-          style={{ width: `${clamped}%`, backgroundColor: fillColor }}
-        />
-      </div>
-      {showTick ? (
-        <span
-          aria-hidden
-          data-context-compact-threshold=""
-          className="pointer-events-none absolute top-0 bottom-0 w-0 border-s border-dashed"
-          style={{
-            insetInlineStart: `${thresholdPercent}%`,
-            borderColor: tone === 'warn' || tone === 'critical'
-              ? 'var(--status-warning)'
-              : 'color-mix(in srgb, var(--foreground) 32%, transparent)',
-          }}
-        />
-      ) : null}
-    </div>
-  );
-  if (!tooltip) return meter;
-  return (
-    <HoverTooltip side="top" sideOffset={4} label={tooltip}>
-      {meter}
-    </HoverTooltip>
-  );
-};
-
 type ExpandableItemId = 'cost' | 'stats' | 'plan' | 'agents' | 'pins';
 
 const INITIAL_EXPANDED = {
@@ -578,15 +526,6 @@ export const WorkStatusFlatRows: React.FC<Props> = ({
       const usageSummary = effectiveUsed !== null && effectiveLimit !== null && effectiveLimit > 0
         ? `${formatContextTokens(effectiveUsed)} / ${formatContextTokens(effectiveLimit)}`
         : null;
-      const showMeter = effectivePercent !== null || (effectiveLimit !== null && effectiveLimit > 0);
-      const thresholdPercent = reserveTokens !== null && effectiveLimit !== null && effectiveLimit > 0
-        ? Math.max(0, Math.min(100, ((effectiveLimit - reserveTokens) / effectiveLimit) * 100))
-        : null;
-      const meterTooltip = autoCompactRemaining !== null
-        ? t('contextInspector.window.toAutoCompact', { tokens: formatContextTokens(autoCompactRemaining) })
-        : freeRemaining !== null
-          ? t('contextInspector.window.free', { tokens: formatContextTokens(freeRemaining) })
-          : null;
       return (
         <div data-work-status-item="context">
           <WorkStatusRow
@@ -606,15 +545,6 @@ export const WorkStatusFlatRows: React.FC<Props> = ({
             onClick={canOpenDesktop && directory ? () => { openContextOverview(directory); leaveWorkStatus?.('tools'); } : undefined}
             ariaLabel={canOpenDesktop ? t('chat.workStatus.action.openContext') : undefined}
           />
-          {showMeter ? (
-            <ContextUsageMeter
-              percent={isCompacted ? 0 : (effectivePercent ?? 0)}
-              tone={usageTone}
-              thresholdPercent={thresholdPercent}
-              tooltip={meterTooltip}
-              touch={touch}
-            />
-          ) : null}
           {showHighWater ? (
             <div
               data-high-water-compact=""

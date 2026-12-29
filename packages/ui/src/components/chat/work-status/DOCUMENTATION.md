@@ -17,8 +17,6 @@ own data fetching and reconciliation; the layout's right slot owns column width.
 - The displayed percentage is computed unrounded. Rounding belongs to the color
   threshold, so the card and the header cannot disagree after a round trip
   reads 33.6%.
-- A nonzero context meter keeps a dot-sized minimum fill. Its captions align
-  with the meter and icon edge, not the label column.
 - Cost formatting keeps 4 decimal places for budget comparisons and drops
   trailing zeros. Recursive cost walks guard against cycles in parent links,
   and the own cost is derived from total minus child costs so the displayed
@@ -28,7 +26,7 @@ own data fetching and reconciliation; the layout's right slot owns column width.
 - The Project section reports attention, branch, ahead and behind, a nested
   repository's path, and changed files. Changed files come from Git status, not
   from the session.
-- “会话”区块（`WorkStatusSessionSection`）只展示当前最核心的状态与高频入口：标题栏右侧附带直达右侧“上下文”面板的操作按钮（仅桌面端），主体采用紧凑双行布局：第一行复用 `ContextRing` 微环作为前导图标，左侧固定为“上下文”、右侧显示使用率百分比（80% / 90% 分别按警告与错误语义高亮）和 `已用 / 上限`（不再单独渲染占整行的空横条；彩色分段条与图例保留在右侧“上下文”面板中，`WorkStatusSegmentedMeter` 仅供该面板复用），悬停该行可查看距自动压缩余量；桌面端第二行只显示总费用（存在子智能体费用拆分时额外保留一行说明），不再显示剩余空间；手机端不显示这行。当上下文未压缩且占用达到 80% 及以上时，第一行下方露出一行高水位提示（展示距自动压缩余量及一键“压缩”按钮，在忙碌、未就绪或压缩进行中禁用，失败时弹出错误 toast）。上下文窗口分类明细表与指令文件、MCP 工具下钻列表不再放在工作状态卡内，统一在右侧“上下文”面板查看；工作状态卡内的 `skills` 分区只展示已加载技能清单与描述注入来源摘要。`ContextRing` 定义在 `WorkStatusPrimitives.tsx` 并由 `ContextRailUsage.tsx` 继续导出，避免跨目录反向依赖。当会话已加载消息中包含图片（`file` 图片部件、工具 `attachments` 图片或正文中的 `data:image/` 与本地 Markdown 图片）时，区块底部追加默认折叠的“图片 · N”行（`WorkStatusImages`），桌面端复用 `WorkStatusHoverToggleIcon` 在左侧静止显示 `image` 图标并在悬停/聚焦时切换为展开折叠箭头，移动端在行首显示 `image` 图标、行尾显示箭头；切换会话自动折叠；展开后以 `@container` 3/4 列网格按视口懒解码缩略图，左键复用 `ToolOutputDialog` 灯箱画廊（含缩放、缩略图条与批注回传），右键菜单带 `data-work-status-popup` 触发 `requestMessageFocus` 跳回原消息并收起浮层。尚无上下文读数但已有图片时，仅渲染图片画廊行，不显示空的上下文占位行。
+- “会话”区块（`WorkStatusSessionSection`）只展示当前最核心的状态与高频入口：标题栏右侧附带直达右侧“上下文”面板的操作按钮（仅桌面端），主体采用紧凑双行布局：第一行复用 `ContextRing` 微环作为前导图标，左侧固定为“上下文”、右侧显示使用率百分比（80% / 90% 分别按警告与错误语义高亮）和 `已用 / 上限`（不再渲染横条；彩色分段条与图例保留在右侧“上下文”面板中，`WorkStatusSegmentedMeter` 仅供该面板复用）；桌面端第二行只显示总费用（存在子智能体费用拆分时额外保留一行说明），不再显示剩余空间；手机端不显示这行。当上下文未压缩且占用达到 80% 及以上时，第一行下方露出一行高水位提示（展示距自动压缩余量及一键“压缩”按钮，在忙碌、未就绪或压缩进行中禁用，失败时弹出错误 toast）。上下文窗口分类明细表与指令文件、MCP 工具下钻列表不再放在工作状态卡内，统一在右侧“上下文”面板查看；工作状态卡内的 `skills` 分区只展示已加载技能清单与描述注入来源摘要。`ContextRing` 定义在 `WorkStatusPrimitives.tsx` 并由 `ContextRailUsage.tsx` 继续导出，避免跨目录反向依赖。当会话已加载消息中包含图片（`file` 图片部件、工具 `attachments` 图片或正文中的 `data:image/` 与本地 Markdown 图片）时，区块底部追加默认折叠的“图片 · N”行（`WorkStatusImages`），桌面端复用 `WorkStatusHoverToggleIcon` 在左侧静止显示 `image` 图标并在悬停/聚焦时切换为展开折叠箭头，移动端在行首显示 `image` 图标、行尾显示箭头；切换会话自动折叠；展开后以 `@container` 3/4 列网格按视口懒解码缩略图，左键复用 `ToolOutputDialog` 灯箱画廊（含缩放、缩略图条与批注回传），右键菜单带 `data-work-status-popup` 触发 `requestMessageFocus` 跳回原消息并收起浮层。尚无上下文读数但已有图片时，仅渲染图片画廊行，不显示空的上下文占位行。
 - Worktree bootstrap transiently holds setup files that the initial reset
   removes, so changed files stay hidden until the bootstrap settles; the panel
   then forces one status fetch before showing the row.
@@ -548,7 +546,7 @@ the row reflects the reset tree rather than a mid-creation snapshot.
 
 ## 区块排序（Section order）
 
-`WorkStatusSectionList` 按保存的顺序组合七个内置区块：**项目**（`repository`，关注提示、分支、领先/落后提交、子仓库与变更文件）、**会话**（`session`，上下文占用条、自动压缩预留与高水位压缩、费用）、**任务**（`tasks`）、**轮次统计**（`telemetry`，回答速度、整个请求、耗时、Token 与缓存命中）、**子智能体**（`subagents`）、**后台命令**（`backgroundCommands`，会话树里运行中的后台命令与图片任务）、**固定消息**（`pinned`）。默认把项目环境信息置顶、会话状态紧随其后，再依次放置任务、统计与实时进展；旧版持久化中的 `contextSources` 会在排序和隐藏清单清理时自动剔除。
+`WorkStatusSectionList` 按保存的顺序组合七个内置区块：**项目**（`repository`，关注提示、分支、领先/落后提交、子仓库与变更文件）、**会话**（`session`，上下文占用、自动压缩预留与高水位压缩、费用）、**任务**（`tasks`）、**轮次统计**（`telemetry`，回答速度、整个请求、耗时、Token 与缓存命中）、**子智能体**（`subagents`）、**后台命令**（`backgroundCommands`，会话树里运行中的后台命令与图片任务）、**固定消息**（`pinned`）。默认把项目环境信息置顶、会话状态紧随其后，再依次放置任务、统计与实时进展；旧版持久化中的 `contextSources` 会在排序和隐藏清单清理时自动剔除。
 
 当用户的 `workStatusSectionOrderExplicit` 为 `false`（未曾手动拖拽排序）时，`sanitizeWorkStatusSectionOrder(order, false)` 直接采用最新默认顺序，UI store 升级到 v36 时也会据此自动迁移旧缓存；只有用户在对话框中显式调整过顺序，才会保留自定义顺序并把缺失区块按默认顺序追加到末尾。
 
@@ -679,7 +677,7 @@ animation frame.
 
 工作状态卡（`WorkStatusFlatRows`、`WorkStatusInlineDetails`）保留 `WORK_STATUS_ITEM_IDS` 定义的 11 个同级可排序摘要行（`project`、`branch`、`diff`、`context`、`cost`、`images`、`stats`、`plan`、`agents`、`jobs`、`pins`），并将原居中明细弹窗改为卡内原地展开。
 
-- **展示与点击路由**：`project` 只读无箭头（桌面端保留与箭头同宽的空尾槽对齐数值列）；`branch` 显示分支名及领先/落后提交数（`↑/↓` 退回 `text-xs font-normal text-muted-foreground`），与 `diff` 一并打开右侧更改（移动端通过 `useMobileAppActions` 打开更改页）；`context` 显示占用率与降噪后的 `已用 / 上限`（行下方渲染 3px 极细单色进度条，有自动压缩预留时叠加竖虚线阈值刻度并带悬停余量提示；占用 `>= 80%` 在细条下方露出自动压缩余量与压缩按钮）并打开上下文概览；`agents` 在子智能体出现权限或提问阻塞时以警告色高亮图标与计数并打开右侧子智能体；`jobs` 打开右侧后台任务列表；桌面端非状态行的右箭头与展开箭头静止态通过 `opacity-0` 隐去（保留占位宽避免悬停晃动），悬停或键盘聚焦行时显现，已展开项保持 `opacity-80`，移动端箭头常驻；移动端下无对应抽屉页签的 `context`、`agents`、`jobs` 保持只读且隐藏右箭头。`cost`、`images`、`stats`、`plan`、`pins` 行尾使用可旋转的 `arrow-down-s`（沿用 `--tr-motion-layout` 弹簧）指示原地展开：
+- **展示与点击路由**：`project` 只读无箭头（桌面端保留与箭头同宽的空尾槽对齐数值列）；`branch` 显示分支名及领先/落后提交数（`↑/↓` 退回 `text-xs font-normal text-muted-foreground`），与 `diff` 一并打开右侧更改（移动端通过 `useMobileAppActions` 打开更改页）；`context` 显示占用率与降噪后的 `已用 / 上限`（占用 `>= 80%` 时在行下方露出自动压缩余量与压缩按钮）并打开上下文概览；`agents` 在子智能体出现权限或提问阻塞时以警告色高亮图标与计数并打开右侧子智能体；`jobs` 打开右侧后台任务列表；桌面端非状态行的右箭头与展开箭头静止态通过 `opacity-0` 隐去（保留占位宽避免悬停晃动），悬停或键盘聚焦行时显现，已展开项保持 `opacity-80`，移动端箭头常驻；移动端下无对应抽屉页签的 `context`、`agents`、`jobs` 保持只读且隐藏右箭头。`cost`、`images`、`stats`、`plan`、`pins` 行尾使用可旋转的 `arrow-down-s`（沿用 `--tr-motion-layout` 弹簧）指示原地展开：
   - `cost` 展开主会话、子智能体及逐项子智能体费用。
   - `images` 默认收起并在切换会话时自动收起，展开后以 3 列（移动端 `sm:grid-cols-4`）限高滚动网格懒解码缩略图，左缘竖线对齐图标中心，右侧贴合行尾留白，点击单图打开 `ToolOutputDialog` 灯箱画廊，右键保留“跳回消息”。
   - `stats` 收起态同时展示生成速率与耗时（例如 `~52 tok/s · 2m 27s`；生成中尚无已完成步骤时显示 `生成中 · 耗时`，无速率时退回耗时或缓存命中率）；若取到上一轮数据，行尾不拼前缀以免挤压 300px 窄栏，改在悬停提示与展开区首行标明“上一轮”。展开后顶部在有 2 个及以上有效耗时分段时渲染 4px 耗时切分条与图例（模型 / 等待 / 工具 / 间隔，使用 `--chart-1`/`--chart-3`/`--chart-2` 令牌），下方展示速度、耗时、首字延迟、步骤数、Token 与缓存命中；最近与本轮两项缓存命中率同时存在时在右列纵向两行展示且降噪字重，避免窄栏贴脸挤压。

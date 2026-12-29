@@ -390,7 +390,6 @@ describe('WorkStatusFlatRows & inline details', () => {
     expect(sections[0]?.getAttribute('data-work-status-group-start')).toBeNull();
     expect(host.querySelector('[data-work-status-section="project"]')?.getAttribute('data-work-status-group-start')).toBe('true');
     expect(host.querySelector('[data-work-status-section="branch"]')?.getAttribute('data-work-status-group-start')).toBeNull();
-    expect(host.querySelector('[data-context-meter]')).not.toBeNull();
   });
 
   test('renders time-split bar in expanded stats when multiple timing segments exist and uses hollow circle for pending plan steps', async () => {
