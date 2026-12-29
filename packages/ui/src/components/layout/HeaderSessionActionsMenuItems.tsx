@@ -17,6 +17,7 @@ type HeaderSessionActionsMenuItemsProps = {
   sessionId: string;
   open: boolean;
   slots: SessionMenuSlots;
+  variant?: 'full' | 'tab-more';
   onRename: () => void;
   onExport: (session: Session, directory: string | null) => void;
   onArchive: () => void;
@@ -27,6 +28,7 @@ export function HeaderSessionActionsMenuItems({
   sessionId,
   open,
   slots,
+  variant = 'full',
   onRename,
   onExport,
   onArchive,
@@ -71,6 +73,7 @@ export function HeaderSessionActionsMenuItems({
       directory={directory}
       open={open}
       slots={slots}
+      variant={variant}
       archived={archived}
       pinned={isSessionPinnedInMetadata(session)}
       work={null}

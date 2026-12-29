@@ -117,14 +117,30 @@ the web and desktop header while `sessionTabsEnabled` is on.
   shown. The project icon sits at the start; on hover or keyboard focus the
   close button takes its slot, so the tab reserves no room for a control.
 - The session menu opens on right-click only, without changing the active
-  tab. It is the sidebar row's session menu (`SessionActionsMenuItems` in
-  `components/session/sidebar/sessions/`, through
-  `HeaderSessionActionsMenuItems.tsx`), with Close other tabs first, and acts
-  on the clicked tab's session whether it is active or not. The title's "⋯"
-  menu, with tabs off, is the same menu for the current session. A per-tab
-  "⋯" button and controls visible at rest were removed and stay out. A new tab affordance follows the sidebar row patterns
-  (`components/session/sidebar/DOCUMENTATION.md`): revealed on hover, menu on
-  right-click.
+  tab (`SessionTabContextMenu.tsx`). Its first level keeps the tab-relevant
+  session actions (`Open in side panel`, `Rename`, `Mark as unread/read`) and
+  the tab lifecycle group (`Close`, `Close finished tabs`, `Close other tabs`,
+  `Close tabs to the left`, `Close tabs to the right`, `Close all tabs`,
+  `Reopen closed tab`). Remaining sidebar-origin actions (`Take over`, Lead
+  controls, `Pin to`, `Move to folder`, `Export Markdown`, `Copy session ID`,
+  `Archive`/`Restore`, `Delete`) live in a `More session actions` submenu via
+  `HeaderSessionActionsMenuItems` (`variant="tab-more"`), keeping destructive
+  actions separated from tab closing while staying reachable when the sidebar
+  is hidden. The title's "⋯" menu, with tabs off, keeps the full expanded
+  `HeaderSessionActionsMenuItems` menu for the current session.
+- `Close finished tabs` closes every visible session tab (including the
+  right-clicked and active tab) that is idle across its turn and background
+  work (own turn, active subsessions, subagents, shells, images), read, and
+  free of pending permission/form/question/dialog requests across its
+  non-archived subtree. The menu evaluates eligibility while open and
+  recomputes it at click time against authoritative stores so a session that
+  starts running or raises a prompt mid-menu stays open.
+- `Close tabs to the left` and `Close tabs to the right` follow the screen's
+  physical left and right (mirrored over the visible tab order in RTL), and
+  every close action without targets is disabled. A per-tab "⋯" button and
+  controls visible at rest stay out. A new tab affordance follows the sidebar
+  row patterns (`components/session/sidebar/DOCUMENTATION.md`): revealed on
+  hover, menu on right-click.
 - A "+" right after the last tab, outside the scroller so it stays in view,
   opens a new draft in the folder the tabs belong to. While tabs are shown the
   titlebar's New session button is hidden (`TitlebarLeftControls.tsx`), since

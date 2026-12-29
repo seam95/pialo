@@ -6,7 +6,14 @@ const state = () => useSessionTabsStore.getState();
 
 describe('useSessionTabsStore', () => {
   beforeEach(() => {
-    useSessionTabsStore.setState({ tabIds: [], previewTabId: null, pinOnOpenIds: [], scope: GLOBAL_SESSION_TAB_SCOPE, sets: {} });
+    useSessionTabsStore.setState({
+      tabIds: [],
+      previewTabId: null,
+      closedTabs: [],
+      pinOnOpenIds: [],
+      scope: GLOBAL_SESSION_TAB_SCOPE,
+      sets: {},
+    });
   });
 
   test('opening a session uses the preview tab, replacing the previous preview in place', () => {
@@ -188,9 +195,72 @@ describe('useSessionTabsStore', () => {
     expect(state()).toBe(before);
   });
 
+  test('batch close records entries in reverse order so reopen restores original positions', () => {
+    useSessionTabsStore.setState({ tabIds: ['a', 'b', 'c', 'd'], previewTabId: 'b' });
+    state().closeTabs(['a', 'b']);
+    expect(state().tabIds).toEqual(['c', 'd']);
+    expect(state().previewTabId).toBeNull();
+    expect(state().closedTabs).toEqual([{ sessionId: 'b', index: 1 }, { sessionId: 'a', index: 0 }]);
+
+    expect(state().reopenClosedTab()).toBe('a');
+    expect(state().tabIds).toEqual(['a', 'c', 'd']);
+    expect(state().reopenClosedTab()).toBe('b');
+    expect(state().tabIds).toEqual(['a', 'b', 'c', 'd']);
+    expect(state().closedTabs).toEqual([]);
+
+    state().closeTabs(['c', 'd']);
+    expect(state().reopenClosedTab()).toBe('c');
+    expect(state().tabIds).toEqual(['a', 'b', 'c']);
+    expect(state().reopenClosedTab()).toBe('d');
+    expect(state().tabIds).toEqual(['a', 'b', 'c', 'd']);
+  });
+
+  test('closedTabs deduplicates, caps at 20 entries, isolates scopes, and skips temporarily unavailable ids', () => {
+    const many = Array.from({ length: 24 }, (_, index) => `t${index}`);
+    useSessionTabsStore.setState({ tabIds: many });
+    for (const id of many) state().closeTab(id);
+    expect(state().closedTabs).toHaveLength(20);
+    expect(state().closedTabs[0]).toEqual({ sessionId: 't4', index: 0 });
+    expect(state().closedTabs.at(-1)).toEqual({ sessionId: 't23', index: 0 });
+
+    useSessionTabsStore.setState({ tabIds: ['x', 'y'], closedTabs: [{ sessionId: 'x', index: 0 }] });
+    state().closeTab('x');
+    expect(state().closedTabs).toEqual([{ sessionId: 'x', index: 0 }]);
+
+    state().enterScope('wt', () => ['w1', 'w2']);
+    expect(state().closedTabs).toEqual([]);
+    state().closeTab('w1');
+    expect(state().closedTabs).toEqual([{ sessionId: 'w1', index: 0 }]);
+    state().enterScope(GLOBAL_SESSION_TAB_SCOPE, () => []);
+    expect(state().closedTabs).toEqual([{ sessionId: 'x', index: 0 }]);
+
+    useSessionTabsStore.setState({ tabIds: ['y'], closedTabs: [{ sessionId: 'a', index: 0 }, { sessionId: 'missing', index: 1 }] });
+    expect(state().reopenClosedTab((id) => id !== 'missing')).toBe('a');
+    expect(state().tabIds).toEqual(['a', 'y']);
+    expect(state().closedTabs).toEqual([{ sessionId: 'missing', index: 1 }]);
+    expect(state().reopenClosedTab((id) => id !== 'missing')).toBeNull();
+    expect(state().closedTabs).toEqual([{ sessionId: 'missing', index: 1 }]);
+  });
+
+  test('removeTabs drops matching closedTabs without pushing newly removed sessions', () => {
+    useSessionTabsStore.setState({ tabIds: ['a', 'b'], closedTabs: [{ sessionId: 'c', index: 2 }] });
+    state().enterScope('wt', () => ['w1', 'c']);
+    state().removeTabs(['w1', 'c']);
+    expect(state().tabIds).toEqual([]);
+    expect(state().closedTabs).toEqual([]);
+    expect(state().sets[GLOBAL_SESSION_TAB_SCOPE]?.closedTabs).toEqual([]);
+    expect(state().sets[GLOBAL_SESSION_TAB_SCOPE]?.tabIds).toEqual(['a', 'b']);
+  });
+
   test('stored tabs of the one global set carry over', async () => {
     const options = useSessionTabsStore.persist.getOptions();
     const migrated = await options.migrate?.({ tabIds: ['a', 'b'], previewTabId: 'b' }, 0);
-    expect(migrated).toEqual({ tabIds: ['a', 'b'], previewTabId: 'b', scope: GLOBAL_SESSION_TAB_SCOPE, sets: {} });
+    expect(migrated).toEqual({
+      tabIds: ['a', 'b'],
+      previewTabId: 'b',
+      closedTabs: [],
+      scope: GLOBAL_SESSION_TAB_SCOPE,
+      sets: {},
+    });
   });
 });

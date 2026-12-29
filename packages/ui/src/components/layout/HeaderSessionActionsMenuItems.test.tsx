@@ -90,13 +90,14 @@ afterAll(async () => {
   }
 });
 
-const renderMenu = async () => {
+const renderMenu = async (variant?: 'full' | 'tab-more') => {
   await act(async () => root.render(
     <I18nProvider>
       <HeaderSessionActionsMenuItems
         sessionId="target"
         open={false}
         slots={slots}
+        variant={variant}
         onRename={noop}
         onExport={noop}
         onArchive={() => { archiveRequests += 1; }}
@@ -228,4 +229,17 @@ test('Open in New tab pins and opens the session, and hides when kept or archive
     useGlobalSessionsStore.getState().upsertSession(session('target', 2));
   });
   expect(findNewTab()).toBeUndefined();
+});
+
+test('tab-more variant omits top-level tab actions and keeps secondary session actions', async () => {
+  useGlobalSessionsStore.getState().upsertSession(session('target'));
+  await renderMenu('tab-more');
+  const labels = [...document.querySelectorAll('button')].map((button) => button.textContent?.trim() ?? '');
+  expect(labels).not.toContain('Open in side panel');
+  expect(labels).not.toContain('Rename');
+  expect(labels.some((label) => label.startsWith('Mark as unread'))).toBe(false);
+  expect(labels).toContain('Export Markdown');
+  expect(labels).toContain('Copy session ID');
+  expect(labels).toContain('Archive');
+  expect(labels).toContain('Delete');
 });

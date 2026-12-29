@@ -52,6 +52,8 @@ export type SessionTabMenuArgs = {
   session: Session;
   open: boolean;
   isActive: boolean;
+  tabIndex: number;
+  visibleTabIds: readonly string[];
   select: () => void;
   closeOtherTabs: () => void;
   components: SessionMenuSlots;
@@ -59,7 +61,9 @@ export type SessionTabMenuArgs = {
 
 const SessionTabItem: React.FC<{
   tab: SessionTab;
+  tabIndex: number;
   tabNumber: number;
+  visibleTabIds: readonly string[];
   isActive: boolean;
   isPreview: boolean;
   suppressControls: boolean;
@@ -71,7 +75,7 @@ const SessionTabItem: React.FC<{
   onMenuOpenChangeComplete?: (open: boolean) => void;
   menuReturnsFocus?: () => boolean;
   children?: React.ReactNode;
-}> = ({ tab, tabNumber, isActive, isPreview, suppressControls, onSelect, onPin, onClose, renderMenu, closeOtherTabs, onMenuOpenChangeComplete, menuReturnsFocus, children }) => {
+}> = ({ tab, tabIndex, tabNumber, visibleTabIds, isActive, isPreview, suppressControls, onSelect, onPin, onClose, renderMenu, closeOtherTabs, onMenuOpenChangeComplete, menuReturnsFocus, children }) => {
   const { t } = useI18n();
   const shortcutOverrides = useUIStore((state) => state.shortcutOverrides);
   const tabPrefix = getEffectiveShortcutPrefix('switch_session_tab', shortcutOverrides);
@@ -94,6 +98,8 @@ const SessionTabItem: React.FC<{
     session: tab.session,
     open: contextMenuOpen,
     isActive,
+    tabIndex,
+    visibleTabIds,
     select: () => onSelect(tab),
     closeOtherTabs: () => closeOtherTabs(tab.id),
     components: contextSessionMenuSlots,
@@ -225,7 +231,7 @@ export const SessionTabsStrip: React.FC<{
   const previewTabId = useSessionTabsStore((state) => state.previewTabId);
   const ensureTab = useSessionTabsStore((state) => state.ensureTab);
   const pinTab = useSessionTabsStore((state) => state.pinTab);
-  const closeOtherTabs = useSessionTabsStore((state) => state.closeOtherTabs);
+  const closeTabs = useSessionTabsStore((state) => state.closeTabs);
   const reorderTabs = useSessionTabsStore((state) => state.reorderTabs);
 
   const currentSessionId = useSessionUIStore((state) => state.currentSessionId);
@@ -288,12 +294,14 @@ export const SessionTabsStrip: React.FC<{
   }, [hasClosableTab]);
 
   const handleCloseOthers = React.useCallback((id: string) => {
-    closeOtherTabs(id);
+    const others = tabs.filter((tab) => tab.id !== id).map((tab) => tab.id);
+    if (others.length === 0) return;
     if (currentSessionId && currentSessionId !== id) {
       const kept = tabs.find((tab) => tab.id === id);
       if (kept) handleSelect(kept);
     }
-  }, [closeOtherTabs, currentSessionId, handleSelect, tabs]);
+    closeTabs(others);
+  }, [closeTabs, currentSessionId, handleSelect, tabs]);
 
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 8 } }),
@@ -378,7 +386,9 @@ export const SessionTabsStrip: React.FC<{
             <SortableContext items={tabIdsInOrder} strategy={isRtl ? rectSortingStrategy : horizontalListSortingStrategy}>
               {tabs.map((tab, index) => (
                 <SessionTabItem
+                  tabIndex={index}
                   tabNumber={index + 1}
+                  visibleTabIds={tabIdsInOrder}
                   key={tab.id}
                   tab={tab}
                   isActive={tab.id === currentSessionId}

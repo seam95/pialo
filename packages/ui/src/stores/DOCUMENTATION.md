@@ -182,6 +182,7 @@ Settings sidebar order and search. Page implementations live in
 
 - Closing the last file tab leaves `contextEditorTreeVisible` unchanged. A tree the user hid stays hidden, and a visible one stays visible; the panel does not force it open.
 - `useSessionTabsStore.ensureTab` consumes a pending `pinTab` request even when the target session already exists as a preview tab in the entered scope, so `Open in` -> `New tab` asked for before a scope switch promotes that preview tab to a kept tab instead of dropping the pin.
+- `useSessionTabsStore` records user-initiated closes (`closeTab`, `closeTabs`, `closeOtherTabs`) in a per-scope `closedTabs` stack capped at 20 entries. Batch closes push entries in reverse tab order so repeated `reopenClosedTab` calls restore closed tabs back to their original slots, while `removeTabs` (done and worktree removal) drops matching entries without pushing them to the stack. `reopenClosedTab` skips ids currently missing from the caller's `canRestore` predicate without discarding them, matching the rule that a partial session list never wipes stored working-set ids.
 
 - One store instance serves every consumer. Compose new slices into the
   existing `useConfigStore` or `useUIStore` instead of creating a second store

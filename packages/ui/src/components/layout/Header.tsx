@@ -29,7 +29,7 @@ import { useElementSize } from '@/hooks/useElementSize';
 
 import { SessionSwitcherDropdown } from '@/components/session/SessionSwitcherDropdown';
 import { SessionTabsStrip, type SessionTabMenuArgs } from './SessionTabsStrip';
-import { SessionMenuItemHint } from '@/components/session/SessionMenuItemHint';
+import { SessionTabContextMenu } from './SessionTabContextMenu';
 import { HeaderSessionActionsMenuItems } from './HeaderSessionActionsMenuItems';
 import { dropdownSessionMenuSlots } from '@/components/session/sidebar/sessions/sessionMenuSlots';
 import { useSessionMarkdownExport } from '@/components/session/sidebar/sessions/useSessionMarkdownExport';
@@ -615,28 +615,21 @@ export const Header: React.FC<HeaderProps> = ({ narrowSingleView = false }) => {
 
   const exportSession = sessionExport.requestExport;
 
-  const renderSessionTabMenu = React.useCallback(({ session, open, isActive, select, closeOtherTabs, components }: SessionTabMenuArgs) => {
-    const { Item, Separator } = components;
-    return (
-      <>
-        <SessionMenuItemHint hint={t('sessions.sidebar.session.menuHint.closeOtherTabs')}>
-          <Item onClick={closeOtherTabs} className="[&>svg]:me-1">
-            <Icon name="close-circle" className="me-1 h-4 w-4" />{t('header.sessionTabs.closeOtherTabs')}
-          </Item>
-        </SessionMenuItemHint>
-        <Separator />
-        <HeaderSessionActionsMenuItems
-          sessionId={session.id}
-          open={open}
-          slots={components}
-          onRename={() => { if (!isActive) select(); pendingHeaderRenameRef.current = session.id; }}
-          onExport={exportSession}
-          onArchive={() => void runHeaderRetentionAction('archive', session.id)}
-          onDelete={() => setPendingDeleteSessionId(session.id)}
-        />
-      </>
-    );
-  }, [exportSession, runHeaderRetentionAction, t]);
+  const renderSessionTabMenu = React.useCallback(({ session, open, isActive, tabIndex, visibleTabIds, select, closeOtherTabs, components }: SessionTabMenuArgs) => (
+    <SessionTabContextMenu
+      session={session}
+      visibleTabIds={visibleTabIds}
+      tabIndex={tabIndex}
+      isActive={isActive}
+      open={open}
+      slots={components}
+      onCloseOtherTabs={closeOtherTabs}
+      onRename={() => { if (!isActive) select(); pendingHeaderRenameRef.current = session.id; }}
+      onExport={exportSession}
+      onArchive={() => void runHeaderRetentionAction('archive', session.id)}
+      onDelete={() => setPendingDeleteSessionId(session.id)}
+    />
+  ), [exportSession, runHeaderRetentionAction]);
 
   const renderDesktop = () => (
     <div

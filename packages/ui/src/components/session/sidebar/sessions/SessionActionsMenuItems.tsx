@@ -51,6 +51,7 @@ type SessionActionsMenuItemsProps = {
   work: SessionMenuWork | null;
   folders: SessionMenuFolders | null;
   touch?: boolean;
+  variant?: 'full' | 'tab-more';
   onRename: () => void;
   onExport: () => void;
   onArchive: () => void;
@@ -68,6 +69,7 @@ export function SessionActionsMenuItems({
   work,
   folders,
   touch = false,
+  variant = 'full',
   onRename,
   onExport,
   onArchive,
@@ -255,29 +257,34 @@ export function SessionActionsMenuItems({
     </SessionMenuItemHint>
   );
 
+  const isTabMore = variant === 'tab-more';
   return (
     <>
-      {openTargets.length > 1 ? (
-        <Sub>
-          <SubTrigger className="[&>svg]:me-1">
-            <Icon name="external-link" className="me-1 h-4 w-4" />
-            {t('sessions.sidebar.session.menu.openIn')}
-          </SubTrigger>
-          <SubContent className="min-w-[180px]">
-            {openTargets.map((target) => renderOpenTarget(target, true))}
-          </SubContent>
-        </Sub>
-      ) : openTargets.map((target) => renderOpenTarget(target, false))}
-      {openTargets.length > 0 ? <Separator /> : null}
+      {!isTabMore ? (
+        <>
+          {openTargets.length > 1 ? (
+            <Sub>
+              <SubTrigger className="[&>svg]:me-1">
+                <Icon name="external-link" className="me-1 h-4 w-4" />
+                {t('sessions.sidebar.session.menu.openIn')}
+              </SubTrigger>
+              <SubContent className="min-w-[180px]">
+                {openTargets.map((target) => renderOpenTarget(target, true))}
+              </SubContent>
+            </Sub>
+          ) : openTargets.map((target) => renderOpenTarget(target, false))}
+          {openTargets.length > 0 ? <Separator /> : null}
 
-      <SessionMenuItemHint hint={t('sessions.sidebar.session.menuHint.rename')}>
-        <Item onClick={onRename} className="[&>svg]:me-1">
-          <Icon name="pencil-ai" className="me-1 h-4 w-4" />
-          {t('sessions.sidebar.session.menu.rename')}
-          {isCurrentSession && renameShortcut ? <span className="ms-auto ps-3 typography-meta text-muted-foreground">{renameShortcut}</span> : null}
-        </Item>
-      </SessionMenuItemHint>
-      <Separator />
+          <SessionMenuItemHint hint={t('sessions.sidebar.session.menuHint.rename')}>
+            <Item onClick={onRename} className="[&>svg]:me-1">
+              <Icon name="pencil-ai" className="me-1 h-4 w-4" />
+              {t('sessions.sidebar.session.menu.rename')}
+              {isCurrentSession && renameShortcut ? <span className="ms-auto ps-3 typography-meta text-muted-foreground">{renameShortcut}</span> : null}
+            </Item>
+          </SessionMenuItemHint>
+          <Separator />
+        </>
+      ) : null}
 
       {work ? (
         <SessionMenuItemHint hint={work.inWork ? t('sessions.sidebar.session.menuHint.markDone') : t('sessions.sidebar.session.menuHint.track')}>
@@ -333,7 +340,9 @@ export function SessionActionsMenuItems({
         }}
       />
       {directory && !archived && folders ? renderFolderMenu(folders, directory) : null}
-      <SessionReadMenuItem sessionId={session.id} Item={Item} className="[&>svg]:me-1" iconClassName="me-1 h-4 w-4" showShortcut={!touch} />
+      {!isTabMore ? (
+        <SessionReadMenuItem sessionId={session.id} Item={Item} className="[&>svg]:me-1" iconClassName="me-1 h-4 w-4" showShortcut={!touch} />
+      ) : null}
       <Separator />
 
       {exportMarkdownItem(false)}
