@@ -217,7 +217,13 @@ export const ChatViewport = React.memo(({
                 data-message-selecting={messageSelection.selecting ? '' : undefined}
                 onClickCapture={messageSelection.onClickCapture}
             >
-                <div className="absolute inset-0" data-chat-viewport="">
+                <div
+                    className="absolute inset-0"
+                    data-chat-viewport=""
+                    role="log"
+                    aria-live="off"
+                    aria-label={t('chat.accessibility.timelineAria')}
+                >
                     <KeepAlive
                         key={getRuntimeKey()}
                         cacheKey={showingTranscript ? currentSessionId : null}

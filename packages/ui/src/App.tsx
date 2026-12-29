@@ -1,4 +1,5 @@
 import React from 'react';
+import { MotionConfig } from 'motion/react';
 import { startDiagnosticCapture } from '@/lib/diagnostics/capture';
 import { AppStartupOverlay } from '@/components/ui/AppStartupOverlay';
 import { MainLayout } from '@/components/layout/MainLayout';
@@ -742,34 +743,38 @@ function App({ apis }: AppProps) {
     const hostId = 'hostId' in bootView ? bootView.hostId : undefined;
 
     return (
-      <ErrorBoundary>
-        <div className="h-full text-foreground bg-background">
-          <React.Suspense fallback={<div className="h-full" />}>
-            <OnboardingScreen
-              mode="recovery"
-              recoveryVariant={recoveryVariant}
-              recoveryHostUrl={hostUrl}
-              recoveryHostLabel={undefined}
-              recoveryHostId={hostId}
-              localAvailable={bootView.localAvailable !== false}
-              onLocalReady={handleDesktopBootDismiss}
-            />
-          </React.Suspense>
-          <AppToaster />
-        </div>
-      </ErrorBoundary>
+      <MotionConfig reducedMotion="user">
+        <ErrorBoundary>
+          <div className="h-full text-foreground bg-background">
+            <React.Suspense fallback={<div className="h-full" />}>
+              <OnboardingScreen
+                mode="recovery"
+                recoveryVariant={recoveryVariant}
+                recoveryHostUrl={hostUrl}
+                recoveryHostLabel={undefined}
+                recoveryHostId={hostId}
+                localAvailable={bootView.localAvailable !== false}
+                onLocalReady={handleDesktopBootDismiss}
+              />
+            </React.Suspense>
+            <AppToaster />
+          </div>
+        </ErrorBoundary>
+      </MotionConfig>
     );
   }
 
   if (initRetryExhausted && !isInitialized) {
     return (
-      <ErrorBoundary>
-        <StartupInitializationRecovery
-          key={runtimeEndpointEpoch}
-          onRetry={() => { void handleManualInitRetry(); }}
-          isRetrying={manualInitRetrying}
-        />
-      </ErrorBoundary>
+      <MotionConfig reducedMotion="user">
+        <ErrorBoundary>
+          <StartupInitializationRecovery
+            key={runtimeEndpointEpoch}
+            onRetry={() => { void handleManualInitRetry(); }}
+            isRetrying={manualInitRetrying}
+          />
+        </ErrorBoundary>
+      </MotionConfig>
     );
   }
 
@@ -779,33 +784,35 @@ function App({ apis }: AppProps) {
   // revalidate), and a message sent meanwhile waits for the host.
 
   return (
-    <ErrorBoundary>
-      <SyncProvider key={runtimeEndpointEpoch} sdk={piClient} directory={currentDirectory || ''}>
-        <RuntimeAPIProvider apis={apis}>
-          <TooltipProvider delayDuration={300} skipDelayDuration={150}>
-            <div className={isDesktopRuntime ? 'h-full text-foreground bg-transparent' : 'h-full text-foreground bg-background'}>
-              <SyncAppEffects backgroundWorkEnabled />
-              <ProjectConfigErrorToast />
-              <MainLayout />
-              {/* Unmounted, not faded: the shell under it is ready, and a
-                  fade only delays the moment it is seen. */}
-              {isDesktopRuntime && !(bootOutcomeKnown && bootViewIsMain) ? <AppStartupOverlay ready={false} /> : null}
-              <AppToaster />
-              <AppLinkConfirmDialog />
-              <GlobalQuestionDialogs />
-              <AboutDialogWrapper />
-              <ProductTourHost
-                blocked={isDesktopRuntime && !(bootOutcomeKnown && bootViewIsMain)}
-                runtimeEpoch={runtimeEndpointEpoch}
-              />
-              {showMemoryDebug && (
-                <MemoryDebugPanelLoader onClose={() => setShowMemoryDebug(false)} />
-              )}
-            </div>
-          </TooltipProvider>
-        </RuntimeAPIProvider>
-      </SyncProvider>
-    </ErrorBoundary>
+    <MotionConfig reducedMotion="user">
+      <ErrorBoundary>
+        <SyncProvider key={runtimeEndpointEpoch} sdk={piClient} directory={currentDirectory || ''}>
+          <RuntimeAPIProvider apis={apis}>
+            <TooltipProvider delayDuration={300} skipDelayDuration={150}>
+              <div className={isDesktopRuntime ? 'h-full text-foreground bg-transparent' : 'h-full text-foreground bg-background'}>
+                <SyncAppEffects backgroundWorkEnabled />
+                <ProjectConfigErrorToast />
+                <MainLayout />
+                {/* Unmounted, not faded: the shell under it is ready, and a
+                    fade only delays the moment it is seen. */}
+                {isDesktopRuntime && !(bootOutcomeKnown && bootViewIsMain) ? <AppStartupOverlay ready={false} /> : null}
+                <AppToaster />
+                <AppLinkConfirmDialog />
+                <GlobalQuestionDialogs />
+                <AboutDialogWrapper />
+                <ProductTourHost
+                  blocked={isDesktopRuntime && !(bootOutcomeKnown && bootViewIsMain)}
+                  runtimeEpoch={runtimeEndpointEpoch}
+                />
+                {showMemoryDebug && (
+                  <MemoryDebugPanelLoader onClose={() => setShowMemoryDebug(false)} />
+                )}
+              </div>
+            </TooltipProvider>
+          </RuntimeAPIProvider>
+        </SyncProvider>
+      </ErrorBoundary>
+    </MotionConfig>
   );
 }
 

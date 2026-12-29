@@ -1235,3 +1235,23 @@ html[data-glass-redraw-guard] body::before {
   background-color: var(--interactive-selection);
   color: var(--interactive-selection-foreground);
 }
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+
+  .animate-spin,
+  .animate-pulse,
+  [data-slot="spinner"],
+  [data-slot="progress-glyph"],
+  [role="progressbar"] {
+    animation-duration: revert !important;
+    animation-iteration-count: revert !important;
+  }
+}

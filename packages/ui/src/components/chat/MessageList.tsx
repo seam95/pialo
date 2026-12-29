@@ -9,6 +9,7 @@ import type { ChatMessageEntry } from './lib/turns/types';
 import { LiveTailSource } from './timeline/LiveTailSource';
 import { createLiveTailStore } from './timeline/liveTailStore';
 import { TimelineList } from './timeline/TimelineList';
+import { useReplyAnnouncement } from './timeline/useReplyAnnouncement';
 import { useStableEvent } from './timeline/useStableEvent';
 import { useTurnExpansion } from './timeline/useTurnExpansion';
 import { useDisplayMessages } from './timeline/useDisplayMessages';
@@ -142,6 +143,7 @@ const MessageList = React.forwardRef<MessageListHandle, MessageListProps>(({
         stableListMetricsChange,
     } = useTimelineListBinding({ registerList, onIsAtEndChange, onTimelineDataChange, onListMetricsChange });
     const { shouldAnimateUserMessage, onUserAnimationConsumed } = useUserSendAnimation(sessionKey, messages);
+    const replyAnnouncement = useReplyAnnouncement(sessionKey, messages, activeStreamingMessageId);
 
     const indexes = useTimelineRowIndexes(rows, allEntries);
     useMessageListHandle(ref, {
@@ -178,6 +180,7 @@ const MessageList = React.forwardRef<MessageListHandle, MessageListProps>(({
 
     return (
         <FadeInDisabledProvider disabled>
+            <div aria-live="polite" aria-atomic="true" className="sr-only">{replyAnnouncement}</div>
             <LiveTailSource
                 entry={trailingStreamingEntry}
                 directory={directory}
