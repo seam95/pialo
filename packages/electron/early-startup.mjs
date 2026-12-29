@@ -10,6 +10,7 @@ import { createShellEnvironmentLoader } from './shell-environment.mjs';
 import { savedWindowBoundsAreNormal } from './window-state.mjs';
 import { parseJsonFileText, readJsonFileWithRetry } from './windows-file-replace.mjs';
 import { isSplashColor } from './remote-page-policy.mjs';
+import { supportsAcrylic } from './windows-acrylic.mjs';
 import { clearAppImageArgv0FromProcessEnv } from '@pialo/web/server/lib/inherited-env.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -186,7 +187,7 @@ const clampWindowBoundsToVisibleWorkArea = (bounds, displayBounds = bounds) => {
 
 export { macosMajorVersion, macTrafficLightPosition };
 
-const SPLASH_DEFAULTS = { bgLight: '#fcfcfb', fgLight: '#161616', bgDark: '#151515', fgDark: '#f2f2f2' };
+const SPLASH_DEFAULTS = { bgLight: '#fdfcfa', fgLight: '#262521', bgDark: '#120f0e', fgDark: '#ebe7dc' };
 
 const readSplashColor = (settings, key, fallback) => {
   const owned = settings.desktopSplashColors && typeof settings.desktopSplashColors === 'object'
@@ -214,7 +215,7 @@ const buildStartupSplashHtml = () => {
       :root {
         --splash-background: ${splashBgLight};
         --splash-stroke: ${splashFgLight};
-        --splash-accent: #4650b5;
+        --splash-accent: #b35017;
       }
       body {
         margin: 0;
@@ -229,7 +230,7 @@ const buildStartupSplashHtml = () => {
         :root {
           --splash-background: ${splashBgDark};
           --splash-stroke: ${splashFgDark};
-          --splash-accent: #8d97ec;
+          --splash-accent: #da7c47;
         }
       }
       .stack {
@@ -249,7 +250,7 @@ const buildStartupSplashHtml = () => {
   <body>
     <div class="stack">
       <svg width="120" height="120" viewBox="-50 -50 100 100" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Pialo loading icon">
-        <!-- brand:flat-logo:start --><g transform="translate(-50 -50) scale(4.166667)"><g transform="translate(-3.017 -3.01) scale(0.014665)"><path d="M309 358 L1202.5 358 A537.5 537.5 0 0 1 1202.5 1433 L1076 1433 L1253 1228 L1166 1126 A231 231 0 1 0 1191 665 L575 665 Z" fill="currentColor"/><path d="M308 767 L710 767 L1113 1230 L710 1689 L308 1689 L709 1226 Z" fill="var(--splash-accent, #4650b5)"/></g></g><!-- brand:flat-logo:end -->
+        <!-- brand:flat-logo:start --><g transform="translate(-50 -50) scale(4.166667)"><g transform="translate(-3.017 -3.01) scale(0.014665)"><path d="M309 358 L1202.5 358 A537.5 537.5 0 0 1 1202.5 1433 L1076 1433 L1253 1228 L1166 1126 A231 231 0 1 0 1191 665 L575 665 Z" fill="currentColor"/><path d="M308 767 L710 767 L1113 1230 L710 1689 L308 1689 L709 1226 Z" fill="var(--splash-accent, #b35017)"/></g></g><!-- brand:flat-logo:end -->
       </svg>
     </div>
   </body>
@@ -324,6 +325,9 @@ const usesFramelessChrome = () => (
 );
 
 export const buildMainWindowOptions = ({ bounds, backgroundColor, additionalArguments }) => {
+  const acrylic = supportsAcrylic();
+  const supportsGlass = process.platform === 'darwin' || acrylic;
+  const glass = supportsGlass && readSettingsRoot().desktopWindowTransparency !== false;
   const usesCustomTitleBar = process.platform === 'darwin' || usesFramelessChrome();
   const options = {
     title: 'Pialo',
@@ -333,7 +337,10 @@ export const buildMainWindowOptions = ({ bounds, backgroundColor, additionalArgu
     minHeight: MIN_WINDOW_HEIGHT,
     icon: getWindowIconPath(),
     show: false,
-    backgroundColor,
+    ...(process.platform === 'darwin' && { visualEffectState: 'active' }),
+    ...(glass && process.platform === 'darwin' && { vibrancy: 'sidebar' }),
+    ...(glass && acrylic && { backgroundMaterial: 'acrylic' }),
+    backgroundColor: glass ? '#00000000' : backgroundColor,
     frame: usesLinuxNativeFrame(),
     autoHideMenuBar: process.platform !== 'darwin',
     titleBarStyle: usesCustomTitleBar ? 'hidden' : 'default',
@@ -341,7 +348,11 @@ export const buildMainWindowOptions = ({ bounds, backgroundColor, additionalArgu
     trafficLightPosition: process.platform === 'darwin' ? macTrafficLightPosition() : undefined,
     acceptFirstMouse: true,
     webPreferences: {
-      additionalArguments,
+      additionalArguments: [
+        ...additionalArguments,
+        ...(acrylic ? ['--pialo-acrylic=1'] : []),
+        ...(supportsGlass ? [`--pialo-window-transparency=${glass ? '1' : '0'}`] : []),
+      ],
       preload: resolvePreloadPath(),
       backgroundThrottling: false,
       contextIsolation: true,

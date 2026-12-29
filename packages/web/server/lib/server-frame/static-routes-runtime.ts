@@ -116,23 +116,23 @@ export const createStaticRoutesRuntime = (dependencies: StaticRoutesDependencies
   <style>
     :root {
       color-scheme: dark;
-      --surface-background: #151515;
-      --surface-elevated: #1d1d1d;
-      --surface-foreground: #f2f2f2;
-      --surface-muted-foreground: #9a9a98;
-      --interactive-border: rgba(255,255,255,.10);
-      --primary-base: #8d97ec;
+      --surface-background: #120f0e;
+      --surface-elevated: #1b1918;
+      --surface-foreground: #ebe7dc;
+      --surface-muted-foreground: #9a978d;
+      --interactive-border: rgba(36,35,35,.75);
+      --primary-base: #da7c47;
       --splash-accent: var(--primary-base);
     }
     @media (prefers-color-scheme: light) {
       :root {
         color-scheme: light;
-        --surface-background: #fcfcfb;
-        --surface-elevated: #ffffff;
-        --surface-foreground: #161616;
-        --surface-muted-foreground: #5c5c5a;
-        --interactive-border: rgba(22,22,22,.10);
-        --primary-base: #4650b5;
+        --surface-background: #fdfcfa;
+        --surface-elevated: #f3f2f0;
+        --surface-foreground: #262521;
+        --surface-muted-foreground: #696960;
+        --interactive-border: rgba(229,225,222,.75);
+        --primary-base: #b35017;
         --splash-accent: var(--primary-base);
       }
     }
@@ -217,7 +217,7 @@ export const createStaticRoutesRuntime = (dependencies: StaticRoutesDependencies
 <body>
   <main>
     <svg class="logo" viewBox="-50 -50 100 100" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Pialo logo">
-      <!-- brand:flat-logo:start --><g transform="translate(-50 -50) scale(4.166667)"><g transform="translate(-3.017 -3.01) scale(0.014665)"><path d="M309 358 L1202.5 358 A537.5 537.5 0 0 1 1202.5 1433 L1076 1433 L1253 1228 L1166 1126 A231 231 0 1 0 1191 665 L575 665 Z" fill="currentColor"/><path d="M308 767 L710 767 L1113 1230 L710 1689 L308 1689 L709 1226 Z" fill="var(--splash-accent, #4650b5)"/></g></g><!-- brand:flat-logo:end -->
+      <!-- brand:flat-logo:start --><g transform="translate(-50 -50) scale(4.166667)"><g transform="translate(-3.017 -3.01) scale(0.014665)"><path d="M309 358 L1202.5 358 A537.5 537.5 0 0 1 1202.5 1433 L1076 1433 L1253 1228 L1166 1126 A231 231 0 1 0 1191 665 L575 665 Z" fill="currentColor"/><path d="M308 767 L710 767 L1113 1230 L710 1689 L308 1689 L709 1226 Z" fill="var(--splash-accent, #b35017)"/></g></g><!-- brand:flat-logo:end -->
     </svg>
     <h1>Pialo is running in headless mode</h1>
     <p>This server is ready. Open it from the Pialo desktop or mobile app to use it.</p>

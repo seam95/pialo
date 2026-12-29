@@ -3,107 +3,108 @@
     "id": "pialo-dark",
     "name": "Pialo",
     "variant": "dark",
-    "description": "Layered neutral charcoal surfaces with crisp hairline borders, high-contrast ink controls, and restrained indigo accents (dark variant)",
+    "description": "Deep warm-ink surfaces with Vitesse syntax and terracotta accents (dark variant)",
     "version": "2.0.0",
     "author": "Pialo",
     "tags": [
       "dark",
       "brand",
-      "neutral",
-      "minimal",
-      "studio"
+      "hybrid",
+      "warm",
+      "ink"
     ]
   },
   "colors": {
     "primary": {
-      "base": "#8d97ec",
-      "hover": "#a9b0f2",
-      "active": "#7580e0",
-      "muted": "#8d97ec80"
+      "base": "#da7c47",
+      "hover": "#eb8c57",
+      "active": "#fd9b66",
+      "muted": "#da7c4780"
     },
     "surface": {
-      "background": "#151515",
-      "foreground": "#f2f2f2",
-      "muted": "#111111",
-      "mutedForeground": "#9a9a98",
-      "elevated": "#1d1d1d",
-      "subtle": "#191919"
+      "background": "#120f0e",
+      "foreground": "#ebe7dc",
+      "muted": "#0e0c0b",
+      "mutedForeground": "#9a978d",
+      "elevated": "#1b1918",
+      "subtle": "#171616"
     },
     "interactive": {
-      "border": "#ffffff12",
-      "selection": "#ffffff14",
-      "borderHover": "#ffffff2e",
-      "focusRing": "#8d97ec59",
+      "border": "#242323bf",
+      "selection": "#c8c6c52b",
+      "borderHover": "#504e4c",
+      "focusRing": "#da7c4755",
       "hover": "#ffffff0f",
       "active": "#ffffff1a"
     },
     "status": {
-      "error": "#e0625b",
-      "warning": "#d4963b",
-      "success": "#5ea868",
-      "info": "#6aa7e8"
+      "error": "#da5b4a",
+      "warning": "#c67f13",
+      "success": "#76ad4f",
+      "info": "#479fe6"
     },
     "syntax": {
       "base": {
-        "background": "#181818",
-        "comment": "#84878b",
-        "keyword": "#c392e8",
-        "string": "#82bd8c",
-        "number": "#df9b62",
-        "function": "#79b0eb",
-        "variable": "#e2e2df",
-        "type": "#6ec2c8",
-        "operator": "#e07a76"
+        "background": "#100e0d",
+        "comment": "#7d917d",
+        "keyword": "#34983a",
+        "string": "#d58373",
+        "number": "#279e93",
+        "function": "#78a952",
+        "variable": "#c69457",
+        "type": "#479cb1",
+        "operator": "#da6b6d"
       },
       "tokens": {
-        "stringEscape": "#f2f2f2",
-        "variableProperty": "#d4ba6a",
-        "className": "#9aa6e8",
-        "punctuation": "#96989b"
+        "commentDoc": "#7a8e7a",
+        "stringEscape": "#dcd7c6",
+        "variableProperty": "#bda94a",
+        "className": "#8590d6",
+        "punctuation": "#908b7e"
       },
       "highlights": {
-        "diffAdded": "#5ea868",
-        "diffRemoved": "#e0625b",
-        "diffModified": "#6aa7e8"
+        "diffAdded": "#4d934e",
+        "diffRemoved": "#e0605c",
+        "diffModified": "#5d99a9"
       }
     },
     "pr": {
-      "open": "#5ea868",
-      "blocked": "#f59e0b",
-      "merged": "#a48de8"
+      "open": "#93a233",
+      "blocked": "#da7c47",
+      "merged": "#9988e5"
     },
     "chat": {
-      "userMessageBackground": "#242424",
-      "divider": "#2a2a2a",
-      "background": "#151515"
+      "userMessageBackground": "#2d1c12",
+      "divider": "#302e2b",
+      "background": "#120f0e"
     },
     "markdown": {
-      "link": "#7ab3f0",
-      "linkHover": "#9ac6f5",
-      "inlineCode": "#94c99c",
-      "inlineCodeBackground": "#222222",
-      "blockquote": "#9a9a98",
-      "blockquoteBorder": "#303030",
-      "listMarker": "#9a9a9899",
-      "italic": "#f2f2f2"
+      "link": "#5d99a9",
+      "linkHover": "#6ba7b8",
+      "inlineCode": "#99b985",
+      "inlineCodeBackground": "#171616",
+      "blockquote": "#949187",
+      "blockquoteBorder": "#302e2b",
+      "listMarker": "#4d934e99",
+      "italic": "#ebe7dc"
     },
     "tools": {
-      "border": "#ffffff12",
-      "icon": "#9a9a98",
-      "title": "#f2f2f2",
-      "description": "#9a9a98",
+      "border": "#302e2b73",
+      "icon": "#949187",
+      "title": "#ebe7dc",
+      "description": "#949187",
       "edit": {
-        "addedBackground": "#5ea86824",
-        "removedBackground": "#e0625b24",
-        "lineNumber": "#84878b"
+        "addedBackground": "#4d934e25",
+        "removedBackground": "#e0605c25",
+        "lineNumber": "#949187"
       }
     }
   },
   "config": {
     "transitions": {
-      "fast": "120ms ease",
-      "normal": "200ms ease",
-      "slow": "300ms ease"
+      "fast": "150ms ease",
+      "normal": "250ms ease",
+      "slow": "350ms ease"
     }
   }
 }

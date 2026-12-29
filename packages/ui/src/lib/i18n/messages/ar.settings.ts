@@ -2050,6 +2050,8 @@ export const settingsDict = {
   'settings.pialo.visual.section.localization': 'الترجمة والتنسيق المحلي',
   'settings.pialo.visual.section.spacingAndLayout': 'التباعد والتخطيط',
   'settings.pialo.visual.section.densityAndType': 'الكثافة والخط',
+  'settings.pialo.visual.section.window': 'النافذة',
+  'settings.pialo.visual.field.windowTransparency': 'شفافية النافذة',
   'settings.pialo.visual.section.appInstall': 'تثبيت PWA',
   'settings.pialo.visual.section.chatFeatures': 'الميزات',
   'settings.pialo.visual.section.activityDefault': 'تفاصيل العمل',

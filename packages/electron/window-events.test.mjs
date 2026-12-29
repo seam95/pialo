@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { attachWindowEvents, isNativeWindowVisible } from './window-events.mjs';
+import { applyWindowTransparencyToAll, attachWindowEvents, isNativeWindowVisible } from './window-events.mjs';
 
 test('native visibility follows show, hide and minimize independently of focus', () => {
   const window = new EventEmitter();
@@ -72,4 +72,44 @@ test('fullscreen layout refreshes remain macOS-only', () => {
   window.emit('leave-full-screen');
 
   assert.deepEqual(reported, []);
+});
+
+test('toggles macOS window vibrancy and opaque fallback across live windows', () => {
+  const window = new EventEmitter();
+  const calls = [];
+  Object.assign(window, {
+    isDestroyed: () => false,
+    setBackgroundColor: (color) => calls.push(['bg', color]),
+    setVibrancy: (material) => calls.push(['vibrancy', material]),
+  });
+  const events = [];
+  attachWindowEvents(
+    window,
+    (_target, event, detail) => events.push([event, detail]),
+    'darwin',
+    {
+      readSettingsRoot: () => ({ desktopWindowTransparency: true }),
+      resolveOpaqueBackground: () => '#120f0e',
+    },
+  );
+
+  applyWindowTransparencyToAll(false);
+  applyWindowTransparencyToAll(false);
+  applyWindowTransparencyToAll(true);
+
+  assert.deepEqual(calls, [
+    ['bg', '#120f0e'],
+    ['vibrancy', null],
+    ['bg', '#00000000'],
+    ['vibrancy', 'sidebar'],
+  ]);
+  assert.deepEqual(events, [
+    ['pialo:window-transparency', false],
+    ['pialo:window-transparency', false],
+    ['pialo:window-transparency', true],
+  ]);
+  window.emit('closed');
+  calls.length = 0;
+  applyWindowTransparencyToAll(false);
+  assert.deepEqual(calls, []);
 });

@@ -169,8 +169,8 @@ export const registerPwaManifestRoute = (app: Application, dependencies: PwaMani
       scope: '/',
       display: 'standalone',
       display_override: ['window-controls-overlay'],
-      background_color: '#151515',
-      theme_color: '#4650b5',
+      background_color: '#120f0e',
+      theme_color: '#b35017',
       ...(manifestOrientation && { orientation: manifestOrientation }),
       icons: [
         { src: '/pwa-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },

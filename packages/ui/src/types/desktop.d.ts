@@ -6,7 +6,14 @@ declare global {
     __PIALO_MACOS_MAJOR__?: number;
     __PIALO_LOCAL_ORIGIN__?: string;
     __PIALO_SSH_FORWARD_API_URL__?: string;
-    __PIALO_ELECTRON__?: { runtime?: string; arch?: string; trayEnabled?: boolean; nativeFrame?: boolean };
+    __PIALO_ELECTRON__?: {
+      runtime?: string;
+      arch?: string;
+      trayEnabled?: boolean;
+      nativeFrame?: boolean;
+      acrylic?: boolean;
+      windowTransparency?: () => boolean;
+    };
     __PIALO_PLATFORM__?: string;
     __PIALO_DESKTOP_BOOT_OUTCOME__?: DesktopBootOutcome;
   }

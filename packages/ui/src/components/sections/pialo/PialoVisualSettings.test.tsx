@@ -11,6 +11,7 @@ import { I18nProvider } from '@/lib/i18n';
 import { useUIStore } from '@/stores/useUIStore';
 import { PialoSettingsPage } from './PialoSettingsPage';
 import { useSessionDisplayStore } from '@/stores/useSessionDisplayStore';
+import { getRuntimeApiBaseUrl, getRuntimeKey, switchRuntimeEndpoint } from '@/lib/runtime-switch';
 import { PialoVisualSettings } from './PialoVisualSettings';
 
 // SAFETY: This render path only reads the optional terminal methods, so no other runtime API can be called.
@@ -267,6 +268,83 @@ describe('PialoVisualSettings', () => {
       expect(row?.getAttribute('aria-pressed')).toBe('true');
     } finally {
       useSessionDisplayStore.setState({ animatedActivityIndicators: previous });
+    }
+  });
+
+  test('hides window transparency on web and toggles it on supported desktop windows', async () => {
+    await act(async () => root.render(
+      <RuntimeAPIContext.Provider value={runtimeAPIs}>
+        <ThemeSystemProvider>
+          <I18nProvider>
+            <PialoVisualSettings visibleSettings={['windowTransparency']} />
+          </I18nProvider>
+        </ThemeSystemProvider>
+      </RuntimeAPIContext.Provider>,
+    ));
+    expect(host.querySelector('[data-settings-item="appearance.window-transparency"]')).toBeNull();
+
+    const prevElectron = Object.getOwnPropertyDescriptor(windowInstance, '__PIALO_ELECTRON__');
+    const prevDesktop = Object.getOwnPropertyDescriptor(windowInstance, '__PIALO_DESKTOP__');
+    const prevLocalOrigin = Object.getOwnPropertyDescriptor(windowInstance, '__PIALO_LOCAL_ORIGIN__');
+    const prevRuntimeKey = getRuntimeKey();
+    const prevApiBaseUrl = getRuntimeApiBaseUrl();
+    let enabled = true;
+    const calls: Array<[string, { enabled?: boolean } | undefined]> = [];
+
+    Object.defineProperty(windowInstance, '__PIALO_LOCAL_ORIGIN__', { configurable: true, value: 'http://127.0.0.1:51761' });
+    switchRuntimeEndpoint({ apiBaseUrl: 'http://127.0.0.1:51761', runtimeKey: 'local' });
+    Object.defineProperty(windowInstance, '__PIALO_ELECTRON__', {
+      configurable: true,
+      value: {
+        runtime: 'electron',
+        windowTransparency: () => enabled,
+      },
+    });
+    Object.defineProperty(windowInstance, '__PIALO_DESKTOP__', {
+      configurable: true,
+      value: {
+        invoke: async (cmd: string, args?: { enabled?: boolean }) => {
+          calls.push([cmd, args]);
+          if (cmd === 'desktop_set_window_transparency' && (args?.enabled === true || args?.enabled === false)) {
+            enabled = args.enabled;
+            windowInstance.dispatchEvent(new windowInstance.Event('pialo:window-transparency'));
+            return { supported: true, enabled };
+          }
+          return null;
+        },
+      },
+    });
+
+    try {
+      await act(async () => root.render(
+        <RuntimeAPIContext.Provider value={runtimeAPIs}>
+          <ThemeSystemProvider>
+            <I18nProvider>
+              <PialoVisualSettings visibleSettings={['windowTransparency']} />
+            </I18nProvider>
+          </ThemeSystemProvider>
+        </RuntimeAPIContext.Provider>,
+      ));
+
+      const row = host.querySelector<HTMLElement>('[data-settings-item="appearance.window-transparency"]');
+      expect(row?.getAttribute('aria-pressed')).toBe('true');
+
+      await act(async () => row?.click());
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(calls).toEqual([['desktop_set_window_transparency', { enabled: false }]]);
+      expect(row?.getAttribute('aria-pressed')).toBe('false');
+    } finally {
+      switchRuntimeEndpoint({ apiBaseUrl: prevApiBaseUrl, runtimeKey: prevRuntimeKey });
+      for (const [key, desc] of [
+        ['__PIALO_ELECTRON__', prevElectron],
+        ['__PIALO_DESKTOP__', prevDesktop],
+        ['__PIALO_LOCAL_ORIGIN__', prevLocalOrigin],
+      ] as const) {
+        if (desc) Object.defineProperty(windowInstance, key, desc);
+        else Reflect.deleteProperty(windowInstance, key);
+      }
     }
   });
 });

@@ -26,6 +26,8 @@ import { useSessionUIStore } from '@/sync/session-ui-store';
 import { useUpdatePolling } from '@/hooks/useUpdatePolling';
 import { useTerminalSessionKeepalive } from '@/hooks/useTerminalSessionKeepalive';
 import { useDeviceInfo } from '@/lib/device';
+import { isDesktopAcrylicWindow } from '@/lib/desktop';
+import { useGlassWorkspace } from '@/lib/windowTransparency';
 import { cn } from '@/lib/utils';
 import { useOnDemandComponent } from '@/hooks/useOnDemandComponent';
 import { usePaletteShortcuts } from '@/hooks/usePaletteShortcuts';
@@ -214,6 +216,8 @@ export const MainLayout: React.FC = () => {
         };
     }, []);
     const { isMobile } = useDeviceInfo();
+    const glassWorkspace = useGlassWorkspace();
+    const isAcrylic = glassWorkspace && isDesktopAcrylicWindow();
 
     useUpdatePolling();
 
@@ -235,8 +239,22 @@ export const MainLayout: React.FC = () => {
             <ProjectActionsProvider>
             <div
                 data-page-scroll-lock="true"
-                className="main-content-safe-area relative flex h-[100dvh] bg-sidebar"
+                className={cn(
+                    'tr-workspace main-content-safe-area relative flex h-[100dvh]',
+                    isAcrylic && 'tr-acrylic',
+                )}
             >
+                {glassWorkspace ? (
+                    <svg aria-hidden="true" width="0" height="0" className="pointer-events-none absolute">
+                        <defs>
+                            <filter id="tr-glass-alpha" colorInterpolationFilters="sRGB">
+                                <feComponentTransfer>
+                                    <feFuncA type="linear" slope="2" />
+                                </feComponentTransfer>
+                            </filter>
+                        </defs>
+                    </svg>
+                ) : null}
                 <OnDemand needed={isCommandPaletteOpen} load={loadCommandPalette} onFailure={() => useUIStore.getState().setCommandPaletteOpen(false)} />
                 <OnDemand needed={isHelpDialogOpen} load={loadHelpDialog} onFailure={() => useUIStore.getState().setHelpDialogOpen(false)} />
                 <OnDemand needed={isProjectActionsDialogOpen} load={loadProjectActionsDialog} onFailure={() => useUIStore.getState().setProjectActionsDialogOpen(false)} />
@@ -246,7 +264,7 @@ export const MainLayout: React.FC = () => {
                 <div className="flex flex-1 overflow-hidden" data-page-scroll-lock="true">
                     <LeftSidebar isMobile={isMobile} insetWorkspacePane={insetWorkspacePane} />
                     <div
-                        className="relative flex flex-1 min-w-0 flex-col overflow-hidden bg-sidebar"
+                        className="relative flex flex-1 min-w-0 flex-col overflow-hidden bg-transparent"
                         data-page-scroll-lock="true"
                         style={{
                             // SAFETY: CSS custom property is valid in React inline style objects.
@@ -260,7 +278,7 @@ export const MainLayout: React.FC = () => {
                             data-narrow-single-view={narrowSingleView ? 'true' : undefined}
                             data-page-scroll-lock="true"
                             className={cn(
-                                'relative flex flex-1 min-h-0 overflow-hidden bg-sidebar',
+                                'relative flex flex-1 min-h-0 overflow-hidden bg-transparent',
                                 insetWorkspacePane && 'px-1.5 pb-1.5',
                             )}
                         >

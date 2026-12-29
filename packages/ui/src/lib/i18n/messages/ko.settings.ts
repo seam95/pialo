@@ -2029,6 +2029,8 @@ export const settingsDict = {
   'settings.pialo.visual.section.localization': '지역화',
   'settings.pialo.visual.section.spacingAndLayout': '간격 및 레이아웃',
   'settings.pialo.visual.section.densityAndType': '밀도 및 서체',
+  'settings.pialo.visual.section.window': '창',
+  'settings.pialo.visual.field.windowTransparency': '창 투명도',
   'settings.pialo.visual.section.appInstall': 'PWA 설치',
   'settings.pialo.visual.section.chatFeatures': '기능',
   'settings.pialo.visual.section.activityDefault': '작업 세부 정보',

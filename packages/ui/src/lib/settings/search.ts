@@ -1,6 +1,7 @@
 import type { I18nKey, I18nParams } from '@/lib/i18n/store';
 import { getCustomizableShortcutActions } from '@/lib/shortcuts';
 import { canKeepScreenAwake } from '@/lib/platform';
+import { canSetWindowTransparency } from '@/lib/windowTransparency';
 import { useConfigStore } from '@/stores/useConfigStore';
 import { useUIStore } from '@/stores/useUIStore';
 import type { SettingsPageSlug, SettingsRuntimeContext } from './metadata';
@@ -83,6 +84,13 @@ const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
     titleKey: 'settings.themeImport.action',
     descriptionKey: 'settings.themeImport.catalogHint',
     keywords: ['theme', 'import', 'browse', 'catalog', 'vs code', 'vscode', 'open vsx', 'openvsx', 'json', 'jsonc', 'syntax', 'palette'],
+  },
+  {
+    id: 'appearance.window-transparency',
+    page: 'appearance',
+    titleKey: 'settings.pialo.visual.field.windowTransparency',
+    keywords: ['window', 'transparency', 'translucent', 'vibrancy', 'acrylic', 'glass', 'blur', '透明', '毛玻璃', '窗口'],
+    isAvailable: (ctx) => ctx.isDesktop && ctx.isDesktopLocalOrigin && (ctx.isMac || ctx.isWindows) && canSetWindowTransparency(),
   },
   {
     id: 'general.keep-screen-awake',

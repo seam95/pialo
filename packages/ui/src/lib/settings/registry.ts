@@ -472,6 +472,7 @@ export const DESKTOP_SHELL_KEYS = [
   'desktopWindowState',
   'desktopKeepServerRunning',
   'desktopAutoUpdateEnabled',
+  'desktopWindowTransparency',
 ] as const;
 
 const isSettingsKey = (key: string): key is SettingsKey => Object.prototype.hasOwnProperty.call(SETTINGS_REGISTRY, key);

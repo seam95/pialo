@@ -20,7 +20,7 @@ import { persistMainWindowState, recordWindowedBounds } from './window-state.mjs
 import { createWindowGeometryState } from './window-geometry-state.mjs';
 import { createClientTokenSharing } from './client-token-sharing.mjs';
 import { keepCameraFromAppWindows } from './app-permissions.mjs';
-import { attachWindowEvents, isNativeWindowVisible } from './window-events.mjs';
+import { attachWindowEvents, handleWindowTransparencyCommand, isNativeWindowVisible } from './window-events.mjs';
 import { createTrayController } from './tray.mjs';
 import { buildDockMenuTemplate, buildUnreadJumpList, isJumpListSessionId } from './dock-menu.mjs';
 import { createSessionLinkGate } from './session-link-gate.mjs';
@@ -1853,7 +1853,7 @@ const createBrowserWindow = ({ label, restoreGeometry, url, runtimeConfig = {}, 
   browserWindow.on('blur', () => {
     state.focusedWindowIds.delete(browserWindow.id);
   });
-  attachWindowEvents(browserWindow, emitToWindow);
+  attachWindowEvents(browserWindow, emitToWindow, process.platform, { readSettingsRoot, resolveOpaqueBackground: () => resolveSplashBackgroundColor() });
 
   attachMacTrafficLightRefreshers(browserWindow, { restore: true });
 
@@ -2894,6 +2894,10 @@ const handleInvoke = async (browserWindow, command, args = {}, senderFrame = nul
       return keepAwake.set(args.mode);
     }
 
+    case 'desktop_get_window_transparency':
+    case 'desktop_set_window_transparency':
+      return handleWindowTransparencyCommand({ command, args, readSettingsRoot, mutateSettingsRoot });
+
     case 'desktop_save_markdown_file': {
       const defaultPath = typeof args.defaultFileName === 'string' ? args.defaultFileName.trim() : '';
       if (!defaultPath) {
@@ -3297,11 +3301,7 @@ const handleInvoke = async (browserWindow, command, args = {}, senderFrame = nul
       }
       if (canUseTitleBarOverlay(browserWindow)) {
         const useDark = nativeTheme.shouldUseDarkColors;
-        browserWindow.setTitleBarOverlay({
-          color: useDark ? '#151313' : '#f5f5f4',
-          symbolColor: useDark ? '#fafaf9' : '#1c1917',
-          height: 48,
-        });
+        browserWindow.setTitleBarOverlay({ color: useDark ? '#120f0e' : '#f7f6f4', symbolColor: useDark ? '#ebe7dc' : '#262521', height: 48 });
       }
       return null;
     }

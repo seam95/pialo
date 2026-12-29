@@ -14,20 +14,18 @@
     --tr-wco-right-inset: 0px;
     --tr-wco-titlebar-height: 0px;
     --ui-regular-font-weight: 400;
-    --tr-scrollbar-thumb: color-mix(in srgb, var(--foreground) 15%, transparent);
-    --tr-scrollbar-thumb-hover: color-mix(in srgb, var(--foreground) 30%, transparent);
-    --tr-scrollbar-thumb-active: color-mix(in srgb, var(--foreground) 44%, transparent);
+    --tr-scrollbar-thumb: color-mix(in srgb, var(--foreground) 18%, transparent);
+    --tr-scrollbar-thumb-hover: color-mix(in srgb, var(--foreground) 36%, transparent);
+    --tr-scrollbar-thumb-active: color-mix(in srgb, var(--foreground) 48%, transparent);
     --padding-scale: 1;
-    /* Solid high-contrast floating surfaces (no heavy backdrop blur). */
-    --tr-glass-blur: 0px;
-    --tr-glass-opacity: 100%;
-    --tr-glass-popover-opacity: 100%;
-    --tr-glass-popover-blur: 0px;
-    --tr-glass-tooltip-opacity: 100%;
-    --tr-glass-saturation: 1;
-    /* Subtle surface step for nested tiles. */
-    --tr-tile-tone: 2.5%;
-    --tr-tile-inset-tone: 4.5%;
+    --tr-glass-blur: 22px;
+    --tr-glass-opacity: 52%;
+    --tr-glass-popover-opacity: 50%;
+    --tr-glass-tooltip-opacity: 62%;
+    --tr-glass-saturation: 1.24;
+    --tr-tile-tone: 4%;
+    --tr-tile-inset-tone: 6%;
+    --tr-tile-hover-tone: 7%;
 
     /* Semantic typography: each size is a multiple of the root font size, so
        the interface scale setting (root font-size) rescales text with the
@@ -47,26 +45,28 @@
     /* Text selection colour shared by native ::selection and the comment overlay */
     --tr-text-selection: var(--interactive-selection);
 
-    /* Hairline edges: three strengths of the theme's border colour. */
-    --tr-edge-muted: color-mix(in srgb, var(--interactive-border) 55%, transparent);
-    --tr-edge: var(--interactive-border);
-    --tr-edge-strong: color-mix(in srgb, var(--foreground) 16%, transparent);
+    --tr-edge-muted: color-mix(in srgb, var(--interactive-border) 40%, transparent);
+    --tr-edge: color-mix(in srgb, var(--interactive-border) 70%, transparent);
+    --tr-edge-strong: var(--interactive-border);
 
-    /* Elevation: crisp 1px hairline border paired with layered soft shadows. */
-    --tr-elevation-ring: color-mix(in srgb, var(--foreground) 8%, transparent);
-    --tr-pane-ring: color-mix(in srgb, var(--foreground) 7%, transparent);
+    --tr-elevation-ring: rgb(0 0 0 / 0.14);
+    --tr-pane-ring: var(--tr-elevation-ring);
     --tr-elevation-button:
-      0 1px 2px 0 rgb(0 0 0 / 0.045);
+      0 1px 1.5px 0 rgb(0 0 0 / 0.08),
+      0 0 0 0.5px rgb(0 0 0 / 0.14);
     --tr-elevation-raised-shadow:
-      0 2px 8px -1px rgb(0 0 0 / 0.045),
-      0 1px 2px 0 rgb(0 0 0 / 0.025);
+      0 1px 2px -0.5px rgb(0 0 0 / 0.06),
+      0 4px 10px -2px rgb(0 0 0 / 0.07);
     --tr-elevation-raised:
-      0 0 0 1px var(--tr-elevation-ring),
+      inset 0 1px 0 0 rgb(255 255 255 / 0.7),
+      0 0 0 0.5px var(--tr-elevation-ring),
       var(--tr-elevation-raised-shadow);
     --tr-elevation-floating:
-      0 0 0 1px var(--tr-elevation-ring),
-      0 8px 24px -6px rgb(0 0 0 / 0.1),
-      0 2px 8px -2px rgb(0 0 0 / 0.05);
+      inset 0 1px 0 0 rgb(255 255 255 / 0.7),
+      0 0 0 0.5px var(--tr-elevation-ring),
+      0 1px 2px -0.5px rgb(0 0 0 / 0.08),
+      0 4px 10px -2px rgb(0 0 0 / 0.11),
+      0 14px 28px -6px rgb(0 0 0 / 0.12);
 
     /* Motion: springs traced as linear() easings (lib/motion/springs.ts,
        whose test keeps these in step). Popups open on the popup spring and
@@ -78,42 +78,41 @@
     --tr-motion-layout-duration: 294ms;
     --tr-motion-layout-easing: linear(0, 0.0344, 0.1145, 0.2151, 0.3209, 0.423, 0.5166, 0.5995, 0.6712, 0.7322, 0.7832, 0.8255, 0.8602, 0.8885, 0.9114, 0.9298, 0.9445, 0.9563, 0.9657, 0.9731, 0.9789, 0.9835, 0.9872, 0.99, 0.9922, 0.994, 0.9953, 0.9964, 0.9972, 0.9978, 0.9983, 0.9987, 1);
 
-    /* Default Light Theme (Option B neutral cool-slate fallback) */
-    --background: #fcfcfb;
-    --foreground: #161616;
-    --card: #ffffff;
-    --card-foreground: #161616;
-    --popover: #ffffff;
-    --popover-foreground: #161616;
-    --primary: #4650b5;
+    --background: #fdfcfa;
+    --foreground: #262521;
+    --card: #f3f2f0;
+    --card-foreground: #262521;
+    --popover: #f3f2f0;
+    --popover-foreground: #262521;
+    --primary: #b35017;
     --primary-foreground: #ffffff;
-    --effort-energy: #384199;
-    --secondary: #f1f1ef;
-    --secondary-foreground: #161616;
-    --muted: #f5f5f4;
-    --muted-foreground: #5c5c5a;
-    --accent: #f1f1ef;
-    --accent-foreground: #161616;
-    --destructive: #c23b33;
+    --effort-energy: #9a4310;
+    --secondary: #f7f6f4;
+    --secondary-foreground: #262521;
+    --muted: #f7f6f4;
+    --muted-foreground: #696960;
+    --accent: #f7f6f4;
+    --accent-foreground: #262521;
+    --destructive: #b7493f;
     --destructive-foreground: #ffffff;
-    --border: rgb(22 22 22 / 0.09);
-    --input: rgb(22 22 22 / 0.12);
-    --ring: rgb(70 80 181 / 0.35);
+    --border: #e5e1debf;
+    --input: #e5e1debf;
+    --ring: #b3501755;
     --radius: 0.5rem;
-    --chart-1: #4650b5;
-    --chart-2: #2f7a8a;
-    --chart-3: #8c7a62;
-    --chart-4: #6e76c9;
-    --chart-5: #8a5c7e;
-    --chart-muted: #d8daf2;
-    --sidebar: #f5f5f4;
-    --sidebar-foreground: #161616;
-    --sidebar-primary: #4650b5;
+    --chart-1: #b35017;
+    --chart-2: #2d7d8c;
+    --chart-3: #696960;
+    --chart-4: #2c6ebd;
+    --chart-5: #517734;
+    --chart-muted: #f0dfd4;
+    --sidebar: #f7f6f4;
+    --sidebar-foreground: #696960;
+    --sidebar-primary: #b35017;
     --sidebar-primary-foreground: #ffffff;
-    --sidebar-accent: #ebebea;
-    --sidebar-accent-foreground: #161616;
-    --sidebar-border: rgb(22 22 22 / 0.09);
-    --sidebar-ring: rgb(70 80 181 / 0.35);
+    --sidebar-accent: #f7f6f4;
+    --sidebar-accent-foreground: #262521;
+    --sidebar-border: #e5e1debf;
+    --sidebar-ring: #b3501755;
   }
 
   /* Shortcuts read in the interface font, the way tooltips show them. The
@@ -126,66 +125,71 @@
     --tr-scrollbar-thumb: color-mix(in srgb, var(--foreground) 18%, transparent);
     --tr-scrollbar-thumb-hover: color-mix(in srgb, var(--foreground) 34%, transparent);
     --tr-scrollbar-thumb-active: color-mix(in srgb, var(--foreground) 48%, transparent);
-    --tr-tile-tone: 3.5%;
-    --tr-tile-inset-tone: 5.5%;
-    --tr-edge-strong: color-mix(in srgb, var(--foreground) 16%, transparent);
-    --tr-elevation-ring: color-mix(in srgb, var(--foreground) 7.5%, transparent);
-    --tr-pane-ring: color-mix(in srgb, var(--foreground) 6.5%, transparent);
-    --tr-elevation-highlight: rgb(255 255 255 / 0.055);
+    --tr-tile-tone: 3%;
+    --tr-tile-inset-tone: 4.5%;
+    --tr-tile-hover-tone: 5.5%;
+    --tr-edge-strong: var(--interactive-border);
+    --tr-elevation-ring: rgb(255 255 255 / 0.08);
+    --tr-pane-ring: var(--tr-elevation-ring);
+    --tr-elevation-highlight: rgb(255 255 255 / 0.04);
     --tr-elevation-button:
-      inset 0 1px 0 0 rgb(255 255 255 / 0.06);
+      inset 0 1px 0 0 rgb(255 255 255 / 0.04),
+      inset 0 0 0 0.5px var(--tr-elevation-ring),
+      0 0 0 0.5px rgb(0 0 0 / 0.55),
+      0 1px 2px 0 rgb(0 0 0 / 0.4);
     --tr-elevation-raised-shadow:
-      0 3px 12px -2px rgb(0 0 0 / 0.28);
+      0 2px 4px 0 rgb(0 0 0 / 0.25),
+      0 1px 2px 0 rgb(0 0 0 / 0.25);
     --tr-elevation-raised:
-      0 0 0 1px var(--tr-elevation-ring),
-      inset 0 1px 0 0 rgb(255 255 255 / 0.045),
+      inset 0 1px 0 0 rgb(255 255 255 / 0.04),
+      inset 0 0 0 0.5px var(--tr-elevation-ring),
+      0 0 0 0.5px rgb(0 0 0 / 0.55),
       var(--tr-elevation-raised-shadow);
     --tr-elevation-floating:
-      0 0 0 1px var(--tr-elevation-ring),
-      inset 0 1px 0 0 var(--tr-elevation-highlight),
-      0 12px 32px -6px rgb(0 0 0 / 0.48),
-      0 4px 12px -2px rgb(0 0 0 / 0.34);
-    --tr-glass-blur: 0px;
-    --tr-glass-opacity: 100%;
-    --tr-glass-popover-opacity: 100%;
-    --tr-glass-popover-blur: 0px;
-    --tr-glass-tooltip-opacity: 100%;
-    --tr-glass-saturation: 1;
-    /* Default Dark Theme (Option B layered neutral charcoal fallback) */
-    --background: #151515;
-    --foreground: #f2f2f2;
-    --card: #1d1d1d;
-    --card-foreground: #f2f2f2;
-    --popover: #202020;
-    --popover-foreground: #f2f2f2;
-    --primary: #8d97ec;
-    --primary-foreground: #151515;
-    --effort-energy: #a9b0f2;
-    --secondary: #242424;
-    --secondary-foreground: #f2f2f2;
-    --muted: #111111;
-    --muted-foreground: #9a9a98;
-    --accent: #242424;
-    --accent-foreground: #f2f2f2;
-    --destructive: #e0625b;
+      inset 0 1px 0 0 rgb(255 255 255 / 0.04),
+      inset 0 0 0 0.5px var(--tr-elevation-ring),
+      0 0 0 0.5px rgb(0 0 0 / 0.55),
+      0 8px 16px 0 rgb(0 0 0 / 0.25),
+      0 4px 8px 0 rgb(0 0 0 / 0.25);
+    --tr-glass-blur: 26px;
+    --tr-glass-opacity: 50%;
+    --tr-glass-popover-opacity: 52%;
+    --tr-glass-tooltip-opacity: 64%;
+    --tr-glass-saturation: 1.16;
+    --background: #120f0e;
+    --foreground: #ebe7dc;
+    --card: #1b1918;
+    --card-foreground: #ebe7dc;
+    --popover: #1b1918;
+    --popover-foreground: #ebe7dc;
+    --primary: #da7c47;
+    --primary-foreground: #000000;
+    --effort-energy: #eb8c57;
+    --secondary: #0e0c0b;
+    --secondary-foreground: #ebe7dc;
+    --muted: #0e0c0b;
+    --muted-foreground: #9a978d;
+    --accent: #171616;
+    --accent-foreground: #ebe7dc;
+    --destructive: #da5b4a;
     --destructive-foreground: #ffffff;
-    --border: rgb(255 255 255 / 0.09);
-    --input: rgb(255 255 255 / 0.12);
-    --ring: rgb(141 151 236 / 0.4);
-    --chart-1: #8d97ec;
-    --chart-2: #6eb0be;
-    --chart-3: #c2ae8f;
-    --chart-4: #6b75cc;
-    --chart-5: #b889ab;
-    --chart-muted: #303457;
-    --sidebar: #111111;
-    --sidebar-foreground: #f2f2f2;
-    --sidebar-primary: #8d97ec;
-    --sidebar-primary-foreground: #151515;
-    --sidebar-accent: #222222;
-    --sidebar-accent-foreground: #f2f2f2;
-    --sidebar-border: rgb(255 255 255 / 0.09);
-    --sidebar-ring: rgb(141 151 236 / 0.4);
+    --border: #242323bf;
+    --input: #242323bf;
+    --ring: #da7c4755;
+    --chart-1: #da7c47;
+    --chart-2: #5d99a9;
+    --chart-3: #9a978d;
+    --chart-4: #479fe6;
+    --chart-5: #76ad4f;
+    --chart-muted: #3d281c;
+    --sidebar: #0e0c0b;
+    --sidebar-foreground: #9a978d;
+    --sidebar-primary: #da7c47;
+    --sidebar-primary-foreground: #000000;
+    --sidebar-accent: #171616;
+    --sidebar-accent-foreground: #ebe7dc;
+    --sidebar-border: #242323bf;
+    --sidebar-ring: #da7c4755;
   }
 
   * {
@@ -221,6 +225,15 @@
   :root.desktop-runtime #root {
     background: var(--background) !important;
     background-color: var(--background) !important;
+  }
+
+  :root.desktop-runtime.tr-glass-workspace,
+  :root.desktop-runtime.tr-glass-workspace :is(body, #root) {
+    background: transparent !important;
+  }
+
+  :root.desktop-runtime.tr-glass-workspace {
+    --tr-glass-after-blur: url("#tr-glass-alpha");
   }
 
   .font-sans {
@@ -405,43 +418,54 @@
     color: var(--foreground);
   }
 
-  /* Solid crisp floating surfaces (no heavy backdrop blur). */
   .tr-glass-popover,
   .tr-glass-tooltip,
   .tr-glass-panel {
-    background-color: var(--tr-glass-color);
+    background-color: color-mix(in srgb, var(--tr-glass-color) var(--tr-glass-opacity), transparent);
+    -webkit-backdrop-filter: blur(var(--tr-glass-blur)) saturate(var(--tr-glass-saturation));
+    backdrop-filter: blur(var(--tr-glass-blur)) saturate(var(--tr-glass-saturation)) var(--tr-glass-after-blur,);
   }
 
 .tr-glass-popover {
   --tr-glass-color: var(--surface-elevated);
-}
-
-.dark .tr-glass-popover {
-  --tr-glass-color: color-mix(in srgb, var(--surface-elevated) 92%, var(--foreground));
+  --tr-glass-opacity: var(--tr-glass-popover-opacity);
 }
 
 .tr-glass-tooltip {
   --tr-glass-color: var(--surface-elevated);
+  --tr-glass-opacity: var(--tr-glass-tooltip-opacity);
 }
 
 .tr-glass-panel {
   --tr-glass-color: var(--surface-muted);
 }
 
-/* Surfaces always visible over the transcript: opaque elevated fill. */
 .tr-surface-floating {
   background-color: var(--surface-elevated);
 }
 
-/* The composer sits on the elevated surface (#ffffff in light, #1d1d1d in dark)
-   with its matching foreground context and clean hairline border. */
+.dark .tr-surface-floating {
+  --tr-chrome-fill: color-mix(in oklab, var(--surface-elevated) 40%, var(--surface-background));
+  background-color: var(--tr-chrome-fill);
+}
+
+.dark .tr-composer-surface {
+  --tr-composer-background: var(--tr-chrome-fill);
+}
+
 .tr-composer-surface {
   --tr-composer-foreground: var(--surface-elevated-foreground);
   --tr-composer-background: var(--surface-elevated);
 }
 
-/* The composer's Send and Stop (chat/composer/ui/ComposerActionButtons.tsx):
-   high-contrast ink disc with inverted glyph; quiet neutral disc when idle. */
+html:not(.dark) .tr-composer-surface {
+  background-color: var(--surface-background);
+  --tr-composer-foreground: var(--surface-foreground);
+  --tr-composer-background: var(--surface-background);
+  --foreground: var(--surface-foreground);
+  color: var(--foreground);
+}
+
 .tr-action-disc {
   --tr-action-disc-fg: var(--tr-composer-foreground, var(--foreground));
   --tr-action-disc-bg: var(--tr-composer-background, var(--background));
@@ -455,7 +479,7 @@
 }
 
 button:enabled:hover > .tr-action-disc:not([data-idle]) {
-  background-color: color-mix(in srgb, var(--tr-action-disc-fg) 88%, var(--tr-action-disc-bg));
+  background-color: color-mix(in srgb, var(--tr-action-disc-fg) 90%, var(--tr-action-disc-bg));
 }
 
 .tr-action-disc[data-idle] {
@@ -467,30 +491,27 @@ button:enabled:hover > .tr-action-disc:not([data-idle]) {
   background-color: color-mix(in srgb, var(--tr-action-disc-fg) 9%, var(--tr-action-disc-bg));
 }
 
-/* Composer box: crisp hairline edge + soft shadow, clay halo on focus-within,
-   with no top sheen gradient. */
+.dark .tr-composer-sheen {
+  background-image: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--foreground) 1%, transparent),
+    transparent 50%
+  );
+}
+
 .tr-glass-floating.tr-composer-sheen {
   box-shadow: var(--tr-elevation-raised);
   transition: box-shadow 150ms ease;
-}
-
-.tr-glass-floating.tr-composer-sheen:focus-within {
-  box-shadow:
-    0 0 0 1px color-mix(in srgb, var(--primary) 55%, var(--tr-elevation-ring)),
-    0 0 0 3px color-mix(in srgb, var(--interactive-focus-ring) 32%, transparent),
-    var(--tr-elevation-raised-shadow);
 }
 
 .tr-glass-floating {
   box-shadow: var(--tr-elevation-floating);
 }
 
-/* Docked panels beside the chat take their own neutral ladder step and a clean
-   1px inset hairline ring. */
 .tr-panel-edge {
   isolation: isolate;
-  box-shadow: none;
-  transition: box-shadow 150ms ease;
+  box-shadow: var(--tr-elevation-raised-shadow);
+  transition: box-shadow 200ms ease;
 }
 
 .tr-panel-edge::after {
@@ -500,35 +521,59 @@ button:enabled:hover > .tr-action-disc:not([data-idle]) {
   z-index: 1000;
   border-radius: inherit;
   pointer-events: none;
-  box-shadow: inset 0 0 0 1px var(--tr-elevation-ring);
-  transition: opacity 150ms ease;
+  box-shadow: inset 0 0 0 0.5px var(--tr-elevation-ring);
+  transition: opacity 200ms ease;
+}
+
+.dark .tr-panel-edge::after {
+  box-shadow:
+    inset 0 0.5px 0 0 rgb(255 255 255 / 0.06),
+    inset 0 0 0 0.5px var(--tr-elevation-ring);
 }
 
 :root {
-  /* The chat's page colour, kept under its own name because the panel rules
-     below redefine --surface-background and cannot mix from themselves. */
   --tr-chat-background: var(--surface-background);
-  /* The Canary icon's colours, the blue tile and the yellow bird, for the
-     Canary update channel's controls. The icon is the same in every theme,
-     so these are too. */
-  --brand-canary: oklch(0.46 0.194 264.1); /* #1c4ac2 */
-  --brand-canary-foreground: oklch(0.899 0.186 97.9); /* #ffdd00 */
+  --brand-canary: oklch(0.46 0.194 264.1);
+  --brand-canary-foreground: oklch(0.899 0.186 97.9);
 }
 
-/* Four-step neutral ladder for docked panels: halfway between canvas and
-   sidebar in light (#f9f9f8), and 40% toward elevated in dark (#181818),
-   matching hooks/usePageColors.ts. */
-.tr-panel-edge:not([data-edge-floating]) {
-  --background: color-mix(in srgb, var(--surface-muted) 50%, var(--tr-chat-background));
-  --surface-background: color-mix(in srgb, var(--surface-muted) 50%, var(--tr-chat-background));
+.tr-workspace {
+  --tr-shell-default: color-mix(in srgb, var(--surface-foreground) 4%, var(--tr-chat-background));
+  --tr-shell-base: var(--tr-shell-default);
+  --sidebar: var(--tr-shell-base);
+  background: var(--tr-shell-base);
 }
 
-.dark .tr-panel-edge:not([data-edge-floating]) {
-  --background: color-mix(in srgb, var(--surface-elevated) 40%, var(--tr-chat-background));
-  --surface-background: color-mix(in srgb, var(--surface-elevated) 40%, var(--tr-chat-background));
+.dark .tr-workspace {
+  --tr-shell-default: var(--surface-muted);
 }
 
-/* Floating panel card takes floating elevation. */
+@media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+  .tr-glass-workspace.dark .tr-acrylic {
+    --tr-dark-tint-opacity: 68%;
+  }
+
+  .tr-glass-workspace.dark .tr-workspace {
+    --tr-glass-tint: color-mix(in srgb, var(--tr-shell-base) var(--tr-dark-tint-opacity, 50%), transparent);
+  }
+
+  .tr-glass-workspace .tr-workspace {
+    background: var(--tr-glass-tint, color-mix(in srgb, var(--tr-shell-base) 90%, transparent));
+  }
+
+  .tr-glass-workspace [data-left-sidebar] {
+    --sidebar: transparent;
+  }
+
+  .tr-glass-workspace [data-sidebar-peek] {
+    --sidebar: var(--tr-shell-base);
+  }
+}
+
+.tr-acrylic .chat-scroll {
+  background-color: var(--surface-background);
+}
+
 .tr-panel-edge[data-edge-floating] {
   box-shadow: var(--tr-elevation-floating);
 }
@@ -537,7 +582,6 @@ button:enabled:hover > .tr-action-disc:not([data-idle]) {
   opacity: 0;
 }
 
-/* A panel animating out drops its edge along with its fill. */
 .tr-panel-edge[data-edge-hidden] {
   box-shadow: none;
 }
@@ -546,27 +590,25 @@ button:enabled:hover > .tr-action-disc:not([data-idle]) {
   opacity: 0;
 }
 
-/* Hairline controls and fields: crisp 1px border, no top sheen gradients,
-   soft clay halo on focus, error edge when invalid. */
 .tr-raised {
-  --tr-raised-edge: var(--tr-elevation-ring);
-  --tr-raised-edge-width: 1px;
+  --tr-raised-edge: color-mix(in srgb, var(--foreground) 16%, transparent);
+  --tr-raised-edge-width: 0.5px;
   box-shadow:
     inset 0 0 0 var(--tr-raised-edge-width) var(--tr-raised-edge),
-    0 1px 2px 0 rgb(0 0 0 / 0.03);
+    0 1px 1.5px 0 rgb(0 0 0 / 0.08);
 }
 
 .tr-field {
-  --tr-raised-edge: color-mix(in srgb, var(--foreground) 12%, transparent);
-  --tr-raised-edge-width: 1px;
-  box-shadow: inset 0 0 0 var(--tr-raised-edge-width) var(--tr-raised-edge);
+  box-shadow:
+    inset 0 0 0 var(--tr-raised-edge-width, 0.5px) var(--tr-raised-edge),
+    inset 0 1px 2px 0 rgb(0 0 0 / 0.04);
   transition: box-shadow 120ms ease, background-color 120ms ease;
 }
 
 .tr-workspace-pane {
   position: relative;
   isolation: isolate;
-  box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.025);
+  box-shadow: var(--tr-elevation-raised-shadow);
 }
 
 .tr-workspace-pane::after {
@@ -576,42 +618,43 @@ button:enabled:hover > .tr-action-disc:not([data-idle]) {
   z-index: 25;
   border-radius: inherit;
   pointer-events: none;
-  box-shadow: inset 0 0 0 1px var(--tr-pane-ring);
-}
-
-.dark .tr-workspace-pane {
-  box-shadow: none;
+  box-shadow: inset 0 0 0 0.5px var(--tr-pane-ring);
 }
 
 .dark .tr-workspace-pane::after {
   box-shadow:
-    inset 0 1px 0 0 rgb(255 255 255 / 0.04),
-    inset 0 0 0 1px var(--tr-pane-ring);
+    inset 0 0.5px 0 0 rgb(255 255 255 / 0.06),
+    inset 0 0 0 0.5px var(--tr-pane-ring);
 }
 
 .dark .tr-raised {
-  --tr-raised-edge: var(--tr-elevation-ring);
+  --tr-raised-edge: color-mix(in srgb, var(--foreground) 14%, transparent);
+  background-image: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--foreground) 1%, transparent),
+    transparent 50%
+  );
   box-shadow:
-    inset 0 1px 0 0 rgb(255 255 255 / 0.045),
-    inset 0 0 0 var(--tr-raised-edge-width) var(--tr-raised-edge);
+    inset 0 0.5px 0 0 color-mix(in srgb, var(--foreground) 8%, transparent),
+    inset 0 0 0 var(--tr-raised-edge-width) var(--tr-raised-edge),
+    0 1px 2px 0 rgb(0 0 0 / 0.4);
 }
 
 .dark .tr-raised.tr-field {
-  --tr-raised-edge: color-mix(in srgb, var(--foreground) 12%, transparent);
+  background-image: linear-gradient(
+    color-mix(in srgb, var(--surface-background) 50%, transparent),
+    color-mix(in srgb, var(--surface-background) 50%, transparent)
+  );
 }
 
-.tr-field:hover:not(:focus):not(:focus-within) {
-  --tr-raised-edge: color-mix(in srgb, var(--foreground) 20%, transparent);
+.dark .tr-raised.bg-transparent {
+  background-image: none;
 }
 
-/* Focused fields highlight their border and show a soft 3px clay halo. */
 .tr-field:focus,
 .tr-field:focus-within {
-  --tr-raised-edge: color-mix(in srgb, var(--primary) 72%, var(--foreground));
+  --tr-raised-edge: color-mix(in srgb, var(--foreground) 26%, transparent);
   --tr-raised-edge-width: 1px;
-  box-shadow:
-    inset 0 0 0 var(--tr-raised-edge-width) var(--tr-raised-edge),
-    0 0 0 3px color-mix(in srgb, var(--interactive-focus-ring) 35%, transparent);
 }
 
 .tr-field-quiet {
@@ -634,34 +677,38 @@ button:enabled:hover > .tr-action-disc:not([data-idle]) {
 .tr-field:is([aria-invalid="true"], [data-invalid]):is(:focus, :focus-within) {
   --tr-raised-edge: var(--status-error);
   --tr-raised-edge-width: 1px;
-  box-shadow:
-    inset 0 0 0 var(--tr-raised-edge-width) var(--tr-raised-edge),
-    0 0 0 3px color-mix(in srgb, var(--status-error) 20%, transparent);
 }
 
-/* Segmented / tab track: quiet neutral fill with hairline edge. */
 .tr-recessed {
-  background-color: color-mix(in srgb, var(--foreground) 4%, transparent);
-  box-shadow: inset 0 0 0 1px var(--tr-edge-muted);
+  box-shadow: inset 0 1px 2px 0 rgb(0 0 0 / 0.05);
 }
 
 .dark .tr-recessed {
-  background-color: color-mix(in srgb, var(--foreground) 5%, transparent);
-  box-shadow: inset 0 0 0 1px var(--tr-edge-muted);
+  box-shadow: inset 0 1px 2px 0 rgb(0 0 0 / 0.4);
 }
 
-/* Solid primary / semantic buttons: flat crisp ink chrome, no sheen gradient. */
 .tr-raised-button {
-  box-shadow: var(--tr-elevation-button);
+  box-shadow:
+    inset 0 1px 0 0 rgb(255 255 255 / 0.2),
+    0 1px 1.5px 0 rgb(0 0 0 / 0.1);
 }
 
 .dark .tr-raised-button {
-  box-shadow: none;
+  background-image: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--foreground) 1%, transparent),
+    transparent 50%
+  );
+  box-shadow:
+    inset 0 1px 0 0 color-mix(in srgb, var(--foreground) 1.5%, transparent),
+    0 1px 1px 0 rgb(0 0 0 / 0.28),
+    0 2px 3px -2px rgb(0 0 0 / 0.2);
 }
 
 .tr-raised-button:active,
 .tr-raised:is(button, [role="button"]):active {
-  transform: translateY(0.5px);
+  background-image: none;
+  box-shadow: inset 0 0 0 var(--tr-raised-edge-width, 1px) var(--tr-raised-edge, transparent);
 }
 
 /* Cards and list tiles: elevated neutral surface framed by a crisp 1px hairline
@@ -683,17 +730,7 @@ button:enabled:hover > .tr-action-disc:not([data-idle]) {
 }
 
 .tr-tile {
-  background-color: var(--surface-elevated);
-  box-shadow:
-    inset 0 0 0 1px var(--tr-elevation-ring),
-    0 1px 2px 0 rgb(0 0 0 / 0.025);
-}
-
-.dark .tr-tile {
-  background-color: color-mix(in srgb, var(--surface-elevated) 84%, var(--surface-background));
-  box-shadow:
-    inset 0 1px 0 0 rgb(255 255 255 / 0.045),
-    inset 0 0 0 1px var(--tr-elevation-ring);
+  background-color: color-mix(in srgb, var(--foreground) var(--tr-tile-tone), transparent);
 }
 
 .tr-work-status-card:empty {
@@ -704,16 +741,12 @@ button:enabled:hover > .tr-action-disc:not([data-idle]) {
   margin-top: 0.25rem;
 }
 
-/* A row in the composer's top slot (goal, background commands, queue, hints).
-   mobile.css makes it taller on touch layouts, where its buttons grow to the
-   36px touch floor. */
 .tr-composer-row {
   height: 2rem;
 }
 
 .tr-tile-inset {
   background-color: color-mix(in srgb, var(--foreground) var(--tr-tile-inset-tone), transparent);
-  box-shadow: inset 0 0 0 1px var(--tr-edge-muted);
 }
 
 .tr-checkerboard {
@@ -728,33 +761,30 @@ button:enabled:hover > .tr-action-disc:not([data-idle]) {
 }
 
 .tr-tile-hover:hover {
-  background-color: color-mix(in srgb, var(--foreground) 4%, var(--surface-background));
+  background-color: color-mix(in srgb, var(--foreground) 3%, transparent);
 }
 
 .tr-tile.tr-tile-hover:hover {
-  background-color: color-mix(in srgb, var(--foreground) 3%, var(--surface-elevated));
-  box-shadow:
-    inset 0 0 0 1px color-mix(in srgb, var(--foreground) 16%, transparent),
-    0 1px 2px 0 rgb(0 0 0 / 0.035);
+  background-color: color-mix(in srgb, var(--foreground) var(--tr-tile-hover-tone), transparent);
 }
 
-.dark .tr-tile.tr-tile-hover:hover {
-  background-color: var(--surface-elevated);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--foreground) 16%, transparent);
-}
-
-/* The selected row of a list: the sidebar's session, the Settings page, a
-   theme, a model in the picker. The selection token is translucent, so on
-   the sidebar, a tile, a dialog and a glass menu it came out as four
-   different tones. Painted over the chat's page colour it is one opaque tone
-   wherever the row sits. Like bg-interactive-selection it owns its text
-   context: children writing text-foreground get the selection's foreground,
-   so a theme with a dark selection and light selection text stays legible. */
 .tr-selected {
   background-color: var(--tr-chat-background);
   background-image: linear-gradient(var(--interactive-selection), var(--interactive-selection));
   --foreground: var(--interactive-selection-foreground);
   color: var(--foreground);
+}
+
+:root[data-builtin-theme] [data-left-sidebar] [data-session-row-box].tr-selected,
+:root[data-builtin-theme] .session-tabs-scroll [role="tab"][aria-selected="true"] {
+  background-color: color-mix(in srgb, var(--surface-foreground) 7%, transparent);
+  background-image: none;
+  box-shadow: none;
+}
+
+:root.dark[data-builtin-theme] [data-left-sidebar] [data-session-row-box].tr-selected,
+:root.dark[data-builtin-theme] .session-tabs-scroll [role="tab"][aria-selected="true"] {
+  background-color: color-mix(in srgb, var(--surface-foreground) 13%, transparent);
 }
 
 /* Popups (menus, selects, tooltips) open on the popup spring and close on a
@@ -814,17 +844,18 @@ button:enabled:hover > .tr-action-disc:not([data-idle]) {
 /* Modal windows: crisp 1px hairline border paired with clean layered shadow. */
 .tr-modal-shadow {
   box-shadow:
-    0 0 0 1px var(--tr-elevation-ring),
-    0 20px 48px -12px rgb(0 0 0 / 0.16),
-    0 6px 16px -4px rgb(0 0 0 / 0.06);
+    0 0 0 0.5px var(--tr-elevation-ring),
+    0 2px 6px -1px rgb(0 0 0 / 0.053),
+    0 12px 28px -6px rgb(0 0 0 / 0.107),
+    0 32px 72px -12px rgb(0 0 0 / 0.16);
 }
 
 .dark .tr-modal-shadow {
   box-shadow:
-    0 0 0 1px var(--tr-elevation-ring),
-    inset 0 1px 0 0 var(--tr-elevation-highlight),
-    0 24px 56px -12px rgb(0 0 0 / 0.62),
-    0 6px 16px -4px rgb(0 0 0 / 0.4);
+    0 0 0 0.5px var(--tr-elevation-ring),
+    0 2px 6px -1px rgb(0 0 0 / 0.3),
+    0 12px 28px -6px rgb(0 0 0 / 0.45),
+    0 32px 72px -12px rgb(0 0 0 / 0.6);
 }
 
 /* Modal window corners: 16px radius to stay outer of 12px cards and 14px floating panels. */

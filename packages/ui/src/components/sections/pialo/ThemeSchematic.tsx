@@ -87,7 +87,7 @@ function resolveColors(source: Theme) {
     effort: mix(readable.status.warning, 75),
     prOpen: pr?.open ?? status.success,
     prMerged: pr?.merged ?? status.info,
-    panel: dark ? surface.muted : `color-mix(in srgb, ${surface.muted} 50%, ${surface.background})`,
+    panel: surface.background,
     edgeRing: dark ? 'rgb(255 255 255 / 0.08)' : 'rgb(0 0 0 / 0.14)',
     box: mix(surface.foreground, dark ? 3 : 4),
   };

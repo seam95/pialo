@@ -24,7 +24,7 @@ retain their exact authored background. Bodies and gutters use the same fill.
 
 `color.ts` owns alpha composition and readable text selection. A solid status foreground is not the text for a tinted alert. `readableColors.ts` computes the palette used by `cssGenerator.ts` and the theme schematic, including the corrected selection foreground. Color calculations run when the theme changes, not on each button render or session update.
 
-`cssGenerator.ts` emits `--chart-1..5` and `--chart-muted` per active theme instead of relying on static fallbacks in `design-system.css`. Pialo defaults stay in a restrained indigo, slate-teal, and warm-taupe ramp (`--chart-muted` is a soft pale-indigo base in light mode and deep indigo-slate in dark mode for large-area fills like cache reads so the chart does not shout); other built-in and custom themes derive the same slots from their primary, syntax type, muted foreground, info, and keyword roles.
+`cssGenerator.ts` emits `--chart-1..5` and `--chart-muted` per active theme instead of relying on static fallbacks in `design-system.css`. Pialo defaults stay in a warm terracotta, slate-teal, and muted stone ramp (`--chart-muted` is a soft pale-terracotta base in light mode and deep warm-brown in dark mode for large-area fills like cache reads so the chart does not shout); other built-in and custom themes derive the same slots from their primary, syntax type, muted foreground, info, and keyword roles.
 
 For authoring and supported fields, see `docs/CUSTOM_THEMES.md`. Surface semantics belong to `.agents/skills/theme-system/references/tokens-and-examples.md`.
 
@@ -33,17 +33,24 @@ children do not accidentally paint canvas text inside a popup. Opaque canvas
 and secondary surfaces reset that context; code establishes its own syntax text.
 Palette files are not retuned to conceal incorrect role usage.
 
-Default Pialo palettes (`pialo-light` and `pialo-dark`) follow a four-step
-neutral warm-stone and charcoal ladder with crisp 1px hairlines and restrained
-indigo accents (`#4650b5` light, `#8d97ec` dark; `pr.blocked` uses amber
-`#d97706` / `#f59e0b`):
-sidebar sits darkest (`#f5f5f4` light, `#111111` dark), canvas sits in the
-middle (`#fcfcfb` light, `#151515` dark), docked panels take the intermediate
-step (`#f9f9f8` light, `#181818` dark, synced through `hooks/usePageColors.ts`),
-and elevated cards, inputs and menus sit brightest (`#ffffff` light, `#1d1d1d`
-dark). User-message cards use a quiet neutral fill (`#f1f1ef` light, `#242424`
-dark) rather than a primary-hue tint. Legacy preset palettes continue to work
-through the same token contract.
+Default Pialo palettes (`pialo-light` and `pialo-dark`) pair Vitesse syntax
+colors with terracotta accents (`#b35017` light, `#da7c47` dark; `pr.blocked`
+matches primary) over warm paper and deep warm-ink surfaces:
+in light mode, canvas sits brightest (`#fdfcfa`), sidebar sits quieter
+(`#f7f6f4`), and elevated fields/cards step darker (`#f3f2f0`), while the light
+composer takes the canvas fill with canvas foreground; in dark mode, sidebar
+sits darkest (`#0e0c0b`), canvas sits in the middle (`#120f0e`), subtle fills
+take `#171616`, and elevated surfaces lift to `#1b1918`. Docked panels share
+the canvas fill (returned directly by `hooks/usePageColors.ts`). User-message
+cards carry a primary-hue tint (`#f3e9e3` light, `#2d1c12` dark). The workspace
+shell paints one flat tint (`4%` foreground over canvas in light,
+`surface.muted` in dark), and built-in themes (`data-builtin-theme` on root)
+tint selected sidebar session rows and active session tabs with `7%` light or
+`13%` dark foreground over the shell. When desktop native window transparency
+is active (`tr-glass-workspace` on root), the shell lowers its tint opacity
+(`90%` light, `50%` macOS dark, `68%` Windows Acrylic dark) while keeping the
+inset workspace pane opaque. Legacy preset palettes continue to work through
+the same token contract.
 Body and secondary text retain the palette's neutral cast with distinct
 contrast levels. Body text sits at about 15.4:1 on the canvas in dark palettes
 and 13:1 in light ones, the level T3 Code's default chat text reaches (its

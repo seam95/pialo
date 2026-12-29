@@ -20,6 +20,10 @@ const homeDirectory = readArgValue('--pialo-home');
 const macosMajorRaw = readArgValue('--pialo-macos-major');
 const macosMajor = Number.parseInt(macosMajorRaw, 10);
 const nativeFrame = readArgValue('--pialo-native-frame') === '1';
+const acrylic = readArgValue('--pialo-acrylic') === '1';
+const initialTransparency = readArgValue('--pialo-window-transparency');
+const hasBackdrop = initialTransparency === '0' || initialTransparency === '1';
+let transparentWorkspace = initialTransparency === '1';
 
 const currentOrigin = (() => {
   try {
@@ -80,6 +84,8 @@ contextBridge.exposeInMainWorld('__PIALO_ELECTRON__', {
   runtime: 'electron',
   arch: process.arch,
   nativeFrame,
+  ...(acrylic && { acrylic: true }),
+  ...(hasBackdrop && { windowTransparency: () => transparentWorkspace }),
 });
 
 contextBridge.exposeInMainWorld('__PIALO_PLATFORM__', process.platform);
@@ -114,6 +120,9 @@ const addListener = (event, handler) => {
 };
 
 const dispatchNativeEvent = (event, detail) => {
+  if (event === 'pialo:window-transparency' && (detail === true || detail === false)) {
+    transparentWorkspace = detail;
+  }
   const listeners = eventListeners.get(event);
   if (listeners) {
     for (const listener of listeners) {

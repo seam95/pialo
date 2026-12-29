@@ -55,6 +55,8 @@ type ElectronRuntimeGlobal = {
   arch?: string;
   trayEnabled?: boolean;
   nativeFrame?: boolean;
+  acrylic?: boolean;
+  windowTransparency?: () => boolean;
 };
 
 const getElectronRuntime = (): ElectronRuntimeGlobal | null => {
@@ -227,6 +229,40 @@ export const setDesktopMinimizeToTray = async (enabled: boolean): Promise<Minimi
     return result;
   } catch (error) {
     console.warn('Failed to set minimize to tray status', error);
+    return null;
+  }
+};
+
+export const isDesktopAcrylicWindow = (): boolean => getElectronRuntime()?.acrylic === true;
+
+export const readDesktopWindowTransparency = (): boolean => {
+  const shell = getElectronRuntime();
+  return shell?.runtime === 'electron' && shell.windowTransparency ? shell.windowTransparency() : false;
+};
+
+export const supportsDesktopWindowTransparency = (): boolean => (
+  canUseElectronDesktopIPC() && isDesktopLocalOriginActive() && Boolean(getElectronRuntime()?.windowTransparency)
+);
+
+const windowTransparencyStatusSchema = z.object({
+  supported: z.boolean(),
+  enabled: z.boolean(),
+});
+
+export const setDesktopWindowTransparency = async (
+  enabled: boolean,
+): Promise<{ supported: boolean; enabled: boolean } | null> => {
+  if (!supportsDesktopWindowTransparency()) {
+    return null;
+  }
+
+  try {
+    const parsed = windowTransparencyStatusSchema.safeParse(
+      await invokeDesktop('desktop_set_window_transparency', { enabled }),
+    );
+    return parsed.success ? parsed.data : null;
+  } catch (error) {
+    console.warn('Failed to set window transparency', error);
     return null;
   }
 };

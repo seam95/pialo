@@ -1917,6 +1917,8 @@ export const settingsDict = {
   'settings.pialo.visual.section.localization': 'Yerelleştirme',
   'settings.pialo.visual.section.spacingAndLayout': 'Aralık & Yerleşim',
   'settings.pialo.visual.section.densityAndType': 'Yoğunluk & tipografi',
+  'settings.pialo.visual.section.window': 'Pencere',
+  'settings.pialo.visual.field.windowTransparency': 'Pencere saydamlığı',
   'settings.pialo.visual.section.appInstall': 'PWA kurulumu',
   'settings.pialo.visual.section.chatFeatures': 'Özellikler',
   'settings.pialo.visual.section.activityDefault': 'Çalışma ayrıntıları',

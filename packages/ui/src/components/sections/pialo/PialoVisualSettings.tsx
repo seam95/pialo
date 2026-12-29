@@ -20,7 +20,9 @@ import {
 } from '@/lib/desktop';
 import { useDeviceInfo } from '@/lib/device';
 import { usePwaDetection } from '@/hooks/usePwaDetection';
-import { loadDesktopSettings, updateDesktopSettings } from '@/lib/persistence';
+import { loadDesktopSettings, reportSettingsSaveState, updateDesktopSettings } from '@/lib/persistence';
+import { canSetWindowTransparency, useWindowTransparency } from '@/lib/windowTransparency';
+import { setDesktopWindowTransparency } from '@/lib/desktop';
 import { CODE_FONT_OPTIONS, CUSTOM_FONT_ID, DEFAULT_MONO_FONT, DEFAULT_UI_FONT, DEFAULT_UI_FONT_WEIGHT, MAX_UI_FONT_WEIGHT, MIN_UI_FONT_WEIGHT, UI_FONT_OPTIONS, type MonoFontOption, type UiFontOption } from '@/lib/fontOptions';
 import { useI18n } from '@/lib/i18n';
 import { useFontPreferences } from '@/hooks/useFontPreferences';
@@ -91,7 +93,7 @@ const normalizePwaOrientation = (value: unknown): 'system' | 'portrait' | 'lands
     return value === 'portrait' || value === 'landscape' ? value : 'system';
 };
 
-type VisibleSetting = 'theme' | 'pwaInstallName' | 'pwaOrientation' | 'mobileKeyboardMode' | 'uiFontSize' | 'fontSize' | 'codeFontSize' | 'spacing' | 'chatLineHeight' | 'inputBarOffset' | 'animatedActivityIndicators';
+type VisibleSetting = 'theme' | 'windowTransparency' | 'pwaInstallName' | 'pwaOrientation' | 'mobileKeyboardMode' | 'uiFontSize' | 'fontSize' | 'codeFontSize' | 'spacing' | 'chatLineHeight' | 'inputBarOffset' | 'animatedActivityIndicators';
 
 interface PialoVisualSettingsProps {
     visibleSettings?: VisibleSetting[];
@@ -133,6 +135,13 @@ export const PialoVisualSettings: React.FC<PialoVisualSettingsProps> = ({ visibl
     };
 
     const hasThemeSettings = shouldShow('theme');
+    const showWindowTransparency = shouldShow('windowTransparency') && canSetWindowTransparency();
+    const windowTransparencyEnabled = useWindowTransparency();
+    const handleWindowTransparencyChange = React.useCallback(async (enabled: boolean) => {
+        reportSettingsSaveState('saving');
+        const result = await setDesktopWindowTransparency(enabled);
+        reportSettingsSaveState(result?.supported && result.enabled === enabled ? 'saved' : 'error');
+    }, []);
     const hasLayoutSettings = shouldShow('uiFontSize') || shouldShow('fontSize') || shouldShow('codeFontSize') || shouldShow('spacing') || shouldShow('chatLineHeight') || (shouldShow('inputBarOffset') && isMobile);
     const showPwaInstallNameSetting = shouldShow('pwaInstallName') && isWebRuntime() && browserTab && !isDesktopShell();
     const showPwaOrientationSetting = shouldShow('pwaOrientation') && isWebRuntime() && !isDesktopShell();
@@ -241,6 +250,20 @@ export const PialoVisualSettings: React.FC<PialoVisualSettingsProps> = ({ visibl
         <>
                 {hasThemeSettings && (
                     <ThemeAppearancePicker />
+                )}
+                {showWindowTransparency && (
+                    <SettingsSection
+                        title={t('settings.pialo.visual.section.window')}
+                        settingsItem="appearance.window"
+                        contentClassName={SETTINGS_OPTION_STACK_CLASS}
+                    >
+                        <SettingsCheckboxRow
+                            checked={windowTransparencyEnabled}
+                            onChange={(value) => { void handleWindowTransparencyChange(value); }}
+                            label={t('settings.pialo.visual.field.windowTransparency')}
+                            settingsItem="appearance.window-transparency"
+                        />
+                    </SettingsSection>
                 )}
                 {hasLayoutSettings && (
                     <SettingsSection title={t('settings.pialo.visual.section.densityAndType')} contentClassName={SETTINGS_FIELDS_STACK_CLASS}>

@@ -2029,6 +2029,8 @@ export const settingsDict = {
   "settings.pialo.visual.section.localization": "Локалізація",
   "settings.pialo.visual.section.spacingAndLayout": "Відступи й компонування",
   "settings.pialo.visual.section.densityAndType": "Щільність і шрифти",
+  "settings.pialo.visual.section.window": "Вікно",
+  "settings.pialo.visual.field.windowTransparency": "Прозорість вікна",
   "settings.pialo.visual.section.appInstall": "Встановлення PWA",
   "settings.pialo.visual.section.chatFeatures": "Функції",
   "settings.pialo.visual.section.activityDefault": "Деталі роботи",

@@ -231,3 +231,8 @@ Extensions run inside the app and may call native `import()` or `createRequire()
 - 退出时 `planQuitUpdate` 决定安装策略：关闭常驻后台时直接停止服务并安装；开启常驻后台时仅当 `getUpdateIdleStatus()` 明确返回 `idle` 才停服安装，忙碌、超时或不可达一律返回 `defer` 并写入 `<userData>/deferred-update`，避免打断在跑回合、后台命令、定时任务或远程中继。
 - `createSystemShutdownTracker` 监听 Windows `query-session-end`/`session-end` 与 macOS/Linux `powerMonitor` `shutdown`，在系统关机或注销期间抑制安装器拉起；`tryInstallUpdateOnQuit` 启动后设置 5 秒兜底计时器，若安装器未接管退出则记录日志并正常退出主进程。
 - `idle-update.mjs` 提供的空闲更新队列在挂起/恢复时重置倒计时，在目标版本变化、切换更新通道、关闭自动更新、关闭常驻后台或主进程退出时取消并清理 `<userData>/deferred-update`；存在任何可见窗口时 `readIdle` 返回忙碌，避免前台无提示自动重启。
+
+### 为什么原生透明窗口仅对桌面外壳启用且复用 Electron 内置材质
+
+- `desktopWindowTransparency` 默认开启（macOS 使用 `vibrancy: 'sidebar'` 与 `visualEffectState: 'active'`，Windows 11 22H2+ 使用 `backgroundMaterial: 'acrylic'`），窗口创建与实时切换均把透明区域留给外壳，内嵌工作区面板与聊天正文维持实心画布；Linux、旧版 Windows、Web 与移动端保持实心外壳且隐藏开关。
+- 复用 Electron 内置材质而非引入额外原生编译模块，打包链路零额外编译风险，同时通过 `desktop_set_window_transparency`（仅本地桌面页可用）统一持久化并在所有存活窗口间同步切换；关闭时恢复当前主题的不透明背景色，避免残留透明底。

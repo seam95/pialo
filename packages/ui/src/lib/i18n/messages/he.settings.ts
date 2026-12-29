@@ -2050,6 +2050,8 @@ export const settingsDict = {
   'settings.pialo.visual.section.localization': 'לוקליזציה',
   'settings.pialo.visual.section.spacingAndLayout': 'ריווח ופריסה',
   'settings.pialo.visual.section.densityAndType': 'צפיפות וגופן',
+  'settings.pialo.visual.section.window': 'חלון',
+  'settings.pialo.visual.field.windowTransparency': 'שקיפות החלון',
   'settings.pialo.visual.section.appInstall': 'התקנת PWA',
   'settings.pialo.visual.section.chatFeatures': 'תכונות',
   'settings.pialo.visual.section.activityDefault': 'פרטי עבודה',

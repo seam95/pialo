@@ -2062,6 +2062,8 @@ export const settingsDict = {
   'settings.pialo.visual.section.localization': 'ローカライゼーション',
   'settings.pialo.visual.section.spacingAndLayout': '間隔とレイアウト',
   'settings.pialo.visual.section.densityAndType': '密度と書体',
+  'settings.pialo.visual.section.window': 'ウィンドウ',
+  'settings.pialo.visual.field.windowTransparency': 'ウィンドウの透過',
   'settings.pialo.visual.section.appInstall': 'PWA のインストール',
   'settings.pialo.visual.section.chatFeatures': '機能',
   'settings.pialo.visual.section.activityDefault': '作業詳細',

@@ -1178,6 +1178,8 @@ export const settingsDict = {
   'settings.pialo.visual.section.composer': 'Pole wiadomości',
   'settings.pialo.visual.section.spacingAndLayout': 'Odstępy i układ',
   'settings.pialo.visual.section.densityAndType': 'Gęstość i typografia',
+  'settings.pialo.visual.section.window': 'Okno',
+  'settings.pialo.visual.field.windowTransparency': 'Przezroczystość okna',
   'settings.pialo.visual.section.appInstall': 'Instalacja PWA',
   'settings.pialo.worktrees.list.deleteWorktreeAria': 'Usuń worktree {name}',
   'settings.pialo.worktrees.list.detachedHead': 'Odłączony HEAD',

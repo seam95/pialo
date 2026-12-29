@@ -182,7 +182,7 @@ Both version rows occupy space from the first frame so asynchronous lookups leav
 
 ### Why the in-app logo is a borderless dual-tone vector mark
 
-`PialoLogo.tsx` renders the vector geometry generated into `pialoMark.ts` from `scripts/brand/mark.mjs`: the D-shaped arc inherits `currentColor` (`text-foreground`) and the forward chevron uses `--primary-base` (indigo `#4650b5` in light mode, `#8d97ec` in dark mode, or the active custom theme's primary). Rendering an open vector instead of the raster app tile keeps empty states, splash screens, sign-in and About free of a bright light square on dark surfaces while sharing identical geometry with the Dock, PWA and favicon tiles. A waiting app pulses opacity on the vector; the `LevitatingLogo` easter egg still animates the retired cube and is a separate drawing.
+`PialoLogo.tsx` renders the vector geometry generated into `pialoMark.ts` from `scripts/brand/mark.mjs`: the D-shaped arc inherits `currentColor` (`text-foreground`) and the forward chevron uses `--primary-base` (terracotta `#b35017` in light mode, `#da7c47` in dark mode, or the active custom theme's primary). Rendering an open vector instead of the raster app tile keeps empty states, splash screens, sign-in and About free of a bright light square on dark surfaces while sharing identical geometry with the Dock, PWA and favicon tiles. A waiting app pulses opacity on the vector; the `LevitatingLogo` easter egg still animates the retired cube and is a separate drawing.
 
 ### Why celebrations keep their own colours and deterministic spread
 

@@ -308,9 +308,12 @@ export function ThemeSystemProvider({ children, defaultThemeId }: ThemeSystemPro
     root.classList.remove('light', 'dark');
     root.classList.add(currentTheme.metadata.variant);
     root.style.setProperty('color-scheme', currentTheme.metadata.variant);
+    const isBuiltinTheme = themes.some((item) => item.metadata.id === currentTheme.metadata.id)
+      && !customThemes.some((item) => item.metadata.id === currentTheme.metadata.id);
+    root.toggleAttribute('data-builtin-theme', isBuiltinTheme);
 
     return restoreTransitions;
-  }, [cssGenerator, currentTheme, updateBrowserChrome]);
+  }, [cssGenerator, currentTheme, customThemes, updateBrowserChrome]);
 
   useEffect(() => {
     if (preferences.themeMode !== 'system' || typeof window === 'undefined') {

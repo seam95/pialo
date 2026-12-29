@@ -139,3 +139,29 @@ test('configures app windows with sandbox enabled and the CommonJS preload', () 
   expect(options.webPreferences.nodeIntegration).toBe(false);
   expect(path.basename(options.webPreferences.preload)).toBe('preload.cjs');
 });
+
+test('enables vibrancy and transparent background by default on macOS and disables them when turned off', () => {
+  setPlatform('darwin');
+  const enabled = mainWindowOptions();
+  expect(enabled.visualEffectState).toBe('active');
+  expect(enabled.vibrancy).toBe('sidebar');
+  expect(enabled.backgroundColor).toBe('#00000000');
+  expect(enabled.webPreferences.additionalArguments).toContain('--pialo-window-transparency=1');
+
+  writeSettings({ desktopWindowTransparency: false });
+  const disabled = mainWindowOptions();
+  expect(disabled.visualEffectState).toBe('active');
+  expect(disabled.vibrancy).toBeUndefined();
+  expect(disabled.backgroundColor).toBe('#000000');
+  expect(disabled.webPreferences.additionalArguments).toContain('--pialo-window-transparency=0');
+});
+
+test('leaves native window transparency off on Linux even when enabled in settings', () => {
+  setPlatform('linux');
+  writeSettings({ desktopWindowTransparency: true });
+  const options = mainWindowOptions();
+  expect(options.vibrancy).toBeUndefined();
+  expect(options.backgroundMaterial).toBeUndefined();
+  expect(options.backgroundColor).toBe('#000000');
+  expect(options.webPreferences.additionalArguments).not.toContain('--pialo-window-transparency=1');
+});

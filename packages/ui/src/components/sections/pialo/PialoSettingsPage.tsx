@@ -23,6 +23,7 @@ const PAGE_TITLE_KEYS = {
 
 const APPEARANCE_VISIBLE_SETTINGS = [
   'theme',
+  'windowTransparency',
   'pwaInstallName',
   'pwaOrientation',
   'mobileKeyboardMode',

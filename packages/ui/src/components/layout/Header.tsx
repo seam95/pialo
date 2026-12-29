@@ -906,7 +906,7 @@ export const Header: React.FC<HeaderProps> = ({ narrowSingleView = false }) => {
     'header-safe-area relative z-10',
     isMobile
       ? 'border-b border-edge-muted bg-background'
-      : 'bg-sidebar',
+      : 'bg-transparent',
     showSessionTabs && '[--surface-subtle:var(--surface-elevated)]',
   );
 

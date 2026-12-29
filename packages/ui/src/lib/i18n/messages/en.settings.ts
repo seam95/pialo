@@ -2079,6 +2079,8 @@ export const settingsDict = {
   'settings.pialo.visual.section.localization': 'Localization',
   'settings.pialo.visual.section.spacingAndLayout': 'Spacing & layout',
   'settings.pialo.visual.section.densityAndType': 'Density & type',
+  'settings.pialo.visual.section.window': 'Window',
+  'settings.pialo.visual.field.windowTransparency': 'Window transparency',
   'settings.pialo.visual.section.appInstall': 'PWA install',
   'settings.pialo.visual.section.chatFeatures': 'Features',
   'settings.pialo.visual.section.activityDefault': 'Work details',

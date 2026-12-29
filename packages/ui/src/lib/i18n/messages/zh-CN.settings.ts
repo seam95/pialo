@@ -2029,6 +2029,8 @@ export const settingsDict = {
   'settings.pialo.visual.section.localization': '本地化',
   'settings.pialo.visual.section.spacingAndLayout': '间距与布局',
   'settings.pialo.visual.section.densityAndType': '密度与字体',
+  'settings.pialo.visual.section.window': '窗口',
+  'settings.pialo.visual.field.windowTransparency': '窗口透明效果',
   'settings.pialo.visual.section.appInstall': 'PWA 安装',
   'settings.pialo.visual.section.chatFeatures': '功能',
   'settings.pialo.visual.section.activityDefault': '工作步骤展示',

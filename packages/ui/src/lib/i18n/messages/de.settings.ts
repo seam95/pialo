@@ -2267,6 +2267,8 @@ export const settingsDict = {
   'settings.pialo.defaults.walkthroughModel.usesSmallModel': 'Kleines Modell',
   'settings.voice.page.provider.openai': 'OpenAI',
   'settings.pialo.visual.section.densityAndType': 'Dichte & Typografie',
+  'settings.pialo.visual.section.window': 'Fenster',
+  'settings.pialo.visual.field.windowTransparency': 'Fenstertransparenz',
   'settings.pialo.visual.section.appInstall': 'PWA-Installation',
   'settings.pialo.visual.section.chatFeatures': 'Funktionen',
   'settings.pialo.visual.field.terminalShell': 'Terminal-Shell',
