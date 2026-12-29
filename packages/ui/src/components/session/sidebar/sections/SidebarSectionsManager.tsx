@@ -1,5 +1,4 @@
 import React from 'react';
-import { Popover } from '@base-ui/react/popover';
 import { DndContext, closestCenter, type DragEndEvent } from '@dnd-kit/core';
 import { SortableContext, arrayMove, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
@@ -8,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NumberInput } from '@/components/ui/number-input';
 import { Switch } from '@/components/ui/switch';
+import { Popover, PopoverContent } from '@/components/ui/popover';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import {
   DropdownMenu,
@@ -108,8 +108,6 @@ const ACTIVITY_KEY = {
   stalled: 'sessions.sidebar.sections.activity.stalled',
 } as const satisfies Record<SidebarSectionActivity, I18nKey>;
 
-const SECTIONS_PANEL_CLASS = 'tr-surface-floating tr-glass-floating tr-popup-motion app-region-no-drag rounded-xl origin-[var(--transform-origin)] data-[starting-style]:opacity-0 data-[starting-style]:scale-95 data-[ending-style]:opacity-0 data-[ending-style]:scale-95';
-
 const toggleIn = <T extends string>(list: readonly T[], value: T): T[] => (
   list.includes(value) ? list.filter((entry) => entry !== value) : [...list, value]
 );
@@ -122,7 +120,7 @@ export const SidebarSectionsManager: React.FC<{
   const open = useSidebarSectionsUiStore((state) => state.managerOpen);
   const draft = useSidebarSectionsUiStore((state) => state.draft);
   return (
-    <Popover.Root
+    <Popover
       open={open}
       onOpenChange={(next, details) => {
         if (next) return;
@@ -140,18 +138,20 @@ export const SidebarSectionsManager: React.FC<{
         closeSectionsManager();
       }}
     >
-      <Popover.Portal>
-        <Popover.Positioner anchor={anchor} side="inline-end" align="start" sideOffset={8} collisionPadding={8} className="z-50">
-          <Popover.Popup
-            aria-label={t('sessions.sidebar.sections.title')}
-            className={cn(SECTIONS_PANEL_CLASS, 'flex max-h-[min(40rem,calc(100vh-4rem))] w-[22rem] max-w-[calc(100vw-2rem)] flex-col overflow-hidden')}
-            initialFocus={false}
-          >
-            {draft ? <SectionEditor key={draft.id} draft={draft} /> : <SectionList />}
-          </Popover.Popup>
-        </Popover.Positioner>
-      </Popover.Portal>
-    </Popover.Root>
+      <PopoverContent
+        anchor={anchor}
+        side="inline-end"
+        align="start"
+        sideOffset={8}
+        collisionPadding={8}
+        positionerClassName="z-modal"
+        aria-label={t('sessions.sidebar.sections.title')}
+        className="flex max-h-[min(40rem,calc(100vh-4rem))] w-[22rem] max-w-[calc(100vw-2rem)] flex-col overflow-hidden p-0"
+        initialFocus={false}
+      >
+        {draft ? <SectionEditor key={draft.id} draft={draft} /> : <SectionList />}
+      </PopoverContent>
+    </Popover>
   );
 };
 

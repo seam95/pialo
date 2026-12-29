@@ -1,7 +1,15 @@
 import { clsx, type ClassValue } from "clsx";
-import { twMerge } from "tailwind-merge";
+import { extendTailwindMerge } from "tailwind-merge";
 import { matchesFuzzyQuery } from "@/lib/search/fuzzySearch";
 import type { I18nKey } from "@/lib/i18n";
+
+const twMerge = extendTailwindMerge({
+  extend: {
+    classGroups: {
+      z: [{ z: ["base", "raised", "overlay", "modal", "dropdown", "popover", "tooltip", "toast"] }],
+    },
+  },
+});
 
 export const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null;

@@ -8,10 +8,8 @@ import { MobileOverlayPanel } from '@/components/ui/MobileOverlayPanel';
 import { MobileSheetRow, MobileSheetSearch, MobileSheetSection } from '@/components/ui/MobileSheetList';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { Popover } from '@base-ui/react/popover';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { cn } from '@/lib/utils';
-import { dropdownMenuPopupClass } from '@/components/ui/dropdown-menu.styles';
-import { GlassRedrawGuard } from '@/components/ui/glass-redraw-guard';
 import { commandSearchAtBottomClass, usePopupSideOnOpen } from '@/components/ui/popup-side';
 import {
     Command,
@@ -359,7 +357,7 @@ function DraftTargetSelectorsView(props: DraftTargetProps) {
 
     return (
         <div className="mb-1.5 flex min-w-0 items-center gap-1.5 px-0.5">
-            <Popover.Root
+            <Popover
                 open={openPicker === 'project'}
                 onOpenChange={(open, eventDetails) => {
                     if (open) {
@@ -389,7 +387,7 @@ function DraftTargetSelectorsView(props: DraftTargetProps) {
             >
                 <Tooltip>
                 <TooltipTrigger asChild>
-                <Popover.Trigger
+                <PopoverTrigger
                     render={
                         <Button
                             ref={projectTriggerRef}
@@ -406,98 +404,92 @@ function DraftTargetSelectorsView(props: DraftTargetProps) {
                         <ProjectLabel project={selectedProject} theme={theme} />
                         <Icon name="arrow-down-s" className="size-4 shrink-0 opacity-50" />
                     </span>
-                </Popover.Trigger>
+                </PopoverTrigger>
                 </TooltipTrigger>
                 <TooltipContent side="top" sideOffset={8}>
                     <TooltipLabelWithShortcut label={t('chat.chatInput.draftPicker.projectTitle')} shortcut={formatShortcutForDisplay(getEffectiveShortcutCombo('open_draft_project_picker', shortcutOverrides), '')} />
                 </TooltipContent>
                 </Tooltip>
-                <Popover.Portal container={projectPortalContainer ?? undefined}>
-                    <Popover.Positioner
-                        side={projectPopupSide}
-                        align="start"
-                        sideOffset={4}
-                        collisionAvoidance={{ side: 'none' }}
-                        collisionBoundary={projectCollisionBoundary ?? undefined}
-                        className="app-region-no-drag z-50"
+                <PopoverContent
+                    container={projectPortalContainer ?? undefined}
+                    side={projectPopupSide}
+                    align="start"
+                    sideOffset={4}
+                    collisionAvoidance={{ side: 'none' }}
+                    collisionBoundary={projectCollisionBoundary ?? undefined}
+                    role="dialog"
+                    aria-label={t('chat.chatInput.draftPicker.projectTitle')}
+                    className="flex w-72 max-w-[calc(100vw-2rem)] flex-col p-0"
+                    initialFocus={false}
+                    finalFocus={false}
+                >
+                    <Command
+                        className={cn(
+                            'min-h-0 flex-1',
+                            projectPopupSide === 'top' && commandSearchAtBottomClass,
+                        )}
+                        shouldFilter={false}
+                        value={projectActiveId ?? undefined}
+                        onValueChange={setProjectActiveId}
                     >
-                        <Popover.Popup
-                            role="dialog"
-                            aria-label={t('chat.chatInput.draftPicker.projectTitle')}
-                            className={cn(dropdownMenuPopupClass, 'flex w-72 max-w-[calc(100vw-2rem)] flex-col p-0')}
-                            initialFocus={false}
-                            finalFocus={false}
-                        >
-                            <Command
-                                className={cn(
-                                    'min-h-0 flex-1',
-                                    projectPopupSide === 'top' && commandSearchAtBottomClass,
-                                )}
-                                shouldFilter={false}
-                                value={projectActiveId ?? undefined}
-                                onValueChange={setProjectActiveId}
-                            >
-                                <CommandInput
-                                    ref={projectSearchRef}
-                                    aria-label={searchPlaceholder}
-                                    placeholder={searchPlaceholder}
-                                    value={projectQuery}
-                                    onValueChange={setProjectQuery}
-                                    onKeyDown={(event) => {
-                                        if (isIMECompositionEvent(event)) {
-                                            event.stopPropagation();
-                                            return;
-                                        }
-                                        handleDropdownNavigationKey(event, (navigationKey) => {
-                                            event.currentTarget.dispatchEvent(new KeyboardEvent('keydown', {
-                                                key: navigationKey,
-                                                bubbles: true,
-                                                cancelable: true,
-                                            }));
-                                        });
+                        <CommandInput
+                            ref={projectSearchRef}
+                            aria-label={searchPlaceholder}
+                            placeholder={searchPlaceholder}
+                            value={projectQuery}
+                            onValueChange={setProjectQuery}
+                            onKeyDown={(event) => {
+                                if (isIMECompositionEvent(event)) {
+                                    event.stopPropagation();
+                                    return;
+                                }
+                                handleDropdownNavigationKey(event, (navigationKey) => {
+                                    event.currentTarget.dispatchEvent(new KeyboardEvent('keydown', {
+                                        key: navigationKey,
+                                        bubbles: true,
+                                        cancelable: true,
+                                    }));
+                                });
+                            }}
+                        />
+                        <CommandList label={t('chat.chatInput.draftPicker.projectTitle')}>
+                            {filteredChatItems.length > 0 ? (
+                                <CommandGroup>
+                                    {filteredChatItems.map(renderProjectCommandItem)}
+                                </CommandGroup>
+                            ) : null}
+                            {filteredChatItems.length > 0 && filteredProjectItems.length > 0 ? (
+                                <CommandSeparator alwaysRender className="mx-0" />
+                            ) : null}
+                            {filteredProjectItems.length > 0 ? (
+                                <CommandGroup heading={hasChatOption ? t('sessions.sidebar.activity.projectsTitle') : undefined}>
+                                    {filteredProjectItems.map(renderProjectCommandItem)}
+                                </CommandGroup>
+                            ) : null}
+                            {selectableProjects.length === 0 ? (
+                                <div role="status" className="px-3 py-6 text-center typography-ui-label text-muted-foreground">
+                                    {emptyLabel}
+                                </div>
+                            ) : null}
+                            <CommandSeparator alwaysRender className="mx-0" />
+                            <CommandGroup>
+                                <CommandItem
+                                    value={ADD_PROJECT_ITEM}
+                                    onSelect={() => {
+                                        setOpenPicker(null);
+                                        sessionEvents.requestDirectoryDialog();
                                     }}
-                                />
-                                <CommandList label={t('chat.chatInput.draftPicker.projectTitle')}>
-                                    {filteredChatItems.length > 0 ? (
-                                        <CommandGroup>
-                                            {filteredChatItems.map(renderProjectCommandItem)}
-                                        </CommandGroup>
-                                    ) : null}
-                                    {filteredChatItems.length > 0 && filteredProjectItems.length > 0 ? (
-                                        <CommandSeparator alwaysRender className="mx-0" />
-                                    ) : null}
-                                    {filteredProjectItems.length > 0 ? (
-                                        <CommandGroup heading={hasChatOption ? t('sessions.sidebar.activity.projectsTitle') : undefined}>
-                                            {filteredProjectItems.map(renderProjectCommandItem)}
-                                        </CommandGroup>
-                                    ) : null}
-                                    {selectableProjects.length === 0 ? (
-                                        <div role="status" className="px-3 py-6 text-center typography-ui-label text-muted-foreground">
-                                            {emptyLabel}
-                                        </div>
-                                    ) : null}
-                                    <CommandSeparator alwaysRender className="mx-0" />
-                                    <CommandGroup>
-                                        <CommandItem
-                                            value={ADD_PROJECT_ITEM}
-                                            onSelect={() => {
-                                                setOpenPicker(null);
-                                                sessionEvents.requestDirectoryDialog();
-                                            }}
-                                            className="max-w-full"
-                                        >
-                                            <Icon name="folder-add" className="size-4 shrink-0 text-muted-foreground" />
-                                            <span className="min-w-0 flex-1 truncate">{t('chat.chatInput.draftPicker.addProject')}</span>
-                                            {addProjectShortcut ? <span className="shrink-0 ps-3 typography-meta text-muted-foreground">{addProjectShortcut}</span> : null}
-                                        </CommandItem>
-                                    </CommandGroup>
-                                </CommandList>
-                            </Command>
-                            <GlassRedrawGuard />
-                        </Popover.Popup>
-                    </Popover.Positioner>
-                </Popover.Portal>
-            </Popover.Root>
+                                    className="max-w-full"
+                                >
+                                    <Icon name="folder-add" className="size-4 shrink-0 text-muted-foreground" />
+                                    <span className="min-w-0 flex-1 truncate">{t('chat.chatInput.draftPicker.addProject')}</span>
+                                    {addProjectShortcut ? <span className="shrink-0 ps-3 typography-meta text-muted-foreground">{addProjectShortcut}</span> : null}
+                                </CommandItem>
+                            </CommandGroup>
+                        </CommandList>
+                    </Command>
+                </PopoverContent>
+            </Popover>
 
             {showBranchSelector ? (
                 <Select

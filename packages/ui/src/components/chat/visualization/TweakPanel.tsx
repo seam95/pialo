@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { Popover } from '@base-ui/react/popover';
+import { Popover, PopoverContent, PopoverDescription, PopoverTitle, PopoverTrigger } from '@/components/ui/popover';
 
 import type { TweakControlDefinition, TweakTargetSnapshot, TweakValue } from '@pialo/contracts';
 
@@ -224,32 +224,28 @@ export const TweakPanel = ({
 
   return (
     <>
-      <Popover.Root open={open} onOpenChange={setOpen} modal={false}>
+      <Popover open={open} onOpenChange={setOpen} modal={false}>
         <ButtonTooltip label={t('chat.visualize.tweak.open')} side="bottom">
-          <Popover.Trigger
+          <PopoverTrigger
             render={<ToolbarButton data-tweak-trigger="" label={t('chat.visualize.tweak.open')} icon="settings-3" pressed={open} aria-haspopup="dialog" />}
           />
         </ButtonTooltip>
-        <Popover.Portal>
-          <Popover.Positioner side="bottom" align="end" sideOffset={6} collisionPadding={8} className="z-50">
-            <Popover.Popup
-              className="tr-glass-popover tr-glass-floating tr-popup-motion flex w-[300px] max-w-[calc(100vw-2rem)] flex-col gap-3 rounded-xl p-4 outline-none"
-              initialFocus={false}
-            >
-              <div className="flex flex-col gap-1">
-                <Popover.Title className="typography-ui-label font-semibold text-foreground">
-                  {t('chat.visualize.tweak.title')}
-                </Popover.Title>
-                <Popover.Description className="typography-meta text-muted-foreground">
-                  {t('chat.visualize.tweak.description')}
-                </Popover.Description>
-              </div>
-              {body}
-              {footer}
-            </Popover.Popup>
-          </Popover.Positioner>
-        </Popover.Portal>
-      </Popover.Root>
+        <PopoverContent
+          side="bottom"
+          align="end"
+          sideOffset={6}
+          collisionPadding={8}
+          className="flex w-[300px] max-w-[calc(100vw-2rem)] flex-col gap-3 p-4 outline-none"
+          initialFocus={false}
+        >
+          <div className="flex flex-col gap-1">
+            <PopoverTitle>{t('chat.visualize.tweak.title')}</PopoverTitle>
+            <PopoverDescription>{t('chat.visualize.tweak.description')}</PopoverDescription>
+          </div>
+          {body}
+          {footer}
+        </PopoverContent>
+      </Popover>
     </>
   );
 };

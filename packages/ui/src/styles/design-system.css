@@ -1108,6 +1108,38 @@ html[data-glass-redraw-guard] body::before {
   --font-family-mono: var(--font-mono);
 }
 
+@utility z-base {
+  z-index: var(--z-base);
+}
+
+@utility z-raised {
+  z-index: var(--z-raised);
+}
+
+@utility z-overlay {
+  z-index: var(--z-overlay);
+}
+
+@utility z-modal {
+  z-index: var(--z-modal);
+}
+
+@utility z-dropdown {
+  z-index: var(--z-dropdown);
+}
+
+@utility z-popover {
+  z-index: var(--z-popover);
+}
+
+@utility z-tooltip {
+  z-index: var(--z-tooltip);
+}
+
+@utility z-toast {
+  z-index: var(--z-toast);
+}
+
 /* Agent color system using theme variables */
 @layer components {
   /* Agent color variants - each maps to theme colors */

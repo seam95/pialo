@@ -1,10 +1,8 @@
 import React from 'react';
-import { Popover } from '@base-ui/react/popover';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Icon } from '@/components/icon/Icon';
-import { dropdownMenuPopupClass } from '@/components/ui/dropdown-menu.styles';
-import { GlassRedrawGuard } from '@/components/ui/glass-redraw-guard';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { SettingsColorField } from '@/components/sections/shared/SettingsColorField';
 import {
   SettingsChipGroup,
@@ -207,8 +205,8 @@ export const ProjectSettingsHeader: React.FC<{ form: ProjectIdentityFormState }>
           event.currentTarget.value = '';
         }}
       />
-      <Popover.Root>
-        <Popover.Trigger
+      <Popover>
+        <PopoverTrigger
           data-settings-item="projects.icon"
           aria-label={t('settings.projects.header.appearanceAria')}
           title={t('settings.projects.header.appearanceAria')}
@@ -223,19 +221,18 @@ export const ProjectSettingsHeader: React.FC<{ form: ProjectIdentityFormState }>
           >
             <Icon name="pencil" className="h-2.5 w-2.5" />
           </span>
-        </Popover.Trigger>
-        <Popover.Portal container={portalContainer ?? undefined}>
-          <Popover.Positioner side="bottom" align="start" sideOffset={6} className="z-[120]">
-            <Popover.Popup
-              aria-label={t('settings.projects.header.appearanceAria')}
-              className={cn(dropdownMenuPopupClass, 'w-[22.5rem] max-w-[calc(100vw-2rem)] p-3')}
-            >
-              <ProjectAppearancePicker form={form} onUploadClick={() => fileInputRef.current?.click()} />
-              <GlassRedrawGuard />
-            </Popover.Popup>
-          </Popover.Positioner>
-        </Popover.Portal>
-      </Popover.Root>
+        </PopoverTrigger>
+        <PopoverContent
+          container={portalContainer ?? undefined}
+          side="bottom"
+          align="start"
+          sideOffset={6}
+          aria-label={t('settings.projects.header.appearanceAria')}
+          className="w-[22.5rem] max-w-[calc(100vw-2rem)] p-3"
+        >
+          <ProjectAppearancePicker form={form} onUploadClick={() => fileInputRef.current?.click()} />
+        </PopoverContent>
+      </Popover>
 
       <div className="min-w-0 flex-1 space-y-0.5">
         <Input

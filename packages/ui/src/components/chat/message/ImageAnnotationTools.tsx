@@ -1,5 +1,4 @@
 import React from 'react';
-import { Popover } from '@base-ui/react/popover';
 import { FloatingCommentPill } from '@/components/comments/FloatingCommentPill';
 import { COMMENT_FIELD_CLASS } from '@/components/comments/commentFieldClass';
 import { useCommentEnterSubmit } from '@/components/comments/useCommentEnterSubmit';
@@ -8,8 +7,7 @@ import type { IconName } from '@/components/icon/icons';
 import { PRESSED_CLASS, ToolbarButton, ToolbarTooltipButton } from '@/components/ui/action-toolbar';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogFooter, DialogTitle } from '@/components/ui/dialog';
-import { dropdownMenuPopupClass } from '@/components/ui/dropdown-menu.styles';
-import { GlassRedrawGuard } from '@/components/ui/glass-redraw-guard';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { MOBILE_HEADER_BUTTON_CLASS } from '@/components/ui/mobileHeader';
 import { Spinner } from '@/components/ui/spinner';
 import { useFittedCommentField } from '@/hooks/useFittedCommentField';
@@ -81,32 +79,27 @@ function StylePicker({ editor, fit, phone }: Props & { phone?: boolean }) {
   const size = phone ? 'size-10' : 'size-7';
   const option = (active: boolean) => cn('px-0', size, active && PRESSED_CLASS);
   return (
-    <Popover.Root open={editor.palette} onOpenChange={editor.setPalette}>
-      <Popover.Trigger disabled={editor.busy} render={<Button variant="ghost" size="xs" aria-label={label} title={label} className={cn('px-0', size)} />}>
+    <Popover open={editor.palette} onOpenChange={editor.setPalette}>
+      <PopoverTrigger disabled={editor.busy} render={<Button variant="ghost" size="xs" aria-label={label} title={label} className={cn('px-0', size)} />}>
         <span className={cn('rounded-full ring-1 ring-inset ring-foreground/20', phone ? 'size-5' : 'size-4')} style={{ backgroundColor: color }} />
-      </Popover.Trigger>
-      <Popover.Portal>
-        <Popover.Positioner side="top" sideOffset={phone ? 14 : 10} collisionPadding={EDGE} className="z-[120]">
-          <Popover.Popup data-image-annotator-ui="" aria-label={label} className={cn(dropdownMenuPopupClass, 'flex flex-col gap-1')}>
-            <GlassRedrawGuard />
-            <div className="flex">
-              {inks.map(({ value, label: name }) => (
-                <Button key={value} variant="ghost" size="xs" aria-label={t(name)} aria-pressed={color === value} className={option(color === value)} onClick={() => editor.style(value, width, fit)}>
-                  <span className="size-4 rounded-full ring-1 ring-inset ring-foreground/20" style={{ backgroundColor: value }} />
-                </Button>
-              ))}
-            </div>
-            <div className="flex">
-              {weights.map((value, index) => (
-                <Button key={value} variant="ghost" size="xs" aria-pressed={activeWeight === value} aria-label={t(weightLabels[index])} className={cn(option(activeWeight === value), 'w-auto flex-1')} onClick={() => editor.style(color, value, fit)}>
-                  <span className="w-5 rounded-full bg-current" style={{ height: value }} />
-                </Button>
-              ))}
-            </div>
-          </Popover.Popup>
-        </Popover.Positioner>
-      </Popover.Portal>
-    </Popover.Root>
+      </PopoverTrigger>
+      <PopoverContent side="top" sideOffset={phone ? 14 : 10} collisionPadding={EDGE} data-image-annotator-ui="" aria-label={label} className="flex flex-col gap-1">
+        <div className="flex">
+          {inks.map(({ value, label: name }) => (
+            <Button key={value} variant="ghost" size="xs" aria-label={t(name)} aria-pressed={color === value} className={option(color === value)} onClick={() => editor.style(value, width, fit)}>
+              <span className="size-4 rounded-full ring-1 ring-inset ring-foreground/20" style={{ backgroundColor: value }} />
+            </Button>
+          ))}
+        </div>
+        <div className="flex">
+          {weights.map((value, index) => (
+            <Button key={value} variant="ghost" size="xs" aria-pressed={activeWeight === value} aria-label={t(weightLabels[index])} className={cn(option(activeWeight === value), 'w-auto flex-1')} onClick={() => editor.style(color, value, fit)}>
+              <span className="w-5 rounded-full bg-current" style={{ height: value }} />
+            </Button>
+          ))}
+        </div>
+      </PopoverContent>
+    </Popover>
   );
 }
 
