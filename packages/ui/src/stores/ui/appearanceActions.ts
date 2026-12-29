@@ -1,3 +1,4 @@
+import { DEFAULT_UI_FONT_WEIGHT, normalizeUiFontWeight } from '@/lib/fontOptions';
 import { clampChatLineHeight, fontScaleCss } from '@/lib/typography';
 import { DEFAULT_UI_FONT_SIZE, MIN_UI_FONT_SIZE } from './preferences';
 import type { UIStoreSlice } from './types';
@@ -63,7 +64,7 @@ export const createAppearanceActions: UIStoreSlice<
   },
 
   setUiFontWeight: (weight) => {
-    set({ uiFontWeight: weight });
+    set({ uiFontWeight: normalizeUiFontWeight(weight) ?? DEFAULT_UI_FONT_WEIGHT });
   },
 
   setPadding: (size) => {

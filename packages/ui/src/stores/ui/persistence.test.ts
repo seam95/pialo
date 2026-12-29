@@ -97,3 +97,16 @@ describe('UI store persistence migration v43', () => {
     expect(result.contextZoneSizes).toEqual({ right: 777, bottom: 260 });
   });
 });
+
+describe('UI store persistence migration v44', () => {
+  test('maps legacy interface font weight presets to numeric values', () => {
+    const options = createUIStorePersistOptions();
+    const migrate = options.migrate;
+    if (!migrate) throw new Error('Missing migrate function');
+
+    // SAFETY: persist migrate returns the updated persisted UIState object shape.
+    const result = migrate({ uiFontWeight: 'balanced' }, 43) as { uiFontWeight?: unknown };
+
+    expect(result.uiFontWeight).toBe(450);
+  });
+});

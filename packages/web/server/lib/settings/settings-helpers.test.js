@@ -952,7 +952,7 @@ describe('settings registry gate', () => {
     fileEditorKeymap: 'vim', fileEditorVimMappings: 'inoremap jk <Esc>', autoSaveEnabled: true, fileEditorWrapLines: false, openLinksInBrowserPanel: true, liveBrowserTabLimit: 8, agentBrowserSharesLogins: true, openTrackerLinksOnBoard: true, autoCreateWorktree: true, sessionTabsEnabled: true,
     allowPromptingSubagentSessions: true, inputSpellcheckEnabled: true, enterToSend: true, enterToSendConfigured: true, mobileReturnKeySends: true,
     largeTextPasteBehavior: 'attach', attachmentSaveMode: 'all', followUpBehavior: 'steer', queueModeEnabled: true, inputHistoryScope: 'global', inputHistoryLimit: 40,
-    fontSize: 100, uiFontSize: 16, codeFontSize: 14, uiFont: 'inter', monoFont: 'jetbrains-mono', customUiFont: 'Maple Mono NF CN', customMonoFont: 'Maple Mono', uiFontWeight: 'balanced', padding: 100, cornerRadius: 8,
+    fontSize: 100, uiFontSize: 16, codeFontSize: 14, uiFont: 'inter', monoFont: 'jetbrains-mono', customUiFont: 'Maple Mono NF CN', customMonoFont: 'Maple Mono', uiFontWeight: 450, padding: 100, cornerRadius: 8,
     shortcutOverrides: { 'chat.send': 'mod+enter' },
     defaultModel: 'anthropic/claude', defaultVariant: 'high', defaultAgent: 'build', smallModelUseDefault: false, smallModelOverride: 'anthropic/haiku', smallModelVariant: 'high',
     walkthroughModelOverride: 'anthropic/claude', walkthroughModelVariant: 'high', zenModel: 'zen/model', fallbackModel: 'openai/gpt', fallbackVariant: 'high', accountSwitchProviders: ['anthropic'],
@@ -1004,6 +1004,15 @@ describe('settings registry gate', () => {
       .toEqual([{ icon: 'bug', prompt: 'previous' }]);
     const legacy = helpers.sanitizeSettingsUpdate({ selectionApprovalText: 'Keep this' });
     expect(helpers.formatSettingsResponse(JSON.parse(JSON.stringify(helpers.mergePersistedSettings({}, legacy)))).selectionApprovalText).toBe('Keep this');
+  });
+
+  it('accepts numeric interface font weights and maps legacy presets', () => {
+    const helpers = createTestHelpers();
+    expect(helpers.sanitizeSettingsUpdate({ uiFontWeight: 450 })).toEqual({ uiFontWeight: 450 });
+    expect(helpers.sanitizeSettingsUpdate({ uiFontWeight: 120 })).toEqual({ uiFontWeight: 200 });
+    expect(helpers.sanitizeSettingsUpdate({ uiFontWeight: 950 })).toEqual({ uiFontWeight: 800 });
+    expect(helpers.sanitizeSettingsUpdate({ uiFontWeight: 'balanced' })).toEqual({ uiFontWeight: 450 });
+    expect(helpers.sanitizeSettingsUpdate({ uiFontWeight: 'invalid' })).toEqual({});
   });
 
   it('accepts a valid value for every persistable registry key (no server-side drift)', () => {

@@ -21,7 +21,7 @@ import {
 import { useDeviceInfo } from '@/lib/device';
 import { usePwaDetection } from '@/hooks/usePwaDetection';
 import { loadDesktopSettings, updateDesktopSettings } from '@/lib/persistence';
-import { CODE_FONT_OPTIONS, CUSTOM_FONT_ID, DEFAULT_MONO_FONT, DEFAULT_UI_FONT, UI_FONT_OPTIONS, UI_FONT_WEIGHT_OPTIONS, type MonoFontOption, type UiFontOption, type UiFontWeight } from '@/lib/fontOptions';
+import { CODE_FONT_OPTIONS, CUSTOM_FONT_ID, DEFAULT_MONO_FONT, DEFAULT_UI_FONT, DEFAULT_UI_FONT_WEIGHT, MAX_UI_FONT_WEIGHT, MIN_UI_FONT_WEIGHT, UI_FONT_OPTIONS, type MonoFontOption, type UiFontOption } from '@/lib/fontOptions';
 import { useI18n } from '@/lib/i18n';
 import { useFontPreferences } from '@/hooks/useFontPreferences';
 import { ChatLineHeightSetting } from './ChatLineHeightSetting';
@@ -92,12 +92,6 @@ const normalizePwaOrientation = (value: unknown): 'system' | 'portrait' | 'lands
 };
 
 type VisibleSetting = 'theme' | 'pwaInstallName' | 'pwaOrientation' | 'mobileKeyboardMode' | 'uiFontSize' | 'fontSize' | 'codeFontSize' | 'spacing' | 'chatLineHeight' | 'inputBarOffset' | 'animatedActivityIndicators';
-
-const UI_FONT_WEIGHT_LABEL_KEYS = {
-    regular: 'settings.pialo.visual.option.uiFontWeight.regular',
-    balanced: 'settings.pialo.visual.option.uiFontWeight.balanced',
-    strong: 'settings.pialo.visual.option.uiFontWeight.strong',
-} as const satisfies Record<UiFontWeight, string>;
 
 interface PialoVisualSettingsProps {
     visibleSettings?: VisibleSetting[];
@@ -510,15 +504,29 @@ export const PialoVisualSettings: React.FC<PialoVisualSettingsProps> = ({ visibl
                                         settingsItem="appearance.interface-font-weight"
                                         controlClassName="w-full"
                                     >
-                                        <SettingsChipGroup
-                                            value={uiFontWeight}
-                                            onChange={setUiFontWeight}
-                                            aria-label={t('settings.pialo.visual.field.interfaceFontWeight')}
-                                            options={UI_FONT_WEIGHT_OPTIONS.map((weight) => ({
-                                                value: weight,
-                                                label: t(UI_FONT_WEIGHT_LABEL_KEYS[weight]),
-                                            }))}
-                                        />
+                                        <div className={SETTINGS_NUMBER_STEPPER_ROW_CLASS}>
+                                            <NumberInput
+                                                value={uiFontWeight}
+                                                onValueChange={setUiFontWeight}
+                                                min={MIN_UI_FONT_WEIGHT}
+                                                max={MAX_UI_FONT_WEIGHT}
+                                                step={1}
+                                                deferExternalValueWhileFocused
+                                                className={SETTINGS_NUMBER_INPUT_CLASS}
+                                                aria-label={t('settings.pialo.visual.field.interfaceFontWeight')}
+                                            />
+                                            <Button size="sm"
+                                                type="button"
+                                                variant="ghost"
+                                                onClick={() => setUiFontWeight(DEFAULT_UI_FONT_WEIGHT)}
+                                                disabled={uiFontWeight === DEFAULT_UI_FONT_WEIGHT}
+                                                className={SETTINGS_ICON_BUTTON_CLASS}
+                                                aria-label={t('settings.pialo.visual.actions.resetInterfaceFontWeightAria')}
+                                                title={t('settings.common.actions.reset')}
+                                            >
+                                                <Icon name="restart" className="h-3.5 w-3.5" />
+                                            </Button>
+                                        </div>
                                     </SettingsStackedField>
                                 )}
                             </SettingsTwoColumn>

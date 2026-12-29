@@ -36,7 +36,7 @@ function getStepDecimals(step: number) {
 
 function normalizeToStep(value: number, step: number) {
   const decimals = getStepDecimals(step)
-  if (decimals <= 0) return value
+  if (decimals <= 0) return Math.round(value)
   return Number(value.toFixed(decimals))
 }
 
@@ -280,7 +280,7 @@ const NumberInput = React.forwardRef<HTMLInputElement, NumberInputProps>(
           <div
             className={cn(
               "flex h-full min-w-0 flex-1 items-center justify-center bg-transparent px-1.5",
-              "text-center text-[1rem] leading-none text-foreground [font-variant-numeric:tabular-nums]",
+              "text-center text-base leading-none text-foreground [font-variant-numeric:tabular-nums]",
               className
             )}
             aria-live="polite"

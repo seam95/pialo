@@ -249,6 +249,17 @@ describe('settings registry', () => {
     expect(parseSettingsDocument([])).toBeNull();
   });
 
+  test('migrates interface font weight presets and clamps numeric values', () => {
+    expect(parseSettingsDocument({ uiFontWeight: 'regular' })).toEqual({ uiFontWeight: 400 });
+    expect(parseSettingsDocument({ uiFontWeight: 'balanced' })).toEqual({ uiFontWeight: 450 });
+    expect(parseSettingsDocument({ uiFontWeight: 'strong' })).toEqual({ uiFontWeight: 500 });
+    expect(parseSettingsDocument({ uiFontWeight: 425 })).toEqual({ uiFontWeight: 425 });
+    expect(parseSettingsDocument({ uiFontWeight: 450.6 })).toEqual({ uiFontWeight: 451 });
+    expect(parseSettingsDocument({ uiFontWeight: 100 })).toEqual({ uiFontWeight: 200 });
+    expect(parseSettingsDocument({ uiFontWeight: 900 })).toEqual({ uiFontWeight: 800 });
+    expect(parseSettingsDocument({ uiFontWeight: 'invalid' })).toEqual({});
+  });
+
   test('reads legacy work details and round-trips each current mode', () => {
     expect(parseSettingsDocument({ chatRenderMode: 'sorted', activityRenderMode: 'summary' }))
       .toEqual({ chatRenderMode: 'sorted', activityRenderMode: 'detailed' });

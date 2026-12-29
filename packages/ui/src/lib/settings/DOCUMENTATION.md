@@ -89,7 +89,7 @@ The registry can hold hand-written and schema-derived parsers alike, and its sha
 
 ### Why legacy values collapse onto their closest current value
 
-The removed Sorted chat mode showed only the answers with the work folded away, and Detailed is its closest current match; `chatRenderMode: 'sorted'` wins over a missing or `summary` mode until the user picks one (which retires the key). Fully expanded also maps to Detailed. The old wide layout is today's Full. `queueModeEnabled` is the old follow-up switch, and `'immediate'` is steer. The legacy `server` speech-to-text provider is the OpenAI-compatible endpoint, and `browser`/`wasm` are the local one. The legacy window-controls `auto` never read OS chrome configuration and behaves as `right`.
+The removed Sorted chat mode showed only the answers with the work folded away, and Detailed is its closest current match; `chatRenderMode: 'sorted'` wins over a missing or `summary` mode until the user picks one (which retires the key). Fully expanded also maps to Detailed. The old wide layout is today's Full. `queueModeEnabled` is the old follow-up switch, and `'immediate'` is steer. The legacy `server` speech-to-text provider is the OpenAI-compatible endpoint, and `browser`/`wasm` are the local one. The legacy window-controls `auto` never read OS chrome configuration and behaves as `right`. 界面字重的旧档位也按同样方式读取：`regular`、`balanced`、`strong` 分别映射为 400、450、500，新值在 200–800 之间并四舍五入取整。
 
 
 ### Why the offline-only lock arrives as a computed settings field

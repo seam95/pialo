@@ -1,6 +1,6 @@
 import React from 'react';
 import { useFontPreferences } from '@/hooks/useFontPreferences';
-import { CODE_FONT_OPTION_MAP, CUSTOM_FONT_ID, DEFAULT_MONO_FONT, DEFAULT_UI_FONT, UI_FONT_OPTION_MAP, UI_FONT_WEIGHT_VALUES, customFontStack } from '@/lib/fontOptions';
+import { CODE_FONT_OPTION_MAP, CUSTOM_FONT_ID, DEFAULT_MONO_FONT, DEFAULT_UI_FONT, DEFAULT_UI_FONT_WEIGHT, UI_FONT_OPTION_MAP, customFontStack, normalizeUiFontWeight } from '@/lib/fontOptions';
 import { loadMonoFont, loadUiFont } from '@/lib/fontLoader';
 import { useUIStore } from '@/stores/useUIStore';
 
@@ -30,7 +30,7 @@ export function useAppFontEffects() {
     root.style.setProperty('--font-family-sans', uiStack);
     root.style.setProperty('--font-mono', monoStack);
     root.style.setProperty('--font-family-mono', monoStack);
-    root.style.setProperty('--ui-regular-font-weight', String(UI_FONT_WEIGHT_VALUES[uiFontWeight] ?? 400));
+    root.style.setProperty('--ui-regular-font-weight', String(normalizeUiFontWeight(uiFontWeight) ?? DEFAULT_UI_FONT_WEIGHT));
 
     if (document.body) {
       document.body.style.fontFamily = uiStack;

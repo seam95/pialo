@@ -24,11 +24,21 @@ interface FontsourceVariableFaceSource {
 
 export type FontFaceSource = FontsourceFaceSource | DirectFontFaceSource | FontsourceVariableFaceSource;
 
-export const UI_FONT_WEIGHT_OPTIONS = ['regular', 'balanced', 'strong'] as const;
-export type UiFontWeight = typeof UI_FONT_WEIGHT_OPTIONS[number];
+export const MIN_UI_FONT_WEIGHT = 200;
+export const MAX_UI_FONT_WEIGHT = 800;
+export const DEFAULT_UI_FONT_WEIGHT = 400;
 
-export const UI_FONT_WEIGHT_VALUES = { regular: 400, balanced: 450, strong: 500 } as const satisfies Record<UiFontWeight, number>;
-export const DEFAULT_UI_FONT_WEIGHT: UiFontWeight = 'regular';
+const LEGACY_UI_FONT_WEIGHT_VALUES = new Map<string, number>([
+    ['regular', 400],
+    ['balanced', 450],
+    ['strong', 500],
+]);
+
+export const normalizeUiFontWeight = (value: unknown): number | undefined => {
+    if (typeof value === 'string') return LEGACY_UI_FONT_WEIGHT_VALUES.get(value.trim());
+    if (typeof value !== 'number' || !Number.isFinite(value)) return undefined;
+    return Math.max(MIN_UI_FONT_WEIGHT, Math.min(MAX_UI_FONT_WEIGHT, Math.round(value)));
+};
 
 interface FontOptionDefinition<T extends string> {
     id: T;

@@ -2,7 +2,7 @@ import type { SidebarSection } from '@/constants/sidebar';
 import type { ShortcutCombo } from '@/lib/shortcuts';
 import type { CustomProviderIcon } from '@/lib/customProviderIcons';
 import type { CustomProviderLogo } from '@/lib/customProviderLogos';
-import type { MonoFontOption, UiFontOption, UiFontWeight } from '@/lib/fontOptions';
+import type { MonoFontOption, UiFontOption } from '@/lib/fontOptions';
 import type { MobileKeyboardMode } from '@/lib/mobileKeyboardMode';
 import type { TerminalShell } from '@/lib/api/types';
 import type { PermissionMode } from '../utils/permissionAutoAccept';
@@ -221,7 +221,7 @@ export interface UIStore {
   monoFont: MonoFontOption;
   customUiFont: string;
   customMonoFont: string;
-  uiFontWeight: UiFontWeight;
+  uiFontWeight: number;
   padding: number;
   cornerRadius: number;
   inputBarOffset: number;
@@ -412,7 +412,7 @@ export interface UIStore {
   setMonoFont: (font: MonoFontOption) => void;
   setCustomUiFont: (family: string) => void;
   setCustomMonoFont: (family: string) => void;
-  setUiFontWeight: (weight: UiFontWeight) => void;
+  setUiFontWeight: (weight: number) => void;
   setPadding: (size: number) => void;
   setCornerRadius: (radius: number) => void;
   setInputBarOffset: (offset: number) => void;

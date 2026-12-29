@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { Window } from 'happy-dom';
 import React, { act } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
+import type { Root } from 'react-dom/client';
 
 import { ThemeSystemProvider } from '@/contexts/ThemeSystemContext';
 import { RuntimeAPIContext } from '@/contexts/runtimeAPIContext';
@@ -22,9 +22,9 @@ describe('PialoVisualSettings', () => {
   let root: Root;
   let globalDescriptors: Map<string, PropertyDescriptor | undefined>;
 
-  const globalNames = ['window', 'document', 'HTMLElement', 'Element', 'Node', 'Event', 'CustomEvent', 'ResizeObserver', 'localStorage', 'sessionStorage', 'IS_REACT_ACT_ENVIRONMENT', 'fetch'];
+  const globalNames = ['window', 'document', 'HTMLElement', 'Element', 'Node', 'Event', 'CustomEvent', 'FocusEvent', 'KeyboardEvent', 'ResizeObserver', 'localStorage', 'sessionStorage', 'IS_REACT_ACT_ENVIRONMENT', 'fetch'];
 
-  beforeEach(() => {
+  beforeEach(async () => {
     windowInstance = new Window();
     globalDescriptors = new Map(globalNames.map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)]));
     Object.assign(globalThis, {
@@ -35,6 +35,8 @@ describe('PialoVisualSettings', () => {
       Node: windowInstance.Node,
       Event: windowInstance.Event,
       CustomEvent: windowInstance.CustomEvent,
+      FocusEvent: windowInstance.FocusEvent,
+      KeyboardEvent: windowInstance.KeyboardEvent,
       ResizeObserver: windowInstance.ResizeObserver,
       localStorage: windowInstance.localStorage,
       sessionStorage: windowInstance.sessionStorage,
@@ -43,6 +45,7 @@ describe('PialoVisualSettings', () => {
     });
     host = document.createElement('div');
     document.body.append(host);
+    const { createRoot } = await import('react-dom/client');
     root = createRoot(host);
   });
 
@@ -127,6 +130,104 @@ describe('PialoVisualSettings', () => {
       expect(reset?.disabled).toBe(true);
     } finally {
       useUIStore.getState().setChatLineHeight(previous);
+    }
+  });
+
+  test('renders interface font weight as a number input and resets it to 400', async () => {
+    const previous = useUIStore.getState().uiFontWeight;
+    useUIStore.getState().setUiFontWeight(450);
+    try {
+      await act(async () => root.render(
+        <RuntimeAPIContext.Provider value={runtimeAPIs}>
+          <ThemeSystemProvider>
+            <I18nProvider>
+              <PialoVisualSettings visibleSettings={['fontSize']} />
+            </I18nProvider>
+          </ThemeSystemProvider>
+        </RuntimeAPIContext.Provider>,
+      ));
+
+      expect(host.querySelector('[data-settings-item="appearance.interface-font-weight"]')).not.toBeNull();
+      const input = host.querySelector<HTMLInputElement>('[aria-label="Interface font weight"]');
+      const reset = host.querySelector<HTMLButtonElement>('[aria-label="Reset interface font weight"]');
+      expect(input?.value).toBe('450');
+      expect(reset?.disabled).toBe(false);
+
+      await act(async () => reset?.click());
+      expect(useUIStore.getState().uiFontWeight).toBe(400);
+      expect(input?.value).toBe('400');
+      expect(reset?.disabled).toBe(true);
+    } finally {
+      useUIStore.getState().setUiFontWeight(previous);
+    }
+  });
+
+  test('commits typed interface font weights on blur or Enter without clamping intermediate digits', async () => {
+    const previous = useUIStore.getState().uiFontWeight;
+    useUIStore.getState().setUiFontWeight(450);
+    try {
+      await act(async () => root.render(
+        <RuntimeAPIContext.Provider value={runtimeAPIs}>
+          <ThemeSystemProvider>
+            <I18nProvider>
+              <PialoVisualSettings visibleSettings={['fontSize']} />
+            </I18nProvider>
+          </ThemeSystemProvider>
+        </RuntimeAPIContext.Provider>,
+      ));
+
+      const input = host.querySelector<HTMLInputElement>('[aria-label="Interface font weight"]');
+      if (!input) throw new Error('Missing interface font weight input');
+      const setNativeValue = (value: string) => {
+        const setter = Object.getOwnPropertyDescriptor(windowInstance.HTMLInputElement.prototype, 'value')?.set;
+        setter?.call(input, value);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      };
+
+      await act(async () => {
+        input.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+        setNativeValue('6');
+      });
+      expect(input.value).toBe('6');
+      expect(useUIStore.getState().uiFontWeight).toBe(450);
+
+      await act(async () => setNativeValue('650'));
+      expect(input.value).toBe('650');
+      await act(async () => input.dispatchEvent(new FocusEvent('focusout', { bubbles: true })));
+      expect(useUIStore.getState().uiFontWeight).toBe(650);
+      expect(input.value).toBe('650');
+
+      await act(async () => {
+        input.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+        setNativeValue('500');
+      });
+      expect(input.value).toBe('500');
+      await act(async () => {
+        input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      });
+      expect(useUIStore.getState().uiFontWeight).toBe(500);
+      expect(input.value).toBe('500');
+
+      await act(async () => {
+        input.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+        setNativeValue('450.6');
+      });
+      await act(async () => input.dispatchEvent(new FocusEvent('focusout', { bubbles: true })));
+      expect(useUIStore.getState().uiFontWeight).toBe(451);
+      expect(input.value).toBe('451');
+
+      const reset = host.querySelector<HTMLButtonElement>('[aria-label="Reset interface font weight"]');
+      await act(async () => reset?.click());
+      expect(useUIStore.getState().uiFontWeight).toBe(400);
+      await act(async () => {
+        input.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+        setNativeValue('400.4');
+      });
+      await act(async () => input.dispatchEvent(new FocusEvent('focusout', { bubbles: true })));
+      expect(useUIStore.getState().uiFontWeight).toBe(400);
+      expect(input.value).toBe('400');
+    } finally {
+      useUIStore.getState().setUiFontWeight(previous);
     }
   });
 

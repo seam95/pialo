@@ -10,18 +10,23 @@ import {
 } from './preferences';
 import { collectLegacyZoneSizes, withoutForeignComparisons, sanitizeContextPanelByDirectory } from './contextPanelState';
 import { migrateContextPanelByDirectoryV35, migrateUnifiedChangesStateV37, migrateWorkspaceV43 } from './contextPanelMigration';
+import { DEFAULT_UI_FONT_WEIGHT, normalizeUiFontWeight } from '@/lib/fontOptions';
 import { parseAttachmentSaveMode } from '@/lib/settings/attachmentSaveMode';
 import { selectionQuickRepliesFromApprovalText } from '@/lib/selectionQuickReplies';
 import type { UIStore } from './types';
 
 const uiStorePersistOptions = {
   name: 'pialo.ui-store',
-  version: 43,
+  version: 44,
   migrate: (persistedState, version) => {
     if (!persistedState || typeof persistedState !== 'object') {
       return persistedState;
     }
     const state = persistedState as Record<string, unknown>;
+
+    if (version < 44) {
+      state.uiFontWeight = normalizeUiFontWeight(state.uiFontWeight) ?? DEFAULT_UI_FONT_WEIGHT;
+    }
 
     if (version < 42) {
       const parsedExpanded = z.record(z.string(), z.boolean()).safeParse(state.workStatusExpandedSections);

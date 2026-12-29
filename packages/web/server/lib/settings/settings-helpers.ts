@@ -234,7 +234,7 @@ type BooleanSettingsKey =
 type StringSettingsKey =
   | 'themeId' | 'locale' | 'lightThemeId' | 'darkThemeId' | 'splashBgLight' | 'splashFgLight' | 'splashBgDark'
   | 'splashFgDark' | 'lastDirectory' | 'homeDirectory' | 'desktopUiPassword' | 'activeProjectId'
-  | 'uiFont' | 'monoFont' | 'customUiFont' | 'customMonoFont' | 'uiFontWeight'
+  | 'uiFont' | 'monoFont' | 'customUiFont' | 'customMonoFont'
   | 'fileEditorVimMappings' | 'tunnelProvider' | 'tunnelMode' | 'lastSelectedModel'
   | 'pwaAppName' | 'pwaOrientation' | 'mobileKeyboardMode' | 'isolatedSpacesSshHost'
   | 'terminalShell' | 'openInAppId' | 'globalBehaviorPrompt'
@@ -251,7 +251,7 @@ type NumberSettingsKey =
   | 'inputHistoryLimit' | 'sidebarSessionBatchSize' | 'liveBrowserTabLimit' | 'sessionGoalMaxAutoTurns'
   | 'sessionGoalDefaultBudget' | 'summaryThreshold' | 'summaryLength' | 'maxLastMessageLength' | 'autoDeleteAfterDays'
   | 'tunnelSessionTtlMs' | 'tunnelHttpsPort' | 'fontSize' | 'uiFontSize' | 'codeFontSize' | 'chatLineHeight'
-  | 'padding' | 'cornerRadius' | 'inputBarOffset';
+  | 'padding' | 'cornerRadius' | 'inputBarOffset' | 'uiFontWeight';
 
 type StringArraySettingsKey =
   | 'workStatusHiddenSections' | 'workStatusSectionOrder' | 'sidebarHiddenSections' | 'securityScopedBookmarks'
@@ -351,7 +351,6 @@ export const createSettingsHelpers = (dependencies: SettingsHelpersDependencies)
   const SHORTCUT_OVERRIDE_VALUE_MAX_LENGTH = 128;
   const PWA_ORIENTATION_VALUES = new Set(['system', 'portrait', 'landscape']);
   const MOBILE_KEYBOARD_MODE_VALUES = new Set(['native', 'resize-content']);
-  const UI_FONT_WEIGHT_VALUES = new Set(['regular', 'balanced', 'strong']);
   const TERMINAL_SHELL_VALUES = new Set(['auto', 'bash', 'zsh', 'sh', 'fish', 'pwsh', 'powershell', 'cmd', 'dash', 'ksh', 'nu']);
   const SIDEBAR_PROJECT_DISPLAY_MODE_VALUES = new Set(['all', 'single']);
   const SIDEBAR_VIEW_MODE_VALUES = new Set(['projects', 'timeline']);
@@ -682,9 +681,6 @@ export const createSettingsHelpers = (dependencies: SettingsHelpersDependencies)
     }
     if (isString(candidate.customMonoFont)) {
       result.customMonoFont = candidate.customMonoFont.slice(0, 100);
-    }
-    if (isSetMember(UI_FONT_WEIGHT_VALUES, candidate.uiFontWeight)) {
-      result.uiFontWeight = candidate.uiFontWeight;
     }
     if (isBoolean(candidate.showReasoningTraces)) {
       result.showReasoningTraces = candidate.showReasoningTraces;
