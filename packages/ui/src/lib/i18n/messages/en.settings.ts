@@ -2030,6 +2030,7 @@ export const settingsDict = {
   'settings.voice.page.field.apiKeyRemove': 'Remove saved key',
   'settings.voice.page.field.apiKeyOptional': 'Optional',
   'settings.voice.page.toast.apiKeySaveFailed': 'Couldn\'t save the key',
+  'settings.voice.page.toast.saveFailed': 'Couldn\'t save voice setting',
   'settings.voice.page.field.serverUrl': 'Server URL',
   'settings.voice.page.field.serverUrlHint': 'Base URL of the OpenAI-compatible TTS server',
   'settings.voice.page.field.endpointPath': 'Endpoint path',

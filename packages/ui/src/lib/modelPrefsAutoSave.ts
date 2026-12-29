@@ -100,9 +100,17 @@ export const startModelPrefsAutoSave = () => {
       return;
     }
 
-    lastSent = cloneModelPrefs(payload);
+    const previousSent = lastSent;
+    const sent = cloneModelPrefs(payload);
+    lastSent = sent;
 
-    void updateDesktopSettings(payload).catch(() => {});
+    void updateDesktopSettings(payload)
+      .catch(() => ({ ok: false }))
+      .then((result) => {
+        if (!result.ok && lastSent === sent) {
+          lastSent = previousSent;
+        }
+      });
   };
 
   const unsubscribeRuntime = subscribeRuntimeEndpointWillChange(() => {

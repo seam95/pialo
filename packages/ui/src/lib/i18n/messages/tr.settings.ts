@@ -1868,6 +1868,7 @@ export const settingsDict = {
   'settings.voice.page.field.apiKeyRemove': 'Kayıtlı anahtarı kaldır',
   'settings.voice.page.field.apiKeyOptional': 'İsteğe bağlı',
   'settings.voice.page.toast.apiKeySaveFailed': 'Anahtar kaydedilemedi',
+  'settings.voice.page.toast.saveFailed': 'Ses ayarı kaydedilemedi',
   'settings.voice.page.field.serverUrl': 'Sunucu URL\'si',
   'settings.voice.page.field.serverUrlHint': 'OpenAI uyumlu TTS sunucusunun temel URL\'si',
   'settings.voice.page.field.endpointPath': 'Uç nokta yolu',

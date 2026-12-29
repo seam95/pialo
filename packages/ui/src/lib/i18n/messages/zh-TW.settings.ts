@@ -1861,6 +1861,7 @@ export const settingsDict = {
   'settings.voice.page.field.apiKeyRemove': '移除已儲存的金鑰',
   'settings.voice.page.field.apiKeyOptional': '選填',
   'settings.voice.page.toast.apiKeySaveFailed': '無法儲存金鑰',
+  'settings.voice.page.toast.saveFailed': '無法儲存語音設定',
   'settings.voice.page.field.serverUrl': '伺服器 URL',
   'settings.voice.page.field.serverUrlHint': 'OpenAI 相容 TTS 伺服器的基礎 URL',
   'settings.voice.page.field.endpointPath': '端點路徑',

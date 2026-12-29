@@ -1889,6 +1889,7 @@ export const settingsDict = {
   'settings.voice.page.field.apiKeyRemove': 'Supprimer la clé enregistrée',
   'settings.voice.page.field.apiKeyOptional': 'Facultatif',
   'settings.voice.page.toast.apiKeySaveFailed': 'Impossible d’enregistrer la clé',
+  'settings.voice.page.toast.saveFailed': 'Impossible d’enregistrer le réglage vocal',
   'settings.voice.page.field.serverUrl': 'URL du serveur',
   'settings.voice.page.field.serverUrlHint': 'URL de base du serveur TTS compatible OpenAI',
   'settings.voice.page.field.endpointPath': 'Chemin de l\'endpoint',

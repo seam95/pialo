@@ -1980,6 +1980,7 @@ export const settingsDict = {
   'settings.voice.page.field.apiKeyRemove': '移除已保存的密钥',
   'settings.voice.page.field.apiKeyOptional': '可选',
   'settings.voice.page.toast.apiKeySaveFailed': '无法保存密钥',
+  'settings.voice.page.toast.saveFailed': '无法保存语音设置',
   'settings.voice.page.field.serverUrl': '服务器 URL',
   'settings.voice.page.field.serverUrlHint': 'OpenAI 兼容 TTS 服务器的基础 URL',
   'settings.voice.page.field.endpointPath': '端点路径',

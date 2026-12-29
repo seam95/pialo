@@ -3,8 +3,22 @@ import { EMPTY_VOICE_API_KEYS, updateVoiceApiKeys, migrateLegacyVoiceApiKeys, fe
 import { getSafeStorage } from '../utils/safeStorage';
 import { captureRuntimeInstance, getRuntimeKey } from '@/lib/runtime-switch';
 import { updateDesktopSettings } from '@/lib/persistence';
+import { toast } from '@/components/ui';
+import { formatMessage, useI18nStore } from '@/lib/i18n';
 
 let voiceApiKeysLoad: { runtimeKey: string; promise: Promise<void> } | null = null;
+
+type PersistedVoiceKey =
+    | 'dictationEnabled'
+    | 'dictationAutoSend'
+    | 'sttProvider'
+    | 'sttServerUrl'
+    | 'sttModel'
+    | 'sttEndpointPath'
+    | 'sttLocalModel'
+    | 'sttLanguage';
+
+const VOICE_SAVE_FAILED_TOAST_ID = 'settings-voice-save-failed';
 
 export const createVoiceSettings: ConfigSlice<
     | 'voiceProvider'
@@ -60,7 +74,33 @@ export const createVoiceSettings: ConfigSlice<
     | 'setSummarizeVoiceConversation'
     | 'setSummarizeCharacterThreshold'
     | 'setSummarizeMaxLength'
-> = (set, get) => ({
+> = (set, get) => {
+    const persistVoiceSetting = <K extends PersistedVoiceKey>(
+        key: K,
+        value: ReturnType<typeof get>[K],
+        storageKey: string,
+    ) => {
+        const previous = get()[key];
+        const storage = getSafeStorage();
+        const previousStored = storage.getItem(storageKey);
+        const isCurrent = captureRuntimeInstance();
+        set({ [key]: value });
+        storage.setItem(storageKey, String(value));
+        void updateDesktopSettings({ [key]: value })
+            .catch(() => ({ ok: false }))
+            .then((result) => {
+                if (result.ok || !isCurrent()) return;
+                if (get()[key] !== value) return;
+                set({ [key]: previous });
+                if (previousStored === null) storage.removeItem(storageKey);
+                else storage.setItem(storageKey, previousStored);
+                toast.error(formatMessage(useI18nStore.getState().dictionary, 'settings.voice.page.toast.saveFailed'), {
+                    id: VOICE_SAVE_FAILED_TOAST_ID,
+                });
+            });
+    };
+
+    return ({
     voiceProvider: (() => {
         if (typeof window !== 'undefined') {
             const saved = localStorage.getItem('pialo.voiceProvider');
@@ -349,65 +389,37 @@ export const createVoiceSettings: ConfigSlice<
     },
 
     setDictationEnabled: (enabled: boolean) => {
-        set({ dictationEnabled: enabled });
-        if (typeof window !== 'undefined') {
-            localStorage.setItem('pialo.dictationEnabled', String(enabled));
-        }
-        updateDesktopSettings({ dictationEnabled: enabled }).catch(() => {});
+        persistVoiceSetting('dictationEnabled', enabled, 'pialo.dictationEnabled');
     },
 
 
     setDictationAutoSend: (enabled: boolean) => {
-        set({ dictationAutoSend: enabled });
-        getSafeStorage().setItem('pialo.dictationAutoSend', String(enabled));
-        updateDesktopSettings({ dictationAutoSend: enabled }).catch(() => {});
+        persistVoiceSetting('dictationAutoSend', enabled, 'pialo.dictationAutoSend');
     },
 
     setSttProvider: (provider: 'local' | 'openai-compatible') => {
-        set({ sttProvider: provider });
-        if (typeof window !== 'undefined') {
-            localStorage.setItem('pialo.sttProvider', provider);
-        }
-        updateDesktopSettings({ sttProvider: provider }).catch(() => {});
+        persistVoiceSetting('sttProvider', provider, 'pialo.sttProvider');
     },
 
     setSttServerUrl: (url: string) => {
-        set({ sttServerUrl: url });
-        if (typeof window !== 'undefined') {
-            localStorage.setItem('pialo.sttServerUrl', url);
-        }
-        updateDesktopSettings({ sttServerUrl: url }).catch(() => {});
+        persistVoiceSetting('sttServerUrl', url, 'pialo.sttServerUrl');
     },
 
 
     setSttModel: (model: string) => {
-        set({ sttModel: model });
-        if (typeof window !== 'undefined') {
-            localStorage.setItem('pialo.sttModel', model);
-        }
-        updateDesktopSettings({ sttModel: model }).catch(() => {});
+        persistVoiceSetting('sttModel', model, 'pialo.sttModel');
     },
 
     setSttEndpointPath: (path: string) => {
-        set({ sttEndpointPath: path });
-        getSafeStorage().setItem('pialo.sttEndpointPath', path);
-        updateDesktopSettings({ sttEndpointPath: path }).catch(() => {});
+        persistVoiceSetting('sttEndpointPath', path, 'pialo.sttEndpointPath');
     },
 
     setSttLocalModel: (model: string) => {
-        set({ sttLocalModel: model });
-        if (typeof window !== 'undefined') {
-            localStorage.setItem('pialo.sttLocalModel', model);
-        }
-        updateDesktopSettings({ sttLocalModel: model }).catch(() => {});
+        persistVoiceSetting('sttLocalModel', model, 'pialo.sttLocalModel');
     },
 
     setSttLanguage: (lang: string) => {
-        set({ sttLanguage: lang });
-        if (typeof window !== 'undefined') {
-            localStorage.setItem('pialo.sttLanguage', lang);
-        }
-        updateDesktopSettings({ sttLanguage: lang }).catch(() => {});
+        persistVoiceSetting('sttLanguage', lang, 'pialo.sttLanguage');
     },
 
     setShowMessageTTSButtons: (show: boolean) => {
@@ -453,4 +465,5 @@ export const createVoiceSettings: ConfigSlice<
             localStorage.setItem('pialo.summarizeMaxLength', String(clamped));
         }
     },
-});
+    });
+};

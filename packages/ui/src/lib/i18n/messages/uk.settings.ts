@@ -1980,6 +1980,7 @@ export const settingsDict = {
   "settings.voice.page.field.apiKeyRemove": "Видалити збережений ключ",
   "settings.voice.page.field.apiKeyOptional": "Необов'язково",
   "settings.voice.page.toast.apiKeySaveFailed": "Не вдалося зберегти ключ",
+  "settings.voice.page.toast.saveFailed": "Не вдалося зберегти налаштування голосу",
   "settings.voice.page.field.serverUrl": "URL сервера",
   "settings.voice.page.field.serverUrlHint": "Базовий URL OpenAI-сумісного TTS-сервера",
   'settings.voice.page.field.endpointPath': 'Шлях ендпоінта',

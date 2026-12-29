@@ -2003,6 +2003,7 @@ export const settingsDict = {
   'settings.voice.page.field.apiKeyRemove': 'Opgeslagen sleutel verwijderen',
   'settings.voice.page.field.apiKeyOptional': 'Optioneel',
   'settings.voice.page.toast.apiKeySaveFailed': 'De sleutel kon niet worden opgeslagen',
+  'settings.voice.page.toast.saveFailed': 'De spraakinstelling kon niet worden opgeslagen',
   'settings.voice.page.field.serverUrl': 'Server-URL',
   'settings.voice.page.field.serverUrlHint': 'Basis-URL van de OpenAI-compatibele TTS-server',
   'settings.voice.page.field.endpointPath': 'Eindpuntpad',

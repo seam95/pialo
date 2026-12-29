@@ -2013,6 +2013,7 @@ export const settingsDict = {
   'settings.voice.page.field.apiKeyRemove': '保存済みのキーを削除',
   'settings.voice.page.field.apiKeyOptional': '任意',
   'settings.voice.page.toast.apiKeySaveFailed': 'キーを保存できませんでした',
+  'settings.voice.page.toast.saveFailed': '音声設定を保存できませんでした',
   'settings.voice.page.field.serverUrl': 'サーバー URL',
   'settings.voice.page.field.serverUrlHint': 'OpenAI 互換 TTS サーバーのベース URL',
   'settings.voice.page.field.endpointPath': 'エンドポイントパス',

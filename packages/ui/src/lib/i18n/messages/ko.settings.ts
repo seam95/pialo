@@ -1980,6 +1980,7 @@ export const settingsDict = {
   'settings.voice.page.field.apiKeyRemove': '저장된 키 삭제',
   'settings.voice.page.field.apiKeyOptional': '선택 사항',
   'settings.voice.page.toast.apiKeySaveFailed': '키를 저장하지 못했습니다',
+  'settings.voice.page.toast.saveFailed': '음성 설정을 저장하지 못했습니다',
   'settings.voice.page.field.serverUrl': '서버 URL',
   'settings.voice.page.field.serverUrlHint': 'OpenAI 호환 TTS 서버의 base URL',
   'settings.voice.page.field.endpointPath': '엔드포인트 경로',

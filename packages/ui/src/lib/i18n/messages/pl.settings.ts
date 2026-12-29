@@ -2183,6 +2183,7 @@ export const settingsDict = {
   'settings.voice.page.field.apiKeyRemove': 'Usuń zapisany klucz',
   'settings.voice.page.field.apiKeyOptional': 'Opcjonalnie',
   'settings.voice.page.toast.apiKeySaveFailed': 'Nie udało się zapisać klucza',
+  'settings.voice.page.toast.saveFailed': 'Nie udało się zapisać ustawienia głosu',
   'settings.voice.page.field.apiKeyHintRequired': 'OpenAI TTS wymaga klucza API',
   'settings.voice.page.enterpriseMode': 'W trybie enterprise czytanie na głos zostaje na tym komputerze: użyj lokalnego głosu albo własnego serwera działającego tutaj.',
   'settings.voice.page.field.apiKeyHintUsingConfig': 'Użyto klucza z konfiguracji',

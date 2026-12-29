@@ -2001,6 +2001,7 @@ export const settingsDict = {
   'settings.voice.page.field.apiKeyRemove': 'إزالة المفتاح المحفوظ',
   'settings.voice.page.field.apiKeyOptional': 'اختياري',
   'settings.voice.page.toast.apiKeySaveFailed': 'تعذّر حفظ المفتاح',
+  'settings.voice.page.toast.saveFailed': 'تعذّر حفظ إعداد الصوت',
   'settings.voice.page.field.serverUrl': 'عنوان URL للخادم',
   'settings.voice.page.field.serverUrlHint': 'عنوان URL الأساسي لخادم TTS المتوافق مع OpenAI',
   'settings.voice.page.field.endpointPath': 'مسار نقطة النهاية',

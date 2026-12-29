@@ -1980,6 +1980,7 @@ export const settingsDict = {
   "settings.voice.page.field.apiKeyRemove": "Remover a chave salva",
   "settings.voice.page.field.apiKeyOptional": "Opcional",
   "settings.voice.page.toast.apiKeySaveFailed": "Não foi possível salvar a chave",
+  "settings.voice.page.toast.saveFailed": "Não foi possível salvar a configuração de voz",
   "settings.voice.page.field.serverUrl": "URL do servidor",
   "settings.voice.page.field.serverUrlHint": "URL base do servidor compatível com TTS da OpenAI",
   'settings.voice.page.field.endpointPath': 'Caminho do endpoint',

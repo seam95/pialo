@@ -1982,6 +1982,7 @@ export const settingsDict = {
   'settings.voice.page.field.apiKeyRemove': 'Gespeicherten Schlüssel entfernen',
   'settings.voice.page.field.apiKeyOptional': 'Optional',
   'settings.voice.page.toast.apiKeySaveFailed': 'Schlüssel konnte nicht gespeichert werden',
+  'settings.voice.page.toast.saveFailed': 'Spracheinstellung konnte nicht gespeichert werden',
   'settings.voice.page.field.serverUrl': 'Server-URL',
   'settings.voice.page.field.serverUrlHint': 'Basis-URL des OpenAI-kompatiblen TTS-Servers',
   'settings.voice.page.field.endpointPath': 'Endpunkt-Pfad',

@@ -2001,6 +2001,7 @@ export const settingsDict = {
   'settings.voice.page.field.apiKeyRemove': 'הסר את המפתח השמור',
   'settings.voice.page.field.apiKeyOptional': 'אופציונלי',
   'settings.voice.page.toast.apiKeySaveFailed': 'לא ניתן היה לשמור את המפתח',
+  'settings.voice.page.toast.saveFailed': 'לא ניתן היה לשמור את הגדרת הקול',
   'settings.voice.page.field.serverUrl': 'URL של השרת',
   'settings.voice.page.field.serverUrlHint': 'URL הבסיס של שרת ה-TTS התואם OpenAI',
   'settings.voice.page.field.endpointPath': 'נתיב נקודת הקצה',
