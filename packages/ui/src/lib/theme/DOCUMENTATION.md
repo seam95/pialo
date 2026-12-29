@@ -49,7 +49,11 @@ tint selected sidebar session rows and active session tabs with `7%` light or
 `13%` dark foreground over the shell. When desktop native window transparency
 is active (`tr-glass-workspace` on root), the shell lowers its tint opacity
 (`90%` light, `50%` macOS dark, `68%` Windows Acrylic dark) while keeping the
-inset workspace pane opaque. Legacy preset palettes continue to work through
+inset workspace pane opaque. The docked left sidebar container stays
+transparent so it lets `.tr-workspace` show through in both modes;
+`--sidebar` stays set to `--tr-shell-base` so sticky zone headers, the peek
+sidebar, drag previews, and scroll fade bands remain opaque instead of letting
+scrolled rows show through. Legacy preset palettes continue to work through
 the same token contract.
 Body and secondary text retain the palette's neutral cast with distinct
 contrast levels. Body text sits at about 15.4:1 on the canvas in dark palettes

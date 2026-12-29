@@ -562,14 +562,6 @@ button:enabled:hover > .tr-action-disc:not([data-idle]) {
   .tr-glass-workspace .tr-workspace {
     background: var(--tr-glass-tint, color-mix(in srgb, var(--tr-shell-base) 90%, transparent));
   }
-
-  .tr-glass-workspace [data-left-sidebar] {
-    --sidebar: transparent;
-  }
-
-  .tr-glass-workspace [data-sidebar-peek] {
-    --sidebar: var(--tr-shell-base);
-  }
 }
 
 .tr-acrylic .chat-scroll {

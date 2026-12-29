@@ -265,7 +265,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, isMobile, insetWorkspa
             ref={sidebarRef}
             data-left-sidebar=""
             className={cn(
-                'relative flex h-full bg-sidebar',
+                'relative flex h-full bg-transparent',
                 className,
             )}
             style={{
