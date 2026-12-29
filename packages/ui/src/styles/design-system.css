@@ -714,12 +714,15 @@ button:enabled:hover > .tr-action-disc:not([data-idle]) {
 /* Cards and list tiles: elevated neutral surface framed by a crisp 1px hairline
    border and a single soft light-mode shadow. */
 .tr-status-reveal {
-  transition: opacity var(--tr-motion-layout-duration) cubic-bezier(0.217, 0.267, 0.068, 1.106);
+  transition:
+    opacity var(--tr-motion-layout-duration) var(--tr-motion-layout-easing),
+    transform var(--tr-motion-layout-duration) var(--tr-motion-layout-easing);
 }
 
 @starting-style {
   .tr-status-reveal {
     opacity: 0;
+    transform: translateY(-3px);
   }
 }
 
@@ -735,10 +738,6 @@ button:enabled:hover > .tr-action-disc:not([data-idle]) {
 
 .tr-work-status-card:empty {
   display: none;
-}
-
-.tr-work-status-card > [data-work-status-category]:not(:first-child) {
-  margin-top: 0.25rem;
 }
 
 .tr-composer-row {

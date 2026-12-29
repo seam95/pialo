@@ -61,6 +61,7 @@ const { useUIStore } = await import('@/stores/useUIStore');
 const { useGlobalSessionsStore } = await import('@/stores/useGlobalSessionsStore');
 const { piClient } = await import('@/lib/pi/client');
 const { WORK_STATUS_ITEM_IDS } = await import('./sections');
+type WorkStatusItemId = import('./sections').WorkStatusItemId;
 const { WorkStatusFlatRows } = await import('./WorkStatusFlatRows');
 const { extractTodoFilePath } = await import('./todoFilePath');
 const { WorkStatusStatsDetail } = await import('./WorkStatusInlineDetails');
@@ -134,7 +135,7 @@ describe('WorkStatusFlatRows & inline details', () => {
     }
   });
 
-  const renderRows = async (overrides?: Partial<{ sessionId: string | null; hiddenItems: string[]; itemOrder: typeof WORK_STATUS_ITEM_IDS }>) => {
+  const renderRows = async (overrides?: Partial<{ sessionId: string | null; hiddenItems: string[]; itemOrder: readonly WorkStatusItemId[] }>) => {
     await act(async () => {
       root.render(
         <RuntimeAPIContext.Provider value={runtimeAPIs}>
@@ -357,5 +358,90 @@ describe('WorkStatusFlatRows & inline details', () => {
     await act(async () => { resetBtn?.click(); });
     expect(useUIStore.getState().workStatusSectionOrder).toEqual([...WORK_STATUS_ITEM_IDS]);
     expect(useUIStore.getState().workStatusHiddenSections).toEqual([]);
+  });
+
+  test('assigns group spacing only at visible group boundaries after reordering', async () => {
+    await renderRows({
+      itemOrder: ['plan', 'context', 'project', 'branch', 'diff', 'cost', 'images', 'stats', 'agents', 'jobs', 'pins'],
+    });
+    const childStore = getSyncChildStores().ensureChild(DIR, { bootstrap: false });
+    const measuredAssistant: AssistantMessage = {
+      id: 'a-ctx', sessionID: SESSION_ID, role: 'assistant', time: { created: 1000, completed: 2000 },
+      agent: 'pi', providerID: 'anthropic', modelID: 'claude-sonnet-4', cost: 0.1,
+      tokens: { input: 200_000, output: 1_000, reasoning: 0, cache: { read: 0, write: 0 } },
+    };
+    await act(async () => {
+      childStore.setState((state) => ({
+        ...state,
+        // SAFETY: minimal session summary fixture in child sync store.
+        session: [{ id: SESSION_ID, directory: DIR, title: 'Main', cost: 0.1 } as never],
+        sessionStatusReady: true,
+        session_status: { [SESSION_ID]: { type: 'idle' } },
+        message: { [SESSION_ID]: [measuredAssistant] },
+        part: {},
+      }));
+    });
+    await act(async () => { await Promise.resolve(); });
+
+    const sections = [...host.querySelectorAll<HTMLElement>('[data-work-status-section]')];
+    expect(sections[0]?.getAttribute('data-work-status-section')).toBe('context');
+    expect(sections[0]?.getAttribute('data-work-status-group-start')).toBeNull();
+    expect(host.querySelector('[data-work-status-section="project"]')?.getAttribute('data-work-status-group-start')).toBe('true');
+    expect(host.querySelector('[data-work-status-section="branch"]')?.getAttribute('data-work-status-group-start')).toBeNull();
+    expect(host.querySelector('[data-context-meter]')).not.toBeNull();
+  });
+
+  test('renders time-split bar in expanded stats when multiple timing segments exist and uses hollow circle for pending plan steps', async () => {
+    todoResponses.push({
+      snapshot: {
+        revision: 1,
+        todos: [
+          todoItem('Completed step', 'completed', 'Completing step'),
+          todoItem('Queued step', 'pending', 'Waiting'),
+        ],
+      },
+    });
+    const user: UserMessage = { id: 'u-split', sessionID: SESSION_ID, role: 'user', time: { created: 1000 } };
+    const a1: AssistantMessage = {
+      id: 'a-split', sessionID: SESSION_ID, role: 'assistant', time: { created: 2000, firstToken: 3000, completed: 5000 },
+      agent: 'pi', providerID: 'anthropic', modelID: 'claude-sonnet-4', cost: 0.1,
+      tokens: { input: 100, output: 120, reasoning: 0, cache: { read: 700, write: 0 } },
+    };
+    const stats = getLatestCompletedTurnStats([{ info: user, parts: [] }, { info: a1, parts: [] }]);
+
+    await renderRows();
+    const childStore = getSyncChildStores().ensureChild(DIR, { bootstrap: false });
+    await act(async () => {
+      childStore.setState((state) => ({
+        ...state,
+        // SAFETY: minimal session summary fixture in child sync store.
+        session: [{ id: SESSION_ID, directory: DIR, title: 'Main', cost: 0.1 } as never],
+        sessionStatusReady: true,
+        session_status: { [SESSION_ID]: { type: 'idle' } },
+        message: { [SESSION_ID]: [user, a1] },
+        part: {},
+      }));
+    });
+    await act(async () => { await Promise.resolve(); });
+
+    const planPendingIcon = host.querySelector('[data-work-status-detail="plan"] svg use');
+    expect(planPendingIcon).not.toBeNull();
+    const iconHrefs = [...host.querySelectorAll('[data-work-status-detail="plan"] svg use')].map((el) => el.getAttribute('href') ?? el.getAttribute('xlink:href') ?? '');
+    expect(iconHrefs.some((href) => href.includes('circle') && !href.includes('checkbox') && !href.includes('record'))).toBe(true);
+    expect(iconHrefs.some((href) => href.includes('time'))).toBe(false);
+
+    await act(async () => {
+      root.render(
+        <TooltipProvider>
+          <I18nProvider>
+            <WorkStatusStatsDetail shown={stats} elapsedMs={5000} lastReplyCacheHit={87.5} />
+          </I18nProvider>
+        </TooltipProvider>,
+      );
+    });
+    expect(host.querySelector('[data-stats-time-split]')).not.toBeNull();
+    expect(host.querySelector('[data-time-split-segment="model"]')).not.toBeNull();
+    expect(host.querySelector('[data-time-split-segment="wait"]')).not.toBeNull();
+    expect(host.querySelector('[data-time-split-segment="gap"]')).not.toBeNull();
   });
 });

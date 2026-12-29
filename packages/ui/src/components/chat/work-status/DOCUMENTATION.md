@@ -675,12 +675,13 @@ animation frame.
 
 工作状态卡（`WorkStatusFlatRows`、`WorkStatusInlineDetails`）保留 `WORK_STATUS_ITEM_IDS` 定义的 11 个同级可排序摘要行（`project`、`branch`、`diff`、`context`、`cost`、`images`、`stats`、`plan`、`agents`、`jobs`、`pins`），并将原居中明细弹窗改为卡内原地展开。
 
-- **展示与点击路由**：`project` 只读无箭头；`branch` 显示分支名及领先/落后提交数（`↑/↓`），与 `diff` 一并带 `arrow-right-s` 打开右侧更改（移动端通过 `useMobileAppActions` 打开更改页）；`context` 显示占用率与 `已用 / 上限`（占用 `>= 80%` 在行下方露出自动压缩余量与压缩按钮）并打开上下文概览；`agents` 在子智能体出现权限或提问阻塞时以警告色高亮图标与计数并打开右侧子智能体；`jobs` 打开右侧后台任务列表；移动端下无对应抽屉页签的 `context`、`agents`、`jobs` 保持只读且隐藏右箭头。`cost`、`images`、`stats`、`plan`、`pins` 行尾使用可旋转的 `arrow-down-s` 指示原地展开：
+- **展示与点击路由**：`project` 只读无箭头（桌面端保留与箭头同宽的空尾槽对齐数值列）；`branch` 显示分支名及领先/落后提交数（`↑/↓` 退回 `text-xs font-normal text-muted-foreground`），与 `diff` 一并打开右侧更改（移动端通过 `useMobileAppActions` 打开更改页）；`context` 显示占用率与降噪后的 `已用 / 上限`（行下方渲染 3px 极细单色进度条，有自动压缩预留时叠加竖虚线阈值刻度并带悬停余量提示；占用 `>= 80%` 在细条下方露出自动压缩余量与压缩按钮）并打开上下文概览；`agents` 在子智能体出现权限或提问阻塞时以警告色高亮图标与计数并打开右侧子智能体；`jobs` 打开右侧后台任务列表；桌面端非状态行的右箭头与展开箭头静止态通过 `opacity-0` 隐去（保留占位宽避免悬停晃动），悬停或键盘聚焦行时显现，已展开项保持 `opacity-80`，移动端箭头常驻；移动端下无对应抽屉页签的 `context`、`agents`、`jobs` 保持只读且隐藏右箭头。`cost`、`images`、`stats`、`plan`、`pins` 行尾使用可旋转的 `arrow-down-s`（沿用 `--tr-motion-layout` 弹簧）指示原地展开：
   - `cost` 展开主会话、子智能体及逐项子智能体费用。
-  - `images` 默认收起并在切换会话时自动收起，展开后以 3 列（移动端 `sm:grid-cols-4`）限高滚动网格懒解码缩略图，点击单图打开 `ToolOutputDialog` 灯箱画廊，右键保留“跳回消息”。
-  - `stats` 收起态同时展示生成速率与耗时（例如 `~52 tok/s · 2m 27s`；生成中尚无已完成步骤时显示 `生成中 · 耗时`，无速率时退回耗时或缓存命中率）；若取到上一轮数据，行尾不拼前缀以免挤压 300px 窄栏，改在悬停提示与展开区首行标明“上一轮”。展开后展示速度、耗时、首字延迟、步骤数、Token 与缓存命中。
-  - `plan` 默认展开，最多先显示 5 条，超出时提供“再显示 N 项”/“收起”；收起后若存在进行中步骤，在行下方保留 1 行预览；加载失败时在展开区内提供重试，含项目文件路径的步骤可点击打开文件标签。
-  - `pins` 展开预览列表，点击文本跳回原消息，行尾图标按钮取消固定。
+  - `images` 默认收起并在切换会话时自动收起，展开后以 3 列（移动端 `sm:grid-cols-4`）限高滚动网格懒解码缩略图，左缘竖线对齐图标中心，右侧贴合行尾留白，点击单图打开 `ToolOutputDialog` 灯箱画廊，右键保留“跳回消息”。
+  - `stats` 收起态同时展示生成速率与耗时（例如 `~52 tok/s · 2m 27s`；生成中尚无已完成步骤时显示 `生成中 · 耗时`，无速率时退回耗时或缓存命中率）；若取到上一轮数据，行尾不拼前缀以免挤压 300px 窄栏，改在悬停提示与展开区首行标明“上一轮”。展开后顶部在有 2 个及以上有效耗时分段时渲染 4px 耗时切分条与图例（模型 / 等待 / 工具 / 间隔，使用 `--chart-1`/`--chart-3`/`--chart-2` 令牌），下方展示速度、耗时、首字延迟、步骤数、Token 与缓存命中；最近与本轮两项缓存命中率同时存在时在右列纵向两行展示且降噪字重，避免窄栏贴脸挤压。
+  - `plan` 默认展开，最多先显示 5 条，超出时提供“再显示 N 项”/“收起”；`pending` 使用中性空心圆 `circle`（避免时钟图标引起定时/超时误读），展开列表取消外层竖线，改用与父行 `list-check-2` 图标共轴（12.5px 中心线）的垂直导轨线串联步骤；收起后若存在进行中步骤，在行下方保留 1 行共用同一图标轴线与顶部短竖线的预览；加载失败时在展开区内提供重试，含项目文件路径的步骤可点击打开文件标签。
+  - `pins` 展开预览列表，点击文本跳回原消息，行尾取消固定按钮在桌面端静止隐藏、悬停或聚焦显影，移动端常驻。
+- **动态组间留白与对齐**：`design-system.css` 移除遗留的 `[data-work-status-category]` 间距规则；`WorkStatusFlatRows` 按 `repo` / `session` / `work` 分组在过滤空项后的实际渲染顺序处仅于组切换时加 `mt-1.5`（首项无顶部留白），避免拖拽重排后错位。展开明细 `InlineDetailGroup` 桌面端使用 `ms-3 border-s ps-3.5`（文字左缘对齐父行标题 27px），指标类（`cost`/`stats`）加 `me-[26px]` 使右列数值与父行摘要严格同轴，`images` 和 `pins` 使用 `me-1.5` 充分利用行宽。`.tr-status-reveal` 入场使用 `--tr-motion-layout` 的 `opacity + translateY(-3px)` 合成过渡并在 `prefers-reduced-motion` 下关闭。
 - **按需请求与异常提醒**：`WorkStatusPanel` 仅在 `contentMounted` 为真时挂载 `WorkStatusMcpAlert` 订阅 `mcp.status`，并在服务处于 `failed` 或 `needs-auth` 时展示单/复数提醒条直达 MCP 设置；常规已连接 MCP 与 Skills 留在上下文页。`WorkStatusFlatRows` 按 `isVisible(...)` 跳过隐藏项的图片扫描、`session.todosGet` 与固定消息拉取。`WorkStatusSectionsDialog` 使用 `CSS.Translate` 与双传感器支持拖拽排序、上下移动按钮、`ArrowUp`/`ArrowDown` 键盘调序及一键恢复默认。
 - **状态清理**：旧版 `WorkStatusSessionSection`、`WorkStatusSectionList`、`WorkStatusImages`、`ContextRailUsage`、`WorkStatusDetailDialogs` 与持久化的 `workStatusExpandedSections` 已移除，并在 v43 迁移中清理旧存档字段；旧 9 项自定义排序与隐藏清单由 `migrateWorkStatusItemsV43` 无损展开至 11 项。当前原地展开状态为组件本地状态，避免重新引入持久化迁移负担。
 

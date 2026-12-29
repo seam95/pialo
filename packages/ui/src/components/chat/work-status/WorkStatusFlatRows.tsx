@@ -5,6 +5,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { Icon } from '@/components/icon/Icon';
 import { Button } from '@/components/ui/button';
 import { DiffCount } from '@/components/ui/diff-count';
+import { HoverTooltip } from '@/components/ui/row-tooltip';
 import { Spinner } from '@/components/ui/spinner';
 import { useContextWindowLimits } from '@/hooks/useContextWindowLimits';
 import { useDurationTickerNow } from '@/hooks/useDurationTicker';
@@ -76,7 +77,22 @@ type Props = {
   hiddenItems: readonly string[];
 };
 
-const BREATHING_TOP_ITEMS = new Set<WorkStatusItemId>(['context', 'plan', 'pins']);
+type WorkStatusGroup = 'repo' | 'session' | 'work';
+
+const ITEM_GROUP = {
+  project: 'repo',
+  branch: 'repo',
+  diff: 'repo',
+  context: 'session',
+  cost: 'session',
+  images: 'session',
+  stats: 'session',
+  plan: 'work',
+  agents: 'work',
+  jobs: 'work',
+  pins: 'work',
+} as const satisfies Record<WorkStatusItemId, WorkStatusGroup>;
+
 const UNKNOWN_VALUE = '\u2014';
 
 const resolveUsageTone = (percent: number): 'safe' | 'warn' | 'critical' => (
@@ -116,20 +132,98 @@ const LiveElapsedSummary: React.FC<{ startedAt: number }> = ({ startedAt }) => {
   return <span dir="ltr">{formatTelemetryDuration(Math.max(0, now - startedAt))}</span>;
 };
 
-const RowChevron: React.FC = () => (
-  <Icon name="arrow-right-s" aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
-);
+const RowChevron: React.FC = () => {
+  const touch = React.useContext(WorkStatusTouchContext);
+  return (
+    <Icon
+      name="arrow-right-s"
+      aria-hidden
+      className={cn(
+        'size-3.5 shrink-0 text-muted-foreground transition-opacity duration-150 motion-reduce:transition-none',
+        !touch && 'opacity-0 group-hover/row:opacity-100 group-has-[:focus-visible]/row:opacity-100',
+      )}
+    />
+  );
+};
 
-const ExpandChevron: React.FC<{ expanded: boolean }> = ({ expanded }) => (
-  <Icon
-    name="arrow-down-s"
-    aria-hidden
-    className={cn(
-      'size-3.5 shrink-0 text-muted-foreground transition-transform duration-150 motion-reduce:transition-none',
-      expanded && 'rotate-180',
-    )}
-  />
-);
+const ExpandChevron: React.FC<{ expanded: boolean }> = ({ expanded }) => {
+  const touch = React.useContext(WorkStatusTouchContext);
+  return (
+    <Icon
+      name="arrow-down-s"
+      aria-hidden
+      className={cn(
+        'size-3.5 shrink-0 text-muted-foreground transition-[opacity,transform] motion-reduce:transition-none',
+        expanded && 'rotate-180',
+        !touch && (expanded
+          ? 'opacity-80'
+          : 'opacity-0 group-hover/row:opacity-100 group-has-[:focus-visible]/row:opacity-100'),
+      )}
+      style={{
+        transitionDuration: 'var(--tr-motion-layout-duration)',
+        transitionTimingFunction: 'var(--tr-motion-layout-easing)',
+      }}
+    />
+  );
+};
+
+const EndSlotPlaceholder: React.FC = () => {
+  const touch = React.useContext(WorkStatusTouchContext);
+  if (touch) return null;
+  return <span aria-hidden className="size-3.5 shrink-0" />;
+};
+
+const ContextUsageMeter: React.FC<{
+  percent: number;
+  tone: 'safe' | 'warn' | 'critical' | null;
+  thresholdPercent: number | null;
+  tooltip: React.ReactNode;
+  touch: boolean;
+}> = ({ percent, tone, thresholdPercent, tooltip, touch }) => {
+  const clamped = Number.isFinite(percent) ? Math.max(0, Math.min(100, percent)) : 0;
+  const fillColor = tone === 'critical'
+    ? 'var(--status-error)'
+    : tone === 'warn'
+      ? 'var(--status-warning)'
+      : 'color-mix(in srgb, var(--foreground) 36%, transparent)';
+  const showTick = thresholdPercent !== null && thresholdPercent > 0 && thresholdPercent < 100;
+  const meter = (
+    <div
+      data-context-meter=""
+      className={cn(
+        'relative flex items-center py-0.5',
+        touch ? 'mx-2.5 mb-1.5' : 'ms-[27px] me-[26px] mb-1.5',
+      )}
+      tabIndex={tooltip ? 0 : undefined}
+    >
+      <div className="h-[3px] w-full overflow-hidden rounded-full bg-[color-mix(in_srgb,var(--foreground)_8%,transparent)] dark:bg-[color-mix(in_srgb,var(--foreground)_14%,transparent)]">
+        <div
+          className={cn('h-full rounded-full transition-opacity duration-150 motion-reduce:transition-none', clamped > 0 && 'min-w-[3px]')}
+          style={{ width: `${clamped}%`, backgroundColor: fillColor }}
+        />
+      </div>
+      {showTick ? (
+        <span
+          aria-hidden
+          data-context-compact-threshold=""
+          className="pointer-events-none absolute top-0 bottom-0 w-0 border-s border-dashed"
+          style={{
+            insetInlineStart: `${thresholdPercent}%`,
+            borderColor: tone === 'warn' || tone === 'critical'
+              ? 'var(--status-warning)'
+              : 'color-mix(in srgb, var(--foreground) 32%, transparent)',
+          }}
+        />
+      ) : null}
+    </div>
+  );
+  if (!tooltip) return meter;
+  return (
+    <HoverTooltip side="top" sideOffset={4} label={tooltip}>
+      {meter}
+    </HoverTooltip>
+  );
+};
 
 type ExpandableItemId = 'cost' | 'stats' | 'plan' | 'pins';
 
@@ -431,8 +525,12 @@ export const WorkStatusFlatRows: React.FC<Props> = ({
       <WorkStatusRow
         icon="folder"
         label={t('chat.workStatus.item.project')}
-        value={<span dir="auto" className="truncate font-normal text-muted-foreground">{projectLabel}</span>}
-        className="pe-[19px]"
+        value={(
+          <>
+            <span dir="auto" className="truncate font-normal text-muted-foreground">{projectLabel}</span>
+            <EndSlotPlaceholder />
+          </>
+        )}
       />
     ) : null,
     branch: () => repositoryEnabled && branch ? (
@@ -443,7 +541,7 @@ export const WorkStatusFlatRows: React.FC<Props> = ({
           <>
             <span dir="ltr" className="truncate font-normal text-foreground">{branch}</span>
             {ahead > 0 || behind > 0 ? (
-              <span dir="ltr" className="shrink-0 font-normal text-muted-foreground tabular-nums">
+              <span dir="ltr" className="shrink-0 text-xs font-normal text-muted-foreground tabular-nums">
                 {ahead > 0 ? `↑${ahead}` : ''}{ahead > 0 && behind > 0 ? ' ' : ''}{behind > 0 ? `↓${behind}` : ''}
               </span>
             ) : null}
@@ -482,6 +580,15 @@ export const WorkStatusFlatRows: React.FC<Props> = ({
       const usageSummary = effectiveUsed !== null && effectiveLimit !== null && effectiveLimit > 0
         ? `${formatContextTokens(effectiveUsed)} / ${formatContextTokens(effectiveLimit)}`
         : null;
+      const showMeter = effectivePercent !== null || (effectiveLimit !== null && effectiveLimit > 0);
+      const thresholdPercent = reserveTokens !== null && effectiveLimit !== null && effectiveLimit > 0
+        ? Math.max(0, Math.min(100, ((effectiveLimit - reserveTokens) / effectiveLimit) * 100))
+        : null;
+      const meterTooltip = autoCompactRemaining !== null
+        ? t('contextInspector.window.toAutoCompact', { tokens: formatContextTokens(autoCompactRemaining) })
+        : freeRemaining !== null
+          ? t('contextInspector.window.free', { tokens: formatContextTokens(freeRemaining) })
+          : null;
       return (
         <div data-work-status-item="context">
           <WorkStatusRow
@@ -493,19 +600,30 @@ export const WorkStatusFlatRows: React.FC<Props> = ({
                   {effectivePercent !== null ? `${formatPercentNumber(effectivePercent)}%` : UNKNOWN_VALUE}
                 </span>
                 {usageSummary ? (
-                  <span dir="ltr" className="font-normal text-muted-foreground tabular-nums">{usageSummary}</span>
+                  <span dir="ltr" className="text-xs font-normal text-muted-foreground tabular-nums">{usageSummary}</span>
                 ) : null}
-                {canOpenDesktop ? <RowChevron /> : null}
+                {canOpenDesktop ? <RowChevron /> : <EndSlotPlaceholder />}
               </>
             )}
             onClick={canOpenDesktop && directory ? () => { openContextOverview(directory); leaveWorkStatus?.('tools'); } : undefined}
             ariaLabel={canOpenDesktop ? t('chat.workStatus.action.openContext') : undefined}
-            className={!canOpenDesktop ? 'pe-[19px]' : undefined}
           />
+          {showMeter ? (
+            <ContextUsageMeter
+              percent={isCompacted ? 0 : (effectivePercent ?? 0)}
+              tone={usageTone}
+              thresholdPercent={thresholdPercent}
+              tooltip={meterTooltip}
+              touch={touch}
+            />
+          ) : null}
           {showHighWater ? (
             <div
               data-high-water-compact=""
-              className="mx-1.5 my-1 flex items-center justify-between gap-2 rounded-md px-2 py-1"
+              className={cn(
+                'my-1 flex items-center justify-between gap-2 rounded-md px-2 py-1',
+                touch ? 'mx-2.5' : 'ms-[27px] me-[26px]',
+              )}
               style={usageTone === 'critical'
                 ? { backgroundColor: 'var(--status-error-background)', color: 'var(--status-error-text)' }
                 : { backgroundColor: 'var(--status-warning-background)', color: 'var(--status-warning-text)' }}
@@ -633,13 +751,32 @@ export const WorkStatusFlatRows: React.FC<Props> = ({
           />
           {!isExpanded && activeTodo ? (
             <div data-work-status-plan-preview="">
-              <WorkStatusRow
-                leading={<TodoStatusIcon status={activeTodo.status} />}
-                label={activeTodo.activeForm}
-                labelDir="auto"
-                tooltip={activeTodo.content}
-                className={touch ? 'ps-7' : 'h-6 ps-5'}
-              />
+              {touch ? (
+                <WorkStatusRow
+                  leading={<TodoStatusIcon status={activeTodo.status} />}
+                  label={activeTodo.activeForm}
+                  labelDir="auto"
+                  tooltip={activeTodo.content}
+                  className="ps-7"
+                />
+              ) : (
+                <div className="tr-status-reveal flex items-stretch gap-2 ps-1.5 pe-1.5">
+                  <span aria-hidden className="flex w-[13px] shrink-0 flex-col items-center">
+                    <span className="h-1.5 w-px bg-[var(--tr-edge-muted)]" />
+                    <TodoStatusIcon status={activeTodo.status} />
+                  </span>
+                  <HoverTooltip
+                    side="top"
+                    sideOffset={4}
+                    contentClassName="max-w-[min(320px,calc(100vw-24px))] whitespace-normal break-words text-start"
+                    label={activeTodo.content}
+                  >
+                    <span dir="auto" className="min-w-0 flex-1 truncate py-0.5 text-xs leading-4 text-foreground tr-ui-start-align" tabIndex={0}>
+                      {activeTodo.activeForm}
+                    </span>
+                  </HoverTooltip>
+                </div>
+              )}
             </div>
           ) : null}
           {isExpanded ? (
@@ -677,14 +814,13 @@ export const WorkStatusFlatRows: React.FC<Props> = ({
               >
                 {hasBlocked ? `${blockedAgents}!` : busyAgents > 0 ? `${busyAgents}/${totalAgents}` : totalAgents}
               </span>
-              {canOpenDesktop ? <RowChevron /> : null}
+              {canOpenDesktop ? <RowChevron /> : <EndSlotPlaceholder />}
             </>
           )}
           onClick={canOpenDesktop && directory ? () => {
             openToolsHome(directory);
             leaveWorkStatus?.('tools');
           } : undefined}
-          className={!canOpenDesktop ? 'pe-[19px]' : undefined}
         />
       );
     },
@@ -695,9 +831,8 @@ export const WorkStatusFlatRows: React.FC<Props> = ({
         <WorkStatusRow
           icon="square-activity"
           label={t('chat.workStatus.item.jobs')}
-          value={<><span>{runningJobsCount}</span>{canOpenDesktop ? <RowChevron /> : null}</>}
+          value={<><span>{runningJobsCount}</span>{canOpenDesktop ? <RowChevron /> : <EndSlotPlaceholder />}</>}
           onClick={canOpenDesktop && directory ? () => { openContextPanelTab(directory, { mode: 'tasks', dedupeKey: 'tasks' }); leaveWorkStatus?.('tools'); } : undefined}
-          className={!canOpenDesktop ? 'pe-[19px]' : undefined}
         />
       );
     },
@@ -727,22 +862,25 @@ export const WorkStatusFlatRows: React.FC<Props> = ({
     },
   } satisfies Record<WorkStatusItemId, () => React.ReactNode>;
 
-  const renderedItems = itemOrder
+  const visibleEntries = itemOrder
     .filter((id) => isVisible(id))
-    .map((id) => {
-      const node = renderers[id]();
-      if (!node) return null;
-      return (
-        <div
-          key={id}
-          data-work-status-section={id}
-          className={cn(BREATHING_TOP_ITEMS.has(id) && 'mt-[7px]')}
-        >
-          {node}
-        </div>
-      );
-    })
-    .filter((entry): entry is React.ReactElement => entry !== null);
+    .map((id) => ({ id, node: renderers[id]() }))
+    .filter((entry): entry is { id: WorkStatusItemId; node: React.ReactElement } => entry.node !== null);
+
+  const renderedItems = visibleEntries.map(({ id, node }, index) => {
+    const prevGroup = index > 0 ? ITEM_GROUP[visibleEntries[index - 1].id] : null;
+    const startsNewGroup = prevGroup !== null && ITEM_GROUP[id] !== prevGroup;
+    return (
+      <div
+        key={id}
+        data-work-status-section={id}
+        data-work-status-group-start={startsNewGroup ? 'true' : undefined}
+        className={cn(startsNewGroup && 'mt-1.5')}
+      >
+        {node}
+      </div>
+    );
+  });
 
   useReportWorkStatusPresence('flat', renderedItems.length > 0);
 
