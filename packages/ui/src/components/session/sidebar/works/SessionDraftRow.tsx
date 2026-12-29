@@ -51,55 +51,76 @@ export function SessionDraftRow({ draft, depth, detailed: detailedRequested, mix
         if (isRowBoxClick(event)) open();
       }}
       className={cn(
-        'group/draft relative my-0.5 flex cursor-pointer select-none rounded-md pe-2',
-        detailed ? 'py-1.5' : 'py-[5px]',
-        detailed ? 'flex-col gap-px' : 'items-center gap-2',
+        'group/draft relative my-0.5 flex cursor-pointer select-none rounded-md pe-2 transition-[background-color,color] duration-150 ease-out motion-reduce:transition-none',
+        detailed ? 'py-1.5' : 'py-1',
+        detailed ? 'flex-col gap-px' : 'items-center gap-1.5',
         isOpen ? 'tr-selected text-interactive-selection-foreground' : 'hover:bg-interactive-hover/60',
+        '[&:has([role="button"]:focus-visible)]:ring-2 [&:has([role="button"]:focus-visible)]:ring-inset [&:has([role="button"]:focus-visible)]:ring-ring',
       )}
     >
-      <div className={cn('flex w-full min-w-0 flex-1 items-center gap-2', detailed && 'h-5')}>
+      <div className={cn('flex w-full min-w-0 flex-1 items-center gap-1.5', detailed && 'h-5')}>
       {detailed ? null : (
-        <span className="inline-flex size-4 flex-shrink-0 items-center justify-center text-muted-foreground">
-          <Icon name="edit" className="h-3 w-3" />
+        <span className="inline-flex flex-none items-center">
+          <span aria-hidden className="w-3.5 flex-shrink-0" />
+          <span className="inline-flex size-4 flex-shrink-0 items-center justify-center text-muted-foreground">
+            <Icon name="edit" className="h-3 w-3" />
+          </span>
         </span>
       )}
-      <div
-        role="button"
-        tabIndex={0}
-        className={cn(
-          '@container relative flex min-w-0 flex-1 items-center gap-1 focus-visible:outline-none',
-          !alwaysShowActions && '[--tr-actions-reserve:0.625rem]',
-        )}
-        aria-label={t('sessions.sidebar.draft.openAria', { label })}
-        onClick={open}
-        onKeyDown={(event) => {
-          if (event.target !== event.currentTarget || (event.key !== 'Enter' && event.key !== ' ')) return;
-          event.preventDefault();
-          open();
-        }}
-      >
-        <span
-          dir="auto"
-          className={cn(
-            'tr-ui-start-align min-w-0 flex-1 truncate typography-ui-label italic',
-            isOpen ? 'text-interactive-selection-foreground' : 'tr-title-rest',
-            !alwaysShowActions && 'group-hover/draft:tr-actions-mask group-has-[:focus-visible]/draft:tr-actions-mask',
-          )}
+      <div className="@container relative flex min-w-0 flex-1 items-center [--tr-actions-reserve:1.5rem]">
+        <div
+          role="button"
+          tabIndex={0}
+          className={cn('flex min-w-0 flex-1 items-center focus-visible:outline-none', alwaysShowActions && 'pe-7')}
+          aria-label={t('sessions.sidebar.draft.openAria', { label })}
+          onClick={open}
+          onKeyDown={(event) => {
+            if (event.target !== event.currentTarget || (event.key !== 'Enter' && event.key !== ' ')) return;
+            event.preventDefault();
+            open();
+          }}
         >
-          {label}
-        </span>
-        <span className={cn(
-          'ms-auto flex flex-shrink-0 items-center gap-1',
-          alwaysShowActions ? 'pe-7' : 'group-hover/draft:opacity-0 group-has-[:focus-visible]/draft:opacity-0',
+          <span
+            dir="auto"
+            className={cn(
+              'tr-ui-start-align min-w-0 flex-1 truncate typography-ui-label italic',
+              isOpen ? 'text-interactive-selection-foreground' : 'tr-title-rest',
+              !alwaysShowActions && 'group-hover/draft:tr-actions-mask group-has-[:focus-visible]/draft:tr-actions-mask',
+            )}
+          >
+            {label}
+          </span>
+        </div>
+        <div className={cn(
+          'absolute inset-e-0 top-1/2 z-10 flex -translate-y-1/2 items-center',
+          alwaysShowActions
+            ? 'opacity-100'
+            : 'pointer-events-none opacity-0 group-hover/draft:pointer-events-auto group-hover/draft:opacity-100 group-has-[:focus-visible]/draft:pointer-events-auto group-has-[:focus-visible]/draft:opacity-100',
         )}>
-          {!detailed && firstLine && attachmentCount > 0 ? <Icon name="attachment-2" className="h-3 w-3 text-muted-foreground" /> : null}
-          {showSessionTime && draft.updatedAt > 0 ? (
-            <span className="typography-micro leading-none text-muted-foreground tabular-nums">
-              <SessionRelativeTime timestamp={draft.updatedAt} className="typography-micro" />
-            </span>
-          ) : null}
-        </span>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                className="inline-flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                aria-label={t('sessions.sidebar.draft.discard')}
+                onClick={discard}
+                onKeyDown={(event) => event.stopPropagation()}
+              >
+                <Icon name="close" className="h-3.5 w-3.5" />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="top" sideOffset={6}>{t('sessions.sidebar.draft.discard')}</TooltipContent>
+          </Tooltip>
+        </div>
       </div>
+      <span className="flex flex-shrink-0 items-center gap-1">
+        {!detailed && firstLine && attachmentCount > 0 ? <Icon name="attachment-2" className="h-3 w-3 text-muted-foreground" /> : null}
+        {showSessionTime && draft.updatedAt > 0 ? (
+          <span className="typography-micro leading-none text-muted-foreground tabular-nums">
+            <SessionRelativeTime timestamp={draft.updatedAt} className="typography-micro" />
+          </span>
+        ) : null}
+      </span>
       </div>
       {detailed ? (
         <div className="flex h-4 w-full min-w-0 items-center gap-1">
@@ -110,29 +131,6 @@ export function SessionDraftRow({ draft, depth, detailed: detailedRequested, mix
           {firstLine && attachmentCount > 0 ? <Icon name="attachment-2" className="ms-auto h-3 w-3 flex-shrink-0 text-muted-foreground" /> : null}
         </div>
       ) : null}
-      <div className={cn(
-        'absolute inset-e-1 z-10 flex items-center',
-        detailed ? 'top-1.5 h-5' : 'top-1/2 -translate-y-1/2',
-        alwaysShowActions ? 'opacity-100' : 'opacity-0 group-hover/draft:opacity-100 group-has-[:focus-visible]/draft:opacity-100',
-      )}>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <button
-              type="button"
-              className={cn(
-                'inline-flex items-center justify-center rounded-md text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                alwaysShowActions ? 'h-6 w-6' : 'h-4 w-4',
-              )}
-              aria-label={t('sessions.sidebar.draft.discard')}
-              onClick={discard}
-              onKeyDown={(event) => event.stopPropagation()}
-            >
-              <Icon name="close" className={alwaysShowActions ? 'h-3.5 w-3.5' : 'h-3 w-3'} />
-            </button>
-          </TooltipTrigger>
-          <TooltipContent side="top" sideOffset={6}>{t('sessions.sidebar.draft.discard')}</TooltipContent>
-        </Tooltip>
-      </div>
     </div>
   );
 }

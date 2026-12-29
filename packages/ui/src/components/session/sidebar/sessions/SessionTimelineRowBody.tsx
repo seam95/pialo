@@ -35,10 +35,11 @@ type Props = {
   directoryIndicator: React.ReactNode;
   zombieIndicator: React.ReactNode;
   doneHint?: React.ReactNode;
-  metaPaddingClass?: string;
   hideMetaOnHoverClass: string;
   actionsReserveClass?: string;
   actionsMaskClass?: string;
+  renderTitle?: (content: React.ReactNode) => React.ReactNode;
+  actions?: React.ReactNode;
 };
 
 const ProjectImageIcon: React.FC<{ project: TimelineRowProject; fallback: React.ReactNode }> = ({ project, fallback }) => {
@@ -105,12 +106,13 @@ export const SessionTimelineRowBody: React.FC<Props> = ({
   directoryIndicator,
   zombieIndicator,
   doneHint = null,
-  metaPaddingClass,
   hideMetaOnHoverClass,
   actionsReserveClass,
   actionsMaskClass,
+  renderTitle,
+  actions = null,
 }) => {
-  const meta = <span className={cn('ms-auto flex flex-shrink-0 items-center gap-1', metaPaddingClass, hideMetaOnHoverClass)}>
+  const meta = <span className={cn('ms-auto flex flex-shrink-0 items-center gap-1', hideMetaOnHoverClass)}>
     {doneHint}
     {compact ? zombieIndicator : null}
     {directoryIndicator}
@@ -139,16 +141,22 @@ export const SessionTimelineRowBody: React.FC<Props> = ({
     <div dir="auto" className={cn('tr-ui-start-align min-w-0 flex-1 truncate typography-ui-label font-normal', actionsMaskClass, titleClassName)}>{title}</div>
   );
   const titleWithLead = <>{titleLead}{titleLine}</>;
+  const titleBox = (
+    <div className={cn('@container relative flex min-w-0 flex-1 items-center gap-2', actionsReserveClass)}>
+      {renderTitle ? renderTitle(titleWithLead) : titleWithLead}
+      {actions}
+    </div>
+  );
   if (compact) {
-    return <div className={cn('@container relative flex w-full min-w-0 items-center gap-2', actionsReserveClass)}>
-      {titleWithLead}
+    return <div className="relative flex min-w-0 flex-1 items-center gap-2">
+      {titleBox}
       {meta}
     </div>;
   }
   const secondLine = Boolean(leadToggle || leadIcon || branchLine || zombieIndicator);
-  return <div className="flex w-full min-w-0 flex-col gap-px">
-    <div className={cn('@container relative flex h-5 w-full min-w-0 items-center gap-2', actionsReserveClass)}>
-      {titleWithLead}
+  return <div className="flex min-w-0 flex-1 flex-col gap-px">
+    <div className="flex h-5 w-full min-w-0 items-center gap-2">
+      {titleBox}
       {meta}
     </div>
     {secondLine ? <div className="relative flex h-4 w-full min-w-0 items-center gap-1">

@@ -25,7 +25,6 @@ export const resolveSessionRowActionLayout = ({
   isSessionMenuOpen,
 }: SessionRowActionLayoutInput) => {
   const revealOnHoverClass = 'group-hover:opacity-100 group-hover:pointer-events-auto group-has-[:focus-visible]:opacity-100 group-has-[:focus-visible]:pointer-events-auto';
-  const hideOnHoverClass = 'group-hover:opacity-0 group-has-[:focus-visible]:opacity-0';
   const showQuickPinAction = canPin && !archivedBucket && !mobileVariant;
   const showQuickArchiveAction = !archivedBucket && !mobileVariant;
   const extraHoverActions = (showQuickPinAction ? 1 : 0) + (showQuickArchiveAction ? 1 : 0);
@@ -34,14 +33,13 @@ export const resolveSessionRowActionLayout = ({
   const alwaysActionPaddingClass = extraHoverActions === 2 ? 'pe-23' : showQuickArchiveAction ? 'pe-15' : 'pe-7';
   const actionsReserveClass = hoverButtons === 0
     ? undefined
-    : ['[--tr-actions-reserve:0.875rem]', '[--tr-actions-reserve:2.625rem]', '[--tr-actions-reserve:4.375rem]', '[--tr-actions-reserve:6.125rem]'][hoverButtons - 1];
+    : ['[--tr-actions-reserve:1.5rem]', '[--tr-actions-reserve:3.25rem]', '[--tr-actions-reserve:5rem]', '[--tr-actions-reserve:6.75rem]'][hoverButtons - 1];
   const actionsMaskClass = alwaysShowActions || hoverButtons === 0
     ? undefined
     : isSessionMenuOpen
       ? 'tr-actions-mask'
       : 'group-hover:tr-actions-mask group-has-[:focus-visible]:tr-actions-mask';
-  const coveredMetaFadeClass = hoverButtons === 0 ? '' : isSessionMenuOpen ? 'opacity-0' : hideOnHoverClass;
-  const actionButtonSizeClass = alwaysShowActions ? 'h-6 w-6' : 'h-5 w-5';
+  const actionButtonSizeClass = 'h-6 w-6';
   const actionIconSizeClass = 'h-3.5 w-3.5';
   return {
     revealOnHoverClass,
@@ -50,7 +48,6 @@ export const resolveSessionRowActionLayout = ({
     alwaysActionPaddingClass,
     actionsReserveClass,
     actionsMaskClass,
-    coveredMetaFadeClass,
     actionButtonSizeClass,
     actionIconSizeClass,
   };

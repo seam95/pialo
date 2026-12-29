@@ -736,13 +736,14 @@ the same Mark all as read.
   hides every project (`PROJECTS_CAPTION_COLLAPSE_KEY` in the zones' saved
   collapse set); Expand all opens it, Collapse all leaves it as it is and
   One-line rows (sessions, works, drafts,
-  runs) take 5px of vertical padding (a 30px row) and two-line rows 6px, so the one-line
+  runs) are 30px tall (4px vertical padding around the 22px label line; the
+  worktree row keeps 5px around its 20px line) and two-line rows 6px, so the one-line
   list reads denser (maintainer, 2026-10-28). Sidebar chrome and list rows share
-  one 8px outer gutter and 16px / 40px icon-and-text rhythm: header controls and
+  one 8px outer gutter and a 52px text column: header controls and
   `SidebarPagesNav` use 8px outer padding, the scroller balances its fixed 6px
   overlay scrollbar gutter with `ps-2 pe-0.5` so row fills and the `+` button
   end on the same 8px edge, `SidebarPagesNav` leaves 16px below it before the
-  first section (its three page icons stay neutral `var(--muted-foreground)` at rest, revealing low-saturation `syntax.*` entity accents via `data-surface-accent` / `.tr-accent-icon` only on hover or when active), and top-level rows use a 16px leading slot with an 8px gap.
+  first section (its three page icons stay neutral `var(--muted-foreground)` at rest, revealing low-saturation `syntax.*` entity accents via `data-surface-accent` / `.tr-accent-icon` only on hover or when active), and content rows (pages nav, project headers, sessions, folders, drafts, worktrees, Show more and status lines) share a 14px disclosure slot, a 16px icon slot and a 6px gap before the text (`sessions/sessionTreeGeometry.ts`). Captions and group labels sit at the 16px start of that gutter. One-line rows and buttons use the 8px radius (`rounded-md`); rows carry a 150ms background-and-colour hover transition and the same inset `ring-ring` focus-visible outline, and every icon button in the chrome, project header, folder row and hover actions is at least 24px (28px for header, project and folder controls), with Show more keeping a full-width 30px target.
   A zone's label is a bare muted word at the micro size (`typography-micro`), with no icon, and
   the widest gap above it (16px: with the user's sections there are more of
   them, and 20px left wide empty bands, maintainer 2026-11-01); dropping zone
@@ -999,7 +1000,7 @@ chevron, while its saved collapse stays and its delete dialog counts the members
 - A detailed zone row has two lines of fixed height (20px and 16px). An empty
   second line is omitted; a project icon, branch, goal, linked reference,
   waiting request or expansion chevron keeps it visible. The first holds the title and the done hint, action indicator, pin,
-  status icon and time; hover actions cover that cluster. The done hint comes and
+  status icon and time; hover actions overlay the title's tail and leave that metadata cluster visible. The done hint comes and
   goes, so it opens the cluster: the marks that stay keep their place at the row's end. The second opens
   with the project's icon (and its name, with several projects) and holds the
   branch (or the space's name) and the state cluster: goal glyph, PR (or the zombie warning),
@@ -1151,34 +1152,23 @@ load. The phone's display menu has both toggles.
 
 ## Search
 
-The search fields of the sidebar, the phone's session list and Archive are
+The search fields of the phone's session list and Archive are
 live: `SessionSearchInput` owns the draft text and commits it on a short
 debounce, so typing renders only the field and list owners receive settled
 queries. Enter commits at once, clearing applies immediately, IME composition
 never commits, and Escape clears the text first and then calls `onClose`.
 
-The desktop field is always in the header row, first, before Customize
-sections and the display menu, and takes the rest of the row. At rest it has no field
-chrome (`quiet`): a search icon and the word Search. Focused or filled it
-takes the field look and shows its controls: the failure mark, the Search in
-menu (which also holds Save as section) and the clear button. A press anywhere
-on the field, its icon included, puts the caret in the input. Because the
-field never hides, its text cannot filter the list unseen, so a search stays
-applied while the user opens results one after another; Escape or the clear
-button ends it, and that resets the scope as well. The `open_session_list`
-shortcut puts the caret in the field.
-
-The desktop field shares its row with the header buttons and leaves
-the count out.
-
-The desktop header row is the search field, Customize sections and the display
-menu ("…"), in that order. The pages the sidebar opens are not in the header:
-they are the Pages block above the list (below). Shortcuts and About are not
-pages of the list: they stay on their keyboard shortcut, the command palette
-and the app menu, and About is a Settings page. A row of icons for every page
-said nothing without hovering and was the first thing on screen (maintainer,
-2026-10-28). The footer keeps Settings, an available update and the instance
-switcher.
+On desktop the sidebar carries a quiet search trigger row above the Pages
+block (`shell/SidebarSearchTrigger.tsx`): a 28px field-styled button with the
+search icon, the search placeholder and the formatted command-palette
+shortcut, which opens the command palette (`search.omni`) rather than
+filtering the list in place. The desktop header row holds Customize sections
+and the display menu ("…"); the pages the sidebar opens are the Pages block
+above the list (below). Shortcuts and About are not pages of the list: they
+stay on their keyboard shortcut, the command palette and the app menu, and
+About is a Settings page. A row of icons for every page said nothing without
+hovering and was the first thing on screen (maintainer, 2026-10-28). The
+footer keeps Settings, an available update and the instance switcher.
 
 ### Add project
 
@@ -1196,12 +1186,12 @@ return no matches, without falling back to titles or folders. `ArchiveView`
 applies the same exact-ID rule to its own archived list. Search does not fetch
 sessions or broaden list membership.
 
-### Why the field is always in the header and not behind a button
+### Why the sidebar search opens the command palette
 
-A search button that opened a field under the toolbar added a row, moved the
-list, and needed rules for what closes the field so that hidden text never
-kept filtering. A field that is always there costs no row and no rules, and at
-rest it is as quiet as the button was.
+The sidebar lists sessions in place, and the command palette already searches
+sessions, files and commands across projects. The trigger row stays visible
+above Pages at rest with its shortcut, so search is one click or keystroke
+away without a second filtering field whose query could hide the list.
 
 ## Pages
 
@@ -1292,12 +1282,14 @@ decision, 2026-11-23).
   copying a descendant array for every ancestor.
 - The grouped view is drawn as a file tree, with the shared parts of the Files
   and changes trees (`components/views/files/FileTreeRowParts.tsx`,
-  `fileTreeRow.ts`) through `sessions/sessionTreeGeometry.ts`: 6px from the
-  edge (the Files trees use 8px; 6px puts root session titles where the
-  project label starts) plus 12px per level, then a 14px slot and a 6px gap
-  before the text. An open worktree, space, archive, folder or session
-  frames its children with a guide line under the centre of its slot, which
-  turns toward the last child in a rounded corner (`sessions/SessionTreeGuides.tsx`).
+  `fileTreeRow.ts`) through `sessions/sessionTreeGeometry.ts`: 8px of row
+  padding plus 12px per level, then a 14px disclosure slot, a 16px icon slot
+  and a 6px gap before the text, landing at 52px at the start-edge gutter.
+  Folder rows put their chevron in the same 14px slot and their 16px folder
+  icon in the icon slot, so folder names share the session text column. An
+  open worktree, space, archive, folder or session frames its children with a
+  guide line under the centre of its icon slot, which turns toward the last
+  child in a rounded corner (`sessions/SessionTreeGuides.tsx`).
   The row model works out each row's lines (`treeGuides`, from
   `computeSessionTreeGuides` over the rows' tree levels); a line runs through
   a child's own subtree only while a later sibling follows. Headers of
@@ -1305,9 +1297,9 @@ decision, 2026-11-23).
   the tree and break every line. The lines draw over the row, so they show on
   its hover and selection fills, inside a box that contains the row's margins
   so neighbouring rows' lines meet.
-  Worktree and folder labels are medium weight a step below full strength
-  (`tr-group-label`), between the project header and the session titles at rest. Tree session rows are a little
-  tighter than zone rows.
+  Folder labels share the project header's foreground colour and medium
+  weight, so both container levels read alike above the resting session
+  titles. Tree session rows are a little tighter than zone rows.
   An empty worktree group or folder (no sessions, no folders, nothing loading)
   shows no chevron, does not toggle, lists nothing under its header, and is
   always open: a collapse saved while it had sessions is dropped, so its first
@@ -1504,9 +1496,9 @@ decision, 2026-11-23).
 - List loading and workspace initialization have separate states. The spinner follows only the list queue; config, MCP, LSP, and live-state recovery cannot keep a successful empty list spinning. A core initialization failure has a separate localized notice and reuses the retry/native-access actions without clearing loaded sessions.
 - Directory permission failures remain visible even when stale sessions are retained. Flat groups inspect every represented root/worktree directory; local Desktop may open the native picker for the exact failed directory, while other runtimes keep the ordinary Retry action.
 - Pins and folder assignments are not pruned from the first startup snapshot or from optimistic mutations. Confirmed local deletion and routed external deletion clean immediately; a later authoritative omission after an established baseline covers missed external delete events.
-- Pending-permission/question row badges ride in the meta cluster at the row's end with the time and status, and hide with it on hover or while the row menu is open, except on always-visible-actions rows, which reserve permanent padding and keep the cluster shown.
+- Pending-permission/question row badges ride in the meta cluster at the row's end with the time and status and stay visible on hover and while the row menu is open; hover actions overlay only the title's tail.
 - A row's menu (session, worktree, run, project header) is its right-click menu. With a mouse there is no "⋯" button for it: it only repeated the right click and took room the title fades under. Touch screens keep the button: always shown in touch layouts (`alwaysShowActions`: the phone surface and tablets), and revealed like the other row actions on a touch screen elsewhere, such as the desktop app on a touch laptop (`pointer-fine:hidden` hides it for a mouse). The hover reserves count it only where it always shows, since a hover comes from a mouse. From the keyboard, Shift+F10 on a focused row opens the same menu under it (`components/ui/contextMenuKeyboard.ts`, wired into `ContextMenuTrigger`); Mac browsers do not turn that key into a right click themselves. The reserve the hover actions take is counted from the buttons actually shown.
-- Hover-revealed actions on session rows, worktree headers and project headers swap in over the row's end (the right, or the left in a right-to-left layout) at once, without a fade; they do not re-lay the row out. What they cover (date, branch, badges, indicators) hides in the same step, and the title or label's tail fades away under them through the `tr-actions-mask` utility (`index.css`): the row's text line is an `@container`, `--tr-actions-reserve` says how far the actions reach in from its end edge, `--tr-actions-inset` how far the masked text starts from its start edge. A title whose own direction differs from the interface (`dir="auto"`) starts under the actions, so it takes `padding-inline-start` of the reserve instead of the fade. Reserves, insets and the mask's own gradient stops are rem so they track the interface font size, and the mask multiplies reserves and insets by `--padding-scale` because the buttons and offsets they describe are spacing tokens that grow with the density setting; a pixel reserve would stop short of the buttons at larger sizes and let the title show through. Change a reserve whenever an action's size, count or offset changes. Only permanently shown actions (`alwaysShowActions`) take layout room.
+- Hover-revealed actions on session rows, worktree headers, drafts and project headers swap in at once, without a fade; they do not re-lay the row out. On session rows, worktree rows and drafts the actions overlay the title's tail only, inside the title box before the metadata, so time and status stay in place while the pointer is on the row; project header actions overlay the label's tail. The title or label's tail fades away under them through the `tr-actions-mask` utility (`index.css`): the title box is an `@container`, `--tr-actions-reserve` says how far the actions reach in from its end edge, `--tr-actions-inset` how far the masked text starts from its start edge. A title whose own direction differs from the interface (`dir="auto"`) starts under the actions, so it takes `padding-inline-start` of the reserve instead of the fade. Reserves, insets and the mask's own gradient stops are rem so they track the interface font size, and the mask multiplies reserves and insets by `--padding-scale` because the buttons and offsets they describe are spacing tokens that grow with the density setting; a pixel reserve would stop short of the buttons at larger sizes and let the title show through. The hover actions are 24px buttons; the session row spaces them by 4px and reserves 24px per button plus the gaps (`1.5rem`, `3.25rem`, `5rem`, `6.75rem` for one to four), while the worktree row keeps its 2px gap. Change a reserve whenever an action's size, count or offset changes. Only permanently shown actions (`alwaysShowActions`) take layout room.
 - Tooltips that list PRs or issues (session rows, timeline PR badges, worktree headers) render them as links through `sessions/SidebarRefLinks.tsx`. A link into a repository that is none of the project's names it after the number (`#118826 · dotnet/runtime · Completed`), since numbers are per repository; the repository is the part that truncates, and it is asked only while the tooltip is open. The chat's Context sources rows name it the same way (`useOutsideRepository`), where the title is what truncates. The PR badge and header tooltips close 750 ms after the pointer leaves, so the pointer can travel in; the whole-row tooltip closes at once and relies on the popup staying open while the pointer heads into it. The row and header action buttons sit in their own `TooltipProvider`: the pointer crosses them on the way, and a same-group tooltip would replace the open one at once. Every row has the whole-row tooltip, opening to the right (title, time, project, branch, links, recap); every other tooltip on a row, a header's folder name included, opens above its element (`sessions/RowMarkTooltip.tsx` for status marks), so it never covers the neighbouring marks and actions. A session menu item that opens a submenu explains itself only while disabled: the hint would cover the open submenu.
 
 
@@ -1578,9 +1570,11 @@ canvas, so a fraction of it undoes that. Resting titles moved up a step so
 they stay above metadata that is now full muted. The step is a mix of the two
 colours, not body text at 80%: light themes keep body text soft, and at 80% it
 measured at most 0.11 above muted, and often below it, in every built-in
-light palette. Folder and archive labels take `tr-group-label`, three
-quarters of the way to body text, for the same reason: at 85% of body text
-they fell under the resting titles they contain in every light palette.
+light palette. Archive labels and the phone's folder labels take
+`tr-group-label`, three quarters of the way to body text, for the same
+reason: at 85% of body text they fell under the resting titles they contain in
+every light palette. The desktop folder label and the project header both
+take full foreground text so the two container levels read the same.
 
 ### Why hover actions appear without a fade
 

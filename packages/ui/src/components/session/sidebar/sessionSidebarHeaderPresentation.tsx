@@ -20,7 +20,7 @@ const AddProjectButton: React.FC = () => {
       <button
         type="button"
         onClick={(event) => { event.stopPropagation(); sessionEvents.requestDirectoryDialog(); }}
-        className="absolute inset-e-0.5 top-1/2 z-10 inline-flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+        className="absolute inset-e-0.5 top-1/2 z-10 inline-flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground transition-[background-color,color] duration-150 ease-out motion-reduce:transition-none hover:bg-interactive-hover/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         aria-label={label}
       >
         <Icon name="add" className="h-4 w-4" />
@@ -53,12 +53,12 @@ export const SessionSidebarActivityHeader: React.FC<{
   const { t } = useI18n();
   const chats = activityKey === 'chats';
   const timeline = activityKey === 'timeline';
-  return <div className="relative group/chats -ms-2 -me-0.5">
+  return <div className="relative group/chats -ms-2 -me-0.5 flex items-center">
     <button
       type="button"
       onClick={onToggle}
       data-row-drag=""
-      className={cn('group flex w-full items-center gap-1 py-1 ps-4 text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50', chats || timeline ? 'pe-10' : 'pe-3.5')}
+      className={cn('group ms-2 flex min-w-0 flex-1 items-center gap-1 rounded-md py-1 ps-2 text-start transition-[background-color,color] duration-150 ease-out motion-reduce:transition-none hover:bg-interactive-hover/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring', chats || timeline ? 'pe-10' : 'pe-3.5')}
       aria-expanded={!collapsed}
     >
       <span className="min-w-0 truncate typography-micro font-medium text-muted-foreground" dir="auto">
@@ -77,7 +77,7 @@ export const SessionSidebarActivityHeader: React.FC<{
     {chats ? <button
       type="button"
       onClick={(event) => { event.stopPropagation(); onNewChat(); }}
-      className={cn('absolute inset-e-0.5 top-1/2 z-10 inline-flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50', alwaysShowActions ? 'opacity-100' : 'opacity-0 pointer-events-none group-hover/chats:opacity-100 group-hover/chats:pointer-events-auto group-has-[:focus-visible]/chats:opacity-100 group-has-[:focus-visible]/chats:pointer-events-auto')}
+      className={cn('absolute inset-e-0.5 top-1/2 z-10 inline-flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground transition-[background-color,color] duration-150 ease-out motion-reduce:transition-none hover:bg-interactive-hover/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', alwaysShowActions ? 'opacity-100' : 'opacity-0 pointer-events-none group-hover/chats:opacity-100 group-hover/chats:pointer-events-auto group-has-[:focus-visible]/chats:opacity-100 group-has-[:focus-visible]/chats:pointer-events-auto')}
       aria-label={t('sessions.sidebar.header.actions.newSession')}
     >
       <Icon name="add" className="h-4 w-4" />
@@ -95,12 +95,12 @@ export const SessionSidebarCaption: React.FC<{
   onToggle: () => void;
 }> = ({ label, preview = false, collapsed, alwaysShowActions, addsProjects, onToggle }) => {
   const { t } = useI18n();
-  return <div className="relative -ms-2 -me-0.5">
+  return <div className="relative -ms-2 -me-0.5 flex items-center">
     <button
       type="button"
       onClick={onToggle}
       data-row-drag=""
-      className={cn('group flex w-full items-center gap-1 py-1 ps-4 text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50', addsProjects ? 'pe-10' : 'pe-3.5')}
+      className={cn('group ms-2 flex min-w-0 flex-1 items-center gap-1 rounded-md py-1 ps-2 text-start transition-[background-color,color] duration-150 ease-out motion-reduce:transition-none hover:bg-interactive-hover/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring', addsProjects ? 'pe-10' : 'pe-3.5')}
       aria-expanded={!collapsed}
     >
       <span className="min-w-0 truncate typography-micro font-medium text-muted-foreground" dir="auto">

@@ -239,7 +239,9 @@ function SessionNodeItemComponent(props: SessionNodeItemProps): React.ReactNode 
           {treeChevron}
         </span>
       )
-      : treeChevron ?? <span aria-hidden className="h-4 w-4 flex-shrink-0" />;
+      : treeChevron
+        ? <span className="inline-flex h-4 w-4 flex-shrink-0 items-center justify-center">{treeChevron}</span>
+        : <span aria-hidden className="h-4 w-4 flex-shrink-0" />;
 
   const streamingIndicator = isZombie
     ? <Icon name="error-warning" className="h-4 w-4 text-status-warning" />
@@ -249,6 +251,53 @@ function SessionNodeItemComponent(props: SessionNodeItemProps): React.ReactNode 
     ? <WorktreeMark label={tooltipBranchLabel ?? node.worktree.label ?? node.worktree.name ?? node.worktree.path} />
     : null;
   const leadMark = isActiveLeadSession(session) ? <LeadMark /> : null;
+
+  const rowTitle = (content: React.ReactNode) => (
+    <Tooltip actionsRef={rowTooltip.actionsRef} onOpenChange={rowTooltip.onOpenChange}>
+      <TooltipTrigger asChild closeDelay={0}>
+        <div
+          role="button"
+          tabIndex={0}
+          data-session-row-main=""
+          onKeyDown={(event) => {
+            if (event.target !== event.currentTarget || (event.key !== 'Enter' && event.key !== ' ')) return;
+            event.preventDefault();
+            event.currentTarget.click();
+          }}
+          aria-pressed={selectionModeEnabled ? isRowSelected : undefined}
+          onPointerDown={interactions.handleRowPointerDown}
+          onPointerUp={interactions.handleRowPointerEnd}
+          onPointerCancel={interactions.handleRowPointerEnd}
+          onPointerEnter={interactions.handleRowPointerEnter}
+          onPointerLeave={interactions.handleRowHoverEnd}
+          onFocus={interactions.handleRowFocus}
+          onBlur={interactions.handleRowHoverEnd}
+          onMouseDown={interactions.handleRowMouseDown}
+          onClick={(event) => interactions.handleRowSelect(event)}
+          onDoubleClick={(e) => {
+            e.stopPropagation();
+            handleSessionDoubleClick(session.id, sessionTitle);
+          }}
+          className={cn(
+            'flex min-w-0 flex-1 cursor-pointer items-center gap-2 overflow-hidden text-start focus-visible:outline-none text-foreground select-none',
+            interactions.isTouchPressed && 'bg-interactive-hover/70',
+            alwaysShowActions ? alwaysActionPaddingClass : undefined,
+          )}
+        >
+          {content}
+        </div>
+      </TooltipTrigger>
+      <TooltipContent side="right" sideOffset={8} className="max-w-xs text-start">
+        <SessionRowTooltipBody
+          sessionTitle={sessionTitle}
+          updatedLabel={sessionUpdatedLabel}
+          compactUpdatedLabel={sessionCompactUpdatedLabel}
+          projectLabel={tooltipProjectLabel}
+          branchLabel={tooltipBranchLabel}
+        />
+      </TooltipContent>
+    </Tooltip>
+  );
 
   const rowBody = (
     <SessionTimelineRowBody
@@ -284,10 +333,28 @@ function SessionNodeItemComponent(props: SessionNodeItemProps): React.ReactNode 
       })}
       directoryIndicator={!archivedBucket && sessionDirectory && renderContext !== 'project' ? <DirectoryActionIndicator directory={sessionDirectory} /> : null}
       zombieIndicator={isTimelineRow ? streamingIndicator : null}
-      metaPaddingClass={isTimelineRow && alwaysShowActions ? alwaysActionPaddingClass : undefined}
-      hideMetaOnHoverClass={alwaysShowActions ? '' : actionLayout.coveredMetaFadeClass}
+      hideMetaOnHoverClass=""
       actionsReserveClass={actionLayout.actionsReserveClass}
       actionsMaskClass={actionLayout.actionsMaskClass}
+      renderTitle={rowTitle}
+      actions={(
+        <SessionRowActions
+          layout={actionLayout}
+          session={session}
+          sessionTitle={sessionTitle}
+          archivedBucket={archivedBucket}
+          isCurrentSession={isCurrentSession}
+          alwaysShowActions={alwaysShowActions}
+          setOpenSidebarMenuKey={setOpenSidebarMenuKey}
+          handleDeleteSession={handleDeleteSession}
+          isMenuOpen={menus.isMenuOpen}
+          isSessionMenuOpen={isSessionMenuOpen}
+          onMenuOpenChange={menus.handleMenuOpenChange}
+          onMenuOpenChangeComplete={menus.handleMenuOpenChangeComplete}
+          menuContent={menus.sessionMenuContent}
+          quickPin={showQuickPinAction && sessionDirectory ? { pinned: isPinnedSession, directory: sessionDirectory } : null}
+        />
+      )}
     />
   );
 
@@ -308,92 +375,30 @@ function SessionNodeItemComponent(props: SessionNodeItemProps): React.ReactNode 
                 onClick={interactions.handleRowBackgroundClick}
                 style={{ paddingInlineStart: isTwoLineRow ? sessionDetailedRowPaddingLeft(depth) : sessionTreeRowPaddingLeft(depth) }}
                 className={cn(
-                  'group relative my-0.5 flex cursor-pointer items-center rounded-sm pe-2',
-                  !isTwoLineRow && 'gap-2',
-                  isTwoLineRow ? 'py-1.5' : 'py-[5px]',
+                  'group relative my-0.5 flex cursor-pointer items-center rounded-md pe-2 transition-[background-color,color] duration-150 ease-out motion-reduce:transition-none',
+                  !isTwoLineRow && 'gap-1.5',
+                  isTwoLineRow ? 'py-1.5' : 'py-1',
                   !(isRowSelected || (isActive && !repeat)) && 'hover:bg-interactive-hover/60',
                   (isRowSelected || (isActive && !repeat)) && 'tr-selected text-interactive-selection-foreground',
                   isRowSelected && 'ring-1 ring-inset ring-border',
+                  '[&:has([data-session-row-main]:focus-visible)]:ring-2 [&:has([data-session-row-main]:focus-visible)]:ring-inset [&:has([data-session-row-main]:focus-visible)]:ring-ring',
                 )}
               />
             }
           >
-          {treeSlot}
-          <div className="flex min-w-0 flex-1 items-center">
-            <Tooltip actionsRef={rowTooltip.actionsRef} onOpenChange={rowTooltip.onOpenChange}>
-              <TooltipTrigger asChild closeDelay={0}>
-                <div
-                  role="button"
-                  tabIndex={0}
-                  data-session-row-main=""
-                  onKeyDown={(event) => {
-                    if (event.target !== event.currentTarget || (event.key !== 'Enter' && event.key !== ' ')) return;
-                    event.preventDefault();
-                    event.currentTarget.click();
-                  }}
-                  aria-pressed={selectionModeEnabled ? isRowSelected : undefined}
-                  onPointerDown={interactions.handleRowPointerDown}
-                  onPointerUp={interactions.handleRowPointerEnd}
-                  onPointerCancel={interactions.handleRowPointerEnd}
-                  onPointerEnter={interactions.handleRowPointerEnter}
-                  onPointerLeave={interactions.handleRowHoverEnd}
-                  onFocus={interactions.handleRowFocus}
-                  onBlur={interactions.handleRowHoverEnd}
-                  onMouseDown={interactions.handleRowMouseDown}
-                  onClick={(event) => interactions.handleRowSelect(event)}
-                  onDoubleClick={(e) => {
-                    e.stopPropagation();
-                    handleSessionDoubleClick(session.id, sessionTitle);
-                  }}
-                  className={cn(
-                    'flex min-w-0 flex-1 cursor-pointer flex-col gap-0 overflow-hidden text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring text-foreground select-none',
-                    interactions.isTouchPressed && 'bg-interactive-hover/70',
-                    isTimelineRow || !alwaysShowActions
-                      ? undefined
-                      : alwaysActionPaddingClass,
-                  )}
-                >
-                  {rowBody}
-                </div>
-              </TooltipTrigger>
-              {(
-                <TooltipContent side="right" sideOffset={8} className="max-w-xs text-start">
-                  <SessionRowTooltipBody
-                    sessionTitle={sessionTitle}
-                    updatedLabel={sessionUpdatedLabel}
-                    compactUpdatedLabel={sessionCompactUpdatedLabel}
-                    projectLabel={tooltipProjectLabel}
-                    branchLabel={tooltipBranchLabel}
-                              />
-                </TooltipContent>
-              )}
-            </Tooltip>
-          </div>
+          {!isTwoLineRow ? (
+            <span className="inline-flex flex-none items-center">
+              <span aria-hidden className="w-3.5 flex-shrink-0" />
+              {treeSlot}
+            </span>
+          ) : treeSlot}
+          {rowBody}
 
           {streamingIndicator && !mobileVariant && !isTimelineRow ? (
             <div className="absolute inset-e-1 top-1/2 -translate-y-1/2 z-10">
               {streamingIndicator}
             </div>
           ) : null}
-
-          <SessionRowActions
-            layout={actionLayout}
-            session={session}
-            sessionTitle={sessionTitle}
-            archivedBucket={archivedBucket}
-            isCurrentSession={isCurrentSession}
-            isTimelineRow={isTimelineRow}
-            isOneLineTimelineRow={isOneLineTimelineRow}
-            alwaysShowActions={alwaysShowActions}
-            setOpenSidebarMenuKey={setOpenSidebarMenuKey}
-            handleDeleteSession={handleDeleteSession}
-            isMenuOpen={menus.isMenuOpen}
-            isSessionMenuOpen={isSessionMenuOpen}
-            onMenuOpenChange={menus.handleMenuOpenChange}
-            onMenuOpenChangeComplete={menus.handleMenuOpenChangeComplete}
-            menuContent={menus.sessionMenuContent}
-            quickPin={showQuickPinAction && sessionDirectory ? { pinned: isPinnedSession, directory: sessionDirectory } : null}
-          />
           </ContextMenuTrigger>
           {menus.contextMenuContent}
         </ContextMenuRoot>

@@ -123,7 +123,6 @@ export type SessionProjectScrollerActions = {
 
 export type SessionProjectListProps = { model: SessionProjectScrollerModel; view: SessionProjectScrollerView; actions: SessionProjectScrollerActions };
 
-const FLAT_TEXT_INSET_PX = 8;
 
 const PROJECTS_SORT_GROUP = 'projects';
 const ROW_DRAG_MODIFIERS = [keepRowInList];
@@ -298,7 +297,7 @@ function SessionProjectScrollerComponent({ model, view, actions }: SessionProjec
       default:
         label = t('sessions.sidebar.group.empty.loadingSessions');
     }
-    return <div className="relative py-1 text-start typography-micro text-muted-foreground" style={{ paddingInlineStart: row.flat ? FLAT_TEXT_INSET_PX : row.detailed ? sessionDetailedRowPaddingLeft(row.depth ?? 0) : sessionTreeTextInset(row.depth ?? 0) }}>
+    return <div className="relative py-1 text-start typography-micro text-muted-foreground" style={{ paddingInlineStart: row.detailed ? sessionDetailedRowPaddingLeft(row.depth ?? 0) : sessionTreeTextInset(row.depth ?? 0) }}>
       <span className="inline-flex flex-wrap items-center gap-1.5">
         {row.status.state === 'loading' ? <Spinner className="size-3" /> : null}
         {label}
@@ -470,24 +469,35 @@ function SessionProjectScrollerComponent({ model, view, actions }: SessionProjec
         setSessionSwitcherOpen={actions.setSessionSwitcherOpen}
       />;
     }
-    const rowTextInset = row.kind === 'show-control' && row.flat === true
-      ? FLAT_TEXT_INSET_PX
-      : row.kind === 'show-control' && row.detailed === true
-        ? sessionDetailedRowPaddingLeft(row.depth ?? 0)
-        : sessionTreeTextInset(row.kind === 'show-control' || row.kind === 'empty' ? row.depth ?? 0 : 0);
+    const rowTextInset = row.kind === 'show-control' && row.detailed === true
+      ? sessionDetailedRowPaddingLeft(row.depth ?? 0)
+      : sessionTreeTextInset(row.kind === 'show-control' || row.kind === 'empty' ? row.depth ?? 0 : 0);
     if (row.kind === 'show-control') {
-      const control = (kind: 'more' | 'fewer') => (
-        <button type="button" className="inline-flex items-center gap-1.5 rounded-md py-0.5 typography-micro text-muted-foreground leading-tight hover:text-foreground hover:underline" onClick={() => applyShowControl(row, kind, { model, actions })}>
+      const controlClass = 'inline-flex h-[30px] items-center gap-1.5 rounded-md typography-micro text-muted-foreground transition-[background-color,color] duration-150 ease-out motion-reduce:transition-none hover:bg-interactive-hover/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring';
+      const control = (kind: 'more' | 'fewer', extraClass?: string) => (
+        <button type="button" className={cn(controlClass, row.more && row.fewer ? '-ms-1.5 px-1.5' : extraClass)} onClick={() => applyShowControl(row, kind, { model, actions })}>
           {t(kind === 'more' ? 'sessions.sidebar.group.showMore' : 'sessions.sidebar.group.showFewer')}
           {kind === 'more' ? <CollapsedSessionActivityIndicator nodes={row.hiddenNodes} /> : null}
         </button>
       );
-      return (
-        <div className="mt-0.5 flex items-center gap-1.5 pe-1.5" style={{ paddingInlineStart: rowTextInset }}>
-          {row.more ? control('more') : null}
-          {row.more && row.fewer ? <span aria-hidden="true" className="typography-micro text-muted-foreground">·</span> : null}
-          {row.fewer ? control('fewer') : null}
-        </div>
+      if (row.more && row.fewer) {
+        return (
+          <div className="mt-0.5 flex items-center gap-1.5" style={{ paddingInlineStart: rowTextInset }}>
+            {control('more')}
+            <span aria-hidden="true" className="typography-micro text-muted-foreground">·</span>
+            {control('fewer')}
+          </div>
+        );
+      }
+      return row.more ? (
+        <button type="button" style={{ paddingInlineStart: rowTextInset }} className={cn(controlClass, 'mt-0.5 w-full pe-2')} onClick={() => applyShowControl(row, 'more', { model, actions })}>
+          {t('sessions.sidebar.group.showMore')}
+          <CollapsedSessionActivityIndicator nodes={row.hiddenNodes} />
+        </button>
+      ) : (
+        <button type="button" style={{ paddingInlineStart: rowTextInset }} className={cn(controlClass, 'mt-0.5 w-full pe-2')} onClick={() => applyShowControl(row, 'fewer', { model, actions })}>
+          {t('sessions.sidebar.group.showFewer')}
+        </button>
       );
     }
     if (row.kind === 'status') return renderStatus(row);

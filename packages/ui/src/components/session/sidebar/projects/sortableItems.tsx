@@ -36,6 +36,7 @@ type ProjectHeaderIdentityProps = ProjectIdentityProps & {
   alwaysShowActions?: boolean;
   keepIconWithCollapse?: boolean;
   labelClassName?: string;
+  slot?: React.ReactNode;
 };
 
 type ProjectPickerOption = ProjectIdentityProps & { projectDescription: string };
@@ -52,6 +53,7 @@ const ProjectHeaderIdentity: React.FC<ProjectHeaderIdentityProps> = ({
   alwaysShowActions = false,
   keepIconWithCollapse = false,
   labelClassName,
+  slot,
 }) => {
   const { currentTheme } = useThemeSystem();
   const projectIconName = projectIcon ? PROJECT_ICON_MAP[projectIcon] : null;
@@ -66,6 +68,8 @@ const ProjectHeaderIdentity: React.FC<ProjectHeaderIdentityProps> = ({
 
   return (
     <>
+      <span className="inline-flex flex-none items-center">
+      {slot}
       <span className={cn('relative inline-flex flex-shrink-0 items-center justify-center', iconSizeClass)}>
         {chevronInSlot ? (
           <span className={cn(
@@ -105,6 +109,7 @@ const ProjectHeaderIdentity: React.FC<ProjectHeaderIdentityProps> = ({
         ) : (
           <Icon name="folder" className={cn(iconSizeClass, 'text-muted-foreground', iconVisibilityClassName)} style={iconColor ? { color: iconColor } : undefined} />
         )}
+      </span>
       </span>
       <span className={cn('truncate font-medium text-foreground', labelTypographyClass, labelClassName)}>{projectLabel}</span>
       {hasCollapseControl && keepIconWithCollapse ? (
@@ -303,11 +308,11 @@ export const SortableProjectItem: React.FC<SortableProjectItemProps> = ({
   const showMenuButton = !hideDirectoryControls && alwaysShowActions;
   const groupedHeaderActionCount = (showWorktreeAction ? 1 : 0) + (showMenuButton ? 1 : 0);
   const headerActionsReserveClass = groupedHeaderActionCount === 2
-    ? '[--tr-actions-reserve:5rem]'
+    ? '[--tr-actions-reserve:5.75rem]'
     : groupedHeaderActionCount === 1 && showCreateButtons
-      ? '[--tr-actions-reserve:3rem]'
+      ? '[--tr-actions-reserve:4rem]'
       : showCreateButtons || groupedHeaderActionCount === 1
-        ? '[--tr-actions-reserve:1.125rem]'
+        ? '[--tr-actions-reserve:2rem]'
         : undefined;
   const headerLabelMaskClass = alwaysShowActions || !headerActionsReserveClass
     ? undefined
@@ -348,7 +353,10 @@ export const SortableProjectItem: React.FC<SortableProjectItemProps> = ({
             >
             <div
               ref={setActivatorNodeRef}
-              className={cn('relative flex items-center gap-1 py-[5px] ps-4 pe-2', !disabled && 'cursor-grab active:cursor-grabbing')}
+              className={cn(
+                'relative flex items-center gap-1 rounded-md py-1 ps-2 ms-2 pe-2 transition-[background-color,color] duration-150 ease-out motion-reduce:transition-none hover:bg-interactive-hover/60',
+                !disabled && 'cursor-grab active:cursor-grabbing',
+              )}
               {...attributes}
               {...listeners}
             >
@@ -358,14 +366,14 @@ export const SortableProjectItem: React.FC<SortableProjectItemProps> = ({
                     <button
                       type="button"
                       className={cn(
-                        '@container flex min-w-0 flex-1 items-center gap-2 rounded-md text-start focus-visible:outline-none',
+                        '@container flex min-w-0 flex-1 items-center gap-1.5 rounded-md text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
                         alwaysShowActions
                           ? (isRepo && !hideDirectoryControls ? 'pe-24' : 'pe-16')
                           : headerActionsReserveClass,
                       )}
                       aria-label={t('sessions.sidebar.project.selectAria', { project: projectLabel })}
                     >
-                      <ProjectHeaderIdentity size="header" id={id} projectLabel={projectLabel} projectIcon={projectIcon} projectColor={projectColor} projectIconImage={projectIconImage} projectIconBackground={projectIconBackground} labelClassName={cn('[--tr-actions-inset:1.25rem]', headerLabelMaskClass)} />
+                      <ProjectHeaderIdentity slot={<span aria-hidden className="w-3.5 flex-shrink-0" />} size="header" id={id} projectLabel={projectLabel} projectIcon={projectIcon} projectColor={projectColor} projectIconImage={projectIconImage} projectIconBackground={projectIconBackground} labelClassName={cn('[--tr-actions-inset:2.25rem]', headerLabelMaskClass)} />
                       <Icon name="arrow-down-s" className={cn('h-4 w-4 flex-shrink-0 text-muted-foreground', headerCoveredFadeClass)} />
                       {projectDirectory ? <DirectoryActionIndicator directory={projectDirectory} className={cn('ms-auto', headerCoveredFadeClass)} /> : null}
                     </button>
@@ -387,13 +395,14 @@ export const SortableProjectItem: React.FC<SortableProjectItemProps> = ({
                       onClick={handleToggleClick}
                       data-row-drag=""
                       className={cn(
-                        '@container flex-1 min-w-0 flex items-center gap-2 text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-md',
+                        '@container flex-1 min-w-0 flex items-center gap-1.5 text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring rounded-md',
                         alwaysShowActions
                           ? (isRepo && !hideDirectoryControls ? 'pe-24' : 'pe-16')
                           : headerActionsReserveClass,
                       )}
                     >
                     <ProjectHeaderIdentity
+                      slot={<span aria-hidden className="w-3.5 flex-shrink-0" />}
                       size="header"
                       id={id}
                       projectLabel={projectLabel}
@@ -404,7 +413,7 @@ export const SortableProjectItem: React.FC<SortableProjectItemProps> = ({
                       isCollapsed={isCollapsed}
                       alwaysShowActions={alwaysShowActions}
                       keepIconWithCollapse={mobileVariant}
-                      labelClassName={cn('[--tr-actions-inset:1.25rem]', headerLabelMaskClass)}
+                      labelClassName={cn('[--tr-actions-inset:2.25rem]', headerLabelMaskClass)}
                     />
                     {folderMissing ? (
                       <span

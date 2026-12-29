@@ -274,14 +274,10 @@ export function WorktreeWorkRow(props: Props): React.ReactNode {
   );
   const showMenuButton = alwaysShowActions;
   const hoverButtons = (shiftArchive || canNewChat ? 1 : 0) + (showMenuButton ? 1 : 0);
-  const actionsReserve = [undefined, '[--tr-actions-reserve:0.625rem]', '[--tr-actions-reserve:1.75rem]', '[--tr-actions-reserve:2.875rem]'][hoverButtons];
-  const hideOnHover = alwaysShowActions || hoverButtons === 0 ? undefined : 'group-hover/work:opacity-0 group-has-[:focus-visible]/work:opacity-0';
+  const actionsReserve = [undefined, '[--tr-actions-reserve:1.5rem]', '[--tr-actions-reserve:3.125rem]', '[--tr-actions-reserve:4.75rem]'][hoverButtons];
   const maskOnHover = alwaysShowActions || hoverButtons === 0 ? undefined : 'group-hover/work:tr-actions-mask group-has-[:focus-visible]/work:tr-actions-mask';
-  const actionButtonClass = cn(
-    'inline-flex items-center justify-center rounded-md text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-    alwaysShowActions ? 'h-6 w-6' : 'h-4 w-4',
-  );
-  const actionIconClass = alwaysShowActions ? 'h-3.5 w-3.5' : 'h-2.5 w-2.5';
+  const actionButtonClass = 'inline-flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
+  const actionIconClass = 'h-3.5 w-3.5';
 
   const renderMenuItems = (Slots: WorkMenuSlots): React.ReactNode => (
     <>
@@ -419,14 +415,17 @@ export function WorktreeWorkRow(props: Props): React.ReactNode {
           if (isRowBoxClick(event)) openWork(event);
         }}
         className={cn(
-          'group/work relative my-0.5 flex cursor-pointer select-none rounded-md pe-2',
+          'group/work relative my-0.5 flex cursor-pointer select-none rounded-md pe-2 transition-[background-color,color] duration-150 ease-out motion-reduce:transition-none',
           detailed ? 'py-1.5' : 'py-[5px]',
-          detailed ? 'flex-col gap-px' : 'items-center gap-2',
+          detailed ? 'flex-col gap-px' : 'items-center gap-1.5',
           selected ? 'tr-selected' : 'hover:bg-interactive-hover/60',
+          '[&:has([role="button"]:focus-visible)]:ring-2 [&:has([role="button"]:focus-visible)]:ring-inset [&:has([role="button"]:focus-visible)]:ring-ring',
         )}
       >
-        <div className={cn('flex w-full min-w-0 flex-1 items-center gap-2', detailed && 'h-5')}>
-        {detailed ? null : slot}
+        <div className={cn('flex w-full min-w-0 flex-1 items-center gap-1.5', detailed && 'h-5')}>
+        {detailed ? null : <span className="inline-flex flex-none items-center"><span aria-hidden className="w-3.5 flex-shrink-0" />{slot}</span>}
+          <div className={cn('flex min-w-0 flex-1 items-center gap-2')}>
+            <div className={cn('@container relative flex min-w-0 flex-1 items-center', actionsReserve)}>
         <HoverTooltip
           side="right"
           sideOffset={8}
@@ -453,7 +452,7 @@ export function WorktreeWorkRow(props: Props): React.ReactNode {
           <div
             role="button"
             tabIndex={0}
-            className={cn('@container relative flex h-5 min-w-0 flex-1 items-center gap-1 focus-visible:outline-none', actionsReserve)}
+            className={cn('flex h-5 min-w-0 flex-1 items-center gap-1 focus-visible:outline-none', alwaysShowActions && 'pe-14')}
             aria-label={t('sessions.sidebar.work.openAria', { label })}
             onClick={openWork}
             onDoubleClick={(event) => {
@@ -467,36 +466,15 @@ export function WorktreeWorkRow(props: Props): React.ReactNode {
             }}
           >
             {titleNode}
-            <span className={cn('ms-auto flex flex-shrink-0 items-center gap-1', renaming && 'hidden', alwaysShowActions ? 'pe-14' : hideOnHover)}>
-              {group.worktree?.worktreeStatus === 'missing' ? (
-                <span className="inline-flex items-center text-status-warning" title={t('sessions.sidebar.group.worktreeMissing')} aria-label={t('sessions.sidebar.group.worktreeMissing')}>
-                  <Icon name="alert" className="h-3 w-3" />
-                </span>
-              ) : null}
-              {pinnedMark}
-              {group.directory ? <DirectoryActionIndicator directory={group.directory} /> : null}
-              {stateMark ? <span className="inline-flex">{stateMark}</span> : null}
-              {timeSlot ? <span className="typography-micro leading-none text-muted-foreground tabular-nums">{timeSlot}</span> : null}
-            </span>
-          </div>
+            </div>
         </HoverTooltip>
-        </div>
-        {detailed ? (
-          <div className="flex h-4 w-full min-w-0 items-center gap-1">
-            {lead}
-            {namesProject ? <TimelineProjectName project={project} fallback={projectLabel} separated={false} /> : null}
-            {mixed && project && lineName && lineName === branch ? workMark('size-3') : null}
-            {lineName ? (
-              <span dir="auto" className="min-w-0 truncate typography-micro text-muted-foreground">{lineName}</span>
-            ) : null}
-            <span className="ms-auto flex flex-shrink-0 items-center gap-1" />
-          </div>
-        ) : null}
         <div className={cn(
-          'absolute inset-e-1 z-10 flex items-center gap-0.5',
-          detailed ? 'top-1.5 h-5' : 'top-1/2 -translate-y-1/2',
+          'absolute inset-e-0 top-1/2 z-10 flex -translate-y-1/2 items-center gap-0.5',
+          detailed ? 'h-5' : undefined,
           renaming && 'hidden',
-          alwaysShowActions ? 'opacity-100' : 'opacity-0 group-hover/work:opacity-100 group-has-[:focus-visible]/work:opacity-100 has-[[data-popup-open]]:opacity-100',
+          alwaysShowActions
+            ? 'opacity-100'
+            : 'pointer-events-none opacity-0 group-hover/work:pointer-events-auto group-hover/work:opacity-100 group-has-[:focus-visible]/work:pointer-events-auto group-has-[:focus-visible]/work:opacity-100 has-[[data-popup-open]]:pointer-events-auto has-[[data-popup-open]]:opacity-100',
         )}>
             {shiftArchive ? (
               <HoverTooltip side="top" sideOffset={6} label={t('sessions.sidebar.work.menu.archive')}>
@@ -512,7 +490,7 @@ export function WorktreeWorkRow(props: Props): React.ReactNode {
                   }}
                   onKeyDown={(event) => event.stopPropagation()}
                 >
-                  <Icon name="archive" className={alwaysShowActions ? 'h-4 w-4' : 'h-3 w-3'} />
+                  <Icon name="archive" className="h-3.5 w-3.5" />
                 </button>
               </HoverTooltip>
             ) : canNewChat ? (
@@ -525,7 +503,7 @@ export function WorktreeWorkRow(props: Props): React.ReactNode {
                   onClick={newChat}
                   onKeyDown={(event) => event.stopPropagation()}
                 >
-                  <Icon name="add" className={alwaysShowActions ? 'h-4 w-4' : 'h-3 w-3'} />
+                  <Icon name="add" className="h-3.5 w-3.5" />
                 </button>
               </HoverTooltip>
             ) : null}
@@ -549,6 +527,31 @@ export function WorktreeWorkRow(props: Props): React.ReactNode {
               </DropdownMenu>
             )}
         </div>
+            </div>
+            <span className={cn('flex flex-shrink-0 items-center gap-1', renaming && 'hidden')}>
+              {group.worktree?.worktreeStatus === 'missing' ? (
+                <span className="inline-flex items-center text-status-warning" title={t('sessions.sidebar.group.worktreeMissing')} aria-label={t('sessions.sidebar.group.worktreeMissing')}>
+                  <Icon name="alert" className="h-3 w-3" />
+                </span>
+              ) : null}
+              {pinnedMark}
+              {group.directory ? <DirectoryActionIndicator directory={group.directory} /> : null}
+              {stateMark ? <span className="inline-flex">{stateMark}</span> : null}
+              {timeSlot ? <span className="typography-micro leading-none text-muted-foreground tabular-nums">{timeSlot}</span> : null}
+            </span>
+          </div>
+        </div>
+        {detailed ? (
+          <div className="flex h-4 w-full min-w-0 items-center gap-1">
+            {lead}
+            {namesProject ? <TimelineProjectName project={project} fallback={projectLabel} separated={false} /> : null}
+            {mixed && project && lineName && lineName === branch ? workMark('size-3') : null}
+            {lineName ? (
+              <span dir="auto" className="min-w-0 truncate typography-micro text-muted-foreground">{lineName}</span>
+            ) : null}
+            <span className="ms-auto flex flex-shrink-0 items-center gap-1" />
+          </div>
+        ) : null}
       </div>
     </ContextMenuTrigger>
     <ContextMenuContent className="min-w-[180px]">

@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Icon } from "@/components/icon/Icon";
 import { Spinner } from "@/components/ui/spinner";
 import { FileTreeChevron } from '@/components/views/files/FileTreeRowParts';
-import { sessionTreeRowPaddingLeft } from '../sessions/sessionTreeGeometry';
+import { sessionTreeRowPaddingLeft, sessionTreeTextInset } from '../sessions/sessionTreeGeometry';
 import { cn } from '@/lib/utils';
 import { sessionEvents } from '@/lib/sessionEvents';
 import { SessionFolderItem } from '../../SessionFolderItem';
@@ -684,8 +684,8 @@ function SessionGroupSectionBase(props: SessionGroupSectionProps): React.ReactNo
   const headerSlot = (icon: React.ReactNode): React.ReactNode => (
     <span className="relative me-1 inline-flex size-3.5 flex-shrink-0 items-center justify-center">
       {isEmpty || alwaysShowActions ? icon : <>
-        <span className="inline-flex items-center justify-center group-hover/gh:opacity-0 group-has-[:focus-visible]/gh:opacity-0">{icon}</span>
-        <span className="absolute inset-0 inline-flex items-center justify-center text-muted-foreground opacity-0 group-hover/gh:opacity-100 group-has-[:focus-visible]/gh:opacity-100">
+        <span className="inline-flex items-center justify-center group-hover/gh:invisible group-has-[:focus-visible]/gh:invisible">{icon}</span>
+        <span className="absolute inset-0 inline-flex items-center justify-center text-muted-foreground invisible group-hover/gh:visible group-has-[:focus-visible]/gh:visible">
           {headerChevron}
         </span>
       </>}
@@ -800,7 +800,8 @@ function SessionGroupSectionBase(props: SessionGroupSectionProps): React.ReactNo
         <button
           type="button"
           onClick={() => showMoreGroupSessions(groupKey, visibleSessions.length, sessionBatchSize ?? 7)}
-          className="mt-0.5 flex items-center justify-start gap-1.5 rounded-md ps-[26px] pe-1.5 py-0.5 text-start typography-micro text-muted-foreground leading-tight hover:text-foreground hover:underline"
+          style={{ paddingInlineStart: sessionTreeTextInset(0) }}
+          className="mt-0.5 flex h-[30px] w-full items-center justify-start gap-1.5 rounded-md pe-2 text-start typography-micro text-muted-foreground transition-[background-color,color] duration-150 ease-out motion-reduce:transition-none hover:bg-interactive-hover/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
         >
           {t('sessions.sidebar.group.showMore')}
           <CollapsedSessionActivityIndicator nodes={ungroupedSessions.slice(visibleSessions.length)} />
@@ -810,7 +811,8 @@ function SessionGroupSectionBase(props: SessionGroupSectionProps): React.ReactNo
         <button
           type="button"
           onClick={() => resetGroupSessionLimit(groupKey)}
-          className="mt-0.5 flex items-center justify-start rounded-md ps-[26px] pe-1.5 py-0.5 text-start typography-micro text-muted-foreground leading-tight hover:text-foreground hover:underline"
+          style={{ paddingInlineStart: sessionTreeTextInset(0) }}
+          className="mt-0.5 flex h-[30px] w-full items-center justify-start rounded-md pe-2 text-start typography-micro text-muted-foreground transition-[background-color,color] duration-150 ease-out motion-reduce:transition-none hover:bg-interactive-hover/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
         >
           {t('sessions.sidebar.group.showFewer')}
         </button>
@@ -837,7 +839,7 @@ function SessionGroupSectionBase(props: SessionGroupSectionProps): React.ReactNo
 
   return (
     <><div className="tr-group">
-      <div className={cn('group/gh relative flex items-start justify-between gap-1 py-1 min-w-0 rounded-md', 'cursor-pointer')}>
+      <div className={cn('group/gh relative flex items-start justify-between gap-1 py-1 min-w-0 rounded-md transition-[background-color,color] duration-150 ease-out motion-reduce:transition-none hover:bg-interactive-hover/60', 'cursor-pointer', '[&:has([role="button"]:focus-visible)]:ring-2 [&:has([role="button"]:focus-visible)]:ring-inset [&:has([role="button"]:focus-visible)]:ring-ring')}>
       <div
         className="min-w-0 flex-1"
         {...(isEmpty ? {} : {
@@ -876,7 +878,7 @@ function SessionGroupSectionBase(props: SessionGroupSectionProps): React.ReactNo
                   {headerSlot(
                     <Icon name="worktree" className="h-3 w-3 shrink-0 text-muted-foreground" />,
                   )}
-                  <span className="min-w-0 truncate typography-ui-label font-medium tr-group-label">
+                  <span className="min-w-0 truncate typography-ui-label font-medium text-foreground">
                     {group.label}
                   </span>
                   {groupActivityIndicator}
@@ -896,7 +898,7 @@ function SessionGroupSectionBase(props: SessionGroupSectionProps): React.ReactNo
                 ) : (
                   <Icon name="git-branch" className="h-3.5 w-3.5 flex-shrink-0 text-muted-foreground" />
                 )}
-                <span className="min-w-0 truncate text-[0.6875rem] font-medium text-muted-foreground">
+                <span className="min-w-0 truncate typography-micro font-medium text-muted-foreground">
                   {statusLine.label}
                 </span>
               </span>
@@ -906,7 +908,7 @@ function SessionGroupSectionBase(props: SessionGroupSectionProps): React.ReactNo
         </div>
       </div>
         {group.isArchivedBucket && allGroupSessions.length > 0 ? (
-          <div className={cn('absolute inset-e-0.5 top-1/2 -translate-y-1/2 z-10', alwaysShowActions ? 'opacity-100' : 'opacity-0 group-hover/gh:opacity-100 group-has-[:focus-visible]/gh:opacity-100')}>
+          <div className={cn('absolute inset-e-0.5 top-1/2 -translate-y-1/2 z-10', alwaysShowActions ? 'opacity-100' : 'pointer-events-none opacity-0 group-hover/gh:pointer-events-auto group-hover/gh:opacity-100 group-has-[:focus-visible]/gh:pointer-events-auto group-has-[:focus-visible]/gh:opacity-100')}>
             <HoverTooltip side="bottom" sideOffset={4} label={<p>{t('sessions.sidebar.group.actions.deleteArchivedSessions')}</p>}>
               <button
                 type="button"
@@ -917,7 +919,7 @@ function SessionGroupSectionBase(props: SessionGroupSectionProps): React.ReactNo
                     mode: 'session',
                   });
                 }}
-                className="inline-flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground hover:text-destructive hover:bg-interactive-hover/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:text-destructive hover:bg-interactive-hover/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 aria-label={t('sessions.sidebar.group.actions.deleteArchivedInGroupAria', { label: group.label })}
               >
                 <Icon name="delete-bin" className="h-3.5 w-3.5" />
@@ -926,7 +928,7 @@ function SessionGroupSectionBase(props: SessionGroupSectionProps): React.ReactNo
           </div>
         ) : null}
         {group.directory ? (
-          <div className={cn('absolute inset-e-0.5 top-1/2 -translate-y-1/2 z-10', alwaysShowActions ? 'opacity-100' : 'opacity-0 group-hover/gh:opacity-100 group-has-[:focus-visible]/gh:opacity-100')}>
+          <div className={cn('absolute inset-e-0.5 top-1/2 -translate-y-1/2 z-10', alwaysShowActions ? 'opacity-100' : 'pointer-events-none opacity-0 group-hover/gh:pointer-events-auto group-hover/gh:opacity-100 group-has-[:focus-visible]/gh:pointer-events-auto group-has-[:focus-visible]/gh:opacity-100')}>
             <HoverTooltip side="bottom" sideOffset={4} label={<p>{t('sessions.sidebar.project.actions.newDraftSession')}</p>}>
               <button
                 type="button"
@@ -936,7 +938,7 @@ function SessionGroupSectionBase(props: SessionGroupSectionProps): React.ReactNo
                   if (mobileVariant) setSessionSwitcherOpen(false);
                   openNewSessionDraft({ selectedProjectId: projectId, directoryOverride: group.directory });
                 }}
-                className="inline-flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground hover:text-foreground hover:bg-interactive-hover/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:text-foreground hover:bg-interactive-hover/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 aria-label={t('sessions.sidebar.group.actions.newDraftInGroupAria', { label: group.label })}
               >
                 <Icon name="add" className="h-4 w-4" />

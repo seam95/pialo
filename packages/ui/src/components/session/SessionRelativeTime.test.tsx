@@ -77,13 +77,13 @@ afterEach(() => {
 });
 
 describe('SessionRelativeTime', () => {
-  test('renders fixed compact units with ltr direction and updates when the minute turns', async () => {
+  test('renders localized compact units with auto direction and updates when the minute turns', async () => {
     const updatedAt = Date.now() - 55 * MINUTE;
     await render(<SessionRelativeTime timestamp={updatedAt} className="typography-micro" />);
 
     const span = host.querySelector('span');
     expect(span?.textContent).toBe('55m');
-    expect(span?.getAttribute('dir')).toBe('ltr');
+    expect(span?.getAttribute('dir')).toBe('auto');
     expect(span?.getAttribute('title')).toBeNull();
 
     const untilNextMinute = 60_000 - (Date.now() % 60_000);

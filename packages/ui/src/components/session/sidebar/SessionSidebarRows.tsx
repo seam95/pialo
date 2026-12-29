@@ -2,7 +2,7 @@ import React from 'react';
 import { defaultRangeExtractor, measureElement, useVirtualizer, type VirtualItem, type Virtualizer } from '@tanstack/react-virtual';
 import type { SessionSidebarRow, SessionSidebarRowModel } from './sessionSidebarRowModel';
 import { SessionTreeGuides } from './sessions/SessionTreeGuides';
-import { SESSION_TREE_BASE_PADDING_PX } from './sessions/sessionTreeGeometry';
+import { SESSION_ROW_LEADING_SLOT_PX, SESSION_TREE_BASE_PADDING_PX } from './sessions/sessionTreeGeometry';
 import { findSessionSidebarDisclosure } from './sessionSidebarDisclosure';
 import {
   boundaryClipKeyframes,
@@ -60,7 +60,7 @@ export function SessionSidebarRows({
   pinnedRowIndexes,
   renderRow,
   onFirstVisibleIndexChange,
-  guideSlotStartPx = SESSION_TREE_BASE_PADDING_PX,
+  guideSlotStartPx = SESSION_TREE_BASE_PADDING_PX + SESSION_ROW_LEADING_SLOT_PX,
   scrollRequest = null,
   getStickyHeaderHeight,
   heldRowRef,
@@ -250,10 +250,11 @@ export function SessionSidebarRows({
     };
   }, [motion]);
 
+  const detailedGuideSlotStartPx = guideSlotStartPx - SESSION_ROW_LEADING_SLOT_PX;
   const renderRowWithGuides = (row: SessionSidebarRow, index: number): React.ReactNode => (row.treeGuides
     ? <div className="relative flow-root">
       {renderRow(row, index)}
-      <SessionTreeGuides guides={row.treeGuides} slotStartPx={guideSlotStartPx} />
+      <SessionTreeGuides guides={row.treeGuides} slotStartPx={(row.kind === 'session' || row.kind === 'draft' || row.kind === 'group-header') && row.detailed ? detailedGuideSlotStartPx : guideSlotStartPx} />
     </div>
     : renderRow(row, index));
 

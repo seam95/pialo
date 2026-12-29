@@ -110,11 +110,14 @@ export function SessionRowRename({
   }
   return (
     <div
-          data-session-row-box=""
+      data-session-row-box=""
       style={{ paddingInlineStart: sessionTreeRowPaddingLeft(depth) }}
-      className="group relative my-0.5 flex items-center gap-2 rounded-md py-[5px] pe-2"
+      className="group relative my-0.5 flex items-center gap-1.5 rounded-md py-1 pe-2"
     >
-      <span aria-hidden className="h-4 w-4 flex-shrink-0" />
+      <span aria-hidden className="inline-flex flex-none items-center">
+        <span className="w-3.5 flex-shrink-0" />
+        <span className="h-4 w-4 flex-shrink-0" />
+      </span>
       <div className="flex min-w-0 flex-1 flex-col gap-0">
         {renameForm}
       </div>

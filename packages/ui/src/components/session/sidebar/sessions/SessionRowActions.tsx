@@ -19,8 +19,6 @@ type SessionRowActionsProps = {
   sessionTitle: string;
   archivedBucket: boolean;
   isCurrentSession: boolean;
-  isTimelineRow: boolean;
-  isOneLineTimelineRow: boolean;
   alwaysShowActions: boolean;
   setOpenSidebarMenuKey: (key: string | null) => void;
   handleDeleteSession: (session: Session, source?: { archivedBucket?: boolean; hardDelete?: boolean; skipConfirm?: boolean }) => void;
@@ -51,8 +49,6 @@ export function SessionRowActions({
   sessionTitle: _sessionTitle,
   archivedBucket,
   isCurrentSession,
-  isTimelineRow,
-  isOneLineTimelineRow,
   alwaysShowActions,
   setOpenSidebarMenuKey,
   handleDeleteSession,
@@ -97,13 +93,12 @@ export function SessionRowActions({
 
   return (
     <div className={cn(
-      'absolute inset-e-1 z-10 flex items-center gap-2',
-      isTimelineRow && !isOneLineTimelineRow ? 'top-1.5 h-5' : 'top-1/2 -translate-y-1/2',
+      'absolute inset-e-0 top-1/2 z-10 flex -translate-y-1/2 items-center gap-1',
       isSessionMenuOpen
         ? 'opacity-100'
         : alwaysShowActions
           ? 'opacity-100'
-          : cn('opacity-0', revealOnHoverClass),
+          : cn('pointer-events-none opacity-0', revealOnHoverClass),
     )}>
       {quickPin ? (
         <HoverTooltip side="top" sideOffset={6} label={quickPin.pinned ? t('sessions.sidebar.session.menu.unpin') : t('sessions.sidebar.session.menu.pin')}>
@@ -146,8 +141,8 @@ export function SessionRowActions({
               'inline-flex items-center justify-center rounded-md text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
               !alwaysShowActions
                 ? cn('pointer-fine:hidden', isSessionMenuOpen
-                    ? 'h-4 w-4 opacity-100'
-                    : cn('h-4 w-4 opacity-0', revealOnHoverClass))
+                    ? 'h-6 w-6 opacity-100'
+                    : cn('h-6 w-6 opacity-0', revealOnHoverClass))
                 : 'h-6 w-6 opacity-100',
             )}
             aria-label={t('sessions.sidebar.session.menu.label')}

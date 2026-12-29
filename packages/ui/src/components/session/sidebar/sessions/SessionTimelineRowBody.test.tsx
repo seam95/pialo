@@ -5,8 +5,6 @@ import { Window } from 'happy-dom';
 import { SessionTimelineRowBody } from './SessionTimelineRowBody';
 import { MobileTwoLineLayout } from '@/apps/mobileSidebar/mobileRowParts';
 import { useProjectsStore } from '@/stores/useProjectsStore';
-import { compile } from 'tailwindcss';
-import { resolveSessionRowActionLayout } from './sessionRowLayout';
 
 let browser: Window;
 let root: Root;
@@ -67,29 +65,20 @@ test('an empty detailed line disappears and returns when metadata arrives', asyn
   expect(document.querySelector('div.h-4')).not.toBeNull();
 });
 
-test('covered row metadata stays invisible while its menu is open and returns when closed', async () => {
-  const utilities = await compile('@tailwind utilities;');
-  const stylesheet = document.createElement('style');
-  document.head.append(stylesheet);
-  for (const open of [false, true, false]) {
-    const layout = resolveSessionRowActionLayout({
-      alwaysShowActions: false, archivedBucket: false,
-      mobileVariant: false, canPin: true, isSessionMenuOpen: open,
-    });
-    stylesheet.textContent = utilities.build(layout.coveredMetaFadeClass.split(' '));
-    await act(async () => renderRow(true, false, {
-      timeSlot: <span data-duration>1m</span>,
-      hideMetaOnHoverClass: layout.coveredMetaFadeClass,
-    }));
-    const duration = document.querySelector('[data-duration]');
-    expect(duration).not.toBeNull();
-    let opacity = 1;
-    for (let node = duration; node; node = node.parentElement) {
-      const value = window.getComputedStyle(node).opacity || '1';
-      opacity *= parseFloat(value) / (value.endsWith('%') ? 100 : 1);
-    }
-    expect(opacity).toBe(open ? 0 : 1);
-  }
+test('hover actions overlay the title while metadata stays outside them', async () => {
+  await act(async () => renderRow(true, false, {
+    timeSlot: <span data-duration>1m</span>,
+    renderTitle: (content) => <button type="button" data-main>{content}</button>,
+    actions: <button type="button" data-action>Pin</button>,
+  }));
+  const main = document.querySelector('[data-main]');
+  const action = document.querySelector('[data-action]');
+  const duration = document.querySelector('[data-duration]');
+  const titleBox = action?.parentElement;
+  expect(main?.textContent).toBe(title);
+  expect(main?.contains(action)).toBe(false);
+  expect(titleBox?.contains(main)).toBe(true);
+  expect(titleBox?.contains(duration)).toBe(false);
 });
 
 test('a branch name opens its line without an icon, and the chevron sits over it on hover', async () => {

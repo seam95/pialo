@@ -116,7 +116,7 @@ const SessionFolderItemBase = <TSessionNode,>({
   );
 
   React.useEffect(() => {
-    if (!isRenaming) return;
+    if (!renaming) return;
     const focusInput = () => {
       const input = inputRef.current;
       if (!input) return;
@@ -129,52 +129,52 @@ const SessionFolderItemBase = <TSessionNode,>({
       cancelAnimationFrame(frameId);
       window.clearTimeout(timeoutId);
     };
-  }, [isRenaming]);
+  }, [renaming]);
 
   const folderIconName = isCollapsed ? 'folder' : 'folder-open';
   const toggleable = !renaming && canExpand;
 
   return (
     <div className="tr-folder">
-      <div
-        ref={droppableRef}
-        style={{ paddingInlineStart: sessionTreeRowPaddingLeft(depth) }}
-        className={cn(
-          'group/folder relative flex items-center justify-between gap-1.5 py-1 min-w-0 rounded-md',
-          'cursor-pointer',
-          isDropTarget && 'bg-primary/10 ring-1 ring-inset ring-primary/30',
-        )}
-        onClick={!toggleable ? undefined : (event) => {
-          // SAFETY: this handler is attached to the div rendered directly above.
-          (event.currentTarget as HTMLElement).blur();
-          onToggle();
-        }}
-        role={!toggleable ? undefined : 'button'}
-        tabIndex={!toggleable ? undefined : 0}
-        onKeyDown={
-          !toggleable
-            ? undefined
-            : (event) => {
-                if (event.key === 'Enter' || event.key === ' ') {
-                  event.preventDefault();
-                  onToggle();
-                }
-              }
-        }
-        aria-label={!toggleable ? undefined : isCollapsed
-          ? t('sessions.sidebar.folderItem.expandAria', { folderName: folder.name })
-          : t('sessions.sidebar.folderItem.collapseAria', { folderName: folder.name })}
-      >
+      {toggleable ? (
+        <div
+          ref={droppableRef}
+          style={{ paddingInlineStart: sessionTreeRowPaddingLeft(depth) }}
+          className={cn(
+            'group/folder relative flex items-center justify-between gap-1.5 py-1 min-w-0 rounded-md',
+            'cursor-pointer transition-[background-color,color] duration-150 ease-out motion-reduce:transition-none',
+            'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
+            isDropTarget ? 'bg-primary/10 ring-1 ring-inset ring-primary/30' : 'hover:bg-interactive-hover/60',
+          )}
+          role="button"
+          tabIndex={0}
+          onClick={(event) => {
+            event.currentTarget.blur();
+            onToggle();
+          }}
+          onKeyDown={(event) => {
+            if (event.target !== event.currentTarget) return;
+            if (event.key === 'Enter' || event.key === ' ') {
+              event.preventDefault();
+              onToggle();
+            }
+          }}
+          aria-label={isCollapsed
+            ? t('sessions.sidebar.folderItem.expandAria', { folderName: folder.name })
+            : t('sessions.sidebar.folderItem.collapseAria', { folderName: folder.name })}
+        >
         <div className={cn(
-          'min-w-0 flex items-center gap-0.5 flex-1',
+          'min-w-0 flex items-center gap-1.5 flex-1',
           archivedBucket
-            ? (alwaysShowActions ? 'pe-7' : 'group-hover/folder:pe-7 group-has-[:focus-visible]/folder:pe-7')
-            : (alwaysShowActions ? 'pe-20' : 'group-hover/folder:pe-20 group-has-[:focus-visible]/folder:pe-20'),
+            ? (alwaysShowActions ? 'pe-10' : 'group-hover/folder:pe-10 group-has-[:focus-visible]/folder:pe-10')
+            : (alwaysShowActions ? 'pe-24' : 'group-hover/folder:pe-24 group-has-[:focus-visible]/folder:pe-24'),
         )}>
-          {canExpand
-            ? <FileTreeChevron expanded={!isCollapsed} />
-            : <span aria-hidden className="size-3.5 flex-shrink-0" />}
-          <Icon name={folderIconName} className={cn('mx-px h-3 w-3 flex-shrink-0', isDropTarget ? 'text-primary' : 'text-muted-foreground')} />
+          <span className="inline-flex flex-none items-center">
+            {canExpand
+              ? <FileTreeChevron expanded={!isCollapsed} />
+              : <span aria-hidden className="size-3.5 flex-shrink-0" />}
+            <Icon name={folderIconName} className={cn('h-4 w-4 flex-shrink-0', isDropTarget ? 'text-primary' : 'text-muted-foreground')} />
+          </span>
 
           {renaming ? (
             <form
@@ -192,7 +192,6 @@ const SessionFolderItemBase = <TSessionNode,>({
                 value={draft}
                 onChange={(event) => handleDraftChange(event.target.value)}
                 className="flex-1 min-w-0 bg-transparent typography-ui-label outline-none placeholder:text-muted-foreground"
-                autoFocus
                 placeholder={t('sessions.sidebar.folderItem.namePlaceholder')}
                 onClick={(event) => event.stopPropagation()}
                 onPointerDown={(event) => event.stopPropagation()}
@@ -234,7 +233,7 @@ const SessionFolderItemBase = <TSessionNode,>({
             <div className="min-w-0 flex items-center gap-1.5 flex-1">
               <Tooltip>
                 <TooltipTrigger asChild>
-                  <span className={cn('typography-ui-label font-medium truncate', isDropTarget ? 'text-primary' : 'tr-group-label')}>
+                  <span className={cn('typography-ui-label font-medium truncate', isDropTarget ? 'text-primary' : 'text-foreground')}>
                     {displayName ?? folder.name}
                   </span>
                 </TooltipTrigger>
@@ -271,7 +270,7 @@ const SessionFolderItemBase = <TSessionNode,>({
                     event.stopPropagation();
                     onNewSession();
                   }}
-                  className="inline-flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground hover:text-foreground hover:bg-interactive-hover/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:text-foreground hover:bg-interactive-hover/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   aria-label={t('sessions.sidebar.folderItem.newSessionAria', { folderName: folder.name })}
                   title={t('sessions.sidebar.project.actions.newSession')}
                 >
@@ -285,7 +284,7 @@ const SessionFolderItemBase = <TSessionNode,>({
                     event.stopPropagation();
                     handleStartRename();
                   }}
-                  className="inline-flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground hover:text-foreground hover:bg-interactive-hover/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:text-foreground hover:bg-interactive-hover/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   aria-label={t('sessions.sidebar.folderItem.renameAria', { folderName: folder.name })}
                 >
                   <Icon name="pencil-ai" className="h-3 w-3" />
@@ -297,7 +296,7 @@ const SessionFolderItemBase = <TSessionNode,>({
                   event.stopPropagation();
                   onDelete();
                 }}
-                className="inline-flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground hover:text-destructive hover:bg-interactive-hover/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:text-destructive hover:bg-interactive-hover/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 aria-label={archivedBucket
                   ? t('sessions.sidebar.folderItem.deleteArchivedInFolderAria', { folderName: folder.name })
                   : t('sessions.sidebar.folderItem.deleteFolderAria', { folderName: folder.name })}
@@ -307,7 +306,162 @@ const SessionFolderItemBase = <TSessionNode,>({
             </div>
           </div>
         ) : null}
-      </div>
+        </div>
+      ) : (
+        <div
+          ref={droppableRef}
+          style={{ paddingInlineStart: sessionTreeRowPaddingLeft(depth) }}
+          className={cn(
+            'group/folder relative flex items-center justify-between gap-1.5 py-1 min-w-0 rounded-md',
+            'transition-[background-color,color] duration-150 ease-out motion-reduce:transition-none',
+            isDropTarget ? 'bg-primary/10 ring-1 ring-inset ring-primary/30' : 'hover:bg-interactive-hover/60',
+          )}
+        >
+        <div className={cn(
+          'min-w-0 flex items-center gap-1.5 flex-1',
+          archivedBucket
+            ? (alwaysShowActions ? 'pe-10' : 'group-hover/folder:pe-10 group-has-[:focus-visible]/folder:pe-10')
+            : (alwaysShowActions ? 'pe-24' : 'group-hover/folder:pe-24 group-has-[:focus-visible]/folder:pe-24'),
+        )}>
+          <span className="inline-flex flex-none items-center">
+            {canExpand
+              ? <FileTreeChevron expanded={!isCollapsed} />
+              : <span aria-hidden className="size-3.5 flex-shrink-0" />}
+            <Icon name={folderIconName} className={cn('h-4 w-4 flex-shrink-0', isDropTarget ? 'text-primary' : 'text-muted-foreground')} />
+          </span>
+
+          {renaming ? (
+            <form
+              className="flex min-w-0 flex-1 items-center gap-1"
+
+              onPointerDown={(event) => event.stopPropagation()}
+              onMouseDown={(event) => event.stopPropagation()}
+              onSubmit={(event) => {
+                event.preventDefault();
+                handleSaveRename();
+              }}
+            >
+              <input
+                ref={inputRef}
+                value={draft}
+                onChange={(event) => handleDraftChange(event.target.value)}
+                className="flex-1 min-w-0 bg-transparent typography-ui-label outline-none placeholder:text-muted-foreground"
+                placeholder={t('sessions.sidebar.folderItem.namePlaceholder')}
+                onClick={(event) => event.stopPropagation()}
+                onPointerDown={(event) => event.stopPropagation()}
+                onMouseDown={(event) => event.stopPropagation()}
+                onKeyDown={(event) => {
+                  if (event.key === 'Escape') {
+                    event.stopPropagation();
+                    handleCancelRename();
+                    return;
+                  }
+                  if (event.key === ' ' || event.key === 'Enter') {
+                    event.stopPropagation();
+                  }
+                }}
+              />
+              <button
+                type="submit"
+                className="shrink-0 text-muted-foreground hover:text-foreground"
+                onClick={(event) => event.stopPropagation()}
+                onPointerDown={(event) => event.stopPropagation()}
+                onMouseDown={(event) => event.stopPropagation()}
+              >
+                <Icon name="check" className="size-4" />
+              </button>
+              <button
+                type="button"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  handleCancelRename();
+                }}
+                onPointerDown={(event) => event.stopPropagation()}
+                onMouseDown={(event) => event.stopPropagation()}
+                className="shrink-0 text-muted-foreground hover:text-foreground"
+              >
+                <Icon name="close" className="size-4" />
+              </button>
+            </form>
+          ) : (
+            <div className="min-w-0 flex items-center gap-1.5 flex-1">
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <span className={cn('typography-ui-label font-medium truncate', isDropTarget ? 'text-primary' : 'text-foreground')}>
+                    {displayName ?? folder.name}
+                  </span>
+                </TooltipTrigger>
+                <TooltipContent side="top" sideOffset={6} className="max-w-xs">
+                  {displayName ?? folder.name}
+                </TooltipContent>
+              </Tooltip>
+              <span className="typography-micro text-muted-foreground flex-shrink-0">
+                • {memberCount ?? sessions.length}
+              </span>
+              {projectLabel ? <span className="min-w-0 truncate typography-micro text-muted-foreground">{projectLabel}</span> : null}
+              {collapsedActivityState ? (
+                <CollapsedActivityIndicator state={collapsedActivityState} />
+              ) : null}
+            </div>
+          )}
+
+        </div>
+
+        {!renaming && (!hideActions || archivedBucket) ? (
+          <div
+            className={cn(
+              'absolute inset-e-0.5 top-1/2 z-10 flex -translate-y-1/2 items-center gap-0.5',
+              alwaysShowActions
+                ? 'opacity-100'
+                : 'opacity-0 pointer-events-none group-hover/folder:opacity-100 group-hover/folder:pointer-events-auto group-has-[:focus-visible]/folder:opacity-100 group-has-[:focus-visible]/folder:pointer-events-auto',
+            )}
+          >
+            <div className="flex items-center gap-0.5">
+              {!archivedBucket && onNewSession ? (
+                <button
+                  type="button"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    onNewSession();
+                  }}
+                  className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:text-foreground hover:bg-interactive-hover/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  aria-label={t('sessions.sidebar.folderItem.newSessionAria', { folderName: folder.name })}
+                  title={t('sessions.sidebar.project.actions.newSession')}
+                >
+                  <Icon name="add" className="h-3.5 w-3.5" />
+                </button>
+              ) : null}
+              {!archivedBucket ? (
+                <button
+                  type="button"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    handleStartRename();
+                  }}
+                  className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:text-foreground hover:bg-interactive-hover/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  aria-label={t('sessions.sidebar.folderItem.renameAria', { folderName: folder.name })}
+                >
+                  <Icon name="pencil-ai" className="h-3 w-3" />
+                </button>
+              ) : null}
+              <button
+                type="button"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onDelete();
+                }}
+                className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:text-destructive hover:bg-interactive-hover/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                aria-label={archivedBucket
+                  ? t('sessions.sidebar.folderItem.deleteArchivedInFolderAria', { folderName: folder.name })
+                  : t('sessions.sidebar.folderItem.deleteFolderAria', { folderName: folder.name })}
+              >
+                <Icon name="delete-bin" className="h-3 w-3" />
+              </button>
+            </div>
+          </div>
+        ) : null}
+        </div>
+      )}
 
       {!isCollapsed && renderBody ? (
         <div className="pb-1">

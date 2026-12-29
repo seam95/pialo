@@ -29,6 +29,7 @@ import { ProjectEditDialog } from '@/components/layout/ProjectEditDialog';
 import { UpdateDialog } from '@/components/ui/UpdateDialog';
 import { SidebarHeader } from './sidebar/shell/SidebarHeader';
 import { SidebarPagesNav } from './sidebar/shell/SidebarPagesNav';
+import { SidebarSearchTrigger } from './sidebar/shell/SidebarSearchTrigger';
 import { SidebarFooter } from './sidebar/shell/SidebarFooter';
 import { SessionProjectCollection } from './sidebar/list/SessionProjectCollection';
 import type { SessionProjectListProps } from './sidebar/projects/SessionProjectScroller';
@@ -535,7 +536,7 @@ const SessionSidebarComponent: React.FC<SessionSidebarProps> = ({
   });
 
   const desktopHeaderActionButtonClass =
-    'inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-md leading-none text-foreground hover:bg-interactive-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed';
+    'inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md leading-none text-foreground transition-[background-color,color] duration-150 ease-out motion-reduce:transition-none hover:bg-interactive-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed';
   const mobileHeaderActionButtonClass =
     'inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-md leading-none text-muted-foreground hover:text-foreground hover:bg-interactive-hover/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed';
   const headerActionButtonClass = mobileVariant ? mobileHeaderActionButtonClass : desktopHeaderActionButtonClass;
@@ -677,6 +678,8 @@ const SessionSidebarComponent: React.FC<SessionSidebarProps> = ({
         collapseAll={projectView.actions.collapseAll}
         expandAll={projectView.actions.expandAll}
       />
+
+      {!mobileVariant ? <SidebarSearchTrigger /> : null}
 
       <SidebarPagesNav />
 
