@@ -13,6 +13,7 @@ type UseContextPanelSpringArgs = {
   isVertical: boolean;
   isResizing: boolean;
   skipAnimation: boolean;
+  onFrameSize?: (size: number, settled: boolean, open: boolean) => void;
 };
 
 export function useContextPanelSpring({
@@ -27,6 +28,7 @@ export function useContextPanelSpring({
   isVertical,
   isResizing,
   skipAnimation,
+  onFrameSize,
 }: UseContextPanelSpringArgs): void {
   const runnerRef = React.useRef<PanelSpringRunner | null>(null);
   const previousOpenRef = React.useRef(isOpen);
@@ -38,6 +40,7 @@ export function useContextPanelSpring({
     sizeVariable,
     cardOffsetPx,
     targetSize,
+    onFrameSize,
   });
   latestRef.current = {
     isVertical,
@@ -46,6 +49,7 @@ export function useContextPanelSpring({
     sizeVariable,
     cardOffsetPx,
     targetSize,
+    onFrameSize,
   };
   const animatingRef = React.useRef(false);
   const animateCardSizeRef = React.useRef(false);
@@ -74,6 +78,7 @@ export function useContextPanelSpring({
     if (card) {
       card.style.opacity = animateCardSizeRef.current && open ? '1' : String(opacity);
     }
+    latest.onFrameSize?.(rounded, settled, open);
     if (settled) {
       animateCardSizeRef.current = false;
     }
@@ -95,7 +100,7 @@ export function useContextPanelSpring({
     previousTargetSizeRef.current = targetSize;
 
     if (isResizing) {
-      runner.cancel();
+      runner.syncSize(targetSize);
       animatingRef.current = false;
       animateCardSizeRef.current = false;
       panelRef.current?.removeAttribute('data-spring-animating');

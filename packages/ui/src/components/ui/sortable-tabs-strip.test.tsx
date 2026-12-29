@@ -144,4 +144,140 @@ describe('tab strip wheel scrolling', () => {
     expect(strip.scrollLeft).toBe(0);
     expect(selections).toEqual([]);
   });
+
+  test('uses mask fade variables instead of opaque overlays and supports WAI-ARIA keyboard navigation and closing', async () => {
+    const closed: string[] = [];
+    const Harness: React.FC<{ initialActive?: string }> = ({ initialActive = 'first' }) => {
+      const [active, setActive] = React.useState(initialActive);
+      const [tabItems, setTabItems] = React.useState([
+        { id: 'first', label: 'first.ts' },
+        { id: 'second', label: 'second.ts' },
+        { id: 'third', label: 'third.ts' },
+      ]);
+      return (
+        <I18nProvider>
+          <SortableTabsStrip
+            items={tabItems}
+            activeId={active}
+            variant="active-pill"
+            showInactiveDividers
+            elevatedActivePill
+            fadeOverflowLabel
+            onSelect={(id) => {
+              selections.push(id);
+              setActive(id);
+            }}
+            onClose={(id) => {
+              closed.push(id);
+              setTabItems((prev) => prev.filter((item) => item.id !== id));
+              if (active === id) setActive('third');
+            }}
+          />
+        </I18nProvider>
+      );
+    };
+
+    await act(async () => root.render(<Harness />));
+
+    const strip = host.querySelector<HTMLDivElement>('[role="tablist"]');
+    if (!strip) throw new Error('Expected tablist');
+    expect(strip.classList.contains('sortable-tabs-scroller--fade')).toBe(true);
+    expect(host.querySelector('.from-\\[var\\(--surface-background\\)\\]')).toBeNull();
+    expect(strip.querySelector('.tab-strip-dividers')).not.toBeNull();
+
+    Object.defineProperty(strip, 'clientWidth', { configurable: true, value: 120 });
+    Object.defineProperty(strip, 'scrollWidth', { configurable: true, value: 300 });
+    strip.scrollLeft = 20;
+    await act(async () => { strip.dispatchEvent(new Event('scroll')); });
+    expect(strip.style.getPropertyValue('--tr-tab-fade-start')).toBe('20px');
+    expect(strip.style.getPropertyValue('--tr-tab-fade-end')).toBe('32px');
+
+    const tabs = () => [...strip.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+    expect(tabs().map((tab) => tab.tabIndex)).toEqual([0, -1, -1]);
+    expect(tabs()[0]?.textContent).toBe('first.ts');
+
+    tabs()[0]?.focus();
+    await act(async () => {
+      tabs()[0]?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    });
+    expect(selections.at(-1)).toBe('second');
+    expect(document.activeElement).toBe(tabs()[1]);
+    expect(tabs().map((tab) => tab.tabIndex)).toEqual([-1, 0, -1]);
+
+    await act(async () => {
+      tabs()[1]?.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }));
+    });
+    expect(selections.at(-1)).toBe('third');
+    expect(document.activeElement).toBe(tabs()[2]);
+
+    await act(async () => {
+      tabs()[2]?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }));
+    });
+    expect(selections.at(-1)).toBe('first');
+    expect(document.activeElement).toBe(tabs()[0]);
+
+    await act(async () => {
+      tabs()[0]?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    });
+    expect(document.activeElement).toBe(tabs()[1]);
+
+    await act(async () => {
+      tabs()[1]?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true }));
+    });
+    expect(closed).toEqual(['second']);
+    expect(tabs().map((tab) => tab.dataset.tabId)).toEqual(['first', 'third']);
+    expect(document.activeElement).toBe(tabs()[1]);
+  });
+
+  test('uses focus-visible for close overlays, sets dir on fade container, and preserves focus on cancelled or MRU tab close', async () => {
+    let allowClose = false;
+    const Harness: React.FC = () => {
+      const [active, setActive] = React.useState('second');
+      const [tabItems, setTabItems] = React.useState([
+        { id: 'first', label: 'first.ts', icon: <span data-icon="first" /> },
+        { id: 'second', label: 'second.ts', icon: <span data-icon="second" /> },
+        { id: 'third', label: 'third.ts', icon: <span data-icon="third" /> },
+      ]);
+      return (
+        <I18nProvider>
+          <SortableTabsStrip
+            items={tabItems}
+            activeId={active}
+            variant="active-pill"
+            fadeOverflowLabel
+            onSelect={setActive}
+            onClose={(id) => {
+              if (!allowClose) return;
+              setTabItems((prev) => prev.filter((item) => item.id !== id));
+              if (id === 'second') setActive('first');
+            }}
+          />
+        </I18nProvider>
+      );
+    };
+
+    await act(async () => root.render(<Harness />));
+    const strip = host.querySelector<HTMLDivElement>('[role="tablist"]');
+    if (!strip) throw new Error('Expected tablist');
+
+    const closeTrigger = strip.querySelector<HTMLElement>('[role="button"][aria-label*="second.ts"]');
+    expect(closeTrigger?.className).toContain('group-has-[:focus-visible]:opacity-100');
+    expect(closeTrigger?.className).not.toContain('group-focus-within:opacity-100');
+    expect(strip.querySelector('.tab-label-fade')?.getAttribute('dir')).toBe('auto');
+
+    const tabs = () => [...strip.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+    tabs()[1]?.focus();
+    await act(async () => {
+      tabs()[1]?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true }));
+    });
+    expect(tabs().map((tab) => tab.dataset.tabId)).toEqual(['first', 'second', 'third']);
+    expect(document.activeElement).toBe(tabs()[1]);
+
+    allowClose = true;
+    await act(async () => {
+      tabs()[1]?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true }));
+    });
+    expect(tabs().map((tab) => tab.dataset.tabId)).toEqual(['first', 'third']);
+    expect(document.activeElement).toBe(tabs()[0]);
+  });
 });

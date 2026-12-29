@@ -177,6 +177,82 @@ describe('WorkspacePaneSizer', () => {
     });
     expect(resized.at(-1)).toBe(664);
   });
+
+  test('supports Shift double step, Home/End extremes, Enter collapse, and drag-past-half snap collapse', async () => {
+    const resized: Array<{ size: number; source?: string }> = [];
+    let collapses = 0;
+
+    await act(async () => {
+      root.render(
+        <I18nProvider>
+          <div dir="ltr">
+            <WorkspacePaneSizer
+              zone="right"
+              currentSize={400}
+              minSize={330}
+              maxSize={800}
+              defaultSize={520}
+              collapseLabel="Close panel"
+              onResize={(size, source) => resized.push({ size, source })}
+              onReset={() => undefined}
+              onCollapse={() => { collapses += 1; }}
+            />
+          </div>
+        </I18nProvider>,
+      );
+    });
+
+    const sizer = host.querySelector<HTMLDivElement>('[data-workspace-sizer="right"]');
+    if (!sizer) throw new Error('Expected right workspace sizer');
+
+    await act(async () => {
+      sizer.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', shiftKey: true, bubbles: true }));
+    });
+    expect(resized.at(-1)).toEqual({ size: 440, source: 'keyboard' });
+
+    await act(async () => {
+      sizer.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }));
+    });
+    expect(resized.at(-1)).toEqual({ size: 330, source: 'keyboard' });
+
+    await act(async () => {
+      sizer.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }));
+    });
+    expect(resized.at(-1)).toEqual({ size: 800, source: 'keyboard' });
+
+    await act(async () => {
+      sizer.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    });
+    expect(collapses).toBe(1);
+
+    const resizeCountBeforeDrag = resized.length;
+    const pointer = (type: string, clientX: number) => new PointerEvent(type, { bubbles: true, pointerId: 7, clientX, button: 0 });
+    await act(async () => {
+      sizer.dispatchEvent(pointer('pointerdown', 600));
+    });
+    await act(async () => {
+      window.dispatchEvent(pointer('pointermove', 850));
+    });
+    expect(sizer.getAttribute('data-collapse-armed')).toBe('true');
+    const armedBadge = host.querySelector<HTMLElement>('[data-workspace-sizer-badge]');
+    expect(armedBadge?.textContent).toBe('Close panel');
+
+    await act(async () => {
+      window.dispatchEvent(pointer('pointermove', 650));
+    });
+    expect(sizer.getAttribute('data-collapse-armed')).toBeNull();
+
+    await act(async () => {
+      window.dispatchEvent(pointer('pointermove', 860));
+    });
+    expect(sizer.getAttribute('data-collapse-armed')).toBe('true');
+
+    await act(async () => {
+      window.dispatchEvent(pointer('pointerup', 860));
+    });
+    expect(collapses).toBe(2);
+    expect(resized.length).toBe(resizeCountBeforeDrag);
+  });
 });
 
 describe('MaximizedQuickComposer', () => {
@@ -413,9 +489,13 @@ describe('Sidebar resize handle alignment', () => {
     expect(aside.parentElement?.classList.contains('overflow-hidden')).toBe(true);
     expect(aside.parentElement?.style.overflowX).toBe('clip');
 
-    expect(handle.style.insetInlineEnd).toBe('calc(-4px - 0.375rem * var(--padding-scale, 1))');
+    expect(handle.style.insetInlineEnd).toBe('calc(-6px - 0.375rem * var(--padding-scale, 1))');
     expect(handle.style.top).toBe('calc(var(--tr-header-height, 3rem) + var(--radius-lg, 0.75rem))');
     expect(handle.style.bottom).toBe('calc(0.375rem * var(--padding-scale, 1) + var(--radius-lg, 0.75rem))');
+    expect(handle.tabIndex).toBe(0);
+    expect(handle.getAttribute('aria-valuemin')).toBe('264');
+    expect(handle.getAttribute('aria-valuemax')).toBe('500');
+    expect(handle.getAttribute('aria-valuenow')).toBe('300');
 
     const pointer = (type: string, clientX: number, button = 0) => new PointerEvent(type, { bubbles: true, pointerId: 1, clientX, button });
     await act(async () => { handle.dispatchEvent(pointer('pointerdown', 100, 2)); });
@@ -429,6 +509,26 @@ describe('Sidebar resize handle alignment', () => {
     expect(useUIStore.getState().sidebarWidth).toBe(360);
 
     await act(async () => {
+      handle.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', shiftKey: true, bubbles: true }));
+    });
+    expect(useUIStore.getState().sidebarWidth).toBe(400);
+
+    await act(async () => {
+      handle.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }));
+    });
+    expect(useUIStore.getState().sidebarWidth).toBe(264);
+
+    await act(async () => {
+      handle.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }));
+    });
+    expect(useUIStore.getState().sidebarWidth).toBe(500);
+
+    await act(async () => {
+      handle.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    });
+    expect(useUIStore.getState().sidebarWidth).toBe(280);
+
+    await act(async () => {
       root.render(
         <I18nProvider>
           <Sidebar isOpen isMobile={false} insetWorkspacePane={false}>
@@ -440,7 +540,7 @@ describe('Sidebar resize handle alignment', () => {
 
     const flushHandle = host.querySelector<HTMLDivElement>('[role="separator"]');
     if (!flushHandle) throw new Error('Expected flush resize handle');
-    expect(flushHandle.style.insetInlineEnd).toBe('-4px');
+    expect(flushHandle.style.insetInlineEnd).toBe('-6px');
     expect(flushHandle.style.top).toBe('var(--tr-header-height, 3rem)');
     expect(flushHandle.style.bottom).toBe('0px');
 

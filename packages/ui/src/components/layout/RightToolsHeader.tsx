@@ -144,7 +144,7 @@ export const RightToolsHeader: React.FC<RightToolsHeaderProps> = ({
   return (
     <div
       data-right-tools-header="true"
-      className="group/panel-header flex h-full min-w-0 flex-1 select-none items-center justify-between gap-1.5"
+      className="@container/right-tools-header group/panel-header flex h-full min-w-0 flex-1 select-none items-center justify-between gap-1.5"
     >
       <div className="flex min-w-0 flex-1 items-center gap-1">
         <SortableTabsStrip
@@ -158,10 +158,13 @@ export const RightToolsHeader: React.FC<RightToolsHeaderProps> = ({
           scrollWithWheel
           variant="active-pill"
           intrinsicWidth
+          showInactiveDividers
+          elevatedActivePill
+          fadeOverflowLabel
           pillSize="form"
           activePillInsetClassName="gap-0.5 py-0.5 px-px"
-          activePillButtonClassName="rounded-md px-2.5 typography-ui-label font-medium"
-          activePillIndicatorClassName="rounded-md bg-[var(--surface-elevated)] shadow-[inset_0_0_0_1px_var(--tr-elevation-ring)]"
+          activePillButtonClassName="min-w-[88px] max-w-[168px] justify-start rounded-md px-2.5 typography-ui-label"
+          activePillIndicatorClassName="rounded-md bg-[var(--surface-elevated)] shadow-[var(--tr-elevation-raised)]"
           className="app-region-no-drag h-7 min-w-0 max-w-[calc(100%-2rem)]"
           tabContextMenu={renderTabContextMenu}
         />
@@ -248,8 +251,9 @@ export const RightToolsHeader: React.FC<RightToolsHeaderProps> = ({
                 type="button"
                 variant="ghost"
                 size="sm"
+                data-right-tools-expand="true"
                 onClick={onToggleExpanded}
-                className="h-7 w-7 p-0"
+                className="hidden h-7 w-7 p-0 @[420px]/right-tools-header:inline-flex"
                 aria-label={isExpanded ? t('contextPanel.actions.collapsePanel') : t('contextPanel.actions.expandPanel')}
               >
                 {isExpanded ? <Icon name="fullscreen-exit" className="h-3.5 w-3.5" /> : <Icon name="fullscreen" className="h-3.5 w-3.5" />}

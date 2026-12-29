@@ -376,7 +376,7 @@ export const SessionTabsStrip: React.FC<{
         style={maskImage ? { maskImage, WebkitMaskImage: maskImage } : undefined}
         data-tabs-overflow={edges.left || edges.right ? '' : undefined}
       >
-        <div role="presentation" className="flex w-max flex-none items-center gap-1.5 overflow-clip px-2 -mx-2 py-2">
+        <div role="presentation" className="session-tabs-dividers flex w-max flex-none items-center gap-1.5 overflow-clip px-2 -mx-2 py-2">
           <DndContext
             sensors={sensors}
             collisionDetection={closestCenter}

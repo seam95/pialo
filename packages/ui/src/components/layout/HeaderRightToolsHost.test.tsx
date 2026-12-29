@@ -170,7 +170,8 @@ describe('header right tools slot', () => {
     expect(hostEl?.getAttribute('data-context-zone')).toBe('right');
     expect(hostEl?.style.width).toContain('--tr-right-tools-width');
     expect(hostEl?.style.paddingInlineEnd).not.toBe('');
-    expect(hostEl?.className).toContain('border-s');
+    expect(hostEl?.getAttribute('data-right-tools-divider')).toBe('inline');
+    expect(hostEl?.className).toContain('before:h-[18px]');
     expect(host.querySelector('[data-header-workspace-toggles="true"]')).toBeNull();
     expect(host.querySelector('[data-header-overflow-toggle="true"]')).not.toBeNull();
 

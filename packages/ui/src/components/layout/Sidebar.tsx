@@ -1,7 +1,7 @@
 import React from 'react';
 import { cn } from '@/lib/utils';
 import { ErrorBoundary } from '../ui/ErrorBoundary';
-import { useI18n } from '@/lib/i18n';
+import { isRightToLeft, useI18n } from '@/lib/i18n';
 import { useUIStore } from '@/stores/useUIStore';
 import { ScrollableOverlay } from '@/components/ui/ScrollableOverlay';
 import { beginLayoutAnimation, holdLayoutAnimation, LAYOUT_ANIMATION_EASING, runWhenLayoutSettled } from '@/lib/layoutAnimation';
@@ -12,6 +12,7 @@ import type { SidebarPeek } from './useSidebarPeek';
 const SIDEBAR_CONTENT_WIDTH = 280;
 const SIDEBAR_MIN_WIDTH = 264;
 const SIDEBAR_MAX_WIDTH = 500;
+const SIDEBAR_KEYBOARD_STEP_PX = 20;
 
 interface SidebarProps {
     isOpen: boolean;
@@ -217,14 +218,44 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, isMobile, insetWorkspa
         releaseResizeHoldRef.current = null;
     };
 
+    const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+        if (!isOpen) return;
+        if (event.key === 'Home') {
+            event.preventDefault();
+            if (appliedWidth !== SIDEBAR_MIN_WIDTH) setSidebarWidth(SIDEBAR_MIN_WIDTH);
+            return;
+        }
+        if (event.key === 'End') {
+            event.preventDefault();
+            if (appliedWidth !== SIDEBAR_MAX_WIDTH) setSidebarWidth(SIDEBAR_MAX_WIDTH);
+            return;
+        }
+        const rtl = isRightToLeft(event.currentTarget) || direction === 'rtl';
+        const step = event.shiftKey ? SIDEBAR_KEYBOARD_STEP_PX * 2 : SIDEBAR_KEYBOARD_STEP_PX;
+        let delta = 0;
+        if (event.key === 'ArrowRight') delta = rtl ? -step : step;
+        else if (event.key === 'ArrowLeft') delta = rtl ? step : -step;
+        if (delta === 0) return;
+        event.preventDefault();
+        const nextWidth = clampSidebarWidth(appliedWidth + delta);
+        if (nextWidth !== appliedWidth) {
+            setSidebarWidth(nextWidth);
+        }
+    };
+
+    const handleDoubleClick = () => {
+        if (!isOpen) return;
+        setSidebarWidth(SIDEBAR_CONTENT_WIDTH);
+    };
+
     const resizeHandleStyle: React.CSSProperties = insetWorkspacePane
         ? {
-            insetInlineEnd: 'calc(-4px - 0.375rem * var(--padding-scale, 1))',
+            insetInlineEnd: 'calc(-6px - 0.375rem * var(--padding-scale, 1))',
             top: 'calc(var(--tr-header-height, 3rem) + var(--radius-lg, 0.75rem))',
             bottom: 'calc(0.375rem * var(--padding-scale, 1) + var(--radius-lg, 0.75rem))',
         }
         : {
-            insetInlineEnd: '-4px',
+            insetInlineEnd: '-6px',
             top: 'var(--tr-header-height, 3rem)',
             bottom: '0px',
         };
@@ -246,25 +277,28 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, isMobile, insetWorkspa
         >
             {isOpen && (
                 <div
-                    className="group/sizer absolute z-overlay flex w-[7px] cursor-col-resize touch-none select-none items-center justify-center"
+                    className="group/sizer absolute z-overlay flex w-[12px] cursor-col-resize touch-none select-none items-center justify-center outline-none"
                     style={resizeHandleStyle}
+                    data-dragging={isResizing ? 'true' : undefined}
                     onPointerDown={handlePointerDown}
                     onPointerMove={handlePointerMove}
                     onPointerUp={handlePointerEnd}
                     onPointerCancel={handlePointerEnd}
                     onLostPointerCapture={handlePointerEnd}
+                    onDoubleClick={handleDoubleClick}
+                    onKeyDown={handleKeyDown}
                     role="separator"
+                    tabIndex={0}
                     aria-orientation="vertical"
+                    aria-valuemin={SIDEBAR_MIN_WIDTH}
+                    aria-valuemax={SIDEBAR_MAX_WIDTH}
+                    aria-valuenow={Math.round(appliedWidth)}
                     aria-label={t('sidebar.resize.leftPanelAria')}
                 >
                     <div
                         aria-hidden="true"
-                        className={cn(
-                            'pointer-events-none h-full w-[2px] rounded-full transition-colors',
-                            isResizing
-                                ? 'bg-[var(--primary)]'
-                                : 'bg-transparent group-hover/sizer:bg-[var(--primary)]/60',
-                        )}
+                        data-orientation="vertical"
+                        className="workspace-pane-sizer__line pointer-events-none rounded-full"
                     />
                 </div>
             )}

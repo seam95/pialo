@@ -13,6 +13,7 @@ import { DockedPanelSurfaceContext } from '@/hooks/usePageColors';
 import { useRuntimeAPIs } from '@/hooks/useRuntimeAPIs';
 import { registerCloseTabTarget } from '@/lib/closeTabTarget';
 import { useI18n } from '@/lib/i18n';
+import { prefersReducedMotion } from '@/lib/layoutAnimation';
 import { formatShortcutForDisplay, getEffectiveShortcutCombo } from '@/lib/shortcuts';
 import { cn } from '@/lib/utils';
 import {
@@ -71,9 +72,42 @@ export const BottomTerminalDock: React.FC<{
   const clearTabBuffer = useTerminalStore((state) => state.clearTabBuffer);
 
   const [previewHeight, setPreviewHeight] = React.useState<number | null>(null);
+  const [draggingSizer, setDraggingSizer] = React.useState(false);
+  const [snapHeightAnimating, setSnapHeightAnimating] = React.useState(false);
   const [confirmTabs, setConfirmTabs] = React.useState<TerminalTab[] | null>(null);
   const [renamingTabId, setRenamingTabId] = React.useState<string | null>(null);
   const panelRef = React.useRef<HTMLElement | null>(null);
+
+  const clearSnapHeightAnimation = React.useCallback(() => {
+    setSnapHeightAnimating(false);
+  }, []);
+
+  const triggerSnapHeightAnimation = React.useCallback(() => {
+    if (prefersReducedMotion()) return;
+    setSnapHeightAnimating(true);
+  }, []);
+
+  const handleSizerDragChange = React.useCallback((dragging: boolean) => {
+    setDraggingSizer(dragging);
+    if (dragging) {
+      clearSnapHeightAnimation();
+    } else {
+      setPreviewHeight(null);
+    }
+  }, [clearSnapHeightAnimation]);
+
+  const handleCollapse = React.useCallback(() => {
+    setPreviewHeight(null);
+    clearSnapHeightAnimation();
+    if (directoryKey) toggleBottomTerminal(directoryKey, { open: false });
+  }, [clearSnapHeightAnimation, directoryKey, toggleBottomTerminal]);
+
+  if (!isOpen && previewHeight !== null) {
+    setPreviewHeight(null);
+  }
+  if ((!isOpen || isExpanded) && snapHeightAnimating) {
+    setSnapHeightAnimating(false);
+  }
 
   const registerBody = React.useCallback((element: HTMLDivElement | null) => {
     setZoneBody('bottom', element);
@@ -82,7 +116,8 @@ export const BottomTerminalDock: React.FC<{
   const maxSize = availableHeight !== null
     ? Math.max(BOTTOM_TERMINAL_MIN_HEIGHT, availableHeight - UPPER_ROW_MIN_HEIGHT)
     : Number.POSITIVE_INFINITY;
-  const effectiveSize = clampHeight(previewHeight ?? manualSize ?? BOTTOM_TERMINAL_DEFAULT_HEIGHT, BOTTOM_TERMINAL_MIN_HEIGHT, maxSize);
+  const activePreviewHeight = isOpen ? previewHeight : null;
+  const effectiveSize = clampHeight(activePreviewHeight ?? manualSize ?? BOTTOM_TERMINAL_DEFAULT_HEIGHT, BOTTOM_TERMINAL_MIN_HEIGHT, maxSize);
 
   const settledOpen = useOpenWhenSettled(isOpen);
   const contentShown = useOpenUntilSettled(isOpen);
@@ -204,9 +239,15 @@ export const BottomTerminalDock: React.FC<{
       data-zone-size={isOpen ? effectiveSize : 0}
       tabIndex={-1}
       style={!isOpen ? { height: 0 } : isExpanded ? undefined : { height: `${effectiveSize}px` }}
+      onTransitionEnd={(event) => {
+        if (event.target === event.currentTarget && event.propertyName === 'height') {
+          setSnapHeightAnimating(false);
+        }
+      }}
       className={cn(
         '@container/bottom-terminal relative flex w-full shrink-0 flex-col bg-background',
         isOpen && !isExpanded && 'border-t border-edge-muted',
+        snapHeightAnimating && isOpen && !isExpanded && !draggingSizer && 'workspace-pane-snap-height',
         isExpanded && 'absolute inset-0 z-30 h-full',
         !isOpen && 'overflow-hidden pointer-events-none select-none opacity-0',
       )}
@@ -219,9 +260,25 @@ export const BottomTerminalDock: React.FC<{
           minSize={BOTTOM_TERMINAL_MIN_HEIGHT}
           maxSize={maxSize}
           defaultSize={BOTTOM_TERMINAL_DEFAULT_HEIGHT}
+          onDragChange={handleSizerDragChange}
           onPreviewResize={setPreviewHeight}
-          onResize={(next) => { setPreviewHeight(null); setContextZoneSize('bottom', next); }}
-          onReset={() => { setPreviewHeight(null); setContextZoneSize('bottom', BOTTOM_TERMINAL_DEFAULT_HEIGHT); }}
+          onResize={(next, source) => {
+            setPreviewHeight(null);
+            if (source === 'keyboard' && next !== effectiveSize) {
+              triggerSnapHeightAnimation();
+            }
+            setContextZoneSize('bottom', next);
+          }}
+          onReset={() => {
+            setPreviewHeight(null);
+            const resetHeight = clampHeight(BOTTOM_TERMINAL_DEFAULT_HEIGHT, BOTTOM_TERMINAL_MIN_HEIGHT, maxSize);
+            if (effectiveSize !== resetHeight) {
+              triggerSnapHeightAnimation();
+            }
+            setContextZoneSize('bottom', BOTTOM_TERMINAL_DEFAULT_HEIGHT);
+          }}
+          onCollapse={handleCollapse}
+          collapseLabel={t('bottomTerminal.collapse')}
         />
       ) : null}
 
@@ -248,8 +305,9 @@ export const BottomTerminalDock: React.FC<{
                 scrollWithWheel
                 variant="active-pill"
                 intrinsicWidth
+                showInactiveDividers
                 pillSize="form"
-                activePillButtonClassName="px-2.5 typography-meta font-medium"
+                activePillButtonClassName="px-2.5 typography-meta"
                 className="h-7 min-w-0 max-w-[calc(100%-2rem)]"
                 tabContextMenu={renderTabContextMenu}
               />
@@ -303,7 +361,10 @@ export const BottomTerminalDock: React.FC<{
                     type="button"
                     variant="ghost"
                     size="sm"
-                    onClick={() => { if (directoryKey) toggleContextPanelExpanded(directoryKey, 'bottom'); }}
+                    onClick={() => {
+                      clearSnapHeightAnimation();
+                      if (directoryKey) toggleContextPanelExpanded(directoryKey, 'bottom');
+                    }}
                     aria-label={isExpanded ? t('bottomTerminal.restore') : t('bottomTerminal.maximize')}
                     className="h-7 w-7 p-0"
                   >

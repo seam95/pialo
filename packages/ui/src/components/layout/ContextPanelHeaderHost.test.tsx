@@ -227,4 +227,51 @@ describe('ContextPanel right tools header host', () => {
     expect(closed).toBe(true);
     expect(useUIStore.getState().contextPanelByDirectory[DIR]?.isOpen).toBe(false);
   });
+
+  test('keeps full tab labels for CSS fade truncation and marks header container for narrow collapse', async () => {
+    const longFileName = 'VeryLongComponentFileNameBeyondTwentyFourChars.tsx';
+    useUIStore.getState().openContextPanelTab(DIR, {
+      mode: 'file',
+      targetPath: `${DIR}/src/${longFileName}`,
+      dedupeKey: `${DIR}/src/${longFileName}`,
+    });
+    await renderPanel();
+
+    const header = headerHost.querySelector<HTMLElement>('[data-right-tools-header="true"]');
+    expect(header?.className).toContain('@container/right-tools-header');
+    const expandButton = headerHost.querySelector<HTMLButtonElement>('[data-right-tools-expand="true"]');
+    expect(expandButton?.className).toContain('@[420px]/right-tools-header:inline-flex');
+
+    const activeTab = headerHost.querySelector<HTMLButtonElement>('[role="tab"][aria-selected="true"]');
+    expect(activeTab?.textContent).toBe(longFileName);
+    expect(activeTab?.querySelector('.tab-label-fade')).not.toBeNull();
+  });
+
+  test('keeps focus sink outside inert card during opening animation, preserves fixed card width, and restores width after drag collapse', async () => {
+    await renderPanel();
+    const aside = host.querySelector<HTMLElement>('[data-context-panel="true"]');
+    const card = host.querySelector<HTMLElement>('[data-context-panel-card="true"]');
+    expect(aside?.hasAttribute('inert')).toBe(true);
+    expect(card?.classList.contains('flex-1')).toBe(false);
+    expect(card?.classList.contains('shrink-0')).toBe(true);
+    expect(card?.style.width).toBe('var(--tr-right-zone-size, 100%)');
+
+    await act(async () => {
+      useUIStore.getState().openToolsHome(DIR);
+    });
+    expect(aside?.hasAttribute('inert')).toBe(false);
+
+    const sizer = host.querySelector<HTMLDivElement>('[data-workspace-sizer="right"]');
+    const pointer = (type: string, clientX: number) => new PointerEvent(type, { bubbles: true, pointerId: 9, clientX, button: 0 });
+    await act(async () => { sizer?.dispatchEvent(pointer('pointerdown', 600)); });
+    await act(async () => { window.dispatchEvent(pointer('pointermove', 1050)); });
+    expect(sizer?.getAttribute('data-collapse-armed')).toBe('true');
+    await act(async () => { window.dispatchEvent(pointer('pointerup', 1050)); });
+    expect(useUIStore.getState().contextPanelByDirectory[DIR]?.isOpen).toBe(false);
+
+    await act(async () => {
+      useUIStore.getState().openToolsHome(DIR);
+    });
+    expect(aside?.getAttribute('data-zone-size')).toBe('520');
+  });
 });

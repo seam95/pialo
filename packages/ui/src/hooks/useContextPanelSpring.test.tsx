@@ -186,4 +186,51 @@ describe('useContextPanelSpring', () => {
     }
     expect(refs.card.style.contentVisibility).toBe('');
   });
+
+  test('notifies onFrameSize during spring animation and on settle', async () => {
+    const reported: Array<{ size: number; settled: boolean; open: boolean }> = [];
+    const Harness: React.FC<{ isOpen: boolean; targetSize: number }> = ({ isOpen, targetSize }) => {
+      const panelRef = React.useRef<HTMLElement | null>(null);
+      const cardRef = React.useRef<HTMLDivElement | null>(null);
+      useContextPanelSpring({
+        panelRef,
+        cardRef,
+        targetSize,
+        cardSize: targetSize,
+        slotSize: isOpen ? `${targetSize}px` : '0px',
+        sizeVariable: '--tr-right-zone-size',
+        cardOffsetPx: 0,
+        isOpen,
+        isVertical: false,
+        isResizing: false,
+        skipAnimation: false,
+        onFrameSize: (size, settled, open) => {
+          reported.push({ size, settled, open });
+        },
+      });
+      return (
+        <aside ref={panelRef}>
+          <div ref={cardRef} />
+        </aside>
+      );
+    };
+
+    await act(async () => {
+      root.render(<Harness isOpen={false} targetSize={0} />);
+    });
+    reported.length = 0;
+
+    await act(async () => {
+      root.render(<Harness isOpen targetSize={480} />);
+    });
+    expect(reported.length).toBeGreaterThan(0);
+    expect(reported.at(-1)?.settled).toBe(false);
+
+    const pending = [...frames.values()];
+    frames.clear();
+    for (const callback of pending) {
+      callback(performance.now() + 1000);
+    }
+    expect(reported.at(-1)).toEqual({ size: 480, settled: true, open: true });
+  });
 });

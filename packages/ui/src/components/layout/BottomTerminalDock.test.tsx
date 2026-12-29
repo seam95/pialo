@@ -86,14 +86,14 @@ describe('BottomTerminalDock', () => {
     }
   });
 
-  const renderDock = async () => {
+  const renderDock = async (props: React.ComponentProps<typeof BottomTerminalDock> = {}) => {
     await act(async () => {
       root.render(
         <RuntimeAPIContext.Provider value={runtimeAPIs}>
           <SyncRuntimeContext.Provider value={syncRuntime}>
             <I18nProvider>
               <TooltipProvider>
-                <BottomTerminalDock />
+                <BottomTerminalDock {...props} />
               </TooltipProvider>
             </I18nProvider>
           </SyncRuntimeContext.Provider>
@@ -146,5 +146,51 @@ describe('BottomTerminalDock', () => {
     });
     expect(useTerminalStore.getState().getBuffer(DIR, firstId).chunks).toEqual([]);
     expect(useTerminalStore.getState().getBuffer(DIR, firstId).lastSequence).toBe(99);
+  });
+
+  test('completes multi-step sizer drag, restores prior height after drag-to-collapse, and avoids stale snap height class', async () => {
+    useUIStore.getState().setContextZoneSize('bottom', 300);
+    await renderDock({ availableHeight: 800 });
+
+    const sizer = () => host.querySelector<HTMLDivElement>('[data-workspace-sizer="bottom"]');
+    const aside = () => host.querySelector<HTMLElement>('[data-context-zone="bottom"]');
+    const pointer = (type: string, clientY: number) => new PointerEvent(type, { bubbles: true, pointerId: 3, clientY, button: 0 });
+
+    await act(async () => { sizer()?.dispatchEvent(pointer('pointerdown', 500)); });
+    await act(async () => { window.dispatchEvent(pointer('pointermove', 470)); });
+    await act(async () => { window.dispatchEvent(pointer('pointermove', 440)); });
+    expect(aside()?.style.height).toBe('360px');
+    await act(async () => { window.dispatchEvent(pointer('pointerup', 440)); });
+    expect(useUIStore.getState().contextZoneSizes.bottom).toBe(360);
+
+    await act(async () => { sizer()?.dispatchEvent(pointer('pointerdown', 440)); });
+    await act(async () => { window.dispatchEvent(pointer('pointermove', 760)); });
+    expect(sizer()?.getAttribute('data-collapse-armed')).toBe('true');
+    await act(async () => { window.dispatchEvent(pointer('pointerup', 760)); });
+    expect(useUIStore.getState().contextPanelByDirectory[DIR]?.bottomTerminal?.isOpen).toBe(false);
+
+    await act(async () => {
+      useUIStore.getState().toggleBottomTerminal(DIR, { open: true, targetDirectory: DIR });
+    });
+    expect(aside()?.style.height).toBe('360px');
+
+    await act(async () => {
+      sizer()?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }));
+    });
+    expect(aside()?.classList.contains('workspace-pane-snap-height')).toBe(true);
+
+    await act(async () => {
+      useUIStore.getState().toggleContextPanelExpanded(DIR, 'bottom');
+    });
+    await act(async () => {
+      useUIStore.getState().toggleContextPanelExpanded(DIR, 'bottom');
+    });
+    expect(aside()?.classList.contains('workspace-pane-snap-height')).toBe(false);
+
+    await renderDock({ availableHeight: 460 });
+    await act(async () => {
+      sizer()?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    });
+    expect(aside()?.classList.contains('workspace-pane-snap-height')).toBe(false);
   });
 });

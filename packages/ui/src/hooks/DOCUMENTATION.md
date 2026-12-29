@@ -119,6 +119,9 @@ A hook here owns the lifetime of what it subscribes to. Mechanics that another m
 - Double Escape from a chat's composer stops that chat's run; the first press arms the prompt and the second within three seconds stops it. An Escape already prevented was spent by the composer itself.
 - The Shift flag follows `shiftKey` on every keyboard and pointer event rather than pairing Shift keydown with keyup, because a keyup can be swallowed. Window blur resets it.
 - The document root never scrolls. Chromium still scrolls hidden-overflow ancestors programmatically, most visibly to reveal a textarea caret, so root scroll is snapped back to zero.
+- `useContextPanelSpring` 驱动右侧上下文面板的开关和双击/键盘改宽弹簧过渡，拖拽期间通过 `runner.syncSize` 同步起点宽度而不覆写正在拖拽的 DOM 样式，并经由可选 `onFrameSize` 回调让调用方按帧同步关联顶栏宽度。
+- `useHorizontalOverflowAttr` 通过 `ResizeObserver` 监听单行容器的水平溢出（`scrollWidth > clientWidth + 1`）并同步 `data-overflow="true"`，让末端渐隐遮罩仅在内容真实截断时启用，避免短文本边缘被淡化。
+- `useTabCloseFocusRestore` 在键盘 `Delete`/`Backspace` 请求关闭标签后等待提交确认目标已移出列表，再把焦点移向最新的权威激活标签（无则回退相邻标签），避免关闭守卫取消时误漂焦点或与 MRU 切换冲突。
 
 ### Desktop and mobile platform
 

@@ -5,6 +5,7 @@ import { Icon } from '@/components/icon/Icon';
 import { PauseClock } from '@/components/ui/pause-clock';
 import { parsePiSubagentTabDedupeKey } from '@/components/chat/subagents/panel';
 import { useContextPanelSessionScope } from '@/hooks/useContextPanelSession';
+import { useContextPanelSpring } from '@/hooks/useContextPanelSpring';
 import { useEffectiveDirectory } from '@/hooks/useEffectiveDirectory';
 import { DockedPanelSurfaceContext } from '@/hooks/usePageColors';
 import { usePiSubagentTabMetaMap } from '@/hooks/usePiSubagentTabMetaMap';
@@ -36,12 +37,10 @@ import { useRightSlotStore } from './rightSlot';
 import { ToolsHomeView } from './tools-home/ToolsHomeView';
 import { useClosingZoneTab } from './useClosingZoneTab';
 import { useGuardedTabClose } from './useGuardedTabClose';
-import { useOpenWhenSettled } from './useOpenUntilSettled';
+import { useOpenUntilSettled, useOpenWhenSettled } from './useOpenUntilSettled';
 import { WorkspacePaneSizer } from './WorkspacePaneSizer';
 import { setZoneBody } from './zoneHosts';
 import { isZoneExposed } from './zoneInteractiveContext';
-
-const CONTEXT_TAB_LABEL_MAX_CHARS = 24;
 
 const getTabIcon = (
   tab: { mode: ContextPanelMode; targetPath: string | null; dedupeKey?: string },
@@ -84,10 +83,6 @@ const useSessionTitleMap = (sessionIDs: readonly string[]): ReadonlyMap<string, 
     () => EMPTY_SESSION_TITLE_MAP,
   );
 };
-
-const truncateTabLabel = (value: string, maxChars: number): string => (
-  value.length <= maxChars ? value : `${value.slice(0, maxChars - 3)}...`
-);
 
 const clampSize = (value: number, min: number, max: number): number => {
   if (!Number.isFinite(value)) return min;
@@ -141,9 +136,11 @@ export const ContextPanel: React.FC<{ narrowSingleView?: boolean; hiddenByBottom
   const reserveOther = MAIN_AREA_MIN_WIDTH;
 
   const panelRef = React.useRef<HTMLElement | null>(null);
+  const cardRef = React.useRef<HTMLDivElement | null>(null);
   const focusSinkRef = React.useRef<HTMLDivElement | null>(null);
   const [availableSize, setAvailableSize] = React.useState<number | null>(null);
   const [previewSize, setPreviewSize] = React.useState<number | null>(null);
+  const [draggingSizer, setDraggingSizer] = React.useState(false);
   const wasOpenRef = React.useRef(false);
   const defaultSize = resolveDefaultRightToolsWidth(availableSize);
 
@@ -174,16 +171,62 @@ export const ContextPanel: React.FC<{ narrowSingleView?: boolean; hiddenByBottom
     return () => window.cancelAnimationFrame(frame);
   }, [isOpen]);
 
+  if (!isOpen && previewSize !== null) {
+    setPreviewSize(null);
+  }
+
   const maxSize = availableSize !== null ? Math.max(minSize, availableSize - reserveOther) : Number.POSITIVE_INFINITY;
-  const effectiveSize = clampSize(previewSize ?? manualSize ?? defaultSize, minSize, maxSize);
+  const activePreviewSize = isOpen ? previewSize : null;
+  const effectiveSize = clampSize(activePreviewSize ?? manualSize ?? defaultSize, minSize, maxSize);
   const toolsHeaderVisible = isOpen && !hiddenByBottomExpand;
   const rightToolsHeaderHost = useRightSlotStore((state) => state.rightToolsHeaderHost);
+  const syncHeaderWidthWithSpring = toolsHeaderVisible && !isExpanded && !narrowSingleView && !draggingSizer;
   useRightToolsHeaderSync(
     toolsHeaderVisible,
     toolsHeaderVisible && !isExpanded && !narrowSingleView ? effectiveSize : null,
   );
 
+  const handleSpringFrameSize = React.useCallback((size: number, settled: boolean, open: boolean) => {
+    if (!syncHeaderWidthWithSpring || !open) {
+      return;
+    }
+    const targetPx = settled ? effectiveSize : size;
+    document.documentElement.style.setProperty('--tr-right-tools-width', `${targetPx}px`);
+  }, [effectiveSize, syncHeaderWidthWithSpring]);
+
+  useContextPanelSpring({
+    panelRef,
+    cardRef,
+    targetSize: isOpen ? effectiveSize : 0,
+    cardSize: effectiveSize,
+    slotSize: !isOpen ? '0px' : (isExpanded || narrowSingleView ? '' : `${effectiveSize}px`),
+    sizeVariable: '--tr-right-zone-size',
+    cardOffsetPx: 0,
+    isOpen,
+    isVertical: false,
+    isResizing: draggingSizer,
+    skipAnimation: isExpanded || narrowSingleView || hiddenByBottomExpand,
+    onFrameSize: handleSpringFrameSize,
+  });
+
+  const handlePreviewResize = React.useCallback((next: number) => {
+    setPreviewSize(next);
+    if (isExpanded || narrowSingleView) return;
+    const panel = panelRef.current;
+    if (!panel) return;
+    panel.style.width = `${next}px`;
+    panel.style.setProperty('--tr-right-zone-size', `${next}px`);
+  }, [isExpanded, narrowSingleView]);
+
+  const handleSizerDragChange = React.useCallback((dragging: boolean) => {
+    setDraggingSizer(dragging);
+    if (!dragging) {
+      setPreviewSize(null);
+    }
+  }, []);
+
   const handleClose = React.useCallback(() => {
+    setPreviewSize(null);
     if (!directoryKey) return;
     closeContextZone(directoryKey, 'right');
   }, [closeContextZone, directoryKey]);
@@ -216,15 +259,14 @@ export const ContextPanel: React.FC<{ narrowSingleView?: boolean; hiddenByBottom
     const items = visibleTabs.map((tab) => {
       const rawLabel = tab.mode === 'home' ? t('toolsHome.title') : getTabLabel(tab, sessionTitleById, piSubagentMetaByKey, t);
       labels.set(tab.id, rawLabel);
-      const label = truncateTabLabel(rawLabel, CONTEXT_TAB_LABEL_MAX_CHARS);
       const tabPathLabel = getRelativePathLabel(tab.targetPath, effectiveDirectory);
       return {
         id: tab.id,
-        label,
+        label: rawLabel,
         labelFolder: tab.mode === 'file' ? fileFolders.get(tabPathLabel) : undefined,
         icon: getTabIcon(tab),
         title: tabPathLabel ? `${rawLabel}: ${tabPathLabel}` : rawLabel,
-        closeLabel: t('contextPanel.tab.closeTabAria', { label }),
+        closeLabel: t('contextPanel.tab.closeTabAria', { label: rawLabel }),
         closeShortcut: tab.id === activeTab?.id && isDesktopShell()
           ? formatShortcutForDisplay('mod+w', '')
           : undefined,
@@ -252,18 +294,13 @@ export const ContextPanel: React.FC<{ narrowSingleView?: boolean; hiddenByBottom
   );
 
   const settledOpen = useOpenWhenSettled(isOpen);
+  const visualOpen = useOpenUntilSettled(isOpen);
   const contentHidden = !isZoneExposed(isOpen, settledOpen, activeTab?.mode);
 
   const [contextOpened, setContextOpened] = React.useState(false);
   if (isOpen && activeTab?.mode === 'context' && !contextOpened) {
     setContextOpened(true);
   }
-
-  const panelStyle: React.CSSProperties | undefined = !isOpen
-    ? { width: 0 }
-    : isExpanded || narrowSingleView
-      ? undefined
-      : { width: `${effectiveSize}px` };
 
   return (
     <aside
@@ -275,15 +312,15 @@ export const ContextPanel: React.FC<{ narrowSingleView?: boolean; hiddenByBottom
       data-context-panel-expanded={isExpanded ? 'true' : undefined}
       data-zone-size={isOpen ? effectiveSize : 0}
       tabIndex={-1}
-      style={panelStyle}
       className={cn(
         'relative flex h-full min-h-0 shrink-0 flex-col bg-background',
-        isOpen && !isExpanded && !narrowSingleView && 'border-s border-edge-muted',
+        visualOpen && !isExpanded && !narrowSingleView && 'border-s border-edge-muted',
         isOpen && (narrowSingleView || isExpanded) && 'absolute inset-0 z-30 w-full',
-        (!isOpen || hiddenByBottomExpand) && 'overflow-hidden pointer-events-none select-none opacity-0',
+        (!isOpen || hiddenByBottomExpand) && 'pointer-events-none select-none',
+        (!visualOpen || hiddenByBottomExpand) && 'overflow-hidden opacity-0',
         hiddenByBottomExpand && 'invisible',
       )}
-      inert={!isOpen || contentHidden || hiddenByBottomExpand || undefined}
+      inert={!isOpen || hiddenByBottomExpand || undefined}
     >
       <div ref={focusSinkRef} tabIndex={-1} className="absolute size-0 overflow-hidden outline-none" />
       {isOpen && !isExpanded && !narrowSingleView ? (
@@ -293,13 +330,26 @@ export const ContextPanel: React.FC<{ narrowSingleView?: boolean; hiddenByBottom
           minSize={minSize}
           maxSize={maxSize}
           defaultSize={defaultSize}
-          onPreviewResize={setPreviewSize}
+          onDragChange={handleSizerDragChange}
+          onPreviewResize={handlePreviewResize}
           onResize={(next) => { setPreviewSize(null); setContextZoneSize('right', next); }}
           onReset={() => { setPreviewSize(null); resetContextZoneSize('right'); }}
+          onCollapse={handleClose}
+          collapseLabel={t('contextPanel.actions.closePanel')}
         />
       ) : null}
       <DockedPanelSurfaceContext.Provider value>
-        <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+        <div className="relative flex min-h-0 flex-1 overflow-hidden">
+          <div
+            ref={cardRef}
+            data-context-panel-card="true"
+            inert={contentHidden || undefined}
+            style={isExpanded || narrowSingleView ? undefined : { width: 'var(--tr-right-zone-size, 100%)' }}
+            className={cn(
+              'relative flex min-h-0 shrink-0 flex-col overflow-hidden',
+              (isExpanded || narrowSingleView) && 'flex-1 w-full',
+            )}
+          >
           {toolsHeaderVisible && rightToolsHeaderHost
             ? createPortal(
               <RightToolsHeader
@@ -343,6 +393,7 @@ export const ContextPanel: React.FC<{ narrowSingleView?: boolean; hiddenByBottom
                 </ContextPanelHeaderSlotProvider>
               </div>
             ) : null}
+          </div>
           </div>
         </div>
       </DockedPanelSurfaceContext.Provider>

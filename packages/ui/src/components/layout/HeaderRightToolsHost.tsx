@@ -18,10 +18,13 @@ export const HeaderRightToolsHost: React.FC<HeaderRightToolsHostProps> = ({
     <div
       ref={setRightToolsHeaderHost}
       data-right-tools-header-host={mode}
+      data-right-tools-divider={inline ? 'inline' : undefined}
       data-context-zone="right"
       className={cn(
-        'flex h-full min-w-0 items-stretch ps-1.5',
-        inline ? 'shrink border-s border-edge-muted ms-2' : 'flex-1',
+        'relative flex h-full min-w-0 items-stretch ps-2',
+        inline
+          ? 'shrink ms-2 before:pointer-events-none before:absolute before:inset-s-0 before:top-1/2 before:h-[18px] before:w-px before:-translate-y-1/2 before:bg-[var(--tr-edge)]'
+          : 'flex-1',
       )}
       style={inline
         ? {

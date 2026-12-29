@@ -58,6 +58,7 @@ export type PanelSpringRunnerOptions = {
 export type PanelSpringRunner = {
   start: (targetSize: number, opening: boolean) => void;
   snap: (targetSize: number, open: boolean) => void;
+  syncSize: (size: number) => void;
   cancel: () => void;
 };
 
@@ -150,6 +151,12 @@ export function createPanelSpringRunner(options: PanelSpringRunnerOptions): Pane
     },
     snap(nextTargetSize, open) {
       settleAt(nextTargetSize, open);
+    },
+    syncSize(size) {
+      stopFrame();
+      currentSize = size;
+      startSize = size;
+      targetSize = size;
     },
     cancel() {
       stopFrame();
