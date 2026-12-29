@@ -21,11 +21,28 @@ interface MobileOverlayPanelProps {
   renderHeader?: (closeButton: React.ReactNode) => React.ReactNode;
   subheader?: React.ReactNode;
   scrollContent?: boolean;
+  initialFocusRef?: React.RefObject<HTMLElement | null>;
 }
 
 const OVERLAY_ROOT_ID = 'mobile-overlay-root';
 const ENTER_DELAY_MS = 16;
 const ENTER_DURATION_MS = 200;
+const FOCUSABLE_SELECTOR = [
+  'a[href]',
+  'button:not([disabled])',
+  'input:not([disabled])',
+  'select:not([disabled])',
+  'textarea:not([disabled])',
+  '[tabindex]:not([tabindex="-1"])',
+].join(', ');
+
+const getFocusableElements = (container: HTMLElement): HTMLElement[] =>
+  Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
+    (element) =>
+      !element.hidden
+      && element.getAttribute('aria-hidden') !== 'true'
+      && element.closest('[hidden], [inert]') === null,
+  );
 
 const ensureOverlayRoot = () => {
   if (typeof document === 'undefined') return null;
@@ -50,6 +67,7 @@ export const MobileOverlayPanel: React.FC<MobileOverlayPanelProps> = ({
   renderHeader,
   subheader,
   scrollContent = true,
+  initialFocusRef,
 }) => {
   const { t } = useI18n();
   const chatInsets = useMobileChatInsets();
@@ -131,19 +149,60 @@ export const MobileOverlayPanel: React.FC<MobileOverlayPanelProps> = ({
       return;
     }
     const previousOverflow = document.body.style.overflow;
+    const previousActive = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     document.body.style.overflow = 'hidden';
+
+    const sheet = sheetRef.current;
+    if (sheet) {
+      const requested = initialFocusRef?.current;
+      const focusTarget = (requested && sheet.contains(requested) ? requested : undefined)
+        ?? getFocusableElements(sheet)[0]
+        ?? sheet;
+      focusTarget.focus({ preventScroll: true });
+    }
+
     const handleKeyDown = (event: KeyboardEvent) => {
       if (isIMECompositionEvent(event)) return;
       if (event.key === 'Escape' && isTopmostBackLayer(closeLayer) && !isInsideOpenPopup(event.target)) {
         onClose();
+        return;
+      }
+      if (event.key !== 'Tab' || !isTopmostBackLayer(closeLayer) || isInsideOpenPopup(event.target)) {
+        return;
+      }
+      const currentSheet = sheetRef.current;
+      if (!currentSheet) return;
+      const focusables = getFocusableElements(currentSheet);
+      if (focusables.length === 0) {
+        event.preventDefault();
+        currentSheet.focus({ preventScroll: true });
+        return;
+      }
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      const active = document.activeElement;
+      if (!(active instanceof HTMLElement) || !currentSheet.contains(active)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first)?.focus({ preventScroll: true });
+        return;
+      }
+      if (event.shiftKey && active === first) {
+        event.preventDefault();
+        last?.focus({ preventScroll: true });
+      } else if (!event.shiftKey && active === last) {
+        event.preventDefault();
+        first?.focus({ preventScroll: true });
       }
     };
     document.addEventListener('keydown', handleKeyDown);
     return () => {
       document.body.style.overflow = previousOverflow;
       document.removeEventListener('keydown', handleKeyDown);
+      if (previousActive && previousActive.isConnected) {
+        previousActive.focus({ preventScroll: true });
+      }
     };
-  }, [open, onClose, closeLayer]);
+  }, [open, onClose, closeLayer, initialFocusRef]);
 
   if (!open || !overlayRootRef.current) {
     return null;
@@ -169,8 +228,9 @@ export const MobileOverlayPanel: React.FC<MobileOverlayPanelProps> = ({
     >
         <div
           ref={sheetRef}
+          tabIndex={-1}
           className={cn(
-            'tr-surface-elevated mt-auto flex max-h-[calc(100dvh-0.75rem)] min-h-0 w-full flex-col rounded-t-xl border-x border-t border-edge bg-surface-elevated shadow-none pwa-overlay-panel',
+            'tr-surface-elevated mt-auto flex max-h-[calc(100dvh-0.75rem)] min-h-0 w-full flex-col rounded-t-xl border-x border-t border-edge bg-surface-elevated shadow-none outline-none pwa-overlay-panel',
             'mx-auto max-w-lg',
             className
           )}
