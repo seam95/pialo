@@ -2,10 +2,9 @@ import { expect, test } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 import { ClockPausedContext } from '@/hooks/clockPausedContext';
-import { ProgressGlyph, type Activity } from './progress-glyph';
+import { ProgressGlyph, RunningSpinnerGlyph, type Activity } from './progress-glyph';
 
 const STATES: Activity[] = [
-  'running',
   'workflow',
   'subagent',
   'subsession',
@@ -20,13 +19,21 @@ const STATES: Activity[] = [
 
 test('a glyph under a paused clock holds still', () => {
   const markup = (paused: boolean) => renderToStaticMarkup(
-    <ClockPausedContext.Provider value={paused}><ProgressGlyph state="running" /></ClockPausedContext.Provider>,
+    <ClockPausedContext.Provider value={paused}><RunningSpinnerGlyph /></ClockPausedContext.Provider>,
   );
   expect(markup(true)).toContain('data-paused=""');
   expect(markup(false)).not.toContain('data-paused');
 });
 
-test('all 11 glyphs draw only paths with stroke on the root svg', () => {
+test('the running spinner turns only when spinning', () => {
+  const still = renderToStaticMarkup(<RunningSpinnerGlyph spinning={false} />);
+  const turning = renderToStaticMarkup(<RunningSpinnerGlyph />);
+  expect(still).toContain('data-progress-glyph="running"');
+  expect(still).not.toContain('tr-glyph-turn');
+  expect(turning).toContain('tr-glyph-turn');
+});
+
+test('all 10 glyphs draw only paths with stroke on the root svg', () => {
   for (const state of STATES) {
     const markup = renderToStaticMarkup(<ProgressGlyph state={state} />);
     expect({ state, hasPath: /<path\b/.test(markup) }).toEqual({ state, hasPath: true });

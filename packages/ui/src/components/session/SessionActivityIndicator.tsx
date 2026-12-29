@@ -1,6 +1,6 @@
 import React from 'react';
 import { Icon } from '@/components/icon/Icon';
-import { ProgressGlyph } from '@/components/ui/progress-glyph';
+import { ProgressGlyph, RunningSpinnerGlyph } from '@/components/ui/progress-glyph';
 import type { IconName } from '@/components/icon/icons';
 import { useI18n } from '@/lib/i18n';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
@@ -10,13 +10,13 @@ import { cn } from '@/lib/utils';
 type SessionActivityIndicatorState = 'running' | 'workflow' | 'subsession' | 'subagent' | 'shell' | 'image' | 'pullRequest' | 'extensionWait' | 'unread';
 
 type Presentation = {
-  icon: IconName;
+  icon?: IconName;
   colorClass: string;
   labelKey: string;
 };
 
 const PRESENTATION = {
-  running: { icon: 'circle', colorClass: 'text-status-info', labelKey: 'sessions.sidebar.session.status.active' },
+  running: { colorClass: 'text-status-info', labelKey: 'sessions.sidebar.session.status.active' },
   workflow: { icon: 'flow-chart', colorClass: 'text-status-info', labelKey: 'sessions.sidebar.session.status.workflowRunning' },
   subagent: { icon: 'robot-2', colorClass: 'text-status-info', labelKey: 'sessions.sidebar.session.status.backgroundSubagent' },
   subsession: { icon: 'team', colorClass: 'text-status-info', labelKey: 'sessions.sidebar.session.status.backgroundSubsession' },
@@ -46,11 +46,13 @@ export const SessionActivityIndicator: React.FC<{
       title={tooltip ? undefined : label}
       data-session-activity-indicator={state}
     >
-      {state !== 'unread' && animated ? (
+      {state === 'running' ? (
+        <RunningSpinnerGlyph spinning={animated} className={cn(presentation.colorClass, runningClassName)} />
+      ) : state !== 'unread' && animated ? (
         <ProgressGlyph state={state} className="text-status-info" />
       ) : (
         <Icon
-          name={presentation.icon}
+          name={PRESENTATION[state].icon}
           className={cn('h-3 w-3', presentation.colorClass, running && runningClassName)}
         />
       )}

@@ -56,9 +56,12 @@ describe('SessionActivityIndicator', () => {
     .querySelector(`[data-session-activity-indicator="${state}"] use`)
     ?.getAttribute('href');
 
-  test('gives each state its own static icon when animated indicators are off', async () => {
+  test('draws running as a still spinner and every other state as its own static icon when animation is off', async () => {
     await renderIndicator({ state: 'running' });
-    expect(iconHref('running')).toBe('#tr-circle');
+    const runningGlyph = host.querySelector('[data-session-activity-indicator="running"] [data-progress-glyph="running"]');
+    expect(runningGlyph).not.toBeNull();
+    expect(runningGlyph?.querySelectorAll('path').length).toBe(2);
+    expect(runningGlyph?.querySelector('.tr-glyph-turn')).toBeNull();
     await renderIndicator({ state: 'subagent' });
     expect(iconHref('subagent')).toBe('#tr-robot-2');
     await renderIndicator({ state: 'subsession' });
@@ -71,7 +74,7 @@ describe('SessionActivityIndicator', () => {
     expect(host.querySelector('[data-progress-glyph]')).toBeNull();
   });
 
-  test('a session waiting on its pull request shows the running circle under its own label', async () => {
+  test('a session waiting on its pull request shows the circle under its own label', async () => {
     await renderIndicator({ state: 'running' });
     const runningLabel = host.querySelector('[data-session-activity-indicator]')?.getAttribute('aria-label');
     await renderIndicator({ state: 'pullRequest' });
@@ -98,6 +101,11 @@ describe('SessionActivityIndicator', () => {
   test('applies running-only classes to running kinds, never to unread', async () => {
     await renderIndicator({ state: 'subagent', runningClassName: 'pulse' });
     expect(host.querySelector('svg')?.classList).toContain('pulse');
+    await renderIndicator({ state: 'running', runningClassName: 'size-2' });
+    expect(host.querySelector('svg')?.classList).toContain('size-2');
+    await act(async () => useSessionDisplayStore.setState({ animatedActivityIndicators: true }));
+    await renderIndicator({ state: 'running', runningClassName: 'size-2' });
+    expect(host.querySelector('svg')?.classList).toContain('size-2');
     await renderIndicator({ state: 'unread', runningClassName: 'pulse' });
     expect(host.querySelector('svg')?.classList).not.toContain('pulse');
   });
@@ -108,6 +116,8 @@ describe('SessionActivityIndicator', () => {
       await renderIndicator({ state });
       expect(host.querySelector(`[data-session-activity-indicator="${state}"] [data-progress-glyph="${state}"]`)).not.toBeNull();
     }
+    await renderIndicator({ state: 'running' });
+    expect(host.querySelector('[data-session-activity-indicator="running"] .tr-glyph-turn')).not.toBeNull();
     await renderIndicator({ state: 'unread' });
     expect(iconHref('unread')).toBe('#tr-checkbox-circle');
     expect(host.querySelector('[data-progress-glyph]')).toBeNull();

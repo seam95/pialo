@@ -8,7 +8,7 @@ const roundRectPath = (x: number, y: number, w: number, h: number, rx: number) =
 
 export const GLYPH_PATHS = {
   circle: circlePath(12, 12, 10),
-  pulseDot: circlePath(12, 12, 5.2),
+  spinnerArc: 'M12 2a10 10 0 0 1 10 10',
   flowChart: `${roundRectPath(3, 3, 8, 8, 2)}M7 11v4a2 2 0 0 0 2 2h4${roundRectPath(13, 13, 8, 8, 2)}`,
   nodes: [
     roundRectPath(4.5, 4.5, 5, 5, 1),

@@ -5,7 +5,6 @@ import { cn } from '@/lib/utils';
 import { GLYPH_PATHS as P } from './progressGlyphArt';
 
 export type Activity =
-  | 'running'
   | 'workflow'
   | 'subagent'
   | 'subsession'
@@ -17,13 +16,14 @@ export type Activity =
   | 'question'
   | 'permission';
 
+const RunningSpinnerArt: React.FC<{ spinning: boolean }> = ({ spinning }) => (
+  <>
+    <path d={P.circle} strokeOpacity={0.25} />
+    <path className={spinning ? 'tr-glyph-turn' : undefined} d={P.spinnerArc} />
+  </>
+);
+
 const ART = {
-  running: () => (
-    <>
-      <path d={P.circle} />
-      <path className="tr-glyph-pulse" fill="currentColor" stroke="none" d={P.pulseDot} />
-    </>
-  ),
   workflow: () => (
     <>
       <path d={P.flowChart} opacity="0.68" />
@@ -97,7 +97,12 @@ const ART = {
   ),
 } satisfies Record<Activity, () => React.ReactNode>;
 
-export const ProgressGlyph: React.FC<{ state: Activity; className?: string }> = ({ state, className }) => {
+const GlyphFrame: React.FC<{ state: Activity | 'running'; spinning?: boolean; className?: string; children: React.ReactNode }> = ({
+  state,
+  spinning = true,
+  className,
+  children,
+}) => {
   const paused = React.useContext(ClockPausedContext);
   return (
     <svg
@@ -109,10 +114,22 @@ export const ProgressGlyph: React.FC<{ state: Activity; className?: string }> = 
       strokeLinejoin="round"
       className={cn('size-3 shrink-0', className)}
       data-progress-glyph={state}
-      data-paused={paused ? '' : undefined}
+      data-paused={paused && spinning ? '' : undefined}
       aria-hidden="true"
     >
-      {ART[state]()}
+      {children}
     </svg>
   );
 };
+
+export const ProgressGlyph: React.FC<{ state: Activity; className?: string }> = ({ state, className }) => (
+  <GlyphFrame state={state} className={className}>
+    {ART[state]()}
+  </GlyphFrame>
+);
+
+export const RunningSpinnerGlyph: React.FC<{ spinning?: boolean; className?: string }> = ({ spinning = true, className }) => (
+  <GlyphFrame state="running" spinning={spinning} className={className}>
+    <RunningSpinnerArt spinning={spinning} />
+  </GlyphFrame>
+);

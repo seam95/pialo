@@ -181,8 +181,12 @@ persisted history. A failed global or directory fetch keeps existing data; it
 is never treated as an authoritative empty list.
 
 Activity indicators use `SessionActivityIndicator` in project and timeline rows,
-header tabs, switchers and collapsed aggregates. Each state is a static icon:
-the session's own run is `circle`. A session whose own turn is idle while a
+header tabs, switchers and collapsed aggregates. Each state has a static icon,
+and active states switch to the compositor `ProgressGlyph`
+(`components/ui/progress-glyph.tsx`) when `animatedActivityIndicators` is on in
+Appearance; the unread icon stays static. The session's own run is a faint ring
+with a quarter arc (`RunningSpinnerGlyph`): the arc stands still by default and
+turns only when the animation setting is on. A session whose own turn is idle while a
 waking subsession still runs is `team`, because that subsession is a second
 conversation the user can open and answer in beside this one, where a hidden
 Pi subagent is one worker with no conversation to read; that one is
@@ -190,18 +194,15 @@ Pi subagent is one worker with no conversation to read; that one is
 `wakeParentWhenDone: false` runs independently and
 marks neither). One held open by a
 background command is `terminal`, an agent that
-ended its turn to wait on its pull request (`sync/pr-watch.ts`) is `circle`
-again, because a linked pull request already puts `git-pull-request` on the
-row, and only the tooltip tells it from a run (all info color;
+ended its turn to wait on its pull request (`sync/pr-watch.ts`) is `circle`,
+because a linked pull request already puts `git-pull-request` on the
+row, and the running arc keeps the two apart without the tooltip (all info color;
 `useSessionTurnActivity` in `sync/global-session-status.ts` decides, the
 session's own run first, then a subsession, a hidden subagent, the command,
 the image), and
 a finished unseen turn is `checkbox-circle` (success color). Collapsed
-aggregates show only running or
-unread. A running kind shows a stepped three-bar wave, and a static icon when
-the OS asks for reduced motion; the unread icon stays. A waiting-on-child mark
-keeps its shape during motion too and dims every other second (`useWaitingBlink`)
-instead of waving, because the wave would hide which kind is running. A permission
+aggregates show only running or unread. A reduced-motion request keeps the
+glyphs still. A permission
 or a question waiting on the user is one warning-colored glyph (`shield`,
 `question`) with no tinted pad, in the row's leading status slot, and a
 permission wins when both are pending; aggregates and the phone keep the

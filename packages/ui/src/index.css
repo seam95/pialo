@@ -3182,11 +3182,10 @@ html.desktop-runtime:not(.tr-dialog-open, .tr-menu-open) .session-tabs-scroll[da
   animation-play-state: paused;
 }
 
-@keyframes tr-glyph-pulse {
-  0%, 100% { transform: scale(0.39); opacity: 0.54; }
-  48%, 55% { transform: scale(1); opacity: 1; }
+@keyframes tr-glyph-turn {
+  to { transform: rotate(360deg); }
 }
-.tr-glyph-pulse { transform-origin: 12px 12px; animation-name: tr-glyph-pulse; animation-duration: 1.65s; }
+.tr-glyph-turn { transform-origin: 12px 12px; animation-name: tr-glyph-turn; animation-duration: 0.75s; animation-timing-function: linear; }
 
 @keyframes tr-glyph-node {
   0%, 42%, 100% { opacity: 0; }
