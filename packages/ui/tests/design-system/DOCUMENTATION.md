@@ -22,6 +22,14 @@
 
 运行 `bun run dev:design-system` 在浏览器中检查页面。运行 `bun run test:design-system` 验证主题切换、预览隔离、示例交互、触控尺寸和右到左布局。验证需要本机有 Chrome 或设置 `PIALO_TEST_CHROME`，缺少浏览器时直接报错。
 
+## Visual regression
+
+`packages/ui/tests/design-system.visual.test.mjs` 在固定桌面视口、默认字号和英语环境下截取四张局部图：浅色和深色的表单控件区，以及各自展开的菜单。图片只覆盖稳定区域，并请求减少动态效果后等待动画结束。`baselines/` 保存已审核的 PNG 和 `environment.json`；清单记录平台、架构、Chrome 版本、实际样式字族、视口、DPR、语言、根字号和字号比例。
+
+运行 `bun run test:design-system:visual` 比对当前图片。环境一致时逐像素比较 RGBA 像素和尺寸；有差异时返回非零，并把期望图、实测图和差异图写入 `test-results/design-system/failures/`。环境与基线不同、缺少浏览器或缺少基线文件时明确报告未验证，不会显示为通过。
+
+只有确认过的视觉变化才更新基线：先运行 `PIALO_DESIGN_BASELINES=record bun run test:design-system:visual`。该命令只把候选 PNG 和清单写入 `test-results/design-system/candidates/`，测试命令不会改写已提交基线。人工查看候选图后，只把认可的 PNG 和 `environment.json` 复制到 `baselines/`，再连续运行两次普通比对确认尺寸和像素一致。
+
 ## Decisions
 
 ### Why preview runs in a separate Vite entry

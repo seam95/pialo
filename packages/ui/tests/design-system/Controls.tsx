@@ -145,23 +145,25 @@ const MenuExample: React.FC = () => {
   const [selected, setSelected] = React.useState('none');
 
   return (
-    <div data-example="menu" className="flex items-center gap-3">
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button id="example-menu-trigger" size="sm" variant="outline">Open menu</Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent portalToBody>
-          <DropdownMenuItem onSelect={() => setSelected('one')}>
-            <span data-menu-item="one">One</span>
-          </DropdownMenuItem>
-          <DropdownMenuItem disabled>
-            <span data-menu-item="two">Two</span>
-          </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => setSelected('three')}>
-            <span data-menu-item="three">Three</span>
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+    <div data-example="menu" className="space-y-2">
+      <div className="h-[230px] w-[300px] rounded-lg bg-background p-8">
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button id="example-menu-trigger" size="sm" variant="outline">Open menu</Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent portalToBody>
+            <DropdownMenuItem onSelect={() => setSelected('one')}>
+              <span data-menu-item="one">One</span>
+            </DropdownMenuItem>
+            <DropdownMenuItem disabled>
+              <span data-menu-item="two">Two</span>
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => setSelected('three')}>
+              <span data-menu-item="three">Three</span>
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
       <output data-example-status="menu-selected">{selected}</output>
     </div>
   );
@@ -189,9 +191,33 @@ const SheetRowsExample: React.FC = () => {
   );
 };
 
+const VisualFixtures: React.FC = () => (
+  <div data-example="visual-fixtures" className="space-y-3">
+    <div data-visual="form-controls" className="w-[560px] space-y-3 rounded-lg bg-background p-4 text-foreground">
+      <div className="flex items-center gap-2">
+        <Button id="visual-button-save" size="sm">Save</Button>
+        <Button id="visual-button-cancel" size="sm" variant="outline">Cancel</Button>
+        <Input id="visual-input-search" inputSize="compact" className="w-44" aria-label="Search" placeholder="Search" />
+        <Input id="visual-input-disabled" inputSize="compact" className="w-44" disabled aria-label="Disabled" placeholder="Disabled" />
+      </div>
+      <div className="flex items-center gap-2">
+        <span className="typography-meta text-muted-foreground">Project actions</span>
+        <Button type="button" variant="ghost" size="icon" className="h-7 w-7 shrink-0 text-muted-foreground" aria-label="Project action options">
+          <Icon name="more" className="size-4" />
+        </Button>
+        <span className="typography-meta text-muted-foreground">Worktrees</span>
+        <Button type="button" variant="ghost" size="icon" className="h-7 w-7 shrink-0 text-muted-foreground" aria-label="Worktree command options">
+          <Icon name="more" className="size-4" />
+        </Button>
+      </div>
+    </div>
+  </div>
+);
+
 export const Controls: React.FC = () => (
   <section data-example="controls" className="space-y-8">
     <h2 className="typography-settings-page-title text-foreground">Controls</h2>
+    <VisualFixtures />
     <ButtonExample />
     <InputExample />
     <SelectExample />

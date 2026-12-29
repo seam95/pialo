@@ -1,0 +1,44 @@
+{
+  "platform": "darwin",
+  "arch": "arm64",
+  "chrome": "Chrome/159.0.0.0",
+  "viewport": {
+    "width": 1280,
+    "height": 900,
+    "devicePixelRatio": 1
+  },
+  "fonts": {
+    "body": "-apple-system, \"system-ui\", \"Segoe UI\", system-ui, sans-serif",
+    "mono": "ui-monospace, SFMono-Regular, Menlo, \"Cascadia Mono\", \"Segoe UI Mono\", monospace",
+    "families": [
+      "-apple-system, \"system-ui\", \"Segoe UI\", system-ui, sans-serif"
+    ]
+  },
+  "locale": "en",
+  "dir": "ltr",
+  "rootFontSize": "16px",
+  "fontScale": "1",
+  "reducedMotion": true,
+  "captures": [
+    {
+      "name": "light-form",
+      "theme": "pialo-light",
+      "target": "form"
+    },
+    {
+      "name": "light-menu",
+      "theme": "pialo-light",
+      "target": "menu"
+    },
+    {
+      "name": "dark-form",
+      "theme": "pialo-dark",
+      "target": "form"
+    },
+    {
+      "name": "dark-menu",
+      "theme": "pialo-dark",
+      "target": "menu"
+    }
+  ]
+}
