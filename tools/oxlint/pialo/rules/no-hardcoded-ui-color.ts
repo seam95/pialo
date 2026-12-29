@@ -6,24 +6,16 @@ import { insideClassList } from "../shared/class-context.ts";
 import { isBusinessUiFile } from "../shared/scope.ts";
 
 const PALETTE_COLOR =
-  /(?:^|[\s:!])(?:bg|text|border(?:-[trblxy])?|ring|outline|from|via|to|fill|stroke|decoration|shadow|accent|caret|divide|placeholder)-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3}(?:\/\d+)?(?=$|[\s!])/;
+  /(?:^|[\s:!])(?:bg|text|border(?:-[trblxy])?|ring|outline|from|via|to|fill|stroke|decoration|shadow|accent|caret|divide|placeholder)-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3}(?:\/(?:\d+|\[[^\]]+\]))?(?=$|[\s!])/;
 const NEUTRAL_COLOR =
-  /(?:^|[\s:!])(?:bg|text|border(?:-[trblxy])?|ring|outline|from|via|to|fill|stroke|decoration|shadow|accent|caret|divide|placeholder)-(?:white|black)(?:\/\d+)?(?=$|[\s!])/;
+  /(?:^|[\s:!])(?:bg|text|border(?:-[trblxy])?|ring|outline|from|via|to|fill|stroke|decoration|shadow|accent|caret|divide|placeholder)-(?:white|black)(?:\/(?:\d+|\[[^\]]+\]))?(?=$|[\s!])/;
 const ARBITRARY_COLOR_UTILITY =
   /(?:^|[\s:!])(?:bg|text|border(?:-[trblxy])?|ring|outline|from|via|to|fill|stroke|decoration|shadow|accent|caret|divide|placeholder)-\[([^\]]+)\]/g;
 const HEX_COLOR = /#[0-9a-fA-F]{3,8}(?![0-9a-fA-F])/;
 const FUNCTIONAL_COLOR = /\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch)\(\s*[-+\d.]/i;
-const ALLOWED_COLOR_KEYWORDS = new Set([
-  "transparent",
-  "currentcolor",
-  "inherit",
-  "initial",
-  "unset",
-  "revert",
-  "revert-layer",
-  "none",
-  "auto",
-]);
+const CSS_NAMED_COLORS = new Set((
+  "aliceblue antiquewhite aqua aquamarine azure beige bisque black blanchedalmond blue blueviolet brown burlywood cadetblue chartreuse chocolate coral cornflowerblue cornsilk crimson cyan darkblue darkcyan darkgoldenrod darkgray darkgreen darkgrey darkkhaki darkmagenta darkolivegreen darkorange darkorchid darkred darksalmon darkseagreen darkslateblue darkslategray darkslategrey darkturquoise darkviolet deeppink deepskyblue dimgray dimgrey dodgerblue firebrick floralwhite forestgreen fuchsia gainsboro ghostwhite gold goldenrod gray green greenyellow grey honeydew hotpink indianred indigo ivory khaki lavender lavenderblush lawngreen lemonchiffon lightblue lightcoral lightcyan lightgoldenrodyellow lightgray lightgreen lightgrey lightpink lightsalmon lightseagreen lightskyblue lightslategray lightslategrey lightsteelblue lightyellow lime limegreen linen magenta maroon mediumaquamarine mediumblue mediumorchid mediumpurple mediumseagreen mediumslateblue mediumspringgreen mediumturquoise mediumvioletred midnightblue mintcream mistyrose moccasin navajowhite navy oldlace olive olivedrab orange orangered orchid palegoldenrod palegreen paleturquoise palevioletred papayawhip peachpuff peru pink plum powderblue purple rebeccapurple red rosybrown royalblue saddlebrown salmon sandybrown seagreen seashell sienna silver skyblue slateblue slategray slategrey snow springgreen steelblue tan teal thistle tomato turquoise violet wheat white whitesmoke yellow yellowgreen"
+).split(" "));
 const COLOR_STYLE_PROPERTIES = new Set([
   "color",
   "background",
@@ -59,8 +51,8 @@ function containsLiteralColor(value: string): boolean {
   if (!text) return false;
   if (/\burl\(/i.test(text)) return false;
   if (HEX_COLOR.test(text) || FUNCTIONAL_COLOR.test(text)) return true;
-  const withoutPrefix = text.replace(/^color:\s*/i, "").trim().toLowerCase();
-  return /^[a-z]+$/.test(withoutPrefix) && !ALLOWED_COLOR_KEYWORDS.has(withoutPrefix);
+  const withoutPrefix = text.replace(/^color:\s*/i, "").toLowerCase();
+  return withoutPrefix.split(/[^a-z]+/).some((word) => CSS_NAMED_COLORS.has(word));
 }
 
 function hasHardcodedClassColor(value: string): boolean {

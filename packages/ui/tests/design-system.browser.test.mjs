@@ -662,10 +662,17 @@ test('the preview applies design tokens, themes, examples and isolation', { time
 
     const origin = new URL(server.url).origin;
     const wsOrigin = origin.replace('https:', 'wss:').replace('http:', 'ws:');
-    const allowed = (address) => address.startsWith(`${origin}/`) || address === origin || address.startsWith(`${wsOrigin}/`);
+    const allowed = (address) => address.startsWith('data:')
+      || address.startsWith('blob:')
+      || address.startsWith(`${origin}/`)
+      || address === origin
+      || address.startsWith(`${wsOrigin}/`);
     assert.deepEqual(page.requests.filter((request) => !allowed(request)), []);
     assert.deepEqual(page.webSockets.filter((socket) => !allowed(socket)), []);
     assert.deepEqual(apiPaths(page.requests), []);
+    assert.deepEqual(mobilePage.requests.filter((request) => !allowed(request)), []);
+    assert.deepEqual(mobilePage.webSockets.filter((socket) => !allowed(socket)), []);
+    assert.deepEqual(apiPaths(mobilePage.requests), []);
     assert.deepEqual(await otherPage.errors, []);
     assert.deepEqual(await mobilePage.errors, []);
     assert.deepEqual(page.errors, []);

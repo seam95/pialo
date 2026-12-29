@@ -38,24 +38,10 @@ function collectClassText(node: ESTree.Node | null | undefined, out: string[]): 
       if (typeof node.value === "string") out.push(node.value);
       return;
     case "TemplateLiteral":
-      for (const quasi of node.quasis) out.push(quasi.value.raw);
+      if (node.expressions.length === 0) out.push(node.quasis.map((quasi) => quasi.value.raw).join(""));
       return;
     case "JSXExpressionContainer":
       collectClassText(node.expression, out);
-      return;
-    case "ConditionalExpression":
-      collectClassText(node.consequent, out);
-      collectClassText(node.alternate, out);
-      return;
-    case "LogicalExpression":
-      collectClassText(node.left, out);
-      collectClassText(node.right, out);
-      return;
-    case "BinaryExpression":
-      if (node.operator === "+") {
-        collectClassText(node.left, out);
-        collectClassText(node.right, out);
-      }
       return;
     case "ArrayExpression":
       for (const element of node.elements) {
