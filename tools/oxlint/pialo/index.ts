@@ -20,6 +20,12 @@ import { contractsBoundariesRule } from "./rules/contracts-boundaries.ts";
 import { builtInSkillScriptsRule } from "./rules/built-in-skill-scripts.ts";
 import { serverJsSpecifiersRule } from "./rules/server-js-specifiers.ts";
 import { singlePiSettingsFactoryRule } from "./rules/single-pi-settings-factory.ts";
+import { noMutedTextOpacityRule } from "./rules/no-muted-text-opacity.ts";
+import { noBackdropBlurRule } from "./rules/no-backdrop-blur.ts";
+import { noArbitraryZIndexRule } from "./rules/no-arbitrary-z-index.ts";
+import { noArbitraryFontSizeRule } from "./rules/no-arbitrary-font-size.ts";
+import { noOffLadderRadiusRule } from "./rules/no-off-ladder-radius.ts";
+import { noDirectBaseUiPopupsRule } from "./rules/no-direct-base-ui-popups.ts";
 
 /**
  * Pialo's own lint rules. `oxlint.config.ts` runs the ones the code
@@ -49,6 +55,12 @@ const pialoPlugin = eslintCompatPlugin({
     "built-in-skill-scripts": builtInSkillScriptsRule,
     "server-js-specifiers": serverJsSpecifiersRule,
     "single-pi-settings-factory": singlePiSettingsFactoryRule,
+    "no-muted-text-opacity": noMutedTextOpacityRule,
+    "no-backdrop-blur": noBackdropBlurRule,
+    "no-arbitrary-z-index": noArbitraryZIndexRule,
+    "no-arbitrary-font-size": noArbitraryFontSizeRule,
+    "no-off-ladder-radius": noOffLadderRadiusRule,
+    "no-direct-base-ui-popups": noDirectBaseUiPopupsRule,
   },
 });
 

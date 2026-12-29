@@ -26,6 +26,7 @@ export default defineConfig({
     "bun-patches/**",
     "tools/oxlint/**",
   ],
+  plugins: ["eslint", "typescript", "react", "jsx-a11y"],
   jsPlugins: [
     { name: "anti-slop", specifier: "./tools/oxlint/anti-slop/index.ts" },
     { name: "pialo", specifier: "./tools/oxlint/pialo/index.ts" },
@@ -54,8 +55,27 @@ export default defineConfig({
     "pialo/no-source-text-in-tests": "error",
     "pialo/no-timers": "error",
   },
-  overrides: [{
-    files: ["packages/web/server/**/*.ts", "packages/web/bin/**/*.ts"],
+  overrides: [
+    {
+      files: ["packages/ui/src/**/*.ts", "packages/ui/src/**/*.tsx"],
+      rules: {
+        "pialo/no-muted-text-opacity": "error",
+        "pialo/no-backdrop-blur": "error",
+        "pialo/no-arbitrary-z-index": "error",
+        "pialo/no-arbitrary-font-size": "error",
+        "pialo/no-off-ladder-radius": "error",
+        "pialo/no-direct-base-ui-popups": "error",
+        "jsx-a11y/alt-text": "error",
+        "jsx-a11y/anchor-is-valid": "error",
+        "jsx-a11y/click-events-have-key-events": "error",
+        "jsx-a11y/control-has-associated-label": "error",
+        "jsx-a11y/label-has-associated-control": "error",
+        "jsx-a11y/no-autofocus": "error",
+        "jsx-a11y/no-static-element-interactions": "error",
+      },
+    },
+    {
+      files: ["packages/web/server/**/*.ts", "packages/web/bin/**/*.ts"],
     rules: {
       "anti-slop/no-runtime-typeof": ["error", { allowInTypeGuards: true, allowInParsers: ["(?:^|/)packages/web/server/lib/shared/[^/]+\\.ts$"] }],
       "anti-slop/no-unknown-parameters": ["error", { allowInTypeGuards: true, allowInParsers: ["(?:^|/)packages/web/server/lib/shared/[^/]+\\.ts$"] }],
