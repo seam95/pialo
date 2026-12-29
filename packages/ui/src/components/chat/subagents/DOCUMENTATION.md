@@ -138,6 +138,14 @@ and `ContextSurfacePanes` renders `PiSubagentChatPane` for it, which reads
 child runs. Tools home remains the single list view for every subagent of the
 session.
 
+### 为什么详情页顶部运行中步骤从 transcript 派生而不是额外订阅进度流
+
+当前 UI 侧没有推送 `SubagentProgress` 的实时步骤流缓存，仅在 `usePiSubagentsStore` 中缓存 `WireSubagentSummary[]`（含 `toolUses` 与基础状态），而详情页打开期间 `usePiSubagentTranscriptResult` 已经随 `session.resourcesChanged` 刷新完整消息列表。吸顶的当前步骤浅凹井直接从已投影的消息记录提取运行中工具或流式文本/思考状态，并用独立叶子组件订阅秒表时钟，既避免臆造未接线的实时通道，也不增加额外网络请求。
+
+### 为什么共享状态标与微动效不使用无限 CSS 动画
+
+仓库的 `infiniteAnimations.test.ts` 禁止新增无限 CSS 动画和 `animate-pulse|ping|bounce`，防止常驻界面的动画持续消耗 GPU 进程与合成器帧预算。`SubagentStatusGlyph` 的运行态复用共享单时钟的 `Spinner`，阻塞态复用 `useWaitingBlink`，完成态使用一次性 SVG `pathLength` 自绘对勾（`.tr-check-draw`），任务块与队列展开使用一次性 `grid-template-rows` 过渡（`.tr-collapse`），并在 `prefers-reduced-motion: reduce` 下关闭过渡与动画。
+
 ## 子代理 transcript 中的可视化
 
 子代理 transcript 以 `readOnly` 渲染助手文本：`entryId` 取自持久化消息条目，可视化帧仍按快照展示并支持外链与源码，但不注册 `pageQuoteBridge`、不写跨帧高度缓存，也不参与聊天视口的宽画布计数。子代理视图不能把引用写进主会话的引用列表，否则关闭子代理后主会话会留下无主标记。

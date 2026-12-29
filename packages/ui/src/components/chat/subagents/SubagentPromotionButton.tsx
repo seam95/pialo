@@ -9,14 +9,14 @@ export const SubagentPromotionButton: React.FC<{ promotion: SubagentPromotionCon
   const { t } = useI18n();
   if (promotion.promotedSessionId) {
     return (
-      <Button size="xs" variant="ghost" className="shrink-0" onClick={() => promotion.openSession()}>
+      <Button size="xs" variant="outline" className="shrink-0" onClick={() => promotion.openSession()}>
         {t('subagents.record.openConverted')}
       </Button>
     );
   }
   if (!promotion.convertible) return null;
   return (
-    <Button size="xs" variant="ghost" className="shrink-0" onClick={promotion.convert}>
+    <Button size="xs" variant="outline" className="shrink-0" onClick={promotion.convert}>
       {t('subagents.record.convert')}
     </Button>
   );

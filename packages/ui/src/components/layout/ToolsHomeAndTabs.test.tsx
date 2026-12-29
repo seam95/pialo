@@ -319,7 +319,7 @@ describe('ToolsHomeView, QuickOpenFileDialog & useGuardedTabClose', () => {
     expect(host.querySelectorAll('[data-tools-home-group="subagents"] .space-y-0\\.5 > div')).toHaveLength(3);
     expect(host.querySelector('[data-tools-home-count="tasks"]')).toBeNull();
     expect(host.querySelectorAll('[data-tools-home-group="tasks"] .space-y-0\\.5 > button')).toHaveLength(3);
-    expect(host.querySelector('[data-tools-home-group="subagents"] .space-y-0\\.5 > div button > span.flex span[dir="auto"].text-muted-foreground')?.textContent).toContain('Inspect step 4');
+    expect(host.querySelector('[data-tools-home-group="subagents"] .space-y-0\\.5 > div [data-tools-home-subagent-summary="true"]')?.textContent).toContain('Inspect step 4');
 
     const viewAllSubagents = host.querySelector<HTMLButtonElement>('[data-tools-home-view-all="subagents"]');
     await act(async () => { viewAllSubagents?.click(); });
@@ -332,6 +332,48 @@ describe('ToolsHomeView, QuickOpenFileDialog & useGuardedTabClose', () => {
     const viewAllTasks = host.querySelector<HTMLButtonElement>('[data-tools-home-view-all="tasks"]');
     await act(async () => { viewAllTasks?.click(); });
     expect(useUIStore.getState().contextPanelByDirectory[DIR]?.tabs.some((tab) => tab.mode === 'tasks' && tab.dedupeKey === 'tasks')).toBe(true);
+  });
+
+  test('groups multiple pending subagent approvals into a compact queue that expands in place', async () => {
+    const childStore = childStores.ensureChild(DIR, { bootstrap: false });
+    childStore.setState((state) => ({
+      ...state,
+      // SAFETY: minimal child sessions and pending permissions to exercise the compact approval queue.
+      session: [
+        { id: 'sub_a', parentID: 'ses_1', directory: DIR, title: 'Runner A', time: { created: 100, updated: 100 } } as never,
+        { id: 'sub_b', parentID: 'ses_1', directory: DIR, title: 'Runner B', time: { created: 200, updated: 200 } } as never,
+      ],
+      permission: {
+        // SAFETY: minimal permission request fixtures containing only fields read by ToolsHomeApprovalQueue.
+        sub_a: [{ id: 'perm_1', sessionID: 'sub_a', action: 'bash', resources: ['bun test'], metadata: { command: 'bun test' } } as never],
+        // SAFETY: minimal permission request fixtures containing only fields read by ToolsHomeApprovalQueue.
+        sub_b: [{ id: 'perm_2', sessionID: 'sub_b', action: 'edit', resources: ['src/app.ts'], metadata: {} } as never],
+      },
+      form: {},
+    }));
+    await act(async () => {
+      root.render(
+        <SyncRuntimeContext.Provider value={syncRuntime}>
+          <I18nProvider>
+            <TooltipProvider>
+              <ToolsHomeView directoryKey={DIR} effectiveDirectory={DIR} visible openTabs={[]} tabLabels={new Map()} />
+            </TooltipProvider>
+          </I18nProvider>
+        </SyncRuntimeContext.Provider>,
+      );
+    });
+
+    const queue = host.querySelector('[data-tools-home-approval-queue="true"]');
+    expect(queue).not.toBeNull();
+    expect(queue?.textContent).toContain('2 approvals waiting');
+    expect(queue?.textContent).toContain('bun test');
+    expect(queue?.textContent).toContain('src/app.ts');
+    expect(queue?.querySelectorAll('[data-tools-home-approval-item]')).toHaveLength(2);
+    expect(queue?.querySelector('[aria-expanded="true"]')).toBeNull();
+
+    const firstToggle = queue?.querySelector<HTMLButtonElement>('[data-tools-home-approval-item] button[aria-expanded]');
+    await act(async () => { firstToggle?.click(); });
+    expect(firstToggle?.getAttribute('aria-expanded')).toBe('true');
   });
 
   test('renders tools as flat monochrome rows and keeps keyboard navigation contiguous', async () => {

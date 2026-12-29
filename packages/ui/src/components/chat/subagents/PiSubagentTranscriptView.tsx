@@ -40,16 +40,19 @@ const SubagentTaskBlock: React.FC<{
   const preview = React.useMemo(() => text.replace(/\s+/g, ' ').trim(), [text]);
 
   return (
-    <div className="py-1">
+    <div className="tr-tile rounded-md px-2.5 py-1.5">
       <button
         type="button"
         onClick={() => setOpen((current) => !current)}
         aria-expanded={open}
-        className="flex w-full items-center gap-1.5 text-start typography-meta text-muted-foreground hover:text-foreground"
+        className="flex w-full items-center gap-1.5 text-start typography-meta text-muted-foreground transition-colors hover:text-foreground"
       >
         <Icon
           name="arrow-right-s"
-          className={cn('size-3.5 shrink-0 transition-transform', open && 'rotate-90 rtl:-rotate-90')}
+          className={cn(
+            'size-3.5 shrink-0 transition-transform duration-150 motion-reduce:transition-none',
+            open && 'rotate-90 rtl:-rotate-90',
+          )}
         />
         <span className="shrink-0 font-medium">{t('subagents.panel.task')}</span>
         {!open && preview ? (
@@ -58,16 +61,23 @@ const SubagentTaskBlock: React.FC<{
           </span>
         ) : null}
       </button>
-      {open ? (
-        <div className="mt-1.5 ps-5">
-          <SimpleMarkdownRenderer
-            content={text}
-            singleTilde={false}
-            className="typography-markdown-body"
-            enableFileReferences={false}
-          />
+      <div
+        className="tr-collapse"
+        data-open={open ? 'true' : 'false'}
+        aria-hidden={!open}
+        inert={!open}
+      >
+        <div className="tr-collapse-inner">
+          <div className="mt-1.5 ps-5">
+            <SimpleMarkdownRenderer
+              content={text}
+              singleTilde={false}
+              className="typography-markdown-body"
+              enableFileReferences={false}
+            />
+          </div>
         </div>
-      ) : null}
+      </div>
     </div>
   );
 };
@@ -103,50 +113,88 @@ const SubagentAssistantEntry: React.FC<{
 
   if (visibleParts.length === 0 && !errorMessage) return null;
 
+  const nodes: React.ReactNode[] = [];
+  let index = 0;
+  while (index < visibleParts.length) {
+    const part = visibleParts[index];
+    if (part.type === 'reasoning') {
+      nodes.push(
+        <ReasoningPart
+          key={part.id || `${record.info.id}-reasoning-${index}`}
+          part={part}
+          messageId={record.info.id}
+          streamPhase={streamPhase}
+        />,
+      );
+      index += 1;
+      continue;
+    }
+    if (part.type === 'tool') {
+      const run: typeof part[] = [part];
+      let nextIndex = index + 1;
+      while (nextIndex < visibleParts.length && visibleParts[nextIndex].type === 'tool') {
+        const candidate = visibleParts[nextIndex];
+        if (candidate.type === 'tool') run.push(candidate);
+        nextIndex += 1;
+      }
+      if (run.length > 1) {
+        nodes.push(
+          <div
+            key={`${record.info.id}-tool-rail-${index}`}
+            className="flex flex-col border-s border-edge-muted ps-2"
+          >
+            {run.map((toolPart, offset) => (
+              <ToolPart
+                key={toolPart.id || `${record.info.id}-tool-${index + offset}`}
+                part={toolPart}
+                isExpanded={expandedTools.has(toolPart.id)}
+                onToggle={onToggleTool}
+                isMobile={isMobile}
+                alwaysShowActions={alwaysShowActions}
+                onShowPopup={onShowPopup}
+                animateTailText={false}
+              />
+            ))}
+          </div>,
+        );
+      } else {
+        nodes.push(
+          <ToolPart
+            key={part.id || `${record.info.id}-tool-${index}`}
+            part={part}
+            isExpanded={expandedTools.has(part.id)}
+            onToggle={onToggleTool}
+            isMobile={isMobile}
+            alwaysShowActions={alwaysShowActions}
+            onShowPopup={onShowPopup}
+            animateTailText={false}
+          />,
+        );
+      }
+      index = nextIndex;
+      continue;
+    }
+    if (part.type === 'text') {
+      nodes.push(
+        <AssistantTextPart
+          key={part.id || `${record.info.id}-text-${index}`}
+          part={part}
+          sessionId={sessionId}
+          entryId={record.info.entryID}
+          messageId={record.info.id}
+          streamPhase={streamPhase}
+          onShowPopup={onShowPopup}
+          vizRefOffset={refOffsets.get(part.id) ?? 0}
+          readOnly
+        />,
+      );
+    }
+    index += 1;
+  }
+
   return (
     <div className="flex flex-col">
-      {visibleParts.map((part, index) => {
-        if (part.type === 'reasoning') {
-          return (
-            <ReasoningPart
-              key={part.id || `${record.info.id}-reasoning-${index}`}
-              part={part}
-              messageId={record.info.id}
-              streamPhase={streamPhase}
-            />
-          );
-        }
-        if (part.type === 'tool') {
-          return (
-            <ToolPart
-              key={part.id || `${record.info.id}-tool-${index}`}
-              part={part}
-              isExpanded={expandedTools.has(part.id)}
-              onToggle={onToggleTool}
-              isMobile={isMobile}
-              alwaysShowActions={alwaysShowActions}
-              onShowPopup={onShowPopup}
-              animateTailText={false}
-            />
-          );
-        }
-        if (part.type === 'text') {
-          return (
-            <AssistantTextPart
-              key={part.id || `${record.info.id}-text-${index}`}
-              part={part}
-              sessionId={sessionId}
-              entryId={record.info.entryID}
-              messageId={record.info.id}
-              streamPhase={streamPhase}
-              onShowPopup={onShowPopup}
-              vizRefOffset={refOffsets.get(part.id) ?? 0}
-              readOnly
-            />
-          );
-        }
-        return null;
-      })}
+      {nodes}
       {errorMessage ? (
         <p className="mt-1 typography-meta text-[var(--status-error)]">{errorMessage}</p>
       ) : null}

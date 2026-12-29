@@ -9,7 +9,9 @@ import { isInvisibleText } from '@/lib/invisibleText';
 import { FadeInOnReveal } from '../FadeInOnReveal';
 import { SessionNoticeBlock } from '../SessionNoticeBlock';
 import { BackgroundCommandNoticeGroup, type BackgroundCommandNoticeItem } from '../BackgroundCommandNoticeGroup';
+import { SubagentToolGroup } from '../SubagentToolGroup';
 import { readBackgroundCommandNoticePart, readSessionNoticePart } from '@/lib/chat/session-notices';
+import { isSubagentTool } from '@/lib/pi/tools';
 import { isExpandableTool } from '../parts/toolRenderUtils';
 import { FoldedActivityDivider } from '../../components/FoldedActivityDivider';
 import { isToolRowShown } from '../../lib/turns/activityRows';
@@ -219,6 +221,46 @@ export const useAssistantRenderedParts = ({
                 }
 
                 pushFoldedDivider(toolPart.id);
+
+                if (isSubagentTool(toolName)) {
+                    const group: ToolPartType[] = [toolPart];
+                    let j = i + 1;
+                    while (j < visibleParts.length) {
+                        const nextPart = visibleParts[j];
+                        if (slice?.to && (slice.to.offset === 0 ? nextPart.id === slice.to.partId : visibleParts[j - 1]?.id === slice.to.partId)) break;
+                        if (replyOnly && !isReplyOnlyVisiblePart(nextPart, turnCollapsed)) {
+                            j += 1;
+                            continue;
+                        }
+                        if (nextPart.type !== 'tool') break;
+                        const nextTool = nextPart;
+                        if (readSessionNoticePart(nextTool)) break;
+                        if (!isToolRowShown(nextTool)) {
+                            j += 1;
+                            continue;
+                        }
+                        if (!isSubagentTool(nextTool.tool?.toLowerCase() ?? '')) break;
+                        group.push(nextTool);
+                        j += 1;
+                    }
+                    if (group.length > 1) {
+                        rendered.push(
+                            <FadeInOnReveal key={`subagent-group-${toolPart.id}`}>
+                                <SubagentToolGroup
+                                    parts={group}
+                                    groupId={toolPart.id}
+                                    expandedTools={expandedTools}
+                                    onToggleTool={onToggleTool}
+                                    isMobile={isMobile}
+                                    alwaysShowActions={alwaysShowMessageActions}
+                                    onShowPopup={onShowPopup}
+                                />
+                            </FadeInOnReveal>
+                        );
+                        i = j;
+                        continue;
+                    }
+                }
 
                 if (isExpandableTool(toolName)) {
                     rendered.push(

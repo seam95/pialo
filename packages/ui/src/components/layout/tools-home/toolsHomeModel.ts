@@ -34,10 +34,20 @@ export type ToolsHomeSubagentEntry = {
   role?: string;
   status?: 'queued' | 'running' | 'completed' | 'failed' | 'stopped' | 'interrupted';
   running: boolean;
+  blocked?: boolean;
+  asked?: boolean;
   executionId?: string;
   directory?: string;
   label?: string | null;
   error?: string;
+  startedAt?: number;
+  endedAt?: number;
+  durationMs?: number;
+  tokens?: number;
+  cost?: number;
+  toolUses?: number;
+  worktreeBranch?: string;
+  reportLine?: string | null;
 };
 
 export type ToolsHomeItem =
@@ -174,7 +184,7 @@ export function buildToolsHomeSections(input: ToolsHomeInput): ToolsHomeSections
     .map((path) => ({ kind: 'file', key: `file:${path}`, path, label: fileName(path) }));
 
   const subagentItems: ToolsHomeItem[] = subagents
-    .filter((subagent) => matches(needle, subagent.title, subagent.name, subagent.role, subagent.status, subagent.childSessionId, subagent.error))
+    .filter((subagent) => matches(needle, subagent.title, subagent.name, subagent.role, subagent.status, subagent.childSessionId, subagent.error, subagent.worktreeBranch, subagent.reportLine))
     .map((subagent) => ({ kind: 'subagent', key: subagent.key, subagent }));
 
   const taskItems: ToolsHomeItem[] = sortedTasks

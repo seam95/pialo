@@ -22,11 +22,12 @@ import { useGlobalSessionsStore } from '@/stores/useGlobalSessionsStore';
 import { useSessionTodosStore, type SessionTodosEntry } from '@/stores/useSessionTodosStore';
 import { useUIStore } from '@/stores/useUIStore';
 import { setContextObligatoryMessage } from '@/sync/session-actions';
+import { SubagentStatusGlyph, type SubagentVisualState } from '@/components/chat/subagents/SubagentStatusGlyph';
 import { formatCost } from './subagentCost';
 import { extractTodoFilePath } from './todoFilePath';
 import type { SessionImageItem } from './sessionImages';
 import type { CompletedTurnStats } from './telemetry';
-import { formatTelemetryDuration, formatTelemetryTokens, formatThroughputRate } from './telemetry';
+import { formatCompactElapsed, formatTelemetryDuration, formatTelemetryTokens, formatThroughputRate } from './telemetry';
 import type { SubagentCostRollup } from './useSubagentCostRollup';
 
 const TASKS_LIMIT = 5;
@@ -568,6 +569,117 @@ export const WorkStatusPlanDetail: React.FC<{
         </div>
       </ScrollableOverlay>
     </div>
+  );
+};
+
+export type WorkStatusAgentItem = {
+  key: string;
+  title: string;
+  visualState: SubagentVisualState;
+  detailText: string | null;
+  startedAt?: number;
+  endedAt?: number;
+  durationMs?: number;
+  cost?: number;
+  onOpen: () => void;
+};
+
+const AgentRowDuration: React.FC<{
+  startedAt?: number;
+  endedAt?: number;
+  durationMs?: number;
+  running: boolean;
+}> = ({ startedAt, endedAt, durationMs, running }) => {
+  const now = useDurationTickerNow(running && startedAt !== undefined);
+  const elapsedMs = running
+    ? (startedAt !== undefined ? Math.max(0, now - startedAt) : undefined)
+    : (durationMs ?? (startedAt !== undefined && endedAt !== undefined ? Math.max(0, endedAt - startedAt) : undefined));
+  if (elapsedMs === undefined) return null;
+  return <span dir="ltr" className="shrink-0 tabular-nums text-muted-foreground">{formatCompactElapsed(elapsedMs)}</span>;
+};
+
+export const WorkStatusAgentsDetail: React.FC<{
+  items: readonly WorkStatusAgentItem[];
+  onViewAll?: (() => void) | null;
+  touch?: boolean;
+}> = ({ items, onViewAll, touch = false }) => {
+  const { t } = useI18n();
+  return (
+    <InlineDetailGroup detailId="agents" touch={touch} alignEnd={false}>
+      <ScrollableOverlay outerClassName={touch ? 'max-h-[20rem]' : 'max-h-[14rem]'} disableHorizontal>
+        <div className="flex flex-col gap-0.5">
+          {items.map((item) => {
+            const isRunning = item.visualState === 'running';
+            const isBlocked = item.visualState === 'blocked' || item.visualState === 'asked';
+            const isQuiet = item.visualState === 'completed' || item.visualState === 'idle' || item.visualState === 'queued' || item.visualState === 'stopped' || item.visualState === 'interrupted';
+            return (
+              <button
+                key={item.key}
+                type="button"
+                onClick={item.onOpen}
+                className={cn(
+                  'flex w-full min-w-0 items-center gap-2 rounded-sm px-1 text-start transition-colors hover:bg-interactive-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--interactive-focus-ring)]',
+                  touch ? 'min-h-10 py-1.5 typography-meta' : 'min-h-6 py-0.5 text-xs leading-4',
+                )}
+              >
+                <SubagentStatusGlyph status={item.visualState} active={isRunning || isBlocked} />
+                <span className="flex min-w-0 flex-1 items-baseline gap-1.5 overflow-hidden">
+                  <span
+                    dir="auto"
+                    className={cn(
+                      'truncate',
+                      isQuiet ? 'text-muted-foreground' : 'text-foreground',
+                    )}
+                  >
+                    {item.title}
+                  </span>
+                  {item.detailText ? (
+                    <span
+                      dir="auto"
+                      className={cn(
+                        'min-w-0 flex-1 truncate typography-micro',
+                        isBlocked
+                          ? 'text-[var(--status-warning-text)]'
+                          : item.visualState === 'failed'
+                            ? 'text-[var(--status-error-text)]'
+                            : 'text-muted-foreground',
+                      )}
+                    >
+                      {item.detailText}
+                    </span>
+                  ) : null}
+                </span>
+                <span className="flex shrink-0 items-center gap-1.5 typography-micro tabular-nums text-muted-foreground">
+                  <AgentRowDuration
+                    startedAt={item.startedAt}
+                    endedAt={item.endedAt}
+                    durationMs={item.durationMs}
+                    running={isRunning}
+                  />
+                  {!isRunning && item.cost !== undefined && item.cost > 0 ? (
+                    <span>{formatCost(item.cost)}</span>
+                  ) : null}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </ScrollableOverlay>
+      {onViewAll ? (
+        <button
+          type="button"
+          data-work-status-agents-view-all="true"
+          onClick={onViewAll}
+          className={cn(
+            'mt-0.5 flex w-full items-center gap-1 rounded-sm px-1 text-start text-muted-foreground transition-colors hover:text-foreground',
+            touch ? 'min-h-9 py-1 typography-meta' : 'min-h-6 py-0.5 text-xs leading-4',
+          )}
+        >
+          <span className="truncate">{t('chat.workStatus.agents.viewAll')}</span>
+          <Icon name="arrow-right-s" className="size-3 shrink-0" />
+        </button>
+      ) : null}
+    </InlineDetailGroup>
   );
 };
 

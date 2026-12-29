@@ -59,6 +59,7 @@ const { useGitStore } = await import('@/stores/useGitStore');
 const { useBackgroundShellsStore } = await import('@/sync/background-shells');
 const { useUIStore } = await import('@/stores/useUIStore');
 const { useGlobalSessionsStore } = await import('@/stores/useGlobalSessionsStore');
+const { usePiSubagentsStore } = await import('@/stores/usePiSubagentsStore');
 const { piClient } = await import('@/lib/pi/client');
 const { WORK_STATUS_ITEM_IDS } = await import('./sections');
 type WorkStatusItemId = import('./sections').WorkStatusItemId;
@@ -124,6 +125,7 @@ describe('WorkStatusFlatRows & inline details', () => {
     host.remove();
     useSessionTodosStore.getState().resetForTests(null);
     useBackgroundShellsStore.setState({ sessionIds: new Set(), byId: new Map() });
+    usePiSubagentsStore.setState({ bySession: {}, order: [] });
   });
 
   afterAll(async () => {
@@ -443,5 +445,60 @@ describe('WorkStatusFlatRows & inline details', () => {
     expect(host.querySelector('[data-time-split-segment="model"]')).not.toBeNull();
     expect(host.querySelector('[data-time-split-segment="wait"]')).not.toBeNull();
     expect(host.querySelector('[data-time-split-segment="gap"]')).not.toBeNull();
+  });
+
+  test('previews running subagents when collapsed and expands agents detail inline', async () => {
+    usePiSubagentsStore.setState({
+      bySession: {
+        [SESSION_ID]: {
+          subagents: [
+            {
+              childSessionId: 'pi-run-1',
+              executionId: 'exec-1',
+              name: 'scout',
+              role: 'Explore',
+              description: 'Tracing auth middleware',
+              status: 'running',
+              startedAt: Date.now() - 5000,
+            },
+            {
+              childSessionId: 'pi-done-1',
+              executionId: 'exec-2',
+              name: 'auditor',
+              role: 'Review',
+              description: 'Audited retry policy',
+              status: 'completed',
+              startedAt: Date.now() - 20_000,
+              endedAt: Date.now() - 10_000,
+              durationMs: 10_000,
+            },
+          ],
+          resources: null,
+          loaded: true,
+          loading: false,
+          error: null,
+        },
+      },
+      order: [SESSION_ID],
+    });
+
+    await renderRows();
+
+    const agentsSection = host.querySelector('[data-work-status-section="agents"]');
+    expect(agentsSection).not.toBeNull();
+    const preview = agentsSection?.querySelector('[data-work-status-agents-preview]');
+    expect(preview?.textContent).toContain('scout');
+    expect(preview?.textContent).toContain('Tracing auth middleware');
+    expect(preview?.textContent).not.toContain('auditor');
+
+    const toggle = agentsSection?.querySelector<HTMLButtonElement>('button[aria-expanded]');
+    expect(toggle?.getAttribute('aria-expanded')).toBe('false');
+    await act(async () => { toggle?.click(); });
+    expect(toggle?.getAttribute('aria-expanded')).toBe('true');
+
+    const detail = agentsSection?.querySelector('[data-work-status-detail="agents"]');
+    expect(detail?.textContent).toContain('scout');
+    expect(detail?.textContent).toContain('auditor');
+    expect(detail?.querySelector('[data-work-status-agents-view-all="true"]')).not.toBeNull();
   });
 });

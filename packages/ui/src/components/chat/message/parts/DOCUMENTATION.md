@@ -321,3 +321,7 @@ and expanded.
 ### Why the offset uses the unfiltered message and not the visible parts
 
 服务端在 `turn_end` 按持久化消息的每个 `text` 块独立提取并连续编号。界面若只数当前可见或被 `replyOnly` 裁剪后的块，序号会与服务端错开，`/resolve` 会取到另一条引用的快照或直接 403。完整 `parts` 是两端都能看到的同一份权威输入。
+
+## 同轮并发子智能体聚合
+
+`useAssistantRenderedParts` 在相邻出现 2 个及以上可见且非通知的 `isSubagentTool` 调用时，将其收拢进 `SubagentToolGroup`（复用 `BlockBody` 的 1px 左侧细竖线轨道）。存在运行中、排队中或失败的子项时默认展开以便实时盯盘；全部完成后默认折叠以压缩主聊天流高度，用户手动切换后尊重用户选择。

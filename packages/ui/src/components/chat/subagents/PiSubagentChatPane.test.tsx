@@ -550,3 +550,31 @@ test('shows how long a finished subagent ran', async () => {
   await render({ summary: { ...FINISHED, startedAt: 1_000, endedAt: 127_000 } });
   expect(host.textContent).toContain('Completed · 2m 6s');
 });
+
+test('shows the sticky active step well only while the subagent is running', async () => {
+  const messages = [
+    {
+      entryId: 'e1',
+      role: 'assistant' as const,
+      timestamp: 200,
+      api: 'anthropic-messages' as const,
+      provider: 'anthropic',
+      model: 'claude',
+      usage: {
+        input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0,
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+      },
+      stopReason: 'toolUse' as const,
+      content: [
+        { type: 'toolCall' as const, id: 'call-1', name: 'bash', arguments: { command: 'bun run lint' } },
+      ],
+    },
+  ];
+  await render({ summary: RUNNING, messages });
+  const activeWell = host.querySelector('[data-subagent-active-step="true"]');
+  expect(activeWell).not.toBeNull();
+  expect(activeWell?.textContent).toContain('bun run lint');
+
+  await render({ summary: FINISHED, messages });
+  expect(host.querySelector('[data-subagent-active-step="true"]')).toBeNull();
+});

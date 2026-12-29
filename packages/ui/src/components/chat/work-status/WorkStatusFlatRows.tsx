@@ -57,6 +57,7 @@ import {
   type RunningTurnTelemetry,
 } from './telemetry';
 import { WorkStatusTouchContext } from './touchContext';
+import { WorkStatusAgentsRow } from './WorkStatusAgentsRow';
 import { useSubagentCostRollup } from './useSubagentCostRollup';
 import { useSubagentRows } from './useSubagentRows';
 import {
@@ -225,12 +226,13 @@ const ContextUsageMeter: React.FC<{
   );
 };
 
-type ExpandableItemId = 'cost' | 'stats' | 'plan' | 'pins';
+type ExpandableItemId = 'cost' | 'stats' | 'plan' | 'agents' | 'pins';
 
 const INITIAL_EXPANDED = {
   cost: false,
   stats: false,
   plan: true,
+  agents: false,
   pins: false,
 } satisfies Record<ExpandableItemId, boolean>;
 
@@ -454,10 +456,6 @@ export const WorkStatusFlatRows: React.FC<Props> = ({
 
   const subagentRows = useSubagentRows(agentsVisible ? sessionId : null, directory);
   const piSubagents = usePiSubagents(agentsVisible ? sessionId : null);
-  const totalAgents = subagentRows.length + piSubagents.subagents.length;
-  const busyAgents = subagentRows.filter((row) => row.busy).length
-    + piSubagents.subagents.filter((item) => item.status === 'running' || item.status === 'queued').length;
-  const blockedAgents = subagentRows.filter((row) => row.blocked || row.asked).length;
 
   const rootId = jobsVisible && sessionId ? sessionId : '';
   const shellTreeIds = useTreeIds(rootId, useBackgroundShellsStore((state) => state.sessionIds));
@@ -797,30 +795,23 @@ export const WorkStatusFlatRows: React.FC<Props> = ({
       );
     },
     agents: () => {
-      if (totalAgents <= 0) return null;
+      if (subagentRows.length + piSubagents.subagents.length <= 0) return null;
       const canOpenDesktop = !mobileActions && !isMobile && Boolean(directory);
-      const hasBlocked = blockedAgents > 0;
       return (
-        <WorkStatusRow
-          icon={hasBlocked ? 'alert' : 'ai-agent'}
-          iconColor={hasBlocked ? 'var(--status-warning)' : undefined}
-          label={t('chat.workStatus.item.agents')}
-          value={(
-            <>
-              <span
-                dir="ltr"
-                className={cn(hasBlocked && 'text-[var(--status-warning-text)]')}
-                data-subagents-blocked-count={hasBlocked ? blockedAgents : undefined}
-              >
-                {hasBlocked ? `${blockedAgents}!` : busyAgents > 0 ? `${busyAgents}/${totalAgents}` : totalAgents}
-              </span>
-              {canOpenDesktop ? <RowChevron /> : <EndSlotPlaceholder />}
-            </>
-          )}
-          onClick={canOpenDesktop && directory ? () => {
+        <WorkStatusAgentsRow
+          sessionId={sessionId}
+          directory={directory}
+          subagentRows={subagentRows}
+          piSubagents={piSubagents.subagents}
+          expanded={expanded.agents}
+          onToggle={() => toggleExpanded('agents')}
+          touch={touch}
+          onViewAll={canOpenDesktop && directory ? () => {
             openToolsHome(directory);
             leaveWorkStatus?.('tools');
-          } : undefined}
+          } : null}
+          onLeave={leaveWorkStatus}
+          chevron={<ExpandChevron expanded={expanded.agents} />}
         />
       );
     },

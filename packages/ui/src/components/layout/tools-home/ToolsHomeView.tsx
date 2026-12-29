@@ -1,9 +1,9 @@
 import React from 'react';
 import { toast } from 'sonner';
 import type { WirePackageEntry } from '@pialo/contracts';
-import { FormCard } from '@/components/chat/FormCard';
-import { PermissionCard } from '@/components/chat/PermissionCard';
 import { openPiSubagentTab, openSubagentSessionTab, subagentStatusLabelKey } from '@/components/chat/subagents/panel';
+import { SubagentStatusGlyph, type SubagentVisualState } from '@/components/chat/subagents/SubagentStatusGlyph';
+import { formatCompactElapsed, formatTelemetryTokens } from '@/components/chat/work-status/telemetry';
 import { useSubagentRows } from '@/components/chat/work-status/useSubagentRows';
 import { Icon } from '@/components/icon/Icon';
 import { FileTypeIcon } from '@/components/icons/FileTypeIcon';
@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { getDropdownNavigationKey } from '@/components/ui/dropdown-navigation';
 import { ScrollableOverlay } from '@/components/ui/ScrollableOverlay';
-import { useWaitingBlink } from '@/hooks/useDurationTicker';
+import { useDurationTickerNow, useWaitingBlink } from '@/hooks/useDurationTicker';
 import { useSlidingHighlight } from '@/hooks/useSlidingHighlight';
 import { useSubagentList } from '@/hooks/useSubagentList';
 import { useI18n } from '@/lib/i18n';
@@ -27,6 +27,7 @@ import { useSessionUIStore } from '@/sync/session-ui-store';
 import { useDirectorySync, useSessionMessagesSelector } from '@/sync/sync-context';
 import type { State } from '@/sync/types';
 import { getRelativePathLabel } from '../contextPanelPaths';
+import { ToolsHomeApprovalQueue } from './ToolsHomeApprovalQueue';
 import {
   buildToolsHomeSections,
   TOOLS_HOME_PREVIEW_LIMIT,
@@ -65,6 +66,27 @@ const splitFileDisplay = (filePath: string, rootDirectory: string) => {
 const RunningTaskDot: React.FC<{ active: boolean }> = ({ active }) => {
   const blink = useWaitingBlink(active);
   return <span className={cn('size-1.5 shrink-0 rounded-full bg-[var(--status-info)]', blink)} aria-hidden="true" />;
+};
+
+const ToolsHomeSubagentDuration: React.FC<{
+  startedAt: number | undefined;
+  endedAt: number | undefined;
+  durationMs: number | undefined;
+  running: boolean;
+}> = ({ startedAt, endedAt, durationMs, running }) => {
+  const now = useDurationTickerNow(running && startedAt !== undefined);
+  const elapsedMs = running
+    ? (startedAt !== undefined ? Math.max(0, now - startedAt) : undefined)
+    : (durationMs ?? (startedAt !== undefined && endedAt !== undefined ? Math.max(0, endedAt - startedAt) : undefined));
+  if (elapsedMs === undefined) return null;
+  return <span dir="ltr" className="tabular-nums">{formatCompactElapsed(elapsedMs)}</span>;
+};
+
+const resolveSubagentVisualState = (subagent: ToolsHomeSubagentEntry): SubagentVisualState => {
+  if (subagent.blocked) return 'blocked';
+  if (subagent.asked) return 'asked';
+  if (subagent.status) return subagent.status;
+  return subagent.running ? 'running' : 'idle';
 };
 
 export const ToolsHomeView: React.FC<ToolsHomeViewProps> = ({
@@ -126,6 +148,10 @@ export const ToolsHomeView: React.FC<ToolsHomeViewProps> = ({
     (messages) => messages.length > 0,
   );
 
+  const subagentRowById = React.useMemo(
+    () => new Map(subagentRows.map((row) => [row.child.id, row])),
+    [subagentRows],
+  );
   const subagents = React.useMemo<ToolsHomeSubagentEntry[]>(() => subagentList.entries.map((entry) => {
     if (entry.kind === 'pi') {
       const { summary } = entry;
@@ -144,19 +170,36 @@ export const ToolsHomeView: React.FC<ToolsHomeViewProps> = ({
         executionId: summary.executionId,
         label: summary.description,
         error: summary.error,
+        startedAt: summary.startedAt,
+        endedAt: summary.endedAt,
+        durationMs: summary.durationMs,
+        tokens: summary.tokens,
+        cost: summary.cost,
+        toolUses: summary.toolUses,
+        worktreeBranch: summary.worktree?.branch ?? undefined,
       };
     }
+    const row = subagentRowById.get(entry.session.id);
     const title = entry.session.title?.trim() || t('chat.workStatus.subagent.untitled');
+    const derivedStatus = row?.failed ? 'failed' : row?.busy ? 'running' : row?.done ? 'completed' : undefined;
     return {
       key: entry.key,
       kind: 'session',
       childSessionId: entry.session.id,
       title,
-      running: false,
+      role: entry.session.agent,
+      status: derivedStatus,
+      running: Boolean(row?.busy),
+      blocked: Boolean(row?.blocked),
+      asked: Boolean(row?.asked),
       directory: entry.session.directory,
       label: entry.session.title,
+      startedAt: entry.session.time?.created,
+      tokens: row?.tokens,
+      cost: row?.cost,
+      reportLine: row?.reportLine,
     };
-  }), [subagentList.entries, t]);
+  }), [subagentList.entries, subagentRowById, t]);
 
   const tasks = React.useMemo<ToolsHomeTaskEntry[]>(() => {
     if (!currentSessionId) return [];
@@ -279,7 +322,8 @@ export const ToolsHomeView: React.FC<ToolsHomeViewProps> = ({
     : Math.min(activeIndex, sections.flatItems.length - 1);
 
   const activeItemKey = effectiveActiveIndex >= 0 ? (sections.flatItems[effectiveActiveIndex]?.key ?? '') : '';
-  const highlightLayoutKey = `${sections.mode}:${sections.flatItems.length}:${activeItemKey}:${expandedSubagents}:${pendingSubagentRows.length}:${Number(Boolean(subagentList.error))}:${Number(Boolean(toolsHomeCollapsedGroups.subagents))}${Number(Boolean(toolsHomeCollapsedGroups.tasks))}${Number(Boolean(toolsHomeCollapsedGroups.recent))}`;
+  const subagentStateSignature = subagents.map((item) => `${item.key}:${item.status ?? ''}:${Number(Boolean(item.blocked))}${Number(Boolean(item.asked))}:${item.error ? 1 : 0}`).join('|');
+  const highlightLayoutKey = `${sections.mode}:${sections.flatItems.length}:${activeItemKey}:${expandedSubagents}:${pendingSubagentRows.length}:${subagentStateSignature}:${Number(Boolean(subagentList.error))}:${Number(Boolean(toolsHomeCollapsedGroups.subagents))}${Number(Boolean(toolsHomeCollapsedGroups.tasks))}${Number(Boolean(toolsHomeCollapsedGroups.recent))}`;
   const {
     containerRef: listContainerRef,
     highlightRef,
@@ -434,8 +478,23 @@ export const ToolsHomeView: React.FC<ToolsHomeViewProps> = ({
     );
     if (item.kind === 'subagent') {
       const { subagent } = item;
-      const hasSeparateDescription = subagent.kind === 'pi' && Boolean(subagent.name);
-      const subagentDescription = subagent.label || t('chat.workStatus.subagent.untitled');
+      const visualState = resolveSubagentVisualState(subagent);
+      const isQuietState = visualState === 'completed' || visualState === 'idle' || visualState === 'queued' || visualState === 'stopped' || visualState === 'interrupted';
+      const isSession = subagent.kind === 'session';
+      const primaryTitle = isSession
+        ? subagent.title
+        : (subagent.name || subagent.role || subagent.title);
+      const secondarySummary = subagent.status === 'failed' && subagent.error
+        ? subagent.error
+        : subagent.status === 'completed' && subagent.reportLine
+          ? subagent.reportLine
+          : isSession
+            ? ''
+            : (subagent.name || subagent.role ? (subagent.label || '') : '');
+      const hasSecondLine = Boolean(secondarySummary || subagent.worktreeBranch);
+      const showRoleSuffix = isSession ? Boolean(subagent.role) : Boolean(subagent.name && subagent.role);
+      const hasCompactMeta = (subagent.tokens !== undefined && subagent.tokens > 0)
+        || (subagent.toolUses !== undefined && subagent.toolUses > 0);
       return (
         <div
           key={item.key}
@@ -451,28 +510,75 @@ export const ToolsHomeView: React.FC<ToolsHomeViewProps> = ({
             type="button"
             onClick={() => activateItem(item)}
             title={subagent.error ?? subagent.title}
-            className="flex min-h-9 min-w-0 flex-1 items-center gap-2.5 px-3 py-1.5 text-start typography-ui-label"
+            className="flex min-h-9 min-w-0 flex-1 flex-col justify-center gap-1 px-3 py-2 text-start typography-ui-label"
           >
-            <Icon name="ai-agent" className={rowIconClassName} />
-            {hasSeparateDescription ? (
+            <span className="flex w-full min-w-0 items-center gap-2">
+              <SubagentStatusGlyph
+                status={visualState}
+                active={visible && (visualState === 'running' || visualState === 'blocked' || visualState === 'asked')}
+              />
               <span className="flex min-w-0 flex-1 items-baseline gap-1.5 overflow-hidden">
-                <span dir="auto" className="shrink-0 max-w-[45%] truncate text-foreground">{subagent.name}</span>
-                <span className="shrink-0 text-muted-foreground" aria-hidden="true">·</span>
-                <span dir="auto" className="min-w-0 flex-1 truncate text-muted-foreground">{subagentDescription}</span>
-              </span>
-            ) : (
-              <span dir="auto" className="min-w-0 flex-1 truncate text-foreground">
-                {subagent.title}
-              </span>
-            )}
-            {subagent.status ? (
-              <span className="inline-flex shrink-0 items-center gap-1.5 typography-micro text-muted-foreground">
-                {subagent.running ? (
-                  <RunningTaskDot active={visible} />
-                ) : subagent.status === 'failed' ? (
-                  <span className="size-1.5 shrink-0 rounded-full bg-[var(--status-error)]" aria-hidden="true" />
+                <span
+                  dir="auto"
+                  className={cn(
+                    'truncate',
+                    isQuietState && !selected ? 'text-muted-foreground' : 'text-foreground',
+                  )}
+                >
+                  {primaryTitle}
+                </span>
+                {showRoleSuffix ? (
+                  <span dir="auto" className="shrink-0 max-w-[40%] truncate typography-micro text-muted-foreground">
+                    {subagent.role}
+                  </span>
                 ) : null}
-                <span>{t(subagentStatusLabelKey(subagent.status))}</span>
+              </span>
+              <span className="inline-flex shrink-0 items-center gap-1.5 typography-micro text-muted-foreground tabular-nums">
+                {subagent.running ? (
+                  <ToolsHomeSubagentDuration
+                    startedAt={subagent.startedAt}
+                    endedAt={subagent.endedAt}
+                    durationMs={subagent.durationMs}
+                    running={visible && subagent.running}
+                  />
+                ) : subagent.status === 'failed' ? (
+                  <span className="text-[var(--status-error-text)]">{t(subagentStatusLabelKey('failed'))}</span>
+                ) : subagent.blocked ? (
+                  <span className="text-[var(--status-warning-text)]">{t('chat.workStatus.agents.approvalWaiting')}</span>
+                ) : subagent.asked ? (
+                  <span className="text-[var(--status-warning-text)]">{t('chat.workStatus.agents.questionWaiting')}</span>
+                ) : hasCompactMeta ? (
+                  <span>
+                    {subagent.toolUses && subagent.toolUses > 0
+                      ? t(subagent.toolUses === 1 ? 'subagents.pane.toolUsesSingle' : 'subagents.pane.toolUsesPlural', { count: subagent.toolUses })
+                      : formatTelemetryTokens(subagent.tokens!)}
+                  </span>
+                ) : subagent.status ? (
+                  <span>{t(subagentStatusLabelKey(subagent.status))}</span>
+                ) : null}
+              </span>
+            </span>
+            {hasSecondLine ? (
+              <span className="flex w-full min-w-0 items-baseline gap-2 ps-[22px]">
+                {secondarySummary ? (
+                  <span
+                    dir="auto"
+                    data-tools-home-subagent-summary="true"
+                    className={cn(
+                      'min-w-0 flex-1 truncate typography-micro',
+                      subagent.status === 'failed' && subagent.error
+                        ? 'text-[var(--status-error-text)]'
+                        : 'text-muted-foreground',
+                    )}
+                  >
+                    {secondarySummary}
+                  </span>
+                ) : <span className="min-w-0 flex-1" />}
+                {subagent.worktreeBranch ? (
+                  <span dir="ltr" className="shrink-0 max-w-[40%] truncate font-mono typography-micro text-muted-foreground">
+                    {subagent.worktreeBranch}
+                  </span>
+                ) : null}
               </span>
             ) : null}
           </button>
@@ -700,16 +806,13 @@ export const ToolsHomeView: React.FC<ToolsHomeViewProps> = ({
                     ) : null}
                     {group.id === 'subagents' && !collapsed ? (
                       <>
-                        {pendingSubagentRows.map((row) => (
-                          <div key={row.child.id} className="mb-2 flex flex-col gap-2 px-1">
-                            {(forms[row.child.id] ?? []).map((form) => (
-                              <FormCard key={form.id} form={form} directory={effectiveDirectory || undefined} />
-                            ))}
-                            {(permissions[row.child.id] ?? []).map((permission) => (
-                              <PermissionCard key={permission.id} permission={permission} />
-                            ))}
-                          </div>
-                        ))}
+                        <ToolsHomeApprovalQueue
+                          rows={pendingSubagentRows}
+                          permissions={permissions}
+                          forms={forms}
+                          effectiveDirectory={effectiveDirectory}
+                          visible={visible}
+                        />
                         {subagentList.error ? (
                           <div className="mb-1 flex items-center gap-2 rounded-lg bg-[var(--status-error)]/10 px-3 py-2">
                             <span className="min-w-0 flex-1 typography-micro text-muted-foreground">
@@ -722,7 +825,7 @@ export const ToolsHomeView: React.FC<ToolsHomeViewProps> = ({
                         ) : null}
                       </>
                     ) : null}
-                    <div className="space-y-0.5">
+                    <div className={cn('space-y-0.5', collapsible && !collapsed && 'tr-fold-reveal')}>
                       {group.items.map((item) => renderListItem(item, flatCursor++))}
                     </div>
                     {showSubagentFooter ? (
