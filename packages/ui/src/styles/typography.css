@@ -40,12 +40,6 @@
     line-height: 1.15;
   }
 
-  .typography-greeting:lang(zh) {
-    font-family: var(--font-sans);
-    font-weight: 500;
-    letter-spacing: -0.015em;
-  }
-
   /*
    * Settings heading scale (by context):
    * L1 page title  → typography-settings-page-title (+ text-muted-foreground)
