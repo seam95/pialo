@@ -5,13 +5,16 @@ import { cn } from '@/lib/utils';
 import { FILE_TREE_BASE_PADDING_PX, FILE_TREE_INDENT_PX, type FileTreeGitStatus } from './fileTreeRow';
 
 
-export const FileTreeIndentGuides: React.FC<{ depth: number }> = ({ depth }) => (
+export const FileTreeIndentGuides: React.FC<{ depth: number; activeLevel?: number | null }> = ({ depth, activeLevel = null }) => (
   <>
     {Array.from({ length: depth }, (_, level) => (
       <span
         key={level}
         aria-hidden
-        className="pointer-events-none absolute inset-y-0 w-px bg-edge"
+        className={cn(
+          'pointer-events-none absolute inset-y-0 w-px transition-colors',
+          activeLevel === level ? 'bg-foreground/25' : 'bg-edge',
+        )}
         style={{ insetInlineStart: `${FILE_TREE_BASE_PADDING_PX + level * FILE_TREE_INDENT_PX + 7}px` }}
       />
     ))}

@@ -75,6 +75,11 @@ export const CompactCommitBar: React.FC<CompactCommitBarProps> = ({
             <span className="min-w-0 flex-1 truncate">
               {commitMessage.trim() ? commitMessage.trim() : triggerText}
             </span>
+            {hasStagedFiles ? (
+              <span className="tr-tile-inset shrink-0 rounded-full px-1.5 py-0.5 typography-micro tabular-nums text-foreground">
+                {stagedCount}
+              </span>
+            ) : null}
             <Icon name="arrow-up-s" className="size-4 shrink-0 text-muted-foreground" />
           </button>
 

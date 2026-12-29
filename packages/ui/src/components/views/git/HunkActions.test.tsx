@@ -22,7 +22,8 @@ test('each compact capsule acts on its own hunk and shares the mutation lock', a
   const root = createRoot(container);
   const actions: string[] = [];
   const render = (staged = false, busyHunk: HunkBusyState = null) => act(async () => root.render(
-    <I18nProvider>{[0, 1, 2].map((index) => <HunkActions key={index} index={index} revealed={false} staged={staged}
+    <I18nProvider>{[0, 1, 2].map((index) => <HunkActions key={index} index={index} totalHunks={3}
+      additions={index + 1} deletions={index} revealed={false} staged={staged}
       busyHunk={busyHunk} disabled={false} onAction={(hunk, action) => actions.push(`${action}:${hunk}`)} />)}</I18nProvider>
   ));
   const button = (label: string) => {
@@ -35,6 +36,10 @@ test('each compact capsule acts on its own hunk and shares the mutation lock', a
     expect(container.querySelectorAll('[data-hunk-actions]')).toHaveLength(3);
     expect(container.querySelector('[role="menu"]')).toBeNull();
     expect(button('Stage hunk 2').closest('[data-hunk-actions]')?.getAttribute('data-hunk-actions')).toBe('1');
+    expect(button('Stage hunk 2').closest('[data-hunk-actions]')?.textContent).toContain('2/3');
+    expect(button('Stage hunk 2').closest('[data-hunk-actions]')?.textContent).toContain('+2');
+    expect(button('Stage hunk 2').closest('[data-hunk-actions]')?.textContent).toContain('−1');
+    expect(button('Stage hunk 2').textContent).toContain('Stage');
     await act(async () => button('Stage hunk 2').click());
     await act(async () => button('Discard hunk 3').click());
     expect(actions).toEqual(['stage:1', 'discard:2']);

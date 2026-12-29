@@ -101,7 +101,7 @@ export const CommitSection: React.FC<CommitSectionProps> = ({
           >
             <Button
               size="sm"
-              variant="outline"
+              variant={canCommit && !isGeneratingMessage ? 'default' : 'outline'}
               onClick={() => onCommit()}
               disabled={!canCommit || isGeneratingMessage}
               className="commit-actions__btn whitespace-nowrap"

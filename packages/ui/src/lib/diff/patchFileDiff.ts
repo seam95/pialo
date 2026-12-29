@@ -166,6 +166,8 @@ export interface PatchHunkAnchor {
   side: AnnotationSide;
   lineNumber: number;
   span: Record<AnnotationSide, readonly [number, number]>;
+  additions: number;
+  deletions: number;
 }
 
 export const getPatchHunkAnchors = (patch: string): PatchHunkAnchor[] => {
@@ -175,12 +177,16 @@ export const getPatchHunkAnchors = (patch: string): PatchHunkAnchor[] => {
     if (!header) continue;
     let deletionLine = Number(header[1]);
     let additionLine = Number(header[3]);
-    let anchor: Omit<PatchHunkAnchor, 'span'> | undefined;
+    let additions = 0;
+    let deletions = 0;
+    let anchor: Omit<PatchHunkAnchor, 'span' | 'additions' | 'deletions'> | undefined;
     for (const line of hunk.slice(header.index + header[0].length).split('\n')) {
       if (line.startsWith('-')) {
         anchor = { index, side: 'deletions', lineNumber: deletionLine++ };
+        deletions += 1;
       } else if (line.startsWith('+')) {
         anchor = { index, side: 'additions', lineNumber: additionLine++ };
+        additions += 1;
       } else if (line.startsWith(' ')) {
         deletionLine += 1;
         additionLine += 1;
@@ -195,6 +201,8 @@ export const getPatchHunkAnchors = (patch: string): PatchHunkAnchor[] => {
           deletions: [deletionStart, deletionLine - 1],
           additions: [additionStart, additionLine - 1],
         },
+        additions,
+        deletions,
       });
     }
   }

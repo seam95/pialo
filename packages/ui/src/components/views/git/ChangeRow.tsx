@@ -99,7 +99,7 @@ export const ChangeRow = React.memo<ChangeRowProps>(function ChangeRow({
     </button>
   );
 
-  const statsLabel = <ChangeStats insertions={insertions} deletions={deletions} hideZero={isMobile} />;
+  const statsLabel = <ChangeStats insertions={insertions} deletions={deletions} hideZero />;
 
   const revertButton = showRevert ? (
     <Tooltip>
@@ -109,7 +109,7 @@ export const ChangeRow = React.memo<ChangeRowProps>(function ChangeRow({
           onClick={handleRevertClick}
           disabled={isReverting}
           className={cn(
-            isMobile ? 'sr-only' : 'flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50',
+            isMobile ? 'sr-only' : 'flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed',
           )}
           aria-label={t('gitView.changes.revertFileAria', { path: file.path })}
         >
@@ -167,7 +167,7 @@ export const ChangeRow = React.memo<ChangeRowProps>(function ChangeRow({
           <ChangedPathLabel
             path={file.path}
             from={file.previousPath}
-            nameFirst={isMobile}
+            nameFirst
             className="flex-1 typography-ui-label"
           />
         )}
@@ -177,19 +177,13 @@ export const ChangeRow = React.memo<ChangeRowProps>(function ChangeRow({
             {revertButton}
           </>
         ) : (
-          <span className="flex shrink-0 items-center justify-items-end gap-2 md:grid">
+          <span className="flex shrink-0 items-center gap-1.5">
+            {statsLabel}
             <span
               className={cn(
-                'md:col-start-1 md:row-start-1',
-                isReverting ? 'md:invisible' : 'md:group-hover:invisible md:group-focus-within:invisible'
-              )}
-            >
-              {statsLabel}
-            </span>
-            <span
-              className={cn(
-                'flex items-center gap-2 md:col-start-1 md:row-start-1',
-                !isReverting && 'md:invisible md:group-hover:visible md:group-focus-within:visible'
+                'flex items-center gap-0.5 transition-opacity',
+                !isReverting && 'md:opacity-45 md:group-hover:opacity-100 md:group-focus-within:opacity-100',
+                isSelected && 'md:opacity-100',
               )}
             >
               {revertButton}

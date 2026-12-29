@@ -125,9 +125,13 @@ describe('hunk action anchors', () => {
     expect(getPatchHunkAnchors(header + '@@ -0,0 +0,0 @@\n')).toMatchObject([]);
   });
   test('spans each hunk on both sides, context included, for hover', () => {
-    expect(getPatchHunkAnchors(header + '@@ -8,5 +8,3 @@\n line8\n line9\n line10\n-gone11\n-gone12\n')[0]?.span).toEqual({
-      deletions: [8, 12],
-      additions: [8, 10],
+    expect(getPatchHunkAnchors(header + '@@ -8,5 +8,3 @@\n line8\n line9\n line10\n-gone11\n-gone12\n')[0]).toMatchObject({
+      span: {
+        deletions: [8, 12],
+        additions: [8, 10],
+      },
+      additions: 0,
+      deletions: 2,
     });
   });
 });

@@ -114,6 +114,52 @@ export function DiffViewToolbar({
         <ContextPanelHeaderToolbar>
             <div ref={toolbarRef} className={cn('flex min-w-0 items-center gap-1.5', inPanelHeader ? 'flex-1 py-1 pe-1' : 'h-10 shrink-0 border-b border-edge-muted bg-background px-2')}>
                 {children}
+                {hasFiles && !isMobileLayout && currentLayoutForAllFiles ? (
+                    <div
+                        role="group"
+                        aria-label={t('diffView.toolbar.viewSection')}
+                        className="tr-recessed flex h-7 shrink-0 items-center rounded-md p-0.5"
+                    >
+                        <Tooltip>
+                            <TooltipTrigger asChild>
+                                <button
+                                    type="button"
+                                    aria-label={t('diffView.layout.unified')}
+                                    aria-pressed={currentLayoutForAllFiles === 'inline'}
+                                    onClick={() => handleHeaderLayoutChange('unified')}
+                                    className={cn(
+                                        'flex h-6 w-6 items-center justify-center rounded-sm transition-[background-color,color,opacity,transform] duration-150 ease-out active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                                        currentLayoutForAllFiles === 'inline'
+                                            ? 'tr-raised bg-background text-foreground'
+                                            : 'text-muted-foreground hover:text-foreground',
+                                    )}
+                                >
+                                    <Icon name="file-list-2" className="size-3.5" />
+                                </button>
+                            </TooltipTrigger>
+                            <TooltipContent side="bottom" sideOffset={6}>{t('diffView.layout.unified')}</TooltipContent>
+                        </Tooltip>
+                        <Tooltip>
+                            <TooltipTrigger asChild>
+                                <button
+                                    type="button"
+                                    aria-label={t('diffView.layout.sideBySide')}
+                                    aria-pressed={currentLayoutForAllFiles === 'side-by-side'}
+                                    onClick={() => handleHeaderLayoutChange('side-by-side')}
+                                    className={cn(
+                                        'flex h-6 w-6 items-center justify-center rounded-sm transition-[background-color,color,opacity,transform] duration-150 ease-out active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                                        currentLayoutForAllFiles === 'side-by-side'
+                                            ? 'tr-raised bg-background text-foreground'
+                                            : 'text-muted-foreground hover:text-foreground',
+                                    )}
+                                >
+                                    <Icon name="layout-column" className="size-3.5" />
+                                </button>
+                            </TooltipTrigger>
+                            <TooltipContent side="bottom" sideOffset={6}>{t('diffView.layout.sideBySide')}</TooltipContent>
+                        </Tooltip>
+                    </div>
+                ) : null}
                 {showSidebarToggle && !isMobileLayout && hasFiles ? (
                     <Tooltip>
                         <TooltipTrigger asChild>

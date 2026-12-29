@@ -74,23 +74,21 @@ export const WorkspaceGroupHeader: React.FC<WorkspaceGroupHeaderProps> = ({
   const isStaged = kind === 'staged';
 
   return (
-    <div
-      className={
-        isStaged
-          ? 'flex items-center gap-2 border-b border-edge-muted bg-[var(--status-success-background)]/40 px-3 py-1.5'
-          : 'flex items-center gap-2 border-b border-edge-muted bg-[var(--surface-subtle)]/60 px-3 py-1.5'
-      }
-    >
+    <div className="flex items-center gap-2 border-b border-edge-muted px-3 py-1.5">
       <span
+        aria-hidden
         className={
           isStaged
-            ? 'typography-ui-label font-semibold text-[var(--status-success-text)]'
-            : 'typography-ui-label font-semibold text-foreground'
+            ? 'size-1.5 shrink-0 rounded-full bg-[var(--status-success)]'
+            : 'size-1.5 shrink-0 rounded-full bg-muted-foreground'
         }
-      >
+      />
+      <span className="typography-micro font-medium text-foreground">
         {t(isStaged ? 'gitView.changes.stagedTitle' : 'gitView.changes.title')}
       </span>
-      <span className="typography-meta text-muted-foreground">{count}</span>
+      <span className="tr-tile-inset rounded-full px-1.5 py-0.5 typography-micro tabular-nums text-muted-foreground">
+        {count}
+      </span>
       <div className="ms-auto flex items-center gap-1">
         {!isStaged && onRevertUnstaged ? (
           <ButtonTooltip sideOffset={8} label={t('contextTooltips.git.discardAll')}>

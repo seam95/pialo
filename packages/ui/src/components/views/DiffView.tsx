@@ -23,6 +23,8 @@ import { useDiffViewFind, type WorkspaceDiffEntry } from './diffView/useDiffView
 import { useDiffViewEditor } from './diffView/useDiffViewEditor';
 import { DiffViewToolbar, type DiffToolbarRepositoryMenu } from './diffView/DiffViewToolbar';
 import { MultiFileDiffEntry } from './diffView/MultiFileDiffEntry';
+import { useDiffReviewActions } from './diffView/useDiffReviewActions';
+import { DiffReviewShortcutBar } from './diffView/DiffReviewShortcutBar';
 import { getRuntimeKey } from '@/lib/runtime-switch';
 import { normalizePath } from '@/lib/pathNormalization';
 import { cn } from '@/lib/utils';
@@ -53,6 +55,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 export { MultiFileDiffEntry } from './diffView/MultiFileDiffEntry';
 
 const SPLIT_LAYOUT_MIN_WIDTH = 560;
+const SEGMENTED_SCOPE_MIN_WIDTH = 680;
 const STAGED_SECTION_PREFIX = 'staged\u0000';
 const stagedSectionKey = (path: string): string => `${STAGED_SECTION_PREFIX}${path}`;
 
@@ -139,6 +142,7 @@ export const DiffView: React.FC<DiffViewProps> = ({
     const diffScrollRef = React.useRef<HTMLElement | null>(null);
     const diffRootRef = React.useRef<HTMLDivElement | null>(null);
     const [containerFitsSplit, setContainerFitsSplit] = React.useState(() => screenWidth >= 900);
+    const [containerFitsSegmentedScope, setContainerFitsSegmentedScope] = React.useState(() => screenWidth >= 960);
 
     React.useLayoutEffect(() => {
         const element = diffRootRef.current;
@@ -146,7 +150,9 @@ export const DiffView: React.FC<DiffViewProps> = ({
         const syncWidth = (width: number) => {
             if (width <= 0) return;
             const fits = width >= SPLIT_LAYOUT_MIN_WIDTH;
+            const fitsSegmented = width >= SEGMENTED_SCOPE_MIN_WIDTH;
             setContainerFitsSplit((previous) => (previous === fits ? previous : fits));
+            setContainerFitsSegmentedScope((previous) => (previous === fitsSegmented ? previous : fitsSegmented));
         };
         syncWidth(element.clientWidth);
         if (typeof ResizeObserver === 'undefined') return;
@@ -159,6 +165,7 @@ export const DiffView: React.FC<DiffViewProps> = ({
     }, []);
 
     const canUseSplitLayout = !isMobileLayout && containerFitsSplit;
+    const canUseSegmentedScope = !isMobileLayout && containerFitsSegmentedScope;
     const isTreeMode = diffFileListMode === 'tree' && canUseSplitLayout;
     const showFileSidebar = !hideStackedFileSidebar && !isMobileLayout && screenWidth >= 1024;
     const fileSectionRefs = React.useRef(new Map<string, HTMLDivElement | null>());
@@ -451,6 +458,27 @@ export const DiffView: React.FC<DiffViewProps> = ({
         gitController.moveChangePaths([filePath], 'unstage');
     }, [gitController]);
 
+    const { handleHunkMutated, turnSummaryItems } = useDiffReviewActions({
+        diffRootRef,
+        activeDiffScope,
+        lastTurnDiffs,
+        git,
+        refreshStatus: async (directory) => { await fetchStatus(directory, git); },
+        setWorkingTreeRevision,
+        setFileDiffRefreshNonce,
+        workspaceModeActive,
+        isGitRepo,
+        isTreeMode,
+        workspaceDiffEntries,
+        selectedWorkspaceEntry,
+        handleSelectWorkspaceChange,
+        changedFiles,
+        treeSelectedFile,
+        displayFile,
+        handleSelectFileAndScroll,
+        t,
+    });
+
     const repositoryMenu = React.useMemo<DiffToolbarRepositoryMenu | undefined>(() => {
         if (!workspaceModeActive || isGitRepo !== true || !status || gitController.shouldHideGitState) return undefined;
         return {
@@ -511,6 +539,7 @@ export const DiffView: React.FC<DiffViewProps> = ({
                     isRevertingFile={gitController.revertingPaths.has(file.path) || gitController.isRevertingAll}
                     readOnlyActions={activeDiffScope === 'branch' || activeDiffScope === 'commit'}
                     hunkActionsEnabled={isWorkspaceScope}
+                    onHunkMutated={handleHunkMutated}
                     contentRevision={workingTreeRevision + (fileDiffRefreshNonce.get(file.path) ?? 0)}
                     comparisonDiff={activeDiffScope === 'branch' || activeDiffScope === 'commit'
                         ? comparisonDiffData.get(file.path) ?? EMPTY_COMPARISON_DIFF
@@ -610,7 +639,7 @@ export const DiffView: React.FC<DiffViewProps> = ({
                             <span className="typography-ui-header font-semibold text-foreground">{t('diffView.section.files')}</span>
                             <span className="typography-meta text-muted-foreground">{changedFiles.length}</span>
                         </div>
-                        <FileList changedFiles={changedFiles} selectedFile={null} onSelectFile={handleSelectFileAndScroll} />
+                        <FileList changedFiles={changedFiles} selectedFile={displayFile} onSelectFile={handleSelectFileAndScroll} />
                     </section>
                 )}
                 <div className="relative flex flex-1 flex-col min-w-0 min-h-0 h-full">
@@ -796,7 +825,11 @@ export const DiffView: React.FC<DiffViewProps> = ({
     );
 
     return (
-        <div ref={diffRootRef} data-find-surface="" className="@container/diff-view flex h-full flex-col overflow-hidden bg-background">
+        <div
+            ref={diffRootRef}
+            data-find-surface=""
+            className="@container/diff-view flex h-full flex-col overflow-hidden bg-background"
+        >
             <DiffViewToolbar
                 hasFiles={changedFiles.length > 0}
                 isMobileLayout={isMobileLayout}
@@ -834,6 +867,7 @@ export const DiffView: React.FC<DiffViewProps> = ({
                             commitCount={activeDiffScope === 'commit' ? commitFiles?.length ?? null : null}
                             showCommitOption
                             showBranchOption={showBranchOption}
+                            layout={canUseSegmentedScope ? 'segmented' : 'dropdown'}
                             onScopeChange={(scope) => {
                                 setActiveDiffScope(scope);
                                 onDiffScopeChange?.(scope);
@@ -940,6 +974,8 @@ export const DiffView: React.FC<DiffViewProps> = ({
                     unverifiedFiles={turnUnverifiedFiles}
                     empty={turnDiffLoaded && changedFiles.length === 0}
                     isGitRepo={isGitRepo === true}
+                    summaryItems={turnSummaryItems}
+                    onSelectFile={handleSelectFileAndScroll}
                     onSwitchToWorking={isGitRepo === true ? () => {
                         setActiveDiffScope('working');
                         onDiffScopeChange?.('working');
@@ -947,6 +983,7 @@ export const DiffView: React.FC<DiffViewProps> = ({
                 />
             ) : null}
             {renderContent()}
+            {changedFiles.length > 0 && canUseSplitLayout ? <DiffReviewShortcutBar /> : null}
             {!foreign && effectiveDirectory ? <GitWorkspaceDialogs controller={gitController} /> : null}
             {revertAllConfirm.dialog}
         </div>

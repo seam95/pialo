@@ -8,8 +8,15 @@ import { GitPathUnavailableError } from '@/lib/api/git-path-diff';
 import { toast } from '@/components/ui';
 import { hasFileVersionsDiff } from '@/lib/toolHelpers';
 import { useRuntimeAPIs } from '@/hooks/useRuntimeAPIs';
-import { DiffViewToggle } from '@/components/chat/message/DiffViewToggle';
-import { type DiffViewMode } from '@/components/chat/message/types';
+import { useTransientFlag } from '@/hooks/useTransientFlag';
+import { copyTextToClipboard } from '@/lib/clipboard';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuSeparator,
+    DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { type ContextExpansionRequest, type DiffFindWordRequest, type DiffHunkActions, type PierreDiffViewerHandle } from '../PierreDiffViewer';
 import { HunkActions, type HunkBusyState, type HunkDiffAction } from '../git/HunkActions';
 import { ChangedPathLabel } from '../git/ChangedPathLabel';
@@ -22,7 +29,7 @@ import { useI18n } from '@/lib/i18n';
 import { useConfirmDialog } from '@/components/ui/confirm-dialog';
 import { extractHunkPatch, haveMatchingPatchVersions, getPatchHunkAnchors } from '@/lib/diff/patchFileDiff';
 import { type DiffCommentOrigin } from '@/lib/diffCommentOrigin';
-import { useWholeFileComment, WholeFileCommentButton } from '@/components/comments';
+import { useWholeFileComment } from '@/components/comments';
 import type { FileEntry, DiffContextMode, DiffData, DiffLoadFailure, ComparisonDiffResult, DiffFindReveal } from './types';
 import { toAbsolutePath, createTextDiffDataFromPatch, formatDiffTotals } from './diffData';
 import { InlineDiffViewer } from './InlineDiffViewer';
@@ -32,15 +39,16 @@ import { NestedRepositoryChanges } from './NestedRepositoryChanges';
 import { LARGE_DIFF_CHANGED_LINES, FULL_CONTEXT_DIFF_LINES, DEFAULT_CONTEXT_DIFF_LINES } from './diffContextLines';
 
 const DIFF_REQUEST_TIMEOUT_MS = 15000;
-const FILE_ACTIONS_MASK = '[mask-image:linear-gradient(to_left,transparent_calc(var(--file-actions-w)_-_0.75rem),#000_calc(var(--file-actions-w)_+_0.75rem))] rtl:[mask-image:linear-gradient(to_right,transparent_calc(var(--file-actions-w)_-_0.75rem),#000_calc(var(--file-actions-w)_+_0.75rem))]';
-const FILE_ACTIONS_MASK_CLASS = `${FILE_ACTIONS_MASK} [@media(hover:none)]:![mask-image:none]`;
-const FILE_ACTIONS_MASK_ON_REVEAL_CLASS = [
-    'group-hover/header:[mask-image:linear-gradient(to_left,transparent_calc(var(--file-actions-w)_-_0.75rem),#000_calc(var(--file-actions-w)_+_0.75rem))]',
-    'group-focus-within/header:[mask-image:linear-gradient(to_left,transparent_calc(var(--file-actions-w)_-_0.75rem),#000_calc(var(--file-actions-w)_+_0.75rem))]',
-    'rtl:group-hover/header:[mask-image:linear-gradient(to_right,transparent_calc(var(--file-actions-w)_-_0.75rem),#000_calc(var(--file-actions-w)_+_0.75rem))]',
-    'rtl:group-focus-within/header:[mask-image:linear-gradient(to_right,transparent_calc(var(--file-actions-w)_-_0.75rem),#000_calc(var(--file-actions-w)_+_0.75rem))]',
-    '[@media(hover:none)]:![mask-image:none]',
-].join(' ');
+const PATH_COPY_FEEDBACK_MS = 1400;
+
+export interface HunkMutationEvent {
+    directory: string;
+    filePath: string;
+    hunkIndex: number;
+    action: 'stage' | 'unstage';
+    hunkPatch: string;
+}
+
 interface MultiFileDiffEntryProps {
     visible?: boolean;
     directory: string;
@@ -72,6 +80,7 @@ interface MultiFileDiffEntryProps {
     loadFullComparisonDiff?: (filePath: string) => Promise<ComparisonDiffResult>;
     readOnlyActions?: boolean;
     hunkActionsEnabled?: boolean;
+    onHunkMutated?: (event: HunkMutationEvent) => void;
     contentRevision?: number;
     registerViewerRef?: (path: string, handle: PierreDiffViewerHandle | null) => void;
     onFindWordRequest?: (path: string, request: DiffFindWordRequest) => void;
@@ -110,6 +119,7 @@ export const MultiFileDiffEntry = React.memo<MultiFileDiffEntryProps>(({
     loadFullComparisonDiff,
     readOnlyActions = false,
     hunkActionsEnabled = false,
+    onHunkMutated,
     contentRevision = 0,
     registerViewerRef,
     onFindWordRequest,
@@ -392,6 +402,9 @@ export const MultiFileDiffEntry = React.memo<MultiFileDiffEntryProps>(({
             }
             await hunkMutation(directory, file.path, hunkPatch);
             if (runtimeKey !== getRuntimeKey()) return;
+            if (action === 'stage' || action === 'unstage') {
+                onHunkMutated?.({ directory, filePath: file.path, hunkIndex, action, hunkPatch });
+            }
             invalidatePatch();
             sessionEvents.requestGitRefresh({ directory, paths: [file.path] });
             await fetchStatus(directory, git);
@@ -403,18 +416,38 @@ export const MultiFileDiffEntry = React.memo<MultiFileDiffEntryProps>(({
             mutationInFlight.current = false;
             setHunkAction((current) => (current?.index === hunkIndex && current.action === action ? null : current));
         }
-    }, [actionPatch, confirmDiscard, hunkEligible, isLoading, diffLoadFailure, directory, fetchStatus, file.path, git, hunkAction, invalidatePatch, staged, t]);
+    }, [actionPatch, confirmDiscard, hunkEligible, isLoading, diffLoadFailure, directory, fetchStatus, file.path, git, hunkAction, invalidatePatch, onHunkMutated, staged, t]);
 
     const hunkAnchors = React.useMemo(() => hunkEligible && actionPatch !== null ? getPatchHunkAnchors(actionPatch) : [], [actionPatch, hunkEligible]);
-    const renderHunkActions = React.useCallback((index: number, revealed: boolean) => (
-        <HunkActions index={index} revealed={revealed} staged={staged} busyHunk={hunkAction}
-            disabled={isLoading || Boolean(diffLoadFailure)} onAction={handleHunkAction} />
-    ), [diffLoadFailure, handleHunkAction, hunkAction, isLoading, staged]);
+    const renderHunkActions = React.useCallback((index: number, revealed: boolean) => {
+        const anchor = hunkAnchors.find((item) => item.index === index);
+        return (
+            <HunkActions
+                index={index}
+                totalHunks={hunkAnchors.length}
+                additions={anchor?.additions}
+                deletions={anchor?.deletions}
+                revealed={revealed}
+                staged={staged}
+                busyHunk={hunkAction}
+                disabled={isLoading || Boolean(diffLoadFailure)}
+                onAction={handleHunkAction}
+            />
+        );
+    }, [diffLoadFailure, handleHunkAction, hunkAction, hunkAnchors, isLoading, staged]);
     const diffHunkActions = React.useMemo<DiffHunkActions | undefined>(() => hunkAnchors.length > 0
         ? { anchors: hunkAnchors, render: renderHunkActions } : undefined, [hunkAnchors, renderHunkActions]);
 
-    const handleRequestRevertFile = React.useCallback(async (event: React.MouseEvent) => {
+    const [pathCopied, triggerPathCopied] = useTransientFlag(PATH_COPY_FEEDBACK_MS);
+    const handleCopyPath = React.useCallback((event: React.MouseEvent) => {
         event.stopPropagation();
+        void copyTextToClipboard(file.path).then((result) => {
+            if (result.ok) triggerPathCopied();
+        });
+    }, [file.path, triggerPathCopied]);
+
+    const handleRequestRevertFile = React.useCallback(async (event?: React.MouseEvent) => {
+        event?.stopPropagation();
         if (!onRevertFile || isRevertingFile) return;
         const confirmed = await confirmDiscard({
             title: t('gitView.changes.revertFileDialogTitle'),
@@ -425,28 +458,8 @@ export const MultiFileDiffEntry = React.memo<MultiFileDiffEntryProps>(({
         if (confirmed) onRevertFile(file.path);
     }, [confirmDiscard, file.path, isRevertingFile, onRevertFile, t]);
 
-    const actionsPinned = wholeFileComment.isOpen || isOpeningInEditor || isRevertingFile;
-    const [fileActionsElement, setFileActionsElement] = React.useState<HTMLSpanElement | null>(null);
-    React.useLayoutEffect(() => {
-        if (!fileActionsElement) return;
-        const observer = new ResizeObserver((entries) => {
-            const width = entries[entries.length - 1]?.borderBoxSize?.[0]?.inlineSize;
-            if (width !== undefined) fileActionsElement.parentElement?.style.setProperty('--file-actions-w', `${Math.ceil(width)}px`);
-        });
-        observer.observe(fileActionsElement);
-        return () => observer.disconnect();
-    }, [fileActionsElement]);
     const fileActions = (
-        <>
-            {!staged && onRevertFile ? (
-                <ToolbarTooltipButton
-                    label={t('gitView.changes.revertFileTooltip')}
-                    icon={isRevertingFile ? 'loader-4' : 'arrow-go-back'}
-                    iconClassName={isRevertingFile ? 'animate-spin' : undefined}
-                    onClick={(event) => { void handleRequestRevertFile(event); }}
-                    disabled={isRevertingFile}
-                />
-            ) : null}
+        <div className="flex shrink-0 items-center gap-0.5">
             {staged && onUnstageFile ? (
                 <ToolbarTooltipButton
                     label={t('contextTooltips.git.unstageFile')}
@@ -479,24 +492,61 @@ export const MultiFileDiffEntry = React.memo<MultiFileDiffEntryProps>(({
                     disabled={isOpeningInEditor}
                 />
             ) : null}
-            <WholeFileCommentButton
-                onClick={wholeFileComment.toggle}
-                active={wholeFileComment.isOpen}
-            />
-            <DiffViewToggle
-                mode={renderSideBySide ? 'side-by-side' : 'unified'}
-                onModeChange={(mode: DiffViewMode) => {
-                    const nextLayout: 'inline' | 'side-by-side' =
-                        mode === 'side-by-side' ? 'side-by-side' : 'inline';
-                    setDiffFileLayout(file.path, nextLayout);
-                }}
-            />
-        </>
+            <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                    <button
+                        type="button"
+                        onClick={(event) => event.stopPropagation()}
+                        aria-label={t('diffView.entry.moreActions')}
+                        className="flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-interactive-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                        <Icon name="more" className="size-3.5" />
+                    </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="min-w-48" onClick={(event) => event.stopPropagation()}>
+                    <DropdownMenuItem className="flex items-center gap-2" onSelect={() => {
+                        void copyTextToClipboard(file.path).then((result) => {
+                            if (result.ok) triggerPathCopied();
+                        });
+                    }}>
+                        <Icon name="file-copy" className="size-4" />
+                        <span>{t('diffView.entry.copyPath')}</span>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem className="flex items-center gap-2" onSelect={() => wholeFileComment.toggle()}>
+                        <Icon name="chat-1" className="size-4" />
+                        <span>{t('inlineComment.actions.commentOnFile')}</span>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                        className="flex items-center gap-2"
+                        onSelect={() => {
+                            const nextLayout: 'inline' | 'side-by-side' = renderSideBySide ? 'inline' : 'side-by-side';
+                            setDiffFileLayout(file.path, nextLayout);
+                        }}
+                    >
+                        <Icon name={renderSideBySide ? 'file-list-2' : 'layout-column'} className="size-4" />
+                        <span>{t(renderSideBySide ? 'diffView.layout.unified' : 'diffView.layout.sideBySide')}</span>
+                    </DropdownMenuItem>
+                    {!staged && onRevertFile ? (
+                        <>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem
+                                disabled={isRevertingFile}
+                                className="flex items-center gap-2 text-[var(--status-error)] focus:text-[var(--status-error)]"
+                                onSelect={() => { void handleRequestRevertFile(); }}
+                            >
+                                <Icon name={isRevertingFile ? 'loader-4' : 'arrow-go-back'} className={cn('size-4', isRevertingFile && 'animate-spin')} />
+                                <span>{t('gitView.changes.revertFileTooltip')}</span>
+                            </DropdownMenuItem>
+                        </>
+                    ) : null}
+                </DropdownMenuContent>
+            </DropdownMenu>
+        </div>
     );
 
     return (
         <div ref={setSectionRef} className="scroll-mt-9">
-            <div className="sticky top-0 z-30 bg-[var(--surface-elevated)]">
+            <div className="sticky top-0 z-30 border-b border-edge-muted bg-[var(--surface-elevated)]">
                 <div
                     role="button"
                     tabIndex={0}
@@ -510,19 +560,15 @@ export const MultiFileDiffEntry = React.memo<MultiFileDiffEntryProps>(({
                     }}
                     className={cn(
                         'cursor-pointer',
-                        'group/header relative isolate flex min-h-9 w-full min-w-0 items-center overflow-hidden px-3 py-2',
+                        'group/header relative isolate flex min-h-9 w-full min-w-0 items-center gap-2 px-3 py-1.5',
                         'bg-transparent',
                         'text-muted-foreground hover:text-foreground',
                         isSelected ? 'bg-[var(--interactive-selection)]/35' : null
                     )}
                 >
                     <div className="absolute inset-0 -z-10 pointer-events-none group-hover/header:bg-[var(--interactive-hover)]/50" />
-                    <div className={cn(
-                        'grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-2',
-                        actionsPinned ? FILE_ACTIONS_MASK_CLASS : FILE_ACTIONS_MASK_ON_REVEAL_CLASS,
-                    )}>
                     <div className="relative flex min-w-0 flex-1 items-center gap-2">
-                        <span className="flex size-5 items-center justify-center opacity-70 group-hover/header:opacity-100">
+                        <span className="flex size-5 shrink-0 items-center justify-center opacity-70 group-hover/header:opacity-100">
                             {isExpanded ? (
                                 <Icon name="arrow-down-s" className="size-4" />
                             ) : (
@@ -530,47 +576,59 @@ export const MultiFileDiffEntry = React.memo<MultiFileDiffEntryProps>(({
                             )}
                         </span>
                         <span
-                            className="typography-micro font-semibold leading-none w-4 text-center uppercase"
+                            className="typography-micro font-semibold leading-none w-4 shrink-0 text-center uppercase"
                             style={{ color: descriptor.color }}
                             title={t(descriptor.descriptionKey)}
                             aria-label={t(descriptor.descriptionKey)}
                         >
                             {descriptor.code}
                         </span>
-                        <span
-                            className="min-w-0 flex-1 overflow-hidden typography-ui-label"
+                        <FileTypeIcon filePath={file.path} className="size-3.5 flex-shrink-0 align-middle" />
+                        <button
+                            type="button"
+                            onClick={handleCopyPath}
+                            aria-label={pathCopied ? t('diffView.entry.copiedPath') : t('diffView.entry.copyPath')}
+                            title={t('diffView.entry.copyPath')}
+                            className="group/path flex min-w-0 max-w-full items-center gap-1.5 rounded-sm text-start outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
                         >
-                            <span className="flex min-w-0 items-center gap-2">
-                                <FileTypeIcon filePath={file.path} className="h-3.5 w-3.5 flex-shrink-0 align-middle" />
-                                <ChangedPathLabel
-                                    path={file.path}
-                                    from={file.previousPath}
-                                    className="typography-ui-label"
+                            <ChangedPathLabel
+                                path={file.path}
+                                from={file.previousPath}
+                                className="min-w-0 typography-ui-label"
+                            />
+                            <span className={cn(
+                                'relative shrink-0 items-center justify-center',
+                                pathCopied
+                                    ? 'inline-flex size-3.5'
+                                    : 'hidden size-3.5 group-hover/path:inline-flex group-focus-visible/path:inline-flex',
+                            )}>
+                                <Icon
+                                    name="file-copy"
+                                    className={cn(
+                                        'size-3.5 text-muted-foreground transition-[opacity,transform] duration-200 ease-out',
+                                        pathCopied ? 'scale-50 opacity-0' : 'scale-100 opacity-100',
+                                    )}
                                 />
-                                {showStagedBadge && staged ? (
-                                    <span className="shrink-0 rounded-full bg-[var(--status-success-background)] px-1.5 py-0.5 typography-micro font-medium text-[var(--status-success-text)]">
-                                        {t('diffView.entry.stagedBadge')}
-                                    </span>
-                                ) : null}
+                                <Icon
+                                    name="check"
+                                    className={cn(
+                                        'absolute size-3.5 text-[var(--status-success)] transition-[opacity,transform] duration-200 ease-out',
+                                        pathCopied ? 'scale-100 opacity-100' : 'scale-50 opacity-0',
+                                    )}
+                                />
                             </span>
-                        </span>
+                            <span role="status" className="sr-only">{pathCopied ? t('diffView.entry.copiedPath') : ''}</span>
+                        </button>
+                        {showStagedBadge && staged ? (
+                            <span className="shrink-0 rounded-full bg-[var(--status-success-background)] px-1.5 py-0.5 typography-micro font-medium text-[var(--status-success-text)]">
+                                {t('diffView.entry.stagedBadge')}
+                            </span>
+                        ) : null}
                     </div>
-                    <div className="flex shrink-0 items-center justify-self-end gap-2">
+                    <div className="flex shrink-0 items-center gap-2">
                         {formatDiffTotals(file.insertions, file.deletions)}
-                        <span className="hidden items-center gap-2 [@media(hover:none)]:flex">{fileActions}</span>
-                    </div>
-                    </div>
-                    <span
-                        ref={setFileActionsElement}
-                        className={cn(
-                            'absolute inset-y-0 end-0 z-10 flex items-center gap-2 pe-3 transition-opacity [@media(hover:none)]:hidden',
-                            actionsPinned
-                                ? 'opacity-100'
-                                : 'pointer-events-none opacity-0 group-hover/header:pointer-events-auto group-hover/header:opacity-100 group-focus-within/header:pointer-events-auto group-focus-within/header:opacity-100',
-                        )}
-                    >
                         {fileActions}
-                    </span>
+                    </div>
                 </div>
                 {wholeFileComment.editor}
             </div>

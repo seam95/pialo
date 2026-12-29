@@ -26,11 +26,16 @@
 - Find source identity stays stable across unrelated scope data and file
   selection changes. Layout rematches existing content; side, whitespace,
   context and data revisions invalidate only the reads they affect.
-- File-action widths come from ResizeObserver's completed layout. Synchronous
-  width reads during entry mounting would force one layout per file.
 - File wrappers use `overflow: clip` so they do not create a scroll box that
-  captures the sticky horizontal scrollbar. Action masks clear the measured
-  control area without reserving width; touch actions stay in normal flow.
+  captures the sticky horizontal scrollbar. File headers reserve distinct flex
+  slots for the copyable path button, persistent `+N -M` counts, the two
+  primary controls (stage/unstage and open in editor), and the `···` menu
+  (copy path, whole-file comment, unified/split toggle, discard), so hovering
+  never hides line statistics.
+- 范围切换在宽容器（`>= 680px` 且非移动端）渲染带文件计数和 `transform` 滑动指示器的紧凑分段条（由 `hooks/useSegmentedIndicator` 测量几何位置）；窄容器与移动端退回下拉触发器，避免挤压分支选择器。
+- Hunk `stage`/`unstage` 成功后的 5 秒可逆撤销状态托管在 `DiffView`，而非单条 `MultiFileDiffEntry`，避免最后一块暂存后条目从「未暂存」切换到「已暂存」导致卸载丢失撤销回调；`discard` 仍走确认弹窗且不提供虚假撤销。
+- 面板获焦时支持 `j`/`k` 跳 Hunk（聚焦胶囊内按钮以复用原生 `:focus-within` 高亮并支持回车操作）、`[`/`]` 切文件、`z` 撤销最近一次未过期 Hunk 操作，并排除输入控件、IME 组合态、菜单与对话框；宽容器底部显示简洁快捷键提示条。
+- 上一轮更改（Turn）范围的摘要头基于真实的 `lastTurnDiffs` 计算总计增删与单文件比例 bar，支持展开跳转对应文件；不构造缺少宿主数据源的变更原因或备注卡片。
 - Stacked expansion limits bound simultaneous Pierre instances and their DOM.
   Visibility callbacks retain identity so opening the panel cannot rerender
   every collapsed entry in a long change.
@@ -76,3 +81,11 @@ including stable inputs would suggest changes that never occur.
 ### 为什么无显式范围时默认进入工作区而不是分支对比
 
 合并为单一入口后，用户通过侧栏角标、顶栏分支胶囊或快捷键打开面板时，主要诉求是查看当前未提交更改并完成暂存、提交或同步。默认落到工作区与角标计数语义一致，分支对比和提交记录仍可在顶栏下拉一键切换。
+
+### 为什么文件头取消悬停遮罩而改为固定主控加菜单
+
+旧方案在悬停时用 `mask-image` 遮盖右侧 `+N -M` 统计并浮出最多 5 个纯图标按钮，既遮挡了审查时最常扫视的增删数字，又增加了静息/悬停视觉噪音。改为独立弹性槽位后，增删数字始终清晰，高频动作一步可达，次级项集中收进 `···` 菜单；路径本身同时作为复制按钮并配合 `hooks/useTransientFlag` 做叠格缩放变勾反馈。
+
+### 为什么用 `transform` 位移滑块而不是动画 `left`/`right`
+
+应用动效规范限定只动画 `transform` 和 `opacity`，避免持续触发布局计算。宽屏范围分段条通过 `useSegmentedIndicator` 一次性测量选中项物理 `offsetLeft` 与 `offsetWidth`，再用 `translate3d` 与 `--tr-motion-layout-*` 弹簧参数完成平滑切换。

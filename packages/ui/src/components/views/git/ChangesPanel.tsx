@@ -431,7 +431,7 @@ export const ChangesPanel: React.FC<ChangesPanelProps> = ({
                 type="button"
                 onClick={() => setPendingDirectoryRevert({ path: directory.path, paths: directoryPaths, count: directoryPaths.length })}
                 disabled={isDirectoryReverting}
-                className={isMobile ? 'sr-only' : 'flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--interactive-focus-ring)] disabled:cursor-not-allowed disabled:opacity-50'}
+                className={isMobile ? 'sr-only' : 'flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--interactive-focus-ring)] disabled:cursor-not-allowed'}
                 aria-label={t('gitView.changes.revertDirectoryAria', { path: directory.path })}
                 data-row-tooltip={t('gitView.changes.revertDirectoryTooltip')}
               >
@@ -521,13 +521,39 @@ export const ChangesPanel: React.FC<ChangesPanelProps> = ({
     [diffStats, isRevertingAll, isTreeView, renderDirectory, renderHeader, requestRevertFile, revertingPaths, selectedGroupId, selectedPath, t, visibleGroups]
   );
 
+  const selectedGuideInfo = React.useMemo(() => {
+    if (!selectedPath) return null;
+    const row = rows.find((item) => {
+      if (item.type !== 'file' || item.file.path !== selectedPath) return false;
+      const group = visibleGroups[item.groupIndex];
+      return selectedGroupId === null || group?.id === selectedGroupId;
+    });
+    if (!row || row.type !== 'file' || row.depth <= 0) return null;
+    const lastSlash = selectedPath.lastIndexOf('/');
+    if (lastSlash === -1) return null;
+    return {
+      groupIndex: row.groupIndex,
+      parentPrefix: `${selectedPath.slice(0, lastSlash)}/`,
+      level: row.depth - 1,
+    };
+  }, [rows, selectedGroupId, selectedPath, visibleGroups]);
+
   const renderIndentGuides = (row: PanelRow) => {
     if (row.type !== 'file' && row.type !== 'directory') return null;
+    const rowPath = row.type === 'file' ? row.file.path : row.directory.path;
+    const isSelectedBranch = Boolean(
+      selectedGuideInfo
+      && row.groupIndex === selectedGuideInfo.groupIndex
+      && (rowPath === selectedPath || rowPath.startsWith(selectedGuideInfo.parentPrefix)),
+    );
     return Array.from({ length: row.depth }, (_, level) => (
       <span
         key={level}
         aria-hidden
-        className="pointer-events-none absolute inset-y-0 w-px bg-edge"
+        className={cn(
+          'pointer-events-none absolute inset-y-0 w-px transition-colors',
+          isSelectedBranch && level === selectedGuideInfo?.level ? 'bg-foreground/25' : 'bg-edge',
+        )}
         style={{ insetInlineStart: `${level * TREE_INDENT_PX + 8}px` }}
       />
     ));

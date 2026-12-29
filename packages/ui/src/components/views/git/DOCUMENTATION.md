@@ -89,9 +89,17 @@ through merge rows because dropping it breaks continuity between commits.
 ### Why positioned virtual rows and not flow stacking
 
 Changed-file rows use their virtual offsets because variable-height flow rows
-can drift from the computed total height before measurement. Tree actions
-replace statistics on hover to keep row geometry stable; touch layouts show
-both because hover is unavailable.
+can drift from the computed total height before measurement. In tree mode,
+line statistics stay visible beside a reserved action slot whose icons brighten
+on hover or selection, so row geometry stays stable without hiding counts.
+
+### 为什么提交列表增加细轨、前缀标签与行内代码芯片
+
+`CommitComparisonSelector` 在保留完整提交信息 `textContent` 与键盘搜索契约的前提下，为列表左侧增加时间细轨与当前选中节点圆点，将 Conventional Commits 前缀渲染为低饱和语义标签，并把反引号包裹的路径或分支渲染为等宽浅底芯片，提升长列表的扫描效率。
+
+### 为什么 `HunkActions` 展示短词标签与块计数
+
+旧版仅有两个无字图标，难以区分块级暂存与丢弃入口。新版在胶囊内展示当前块序号、增删计数及紧凑短词标签，静息态隐藏以避免遮挡长代码行，悬停或按 `J`/`K` 聚焦时以不透明抬升表面呈现，同时保持原有 `aria-label` 与互斥禁用锁。
 
 ### Why retained input focus and not immediate form collapse
 

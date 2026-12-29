@@ -2,6 +2,7 @@ import React from 'react';
 import { cn } from '@/lib/utils';
 import { ScrollableOverlay } from '@/components/ui/ScrollableOverlay';
 import { describeChange } from '../git/changeStatus';
+import { ChangedPathLabel } from '../git/ChangedPathLabel';
 import { FileTreeChevron, FileTreeIndentGuides, FileTreeRowEnd, FileTreeStatusLetter } from '../files/FileTreeRowParts';
 import { fileTreeRowPaddingLeft, fileTreeRowStateClassName } from '../files/fileTreeRow';
 import { useFileTreeDisclosure } from '../files/useFileTreeDisclosure';
@@ -53,13 +54,11 @@ export const FileList = React.memo<FileListProps>(({
                                 >
                                     {descriptor.code}
                                 </span>
-                                <span
-                                    className="tr-ui-start-align min-w-0 flex-1 truncate typography-meta"
-                                    style={{ direction: 'rtl', unicodeBidi: 'plaintext' }}
-                                    title={file.path}
-                                >
-                                    {file.path}
-                                </span>
+                                <ChangedPathLabel
+                                    path={file.path}
+                                    from={file.previousPath}
+                                    className="flex-1 typography-meta"
+                                />
                                 {formatDiffTotals(file.insertions, file.deletions)}
                             </button>
                         </li>
@@ -104,6 +103,26 @@ export const FileTree = React.memo<FileListProps>(({
         }));
     }, [toggleWithMotion]);
 
+    const selectedDepth = React.useMemo(() => {
+        if (!selectedFile) return null;
+        const row = rows.find((item) => item.kind === 'file' && item.file.path === selectedFile);
+        return row && row.depth > 0 ? row.depth - 1 : null;
+    }, [rows, selectedFile]);
+
+    const selectedParentPrefix = React.useMemo(() => {
+        if (!selectedFile) return null;
+        const lastSlash = selectedFile.lastIndexOf('/');
+        return lastSlash === -1 ? null : selectedFile.slice(0, lastSlash);
+    }, [selectedFile]);
+
+    const activeGuideLevelFor = (rowPath: string, rowDepth: number): number | null => {
+        if (selectedDepth === null || !selectedParentPrefix || rowDepth <= selectedDepth) return null;
+        if (rowPath === selectedFile || rowPath.startsWith(`${selectedParentPrefix}/`)) {
+            return selectedDepth;
+        }
+        return null;
+    };
+
     return (
         <ScrollableOverlay outerClassName="flex-1 min-h-0" className="px-1.5 py-1.5">
             <ul ref={listRef} className="relative flex w-max min-w-full flex-col">
@@ -113,7 +132,7 @@ export const FileTree = React.memo<FileListProps>(({
                     if (row.kind === 'directory') {
                         return (
                             <li key={row.key} className="relative" data-tree-disclosure-path={row.path}>
-                                <FileTreeIndentGuides depth={row.depth} />
+                                <FileTreeIndentGuides depth={row.depth} activeLevel={activeGuideLevelFor(row.path, row.depth)} />
                                 <button
                                     type="button"
                                     onClick={() => toggleDirectory(row.path, row.expanded)}
@@ -127,7 +146,13 @@ export const FileTree = React.memo<FileListProps>(({
                                 >
                                     <FileTreeChevron expanded={row.expanded} />
                                     <span className="tr-file-tree-row-name typography-meta">{row.label}</span>
-                                    <FileTreeRowEnd className="pe-2" />
+                                    <FileTreeRowEnd className="pe-2">
+                                        {row.expanded ? null : (
+                                            <span className="tr-tile-inset rounded-full px-1.5 typography-micro tabular-nums text-muted-foreground">
+                                                {row.fileCount}
+                                            </span>
+                                        )}
+                                    </FileTreeRowEnd>
                                 </button>
                             </li>
                         );
@@ -137,7 +162,7 @@ export const FileTree = React.memo<FileListProps>(({
                     const isActive = selectedFile === row.file.path;
                     return (
                         <li key={row.key} className="relative" data-tree-disclosure-path={row.file.path}>
-                            <FileTreeIndentGuides depth={row.depth} />
+                            <FileTreeIndentGuides depth={row.depth} activeLevel={activeGuideLevelFor(row.file.path, row.depth)} />
                             <button
                                 type="button"
                                 onClick={() => onSelectFile(row.file.path)}

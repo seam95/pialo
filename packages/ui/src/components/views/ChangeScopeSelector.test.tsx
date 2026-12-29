@@ -31,6 +31,36 @@ test('the view picker shows a count only once it is known', async () => {
     // with no files.
     expect(await trigger(null)).toBe('Commit');
     expect(await trigger(3)).toBe('Commit: 3');
+
+    const picked: string[] = [];
+    await act(async () => {
+      root.render(
+        <I18nProvider>
+          <ChangeScopeSelector
+            scope="working"
+            workingCount={4}
+            workspaceCount={5}
+            turnCount={2}
+            branchCount={1}
+            commitCount={null}
+            showCommitOption
+            showBranchOption
+            layout="segmented"
+            onScopeChange={(scope) => picked.push(scope)}
+          />
+        </I18nProvider>,
+      );
+    });
+    const radiogroup = container.querySelector('[role="radiogroup"]');
+    expect(radiogroup).not.toBeNull();
+    const radios = Array.from(container.querySelectorAll<HTMLButtonElement>('[role="radio"]'));
+    expect(radios).toHaveLength(4);
+    expect(radios[0]?.textContent).toContain('Last turn');
+    expect(radios[0]?.textContent).toContain('2');
+    expect(radios[1]?.getAttribute('aria-checked')).toBe('true');
+    expect(radios[1]?.textContent).toContain('5');
+    await act(async () => radios[0]?.click());
+    expect(picked).toEqual(['turn']);
   } finally {
     await act(async () => root.unmount());
     await dom.happyDOM.abort();

@@ -89,6 +89,7 @@ test('toolbar keeps repository actions reachable when working tree is clean and 
     document.body.append(container);
     const root = createRoot(container);
     const modeChanges: Array<'flat' | 'tree'> = [];
+    const layoutChanges: string[] = [];
     let historyOpened = 0;
 
     try {
@@ -118,6 +119,7 @@ test('toolbar keeps repository actions reachable when working tree is clean and 
         ));
 
         expect(container.querySelector('button[aria-label="Toggle file list"]')).toBeNull();
+        expect(container.querySelector('button[aria-label="Side-by-side view"]')).toBeNull();
         const more = container.querySelector<HTMLButtonElement>('button[aria-label="More actions"]');
         expect(more).not.toBeNull();
         await act(async () => more?.click());
@@ -143,12 +145,19 @@ test('toolbar keeps repository actions reachable when working tree is clean and 
                     diffHideWhitespace={false}
                     setDiffHideWhitespace={() => {}}
                     currentLayoutForAllFiles="inline"
-                    handleHeaderLayoutChange={() => {}}
+                    handleHeaderLayoutChange={(mode) => layoutChanges.push(mode)}
                 >
                     <span />
                 </DiffViewToolbar>
             </I18nProvider>
         ));
+
+        const unifiedButton = container.querySelector<HTMLButtonElement>('button[aria-label="Unified view"]');
+        const sideBySideButton = container.querySelector<HTMLButtonElement>('button[aria-label="Side-by-side view"]');
+        expect(unifiedButton?.getAttribute('aria-pressed')).toBe('true');
+        expect(sideBySideButton?.getAttribute('aria-pressed')).toBe('false');
+        await act(async () => sideBySideButton?.click());
+        expect(layoutChanges).toEqual(['side-by-side']);
 
         const toggle = container.querySelector<HTMLButtonElement>('button[aria-label="Toggle file list"]');
         expect(toggle?.getAttribute('aria-pressed')).toBe('true');
