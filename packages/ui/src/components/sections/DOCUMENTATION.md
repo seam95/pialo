@@ -345,7 +345,7 @@ that page.
 - `lib/settings/settingsDataCache.ts`（`useSettingsDataCache`）与 `lib/settings/SettingsDataCacheProvider.tsx`（`SettingsDataCacheProvider`）为整个设置会话提供按 `runtimeKey` 隔离的内存数据缓存；`SettingsView` 挂在最外层并随关闭回收，`ProjectSettingsPanel`、`GeneralSettingsPage`、`RemoteAccessPage` 通过 `inherit` 在独立挂载时自建实例。
 - `SettingsColorField`, `SettingsInfoHint`, `SettingsInlineLink`,
   `SettingsNewBadge` and `SettingsSidebarItem`.
-- `SettingsFieldRow`、`SettingsStackedField`、`SettingsCheckboxRow`、`SettingsRadioGroup` 和 `SettingsChipGroup` 是每个设置界面共用的行与选择控件，对话框也用它们。选项不是一个受控值时，用 `SettingsChipTrack` 和 `SettingsChip` 自己组合，它们是 `SettingsChipGroup` 的轨道和按钮。
+- `SettingsFieldRow`、`SettingsStackedField`、`SettingsCheckboxRow`、`SettingsRadioGroup` 和 `SettingsChipGroup` 是每个设置界面共用的行与选择控件，对话框也用它们。选项不是一个受控值时，用 `SettingsChipTrack` 和 `SettingsChip` 自己组合，它们是 `SettingsChipGroup` 的轨道和按钮。分段选择器实现在 `shared/SettingsChipGroup.tsx`，`SettingsSection.tsx` 保留原导出；新调用方直接导入前者，避免加载设置搜索和目录服务。
 - `CapabilityDetail.tsx` 与 `hooks/useCapabilityDetail.ts` 为插件、智能体、技能、MCP 四个能力页提供统一的返回按钮、详情页头、未保存离开确认（`useCapabilityDetailLeave`）以及设置搜索复位通道（`resetCapabilityDetails` / `useCapabilityDetailReset`）。
 - `EnvironmentVariablesEditor`, shared by host, general and desktop
   environment sections.

@@ -13,6 +13,9 @@ import { dict as arDictionary } from '@/lib/i18n/messages/ar';
 import { dict as enDictionary } from '@/lib/i18n/messages/en';
 import { dict as zhCnDictionary } from '@/lib/i18n/messages/zh-CN';
 import { themes } from '@/lib/theme/themes';
+import { Controls } from './Controls';
+import { Foundations } from './Foundations';
+import { Scenarios } from './Scenarios';
 import {
   DEFAULT_PREVIEW_SELECTION,
   PREVIEW_FONT_SIZES,
@@ -172,9 +175,10 @@ export const Preview: React.FC = () => {
             </Button>
           </header>
           <ScrollableOverlay className="p-4" outerClassName="min-h-0 flex-1">
-            <div key={resetVersion} data-preview-content className="space-y-3">
-              <h2 className="typography-settings-page-title text-foreground">Design system</h2>
-              <p className="typography-meta text-muted-foreground">{t('settings.pialo.visual.section.themes')}</p>
+            <div key={resetVersion} data-preview-content className="space-y-12">
+              <Foundations />
+              <Controls />
+              <Scenarios />
             </div>
           </ScrollableOverlay>
         </div>

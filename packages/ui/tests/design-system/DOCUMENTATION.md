@@ -4,7 +4,7 @@
 
 这个目录拥有仅在开发期运行的设计系统预览。页面用真实组件展示设计规范、交互状态和合成数据，供改样式时快速检查一致性和布局变化。
 
-`preview-environment.ts` 负责预览独立选择的主题、字号、缩放和语言，并把这些选择应用到预览文档。`server.mjs` 负责独立的 Vite 服务，`Preview.tsx` 负责工具栏和内容组合。正式应用入口、生产构建和产品设置不依赖这里。
+`preview-environment.ts` 负责预览独立选择的主题、字号、缩放和语言，并把这些选择应用到预览文档。`server.mjs` 负责独立的 Vite 服务，`Preview.tsx` 负责工具栏和内容组合。`Foundations.tsx`、`Controls.tsx` 和 `Scenarios.tsx` 分别展示基础样式、共享控件和业务状态。正式应用入口、生产构建和产品设置不依赖这里。
 
 `packages/ui/tests/design-system.browser.test.mjs` 是预览的浏览器验证入口。`scripts/perf/cdp.mjs` 提供浏览器启动与调试连接，网页样式仍来自由 `packages/ui/src/index.css` 引出的真实全局样式。
 
@@ -20,7 +20,7 @@
 
 先在预览目录增加真实组件和必要的本地交互状态，再用 `data-example` 包住需要验证的区域。需要新增可访问名称时复用现有文案，技术标识保持原样。需要稳定截图时放在不影响交互和其他示例的区域，并避免实时数据、随机值或自定义字体。
 
-运行 `bun run dev:design-system` 在浏览器中检查页面。运行 `bun run test:design-system` 验证主题切换、预览隔离和示例行为。验证需要本机有 Chrome 或设置 `PIALO_TEST_CHROME`，缺少浏览器时直接报错。
+运行 `bun run dev:design-system` 在浏览器中检查页面。运行 `bun run test:design-system` 验证主题切换、预览隔离、示例交互、触控尺寸和右到左布局。验证需要本机有 Chrome 或设置 `PIALO_TEST_CHROME`，缺少浏览器时直接报错。
 
 ## Decisions
 
