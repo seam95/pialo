@@ -107,4 +107,59 @@ describe('DialogContent', () => {
     expect(document.querySelector('[data-slot="dialog-content"]')).toBe(popup);
     expect(hidden()).toBe(false);
   });
+
+  test('renders bottom sheet on touch mobile by default and opts out when sheetOnMobile is false', async () => {
+    const previousMatchMedia = dom.window.matchMedia;
+    const previousMaxTouchPoints = Object.getOwnPropertyDescriptor(dom.navigator, 'maxTouchPoints');
+    const previousInnerWidth = dom.innerWidth;
+    Object.defineProperty(dom.window, 'matchMedia', {
+      configurable: true,
+      writable: true,
+      value: (query: string) => ({
+        matches: query.includes('pointer: coarse'),
+        media: query,
+        onchange: null,
+        addListener: () => {},
+        removeListener: () => {},
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        dispatchEvent: () => false,
+      }),
+    });
+    Object.defineProperty(dom.navigator, 'maxTouchPoints', { configurable: true, value: 5 });
+    Object.defineProperty(dom, 'innerWidth', { configurable: true, value: 390 });
+    Object.defineProperty(globalThis, 'matchMedia', { configurable: true, writable: true, value: dom.window.matchMedia });
+    try {
+      await act(async () => {
+        root.render(
+          <I18nProvider>
+            <Dialog open>
+              <DialogContent aria-label="Default sheet">Body</DialogContent>
+            </Dialog>
+          </I18nProvider>,
+        );
+      });
+      const defaultLayer = document.querySelector<HTMLElement>('[data-slot="dialog-layer"]');
+      expect(defaultLayer?.hasAttribute('data-sheet')).toBe(true);
+      expect(defaultLayer?.getAttribute('data-keyboard-rider')).toBe('1');
+
+      await act(async () => {
+        root.render(
+          <I18nProvider>
+            <Dialog open>
+              <DialogContent aria-label="Centered modal" sheetOnMobile={false}>Body</DialogContent>
+            </Dialog>
+          </I18nProvider>,
+        );
+      });
+      const optedOutLayer = document.querySelector<HTMLElement>('[data-slot="dialog-layer"]');
+      expect(optedOutLayer?.hasAttribute('data-sheet')).toBe(false);
+      expect(optedOutLayer?.getAttribute('data-keyboard-rider')).toBe('0.5');
+    } finally {
+      dom.window.matchMedia = previousMatchMedia;
+      Object.defineProperty(dom, 'innerWidth', { configurable: true, value: previousInnerWidth });
+      if (previousMaxTouchPoints) Object.defineProperty(dom.navigator, 'maxTouchPoints', previousMaxTouchPoints);
+      Reflect.deleteProperty(globalThis, 'matchMedia');
+    }
+  });
 });

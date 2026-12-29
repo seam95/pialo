@@ -83,6 +83,7 @@ type DialogContentProps = Omit<React.ComponentProps<typeof BaseDialog.Popup>, "c
   backdropProps?: React.ComponentProps<typeof DialogOverlay>
   layerClassName?: string
   fullWindow?: boolean
+  sheetOnMobile?: boolean
   children?: React.ReactNode
 }
 
@@ -99,6 +100,7 @@ function DialogContent({
   backdropProps,
   layerClassName,
   fullWindow = false,
+  sheetOnMobile = true,
   ref,
   initialFocus,
   ...props
@@ -107,7 +109,7 @@ function DialogContent({
   const { isMobile } = useDeviceInfo()
   const { enabled: tabletLayout } = useTabletLayout()
   const heldToTop = layerClassName?.includes('items-start') ?? false
-  const bottomSheet = isMobile && !tabletLayout && !heldToTop
+  const bottomSheet = sheetOnMobile && isMobile && !tabletLayout && !heldToTop
   const popupRef = React.useRef<HTMLDivElement | null>(null)
   const [popup, setPopup] = React.useState<HTMLDivElement | null>(null)
   const setPopupRef = React.useCallback((node: HTMLDivElement | null) => {
