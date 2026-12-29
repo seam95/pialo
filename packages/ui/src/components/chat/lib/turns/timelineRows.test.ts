@@ -725,6 +725,18 @@ describe('buildTimelineRows row reuse', () => {
         const released = build(settledWithHold);
         expect(released.find((row) => row.kind === 'turn-fold')).toBeUndefined();
         expect(released.find((row) => row.kind === 'turn-group')).toMatchObject({ groupKey: 's0:sb1', stepCount: 3, view: 'closed' });
+
+        const stagedReply = turnEntry([
+            assistant('stage', [readPart('sr'), textPart('note', 'Let me check')], 'tool-calls'),
+            assistant('ans', [textPart('t', 'Done')], 'stop'),
+        ]);
+        const collapsedBaseline = build(stagedReply);
+        expect(collapsedBaseline.find((row) => row.kind === 'turn-fold')).toMatchObject({ activityState: 'collapsed', settled: true });
+        const answerHeld = build(stagedReply, { protectedRowKeys: new Set(['step:ans']) });
+        expect(answerHeld.find((row) => row.kind === 'turn-fold')).toMatchObject({ activityState: 'collapsed', settled: true });
+        expect(answerHeld.some((row) => row.kind === 'turn-message' && row.key === 'step:ans')).toBe(true);
+        const stageHeld = build(stagedReply, { protectedRowKeys: new Set(['step:stage']) });
+        expect(stageHeld.find((row) => row.kind === 'turn-fold')).toMatchObject({ activityState: 'all', settled: true });
     });
 
     test('keeps a protected child step visible when its group closes, unless manually closed', () => {

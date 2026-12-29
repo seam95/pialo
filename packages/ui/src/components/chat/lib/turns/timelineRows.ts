@@ -362,10 +362,8 @@ const buildStandardTurnRows = (
         return item.parts.some((part) => protectedInfo.partKeys.has(`${item.messageId}:${part.id}`));
     };
 
-    const turnHasProtected = protectedInfo !== null && (
-        items.some(isItemProtected)
-        || turn.assistantMessages.some((message) => protectedInfo.messageIds.has(message.info.id))
-    );
+    const turnHasProtected = protectedInfo !== null
+        && items.some((item) => !item.isMustShow && isItemProtected(item));
 
     const foldableIndices: number[] = [];
     items.forEach((item, index) => {
