@@ -5,7 +5,18 @@ import { usageStatsI18n } from './usage-stats.i18n';
 const locales = ['en', 'de', 'fr', 'nl', 'es', 'ja', 'pt-BR', 'uk', 'ko', 'pl', 'zh-CN', 'zh-TW', 'tr', 'ar', 'he'] as const;
 
 // Words that are the correct translation and happen to match English.
-const SAME_AS_ENGLISH = new Set(['Sessions', 'Prompts', 'Tokens', 'Subagents: {count}', '{value} · {share}']);
+const SAME_AS_ENGLISH = new Set([
+  'Sessions',
+  'Prompts',
+  'Tokens',
+  'Subagents: {count}',
+  'Subagents: {subagents} · Prompts: {prompts}',
+  '{count} / session',
+  '{cost} / 1M',
+  'Tokens per week',
+  '{date} · tokens: {tokens}',
+  '{value} · {share}',
+]);
 
 describe('stats page translations', () => {
   test('provides every key in every supported locale, translated', () => {

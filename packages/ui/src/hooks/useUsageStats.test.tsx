@@ -114,19 +114,19 @@ describe('useUsageStats', () => {
   test('loads once on mount before the first paint', async () => {
     await act(async () => { root.render(<Probe range="30d" />); });
     await act(flush);
-    expect(usageCalls).toBe(1);
+    expect(usageCalls).toBe(2);
     expect(host.textContent).toBe('1');
   });
 
   test('reloads when the runtime endpoint changes', async () => {
     await act(async () => { root.render(<Probe range="30d" />); });
     await act(flush);
-    expect(usageCalls).toBe(1);
+    expect(usageCalls).toBe(2);
     await act(async () => {
       switchRuntimeEndpoint({ apiBaseUrl: 'https://runtime-b.example', runtimeKey: 'runtime-b' });
     });
     await act(flush);
-    expect(usageCalls).toBe(2);
+    expect(usageCalls).toBe(4);
   });
 
   test('checks for a new local day only while today is selected', async () => {
@@ -145,7 +145,7 @@ describe('useUsageStats', () => {
       intervals[0]?.();
     });
     await act(flush);
-    expect(usageCalls).toBe(callsBefore + 1);
+    expect(usageCalls).toBe(callsBefore + 2);
   });
 
   test('stops the day check when unmounted', async () => {

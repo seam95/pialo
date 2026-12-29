@@ -66,6 +66,37 @@ export const rangeStart = (range: UsageRange, now: number): number | undefined =
   return start.getTime();
 };
 
+export const previousRangeWindow = (
+  range: UsageRange,
+  now: number,
+): { from: number; to: number } | undefined => {
+  if (range === 'all') return undefined;
+  const currentStart = rangeStart(range, now);
+  if (currentStart === undefined) return undefined;
+  const previousStart = new Date(currentStart);
+  previousStart.setDate(previousStart.getDate() - RANGE_DAYS[range]);
+  previousStart.setHours(0, 0, 0, 0);
+  return { from: previousStart.getTime(), to: currentStart };
+};
+
+export const periodDelta = (current: number, previous: number | undefined): number | null => {
+  if (previous === undefined || previous <= 0) return null;
+  return (current - previous) / previous;
+};
+
+export const activeDayLevels = (bars: readonly ActivityBar[], limit = 30): number[] => {
+  const window = bars.length > limit ? bars.slice(-limit) : bars;
+  const peak = Math.max(0, ...window.map((bar) => bar.tokens));
+  if (peak <= 0) return window.map(() => 0);
+  return window.map((bar) => {
+    if (bar.tokens <= 0) return 0;
+    const ratio = bar.tokens / peak;
+    if (ratio <= 0.25) return 1;
+    if (ratio <= 0.6) return 2;
+    return 3;
+  });
+};
+
 export const formatActivityDay = (date: string): string => {
   const [year, month, day] = date.split('-').map(Number);
   if (year === undefined || month === undefined || day === undefined) return date;

@@ -7,6 +7,7 @@ import { fetchUsageStats, fetchUsageTools, UsageStatsUnsupportedError } from '@/
 import { getRuntimeKey } from '@/lib/runtime-switch';
 import {
   isSameLocalDay,
+  previousRangeWindow,
   rangeStart,
   type UsageRange,
 } from '@/components/views/usage/usageStatsModel';
@@ -18,6 +19,7 @@ export interface UsageStatsRequestKey {
 
 export interface UsageStatsEntry {
   stats?: UsageStats | undefined;
+  previousStats?: UsageStats | undefined;
   fetchedAt?: number | undefined;
   error?: string | undefined;
   unsupported: boolean;
@@ -103,6 +105,19 @@ const createStore = (options: UsageStatsStoreOptions = {}) => {
       return payload;
     };
 
+    const previousRequestOf = (request: UsageStatsRequestKey, startedAt: number): UsageStatsRequest | undefined => {
+      const window = previousRangeWindow(request.range, startedAt);
+      if (window === undefined) return undefined;
+      const payload: UsageStatsRequest = {
+        from: window.from,
+        to: window.to,
+        timezone: localTimeZone(),
+        tools: 'none',
+      };
+      if (request.projectId !== null) payload.projectId = request.projectId;
+      return payload;
+    };
+
     return {
       entries: {},
       toolEntries: {},
@@ -137,18 +152,38 @@ const createStore = (options: UsageStatsStoreOptions = {}) => {
         const current = get().entries[key] ?? { unsupported: false, loading: false };
         setEntry(key, { ...current, loading: true, error: undefined });
         const startedAt = requestTime;
+        const previousRequest = previousRequestOf(request, startedAt);
+        const previousPromise = previousRequest
+          ? fetchStats(previousRequest, controller.signal).catch(() => undefined)
+          : Promise.resolve<UsageStats | undefined>(undefined);
+        let handedOffPrevious = false;
         try {
           const stats = await fetchStats(requestOf(request, startedAt), controller.signal);
           if (controller.signal.aborted) return;
           setEntry(key, {
             stats,
+            previousStats: undefined,
             fetchedAt: startedAt,
             unsupported: false,
             loading: false,
           });
+          if (previousRequest) {
+            handedOffPrevious = true;
+            void previousPromise.then((previousStats) => {
+              if (controller.signal.aborted || statsControllers.get(key) !== controller) return;
+              const latest = get().entries[key];
+              if (!latest || latest.fetchedAt !== startedAt || latest.unsupported) return;
+              if (previousStats !== undefined) {
+                setEntry(key, { ...latest, previousStats });
+              }
+            }).finally(() => {
+              if (statsControllers.get(key) === controller) statsControllers.delete(key);
+            });
+          }
           if (get().toolsRequested) await get().loadTools(request);
         } catch (error) {
           if (controller.signal.aborted) return;
+          controller.abort();
           if (error instanceof UsageStatsUnsupportedError) {
             const previousEntry = get().entries[key] ?? { unsupported: false, loading: false };
             setEntry(key, { ...previousEntry, unsupported: true, loading: false, error: undefined });
@@ -161,7 +196,9 @@ const createStore = (options: UsageStatsStoreOptions = {}) => {
             error: errorMessage(error instanceof Error ? error : new Error('Usage stats failed')),
           });
         } finally {
-          if (statsControllers.get(key) === controller) statsControllers.delete(key);
+          if (!handedOffPrevious && statsControllers.get(key) === controller) {
+            statsControllers.delete(key);
+          }
         }
       },
       loadTools: async (request) => {

@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test';
 import type { UsageStats, UsageTokens } from '@pialo/contracts';
 
 import {
+  activeDayLevels,
   averagePer,
   buildActivitySeries,
   cacheHitRate,
@@ -11,6 +12,8 @@ import {
   hasAnyCost,
   isEmptyReport,
   isSameLocalDay,
+  periodDelta,
+  previousRangeWindow,
   projectDisplayName,
   rangeStart,
   reasoningShare,
@@ -56,6 +59,41 @@ describe('the usage stats model', () => {
     expect(rangeStart('30d', now)).toBe(new Date(2025, 11, 17).getTime());
     expect(rangeStart('90d', now)).toBe(new Date(2025, 9, 18).getTime());
     expect(rangeStart('all', now)).toBeUndefined();
+  });
+
+  test('computes the immediately preceding equal-length calendar window and period deltas', () => {
+    const now = new Date(2026, 0, 15, 18, 30).getTime();
+    expect(previousRangeWindow('1d', now)).toEqual({
+      from: new Date(2026, 0, 14).getTime(),
+      to: new Date(2026, 0, 15).getTime(),
+    });
+    expect(previousRangeWindow('7d', now)).toEqual({
+      from: new Date(2026, 0, 2).getTime(),
+      to: new Date(2026, 0, 9).getTime(),
+    });
+    expect(previousRangeWindow('30d', now)).toEqual({
+      from: new Date(2025, 10, 17).getTime(),
+      to: new Date(2025, 11, 17).getTime(),
+    });
+    expect(previousRangeWindow('all', now)).toBeUndefined();
+
+    expect(periodDelta(150, 100)).toBe(0.5);
+    expect(periodDelta(75, 100)).toBe(-0.25);
+    expect(periodDelta(100, 100)).toBe(0);
+    expect(periodDelta(100, 0)).toBeNull();
+    expect(periodDelta(100, undefined)).toBeNull();
+
+    expect(activeDayLevels([
+      { date: '2026-01-01', tokens: 0, segments: [] },
+      { date: '2026-01-02', tokens: 20, segments: [] },
+      { date: '2026-01-03', tokens: 50, segments: [] },
+      { date: '2026-01-04', tokens: 100, segments: [] },
+    ])).toEqual([0, 1, 2, 3]);
+    expect(activeDayLevels([
+      { date: '2026-01-01', tokens: 10, segments: [] },
+      { date: '2026-01-02', tokens: 50, segments: [] },
+      { date: '2026-01-03', tokens: 100, segments: [] },
+    ], 2)).toEqual([2, 3]);
   });
 
   test('fills empty days, folds long spans into weeks, and stacks top two models plus other', () => {

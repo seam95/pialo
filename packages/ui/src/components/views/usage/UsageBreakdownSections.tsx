@@ -177,11 +177,11 @@ export function UsageBreakdownSections({
   ];
 
   const desktopGridClass = showCost
-    ? 'sm:grid-cols-[minmax(220px,310px)_minmax(100px,1fr)_72px_48px_68px]'
-    : 'sm:grid-cols-[minmax(220px,310px)_minmax(100px,1fr)_72px_48px]';
+    ? '@[38rem]/usage:grid-cols-[minmax(220px,310px)_minmax(100px,1fr)_72px_48px_68px]'
+    : '@[38rem]/usage:grid-cols-[minmax(220px,310px)_minmax(100px,1fr)_72px_48px]';
   const childGridClass = showCost
-    ? 'sm:grid-cols-[minmax(196px,286px)_minmax(100px,1fr)_72px_48px_68px]'
-    : 'sm:grid-cols-[minmax(196px,286px)_minmax(100px,1fr)_72px_48px]';
+    ? '@[38rem]/usage:grid-cols-[minmax(196px,286px)_minmax(100px,1fr)_72px_48px_68px]'
+    : '@[38rem]/usage:grid-cols-[minmax(196px,286px)_minmax(100px,1fr)_72px_48px]';
 
   const toolDetail: UsageTools | undefined = tools.entry?.tools;
   const totals = toolDetail?.mode === 'detail' ? toolDetail.totals : undefined;
@@ -227,7 +227,7 @@ export function UsageBreakdownSections({
         </div>
 
         {rows.length === 0 ? (
-          <p className="px-4 py-6 typography-body text-muted-foreground">{t('usageStats.models.empty')}</p>
+          <p className="px-4 py-6 typography-ui-label text-muted-foreground">{t('usageStats.models.empty')}</p>
         ) : (
           <>
             <div className="border-b border-edge-muted px-4 py-2 typography-micro text-muted-foreground">
@@ -281,7 +281,7 @@ export function UsageBreakdownSections({
                               </span>
                             ) : null}
                             {groupMode === 'variant' ? (
-                              <span className="hidden min-w-0 truncate typography-micro text-muted-foreground md:inline" dir="auto">
+                              <span className="hidden min-w-0 truncate typography-micro text-muted-foreground @[48rem]/usage:inline" dir="auto">
                                 {providerLabel}
                               </span>
                             ) : null}
@@ -289,11 +289,11 @@ export function UsageBreakdownSections({
                         )}
                       </div>
 
-                      <div className="order-3 col-span-2 sm:order-2 sm:col-span-1">
+                      <div className="order-3 col-span-2 @[38rem]/usage:order-2 @[38rem]/usage:col-span-1">
                         <VolumeBar tokens={row.tokens} relWidth={relWidth} sort={activeSort} />
                       </div>
 
-                      <div className="order-2 flex items-center gap-3 sm:order-3 sm:contents">
+                      <div className="order-2 flex items-center gap-3 @[38rem]/usage:order-3 @[38rem]/usage:contents">
                         <span className="text-end typography-ui-label font-medium tabular-nums" dir="auto">
                           {metricLabel(row, activeSort)}
                         </span>
@@ -333,10 +333,10 @@ export function UsageBreakdownSections({
                                   {childProviderLabel}
                                 </span>
                               </div>
-                              <div className="order-3 col-span-2 sm:order-2 sm:col-span-1">
+                              <div className="order-3 col-span-2 @[38rem]/usage:order-2 @[38rem]/usage:col-span-1">
                                 <VolumeBar tokens={child.tokens} relWidth={childRelWidth} sort={activeSort} thin />
                               </div>
-                              <div className="order-2 flex items-center gap-3 sm:order-3 sm:contents">
+                              <div className="order-2 flex items-center gap-3 @[38rem]/usage:order-3 @[38rem]/usage:contents">
                                 <span className="text-end typography-micro tabular-nums" dir="auto">
                                   {metricLabel(child, activeSort)}
                                 </span>
@@ -387,15 +387,15 @@ export function UsageBreakdownSections({
           ) : null}
         </div>
         {tools.entry?.loading === true ? (
-          <div className="mt-3 flex items-center gap-2 typography-body text-muted-foreground">
+          <div className="mt-3 flex items-center gap-2 typography-ui-label text-muted-foreground">
             <Spinner aria-label={t('usageStats.tools.load')} />
             <span>{t('usageStats.loading')}</span>
           </div>
         ) : null}
         {tools.entry?.error ? (
           <div className="mt-3 flex flex-wrap items-center gap-2">
-            <span className="typography-body text-status-error" dir="auto">{t('usageStats.tools.loadFailed')}</span>
-            <span className="typography-body text-muted-foreground" dir="auto">{tools.entry.error}</span>
+            <span className="typography-ui-label text-status-error" dir="auto">{t('usageStats.tools.loadFailed')}</span>
+            <span className="typography-ui-label text-muted-foreground" dir="auto">{tools.entry.error}</span>
             <Button type="button" size="sm" variant="secondary" onClick={tools.load}>
               {t('usageStats.error.retry')}
             </Button>
@@ -403,18 +403,43 @@ export function UsageBreakdownSections({
         ) : null}
         {totals && !tools.entry?.error ? (
           <div className="mt-3 flex flex-col gap-3">
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-              {[
-                { label: t('usageStats.tools.calls'), value: formatCompactNumber(totals.calls) },
-                { label: t('usageStats.tools.successRate'), value: successRate === null ? '—' : `${Math.round(successRate * 100)}%` },
-                { label: t('usageStats.tools.failed'), value: formatCompactNumber(totals.failed) },
-                { label: t('usageStats.tools.unfinished'), value: formatCompactNumber(totals.unfinished) },
-              ].map((item) => (
-                <div key={item.label} className="tr-tile-inset rounded-md px-3 py-2">
-                  <div className="typography-micro text-muted-foreground">{item.label}</div>
-                  <div className="typography-ui-label font-semibold tabular-nums" dir="auto">{item.value}</div>
+            <div className="border-y border-edge-muted">
+              <div className="grid grid-cols-2 @[38rem]/usage:grid-cols-4">
+                {[
+                  { label: t('usageStats.tools.calls'), value: formatCompactNumber(totals.calls) },
+                  { label: t('usageStats.tools.successRate'), value: successRate === null ? '—' : `${Math.round(successRate * 100)}%` },
+                  { label: t('usageStats.tools.failed'), value: formatCompactNumber(totals.failed) },
+                  { label: t('usageStats.tools.unfinished'), value: formatCompactNumber(totals.unfinished) },
+                ].map((item, index) => (
+                  <div
+                    key={item.label}
+                    className={cn(
+                      'py-2.5',
+                      index > 0 && '@[38rem]/usage:ps-3.5',
+                      index < 3 && '@[38rem]/usage:pe-3.5 @[38rem]/usage:border-e @[38rem]/usage:border-edge-muted',
+                      index % 2 === 0 ? 'pe-3 border-e border-edge-muted' : 'ps-3',
+                      index < 2 && 'border-b border-edge-muted @[38rem]/usage:border-b-0',
+                    )}
+                  >
+                    <div className="typography-micro text-muted-foreground">{item.label}</div>
+                    <div className="mt-0.5 typography-ui-label font-semibold tabular-nums" dir="auto">{item.value}</div>
+                  </div>
+                ))}
+              </div>
+              {totals.calls > 0 ? (
+                <div className="pb-2.5">
+                  <div className="flex h-1.5 w-full gap-0.5 overflow-hidden rounded-full bg-[color-mix(in_srgb,var(--foreground)_8%,transparent)]">
+                    <span
+                      className="block h-full bg-status-success"
+                      style={{ width: `${(totals.succeeded / totals.calls) * 100}%` }}
+                    />
+                    <span
+                      className="block h-full bg-status-error"
+                      style={{ width: `${(totals.failed / totals.calls) * 100}%` }}
+                    />
+                  </div>
                 </div>
-              ))}
+              ) : null}
             </div>
             {toolDetail?.mode === 'detail' && toolDetail.usage.length > 0 ? (
               <div className="flex flex-col gap-2 pt-1">
@@ -426,7 +451,7 @@ export function UsageBreakdownSections({
                     <div key={tool.name} className="grid grid-cols-[minmax(96px,140px)_1fr_auto] items-center gap-3">
                       <span className="truncate font-mono typography-micro" dir="auto">{tool.name}</span>
                       <div className="h-1.5 w-full overflow-hidden rounded-full bg-interactive-hover">
-                        <div className="flex h-full overflow-hidden rounded-full" style={{ width: `${Math.max(1.8, widthPct)}%` }}>
+                        <div className="flex h-full gap-0.5 overflow-hidden rounded-full" style={{ width: `${Math.max(1.8, widthPct)}%` }}>
                           <span className="block h-full bg-status-success" style={{ width: `${succeededPct}%` }} />
                           <span className="block h-full bg-status-error" style={{ width: `${failedPct}%` }} />
                         </div>

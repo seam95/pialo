@@ -43,9 +43,11 @@ const { switchRuntimeEndpoint } = await import('@/lib/runtime-switch');
 let host: HTMLDivElement;
 let root: Root;
 let responses: UsageStats[] = [];
+let previousResponses: UsageStats[] = [];
 let toolResponses: UsageStats[] = [];
 let failRefresh = false;
 let calls = 0;
+let toolCalls = 0;
 const originalFetch = globalThis.fetch;
 const originalNow = Date.now;
 
@@ -113,18 +115,29 @@ beforeEach(() => {
   useProjectsStore.setState({ projects: [] });
   useConfigStore.setState({ providers: [], directoryScoped: {}, settingsOnlyProviders: {} });
   responses = [buildStats()];
+  previousResponses = [];
   toolResponses = [toolStats()];
   failRefresh = false;
   calls = 0;
+  toolCalls = 0;
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
   globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     if (!String(input).includes('/api/pialo/usage-stats')) return new Response(null, { status: 404 });
-    calls += 1;
-    const body = z.object({ tools: z.string().optional() }).safeParse(JSON.parse(String(init?.body ?? '{}')));
+    const body = z.object({ from: z.number().optional(), to: z.number().optional(), tools: z.string().optional() }).safeParse(JSON.parse(String(init?.body ?? '{}')));
     if (failRefresh) return new Response(JSON.stringify({ error: { code: 'USAGE_STATS_FAILED', message: 'down' } }), { status: 500 });
-    if (body.success && body.data.tools === 'detail') return Response.json(toolResponses[0] ?? buildStats());
+    if (body.success && body.data.tools === 'detail') {
+      toolCalls += 1;
+      return Response.json(toolResponses[0] ?? buildStats());
+    }
+    const currentFrom = new Date();
+    currentFrom.setHours(0, 0, 0, 0);
+    const isPrevious = body.success && body.data.to !== undefined && body.data.to <= currentFrom.getTime();
+    if (isPrevious) {
+      return Response.json(previousResponses[0] ?? buildStats({ sessions: 0, prompts: 0, steps: 0, cost: 0, activeDays: 0, tokens: tokens({ total: 0 }) }));
+    }
+    calls += 1;
     return Response.json(responses[0] ?? buildStats());
   };
   switchRuntimeEndpoint({ apiBaseUrl: 'https://runtime-a.example', runtimeKey: 'runtime-a' });
@@ -272,7 +285,64 @@ describe('the usage stats view', () => {
     expect(host.textContent).toContain('Success rate');
     expect(host.textContent).toContain('tool-0');
     expect(host.textContent).not.toContain('tool-8');
-    expect(calls).toBe(2);
+    expect(calls).toBe(1);
+    expect(toolCalls).toBe(1);
+  });
+
+  test('renders period-over-period deltas when previous stats exist and shows per-model breakdown on bar focus', async () => {
+    responses = [buildStats({
+      tokens: tokens({ total: 300 }),
+      cost: 1.5,
+      sessions: 3,
+      activeDays: 4,
+      activity: [
+        {
+          date: '2026-01-01',
+          steps: 2,
+          tokens: 100,
+          models: [
+            { providerID: 'fixture', modelID: 'fixture-large', tokens: 75 },
+            { providerID: 'other', modelID: 'other-small', tokens: 25 },
+          ],
+        },
+      ],
+    })];
+    previousResponses = [buildStats({
+      tokens: tokens({ total: 200 }),
+      cost: 2.0,
+      sessions: 4,
+      activeDays: 4,
+    })];
+    await render(<UsageStatsView />);
+    await act(flush);
+
+    const tokenDelta = host.querySelector('[data-kpi-delta="tokens"]');
+    const costDelta = host.querySelector('[data-kpi-delta="cost"]');
+    const activeDelta = host.querySelector('[data-kpi-delta="activeDays"]');
+    expect(tokenDelta?.textContent).toBe('+50%');
+    expect(tokenDelta?.getAttribute('title')).toBe('Previous period: 200');
+    expect(tokenDelta?.className).toContain('text-foreground');
+    expect(costDelta?.textContent).toBe('−25%');
+    expect(costDelta?.className).toContain('text-muted-foreground');
+    expect(activeDelta?.textContent).toBe('0%');
+    expect(activeDelta?.className).toContain('text-muted-foreground');
+
+    const bars = [...host.querySelectorAll<HTMLButtonElement>('[data-usage-activity] button')];
+    await act(async () => { bars[0]?.focus(); });
+    expect(host.textContent).toContain('75%');
+    expect(host.textContent).toContain('25%');
+  });
+
+  test('treats a sub-half-percent delta as flat 0% without positive highlight', async () => {
+    responses = [buildStats({ tokens: tokens({ total: 1004 }) })];
+    previousResponses = [buildStats({ tokens: tokens({ total: 1000 }) })];
+    await render(<UsageStatsView />);
+    await act(flush);
+
+    const tokenDelta = host.querySelector('[data-kpi-delta="tokens"]');
+    expect(tokenDelta?.textContent).toBe('0%');
+    expect(tokenDelta?.className).toContain('text-muted-foreground');
+    expect(tokenDelta?.className).not.toContain('font-medium');
   });
 
   test('keeps the report when a refresh fails and explains an unsupported host', async () => {
@@ -350,10 +420,23 @@ describe('the usage stats view', () => {
     expect(host.textContent).toContain('11 entries');
   });
 
-  test('shows an empty state when the period has no activity', async () => {
+  test('shows an empty state with filter reset and start-session actions when there is no activity', async () => {
+    let started = 0;
     responses = [buildStats({ prompts: 0, steps: 0, tokens: tokens({ total: 0 }), activity: [], activeDays: 0, streak: 0 })];
-    await render(<UsageStatsView />);
+    await render(<UsageStatsView onStartSession={() => { started += 1; }} />);
     await act(flush);
     expect(host.textContent).toContain('No activity in this period');
+    const showAllTime = buttonByText('Show all time');
+    expect(showAllTime).toBeDefined();
+
+    await act(async () => { showAllTime?.click(); });
+    await act(flush);
+    expect(buttonByText('Show all time')).toBeUndefined();
+    expect(host.textContent).toContain('Run your first session');
+
+    const startBtn = buttonByText('New session');
+    expect(startBtn).toBeDefined();
+    await act(async () => { startBtn?.click(); });
+    expect(started).toBe(1);
   });
 });

@@ -4,26 +4,36 @@
 
 ## Ownership
 
-- `UsageStatsView.tsx` 拥有页面入口、工具条、四种页面状态、4 格紧凑 KPI 概览条、活动图标题行读数，以及 Token 构成与效率指标的 7:5 双栏布局。
-- `UsageActivityChart.tsx` 拥有每日/每周按 Token 展示的 Top 2 模型 + 其他 3 色堆叠柱状图、Y 轴刻度、首中尾日期、指针与键盘导航及悬浮提示。
-- `UsageBreakdownSections.tsx` 拥有模型排行（默认按 `modelID` 合并、原地展开子行、按最大值缩放条宽、默认展示前 8 项、全零成本隐藏金额列与成本排序）和按需加载的工具调用明细。
+- `UsageStatsView.tsx` 拥有页面入口、工具条、四种页面状态、4 格紧凑 KPI 概览条（含环比百分比、Token 走势微折线与活跃日热力带）、活动图标题行分项读数，以及 Token 构成与效率指标的 7:5 双栏布局。
+- `UsageActivityChart.tsx` 拥有每日/每周按 Token 展示的 Top 2 模型 + 其他 3 色堆叠柱状图、同列网格对齐的 Y 轴刻度、首中尾日期、指针与键盘导航及悬浮提示。
+- `UsageBreakdownSections.tsx` 拥有模型排行（默认按 `modelID` 合并、原地展开子行、按最大值缩放条宽、默认展示前 8 项、全零成本隐藏金额列与成本排序）和按需加载的工具调用明细（细线分隔摘要带 + 整体成功率条）。
 - `UsageStatsPage.tsx` 是桌面包装：读 `isUsageStatsPageOpen`，关闭时返回 `null`。移动端直接用 `UsageStatsView`。
-- `usageStatsModel.ts` 是没有副作用的计算：范围起点、活动序列与 Top 2 模型堆叠、模型合并、Token 分段、成本有无判断、比率和项目显示名。
+- `usageStatsModel.ts` 是没有副作用的计算：范围起点、上一周期窗口、环比变化率、活跃度分级、活动序列与 Top 2 模型堆叠、模型合并、Token 分段、成本有无判断、比率和项目显示名。
 
 ## Invariants
 
 - 这个目录不写 `useEffect` / `useLayoutEffect`，也不直接调用 `setInterval` / `setTimeout`。数据同步、跨天检查和定时器都在 `hooks/useUsageStats.ts`。
 - 报表快照按 `${runtimeKey}::${range}::${projectId}` 隔离。切换远程主机后不会读到上一个主机的条目。
-- 手动刷新失败保留旧 `stats` 与旧 `fetchedAt`，同时写入 `error`。页面继续显示旧报表，顶栏改显「刷新失败 · 数据截至 …」。
-- `1d` 快照跨过本地午夜后先清除旧 `stats` 与工具明细，再发新请求。请求失败也不会把昨天的数据留在「今天」。
+- 非 `all` 时间范围在拉取主报表时并行请求紧邻前一个等长自然日窗口作为 `previousStats` 以计算环比百分比；主报表返回后立即落地并解除加载态、触发工具明细，上一周期在后台异步回填（失败时静默降级为不显示环比，绝不阻塞或抹掉主报表）；主请求失败或切换范围时共享同一 `AbortController` 取消在途请求。
+- 手动刷新失败保留旧 `stats`、`previousStats` 与旧 `fetchedAt`，同时写入 `error`。页面继续显示旧报表，顶栏改显「刷新失败 · 数据截至 …」。
+- `1d` 快照跨过本地午夜后先清除旧 `stats`、`previousStats` 与工具明细，再发新请求。请求失败也不会把昨天的数据留在「今天」。
 - 工具明细在首次点击后保持请求状态。之后切换范围或刷新会按当前报表的 `range` 重新加载，晚到的旧响应被每键 `Symbol` 令牌丢弃。
-- 活动柱状图容器固定 `dir="ltr"`，时间轴始终从左到右。柱体提示只用逻辑定位类，页面其余横向布局使用 `ms-` / `me-` / `ps-` / `pe-` / `text-start`。
-- 活动图只按 Token 展示，使用 `bg-chart-1`、`bg-chart-2` 与柔和底座 `bg-chart-muted` 呈现 Top 2 模型 + 其他模型；连向未返回 `activity[].models` 的旧宿主时平滑退化为单色总 Token 柱。
+- 活动柱状图容器固定 `dir="ltr"`，时间轴始终从左到右，Y 轴、柱区、首中尾日期与图例共用两列 CSS Grid 对齐，不依赖写死的左侧像素缩进。柱体提示只用逻辑定位类，页面其余横向布局使用 `ms-` / `me-` / `ps-` / `pe-` / `text-start`。
+- 活动图只按 Token 展示，使用 `bg-chart-1`、`bg-chart-2` 与带细斜线纹理的柔和底座呈现 Top 2 模型 + 其他模型，图例同步区分实心方点、圆点与斜线空心框，避免仅靠颜色区分系列并与下方「缓存读取」纯色 `bg-chart-muted` 撞色；连向未返回 `activity[].models` 的旧宿主时平滑退化为单色总 Token 柱。悬浮柱子时，柱顶浮层报日期与总 Token，卡片右上角展示当日模型构成或整期占比，避免两处复读同一文本。
+- 页面网格与列宽全部基于 `@container/usage` 容器查询响应（而非视口 `sm:` / `md:` / `lg:`），确保三栏同时展开时统计区仍平滑降级为单列或双列，不会出现竖排折字或 KPI 截断。
 - 模型排行中无论按 Token、成本还是步骤排序，条形总宽度都按相对最高项缩放；「缓存读取」始终使用低饱和 `bg-chart-muted`。
 - 持续等待使用共享 `Spinner`。只有刷新按钮在请求期间使用短时 `animate-spin`。
-- 所有颜色来自语义 token：`tr-tile`、`tr-tile-inset`、`tr-glass-tooltip`、`bg-chart-1..3`、`bg-chart-muted`、`border-edge`、`border-edge-muted`、`bg-status-success`、`bg-status-error`。
+- 所有颜色来自语义 token：`tr-tile`、`tr-glass-tooltip`、`bg-chart-1..3`、`bg-chart-muted`、`border-edge`、`border-edge-muted`、`bg-status-success`、`bg-status-error`。
 
 ## Decisions
+
+### 为什么上一周期环比在前端并行拉取并静默降级，而不是修改后端统计契约
+
+统计接口已经支持任意 `[from, to]` 窗口。并行拉取紧邻前一段等长自然日窗口无需改动服务端或旧宿主即可生效，且对 `all` 范围跳过额外请求；上一周期失败时仅省略环比徽标，保证旧宿主或偶发失败不影响主报表可用性。
+
+### 为什么环比徽标保持中性色调，而不是用红绿标涨跌
+
+Token、会话和活跃天数上升并不天然代表好或坏，用红绿色容易误导为报错或达标。采用低对比中性胶囊标出相对增减，把上一周期原始值放进悬浮提示，既给出变化基准又遵守状态色仅表状态的原则。
 
 ### 为什么分成视图和页面两层
 

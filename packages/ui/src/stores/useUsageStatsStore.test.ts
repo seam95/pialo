@@ -64,17 +64,80 @@ describe('the usage stats store', () => {
     const key = Object.keys(store.getState().entries)[0];
     if (key === undefined) throw new Error('missing entry');
     expect(store.getState().entries[key]?.stats?.sessions).toBe(1);
+    expect(store.getState().entries[key]?.previousStats?.sessions).toBe(1);
     expect(store.getState().entries[key]?.fetchedAt).toBe(1_000);
 
     await store.getState().load({ range: '30d', projectId: null });
-    expect(calls).toBe(1);
+    expect(calls).toBe(2);
 
     clock = 2_000;
     fail = true;
     await store.getState().load({ range: '30d', projectId: null }, { force: true });
     expect(store.getState().entries[key]?.stats?.sessions).toBe(1);
+    expect(store.getState().entries[key]?.previousStats?.sessions).toBe(1);
     expect(store.getState().entries[key]?.fetchedAt).toBe(1_000);
     expect(store.getState().entries[key]?.error).toBe('network down');
+  });
+
+  test('loads the previous window in parallel, isolates its failures, and skips it for all time', async () => {
+    const now = new Date(2026, 0, 15, 12).getTime();
+    const seen: UsageStatsRequest[] = [];
+    const store = createUsageStatsStore({
+      getRuntimeKey: () => 'runtime-a',
+      now: () => now,
+      fetchStats: async (request) => {
+        seen.push(request);
+        if (request.to === new Date(2026, 0, 9).getTime()) {
+          throw new Error('previous period failed');
+        }
+        return buildStats(request.from ?? 0, request.to ?? now);
+      },
+      fetchTools: async () => toolDetail,
+    });
+
+    await store.getState().load({ range: '7d', projectId: null });
+    const sevenKey = Object.keys(store.getState().entries)[0];
+    if (sevenKey === undefined) throw new Error('missing 7d entry');
+    expect(seen).toHaveLength(2);
+    expect(seen.some((req) => req.from === new Date(2026, 0, 2).getTime() && req.to === new Date(2026, 0, 9).getTime())).toBe(true);
+    expect(store.getState().entries[sevenKey]?.stats).toBeDefined();
+    expect(store.getState().entries[sevenKey]?.previousStats).toBeUndefined();
+    expect(store.getState().entries[sevenKey]?.error).toBeUndefined();
+
+    seen.length = 0;
+    await store.getState().load({ range: 'all', projectId: null });
+    expect(seen).toHaveLength(1);
+    expect(seen[0]?.from).toBeUndefined();
+  });
+
+  test('publishes primary stats immediately without waiting for a slow previous period', async () => {
+    const now = new Date(2026, 0, 15, 12).getTime();
+    const prevDeferred = deferred<UsageStats>();
+    let previousSignal: AbortSignal | undefined;
+    const store = createUsageStatsStore({
+      getRuntimeKey: () => 'runtime-a',
+      now: () => now,
+      fetchStats: async (request, signal) => {
+        if (request.to === new Date(2026, 0, 9).getTime()) {
+          previousSignal = signal;
+          return prevDeferred.promise;
+        }
+        return buildStats(request.from ?? 0, request.to ?? now);
+      },
+      fetchTools: async () => toolDetail,
+    });
+
+    await store.getState().load({ range: '7d', projectId: null });
+    const key = Object.keys(store.getState().entries)[0];
+    if (key === undefined) throw new Error('missing 7d entry');
+    expect(store.getState().entries[key]?.loading).toBe(false);
+    expect(store.getState().entries[key]?.stats?.sessions).toBe(1);
+    expect(store.getState().entries[key]?.previousStats).toBeUndefined();
+    expect(previousSignal?.aborted).toBe(false);
+
+    prevDeferred.resolve({ ...buildStats(0, 100), sessions: 5 });
+    for (let index = 0; index < 6; index += 1) await Promise.resolve();
+    expect(store.getState().entries[key]?.previousStats?.sessions).toBe(5);
   });
 
   test('marks a host without the route as unsupported', async () => {
@@ -119,6 +182,7 @@ describe('the usage stats store', () => {
     await store.getState().load({ range: '1d', projectId: null });
 
     expect(store.getState().entries[key]?.stats).toBeUndefined();
+    expect(store.getState().entries[key]?.previousStats).toBeUndefined();
     expect(store.getState().entries[key]?.error).toBe('network down');
     expect(store.getState().toolEntries[key]).toBeUndefined();
   });

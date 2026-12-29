@@ -32,6 +32,9 @@ const { I18nProvider } = await import('@/lib/i18n');
 const { TooltipProvider } = await import('@/components/ui/tooltip');
 const { UsageStatsPage } = await import('./UsageStatsPage');
 const { useUIStore } = await import('@/stores/useUIStore');
+const { useSessionUIStore } = await import('@/sync/session-ui-store');
+const { useUsageStatsStore } = await import('@/stores/useUsageStatsStore');
+const { switchRuntimeEndpoint } = await import('@/lib/runtime-switch');
 
 let host: HTMLDivElement;
 let root: Root;
@@ -72,5 +75,46 @@ describe('the usage stats page wrapper', () => {
     expect(overlay?.className).toContain('absolute');
     expect(overlay?.className).toContain('inset-0');
     expect(overlay?.textContent).toContain('Today');
+  });
+
+  test('closes the stats page and opens a new session draft when starting from the empty state', async () => {
+    const originalFetch = globalThis.fetch;
+    useUsageStatsStore.getState().reset();
+    switchRuntimeEndpoint({ apiBaseUrl: 'https://stats-page-empty.example', runtimeKey: 'stats-page-empty' });
+    globalThis.fetch = async (input: RequestInfo | URL) => {
+      if (!String(input).includes('/api/pialo/usage-stats')) return new Response(null, { status: 404 });
+      return Response.json({
+        range: { from: 0, to: 1 },
+        sessions: 0,
+        subagents: 0,
+        prompts: 0,
+        steps: 0,
+        tokens: { input: 0, output: 0, reasoning: 0, reasoningReportedOutput: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+        cost: 0,
+        tools: { mode: 'none' },
+        activeDays: 0,
+        streak: 0,
+        activity: [],
+        models: [],
+      });
+    };
+    try {
+      useUIStore.setState({ isUsageStatsPageOpen: true });
+      useSessionUIStore.getState().closeNewSessionDraft();
+      await act(async () => {
+        root.render(<I18nProvider><TooltipProvider><UsageStatsPage /></TooltipProvider></I18nProvider>);
+      });
+      await act(async () => {
+        for (let i = 0; i < 30; i += 1) await Promise.resolve();
+      });
+      const startButton = [...host.querySelectorAll('button')].find((btn) => btn.textContent?.includes('New session'));
+      expect(startButton).toBeDefined();
+      await act(async () => { startButton?.click(); });
+      expect(useUIStore.getState().isUsageStatsPageOpen).toBe(false);
+      expect(useSessionUIStore.getState().newSessionDraft.open).toBe(true);
+    } finally {
+      globalThis.fetch = originalFetch;
+      useUsageStatsStore.getState().reset();
+    }
   });
 });

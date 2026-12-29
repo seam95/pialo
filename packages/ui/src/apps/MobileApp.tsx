@@ -532,7 +532,13 @@ const MobileShell: React.FC = () => {
             title={t('usageStats.title')}
           >
             <ErrorBoundary>
-              <UsageStatsView className="min-h-0 flex-1" />
+              <UsageStatsView
+                className="min-h-0 flex-1"
+                onStartSession={() => {
+                  closeSurface();
+                  useSessionUIStore.getState().openNewSessionDraft();
+                }}
+              />
             </ErrorBoundary>
           </MobileFullscreenSurface>
         ) : null}
@@ -597,7 +603,7 @@ function MobileAppContent({ apis }: MobileAppProps) {
     });
   }, []);
 
-  React.useEffect(() => {
+  React.useLayoutEffect(() => {
     setIsMobile(true);
   }, [setIsMobile]);
 
