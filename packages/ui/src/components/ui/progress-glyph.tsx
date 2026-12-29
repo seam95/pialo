@@ -2,7 +2,7 @@ import React from 'react';
 
 import { ClockPausedContext } from '@/hooks/clockPausedContext';
 import { cn } from '@/lib/utils';
-import { GLYPH_PATHS as P } from './progressGlyphArt';
+import { GLYPH_CUTS, GLYPH_PATHS as P } from './progressGlyphArt';
 
 export type Activity =
   | 'workflow'
@@ -16,13 +16,6 @@ export type Activity =
   | 'question'
   | 'permission';
 
-const RunningSpinnerArt: React.FC<{ spinning: boolean }> = ({ spinning }) => (
-  <>
-    <path d={P.circle} strokeOpacity={0.25} />
-    <path className={spinning ? 'tr-glyph-turn' : undefined} d={P.spinnerArc} />
-  </>
-);
-
 const ART = {
   workflow: () => (
     <>
@@ -31,9 +24,7 @@ const ART = {
         <path
           key={node}
           className="tr-glyph-node"
-          fill="currentColor"
-          stroke="none"
-          style={{ animationDelay: `${(index - 2) * 1200}ms` }}
+          style={{ animationDelay: `${(index - 4) * 600}ms` }}
           d={node}
         />
       ))}
@@ -41,8 +32,8 @@ const ART = {
   ),
   subagent: () => (
     <>
-      <path d={P.robotBody} />
-      <path className="tr-glyph-eyes" d={P.robotEyes} />
+      <path d={GLYPH_CUTS.subagent[1]} />
+      <path className="tr-glyph-eyes" d={P.eyes} />
     </>
   ),
   subsession: () => (
@@ -53,27 +44,26 @@ const ART = {
   ),
   shell: () => (
     <>
-      <path d={P.shellPrompt} />
-      <path className="tr-glyph-blink" d={P.shellCursor} />
+      <path d={GLYPH_CUTS.shell[1]} />
+      <path className="tr-glyph-blink" d={P.cursor} />
     </>
   ),
   image: () => (
     <>
-      <path d={P.imageFrame} />
-      <path className="tr-glyph-blink" d={P.imageSun} />
+      <path d={GLYPH_CUTS.image[1]} />
+      <path className="tr-glyph-blink" d={P.sun} />
     </>
   ),
   pullRequest: () => (
     <>
-      <path d={P.pullRequestBase} />
-      <path d={P.pullRequestNode} opacity="0.68" />
-      <path className="tr-glyph-blink" fill="currentColor" stroke="none" d={P.pullRequestTip} />
+      <path d={P.pullRequest} />
+      <path className="tr-glyph-blink" d={P.branchTip} />
     </>
   ),
   extensionWait: () => (
     <>
-      <path d={P.timerBody} />
-      <path className="tr-glyph-hand" d={P.timerHand} />
+      <path d={GLYPH_CUTS.extensionWait[1]} />
+      <path className="tr-glyph-hand" d={P.hand} />
     </>
   ),
   projectAction: () => (
@@ -91,18 +81,29 @@ const ART = {
     <>
       <path d={P.shield} />
       <g className="tr-glyph-fill">
-        <path className="tr-glyph-fade" fill="currentColor" stroke="none" d={P.shieldFill} />
+        <path className="tr-glyph-fade" d={P.shieldFill} />
       </g>
     </>
   ),
 } satisfies Record<Activity, () => React.ReactNode>;
 
-const GlyphFrame: React.FC<{ state: Activity | 'running'; spinning?: boolean; className?: string; children: React.ReactNode }> = ({
-  state,
-  spinning = true,
-  className,
-  children,
-}) => {
+export const ProgressGlyph: React.FC<{ state: Activity; className?: string }> = ({ state, className }) => {
+  const paused = React.useContext(ClockPausedContext);
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="currentColor"
+      className={cn('size-3 shrink-0', className)}
+      data-progress-glyph={state}
+      data-paused={paused ? '' : undefined}
+      aria-hidden="true"
+    >
+      {ART[state]()}
+    </svg>
+  );
+};
+
+export const RunningSpinnerGlyph: React.FC<{ spinning?: boolean; className?: string }> = ({ spinning = true, className }) => {
   const paused = React.useContext(ClockPausedContext);
   return (
     <svg
@@ -113,23 +114,12 @@ const GlyphFrame: React.FC<{ state: Activity | 'running'; spinning?: boolean; cl
       strokeLinecap="round"
       strokeLinejoin="round"
       className={cn('size-3 shrink-0', className)}
-      data-progress-glyph={state}
+      data-progress-glyph="running"
       data-paused={paused && spinning ? '' : undefined}
       aria-hidden="true"
     >
-      {children}
+      <path d={P.spinnerTrack} strokeOpacity={0.25} />
+      <path className={spinning ? 'tr-glyph-turn' : undefined} d={P.spinnerArc} />
     </svg>
   );
 };
-
-export const ProgressGlyph: React.FC<{ state: Activity; className?: string }> = ({ state, className }) => (
-  <GlyphFrame state={state} className={className}>
-    {ART[state]()}
-  </GlyphFrame>
-);
-
-export const RunningSpinnerGlyph: React.FC<{ spinning?: boolean; className?: string }> = ({ spinning = true, className }) => (
-  <GlyphFrame state="running" spinning={spinning} className={className}>
-    <RunningSpinnerArt spinning={spinning} />
-  </GlyphFrame>
-);

@@ -1,11 +1,11 @@
 /**
- * Generates the SVG icon sprite file from `lucide-static` plus custom/brand glyphs.
+ * Generates the SVG icon sprite file from `@remixicon/react` plus custom/brand glyphs.
  *
  * Usage: bun run scripts/generate-icon-sprite.mjs
  *
  * Scans `packages/ui/src` for `<Icon name="..." />`, typed `IconName` values,
- * and direct `#tr-*` sprite references, resolves each icon through
- * `scripts/icons/lucide-map.mjs` or `lucide-static/icons/<name>.svg`, and writes
+ * and direct `#tr-*` sprite references, extracts SVG path data for every used
+ * Remix Icon (plus explicit aliases and custom glyphs), and writes
  * `packages/ui/src/components/icon/sprite.ts`.
  */
 
@@ -15,15 +15,25 @@ import { fileURLToPath } from "node:url"
 
 import { pialoMarkInner } from "./brand/mark.mjs"
 import { brandAndCustomGlyphs } from "./icons/brand-glyphs.mjs"
-import { FILLED_LUCIDE_ICONS, LUCIDE_ICON_MAP } from "./icons/lucide-map.mjs"
 import { openInAppGlyphs } from "./icons/open-in-apps.mjs"
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const repoRoot = resolve(__dirname, "..")
-const lucideIconsDir = resolve(repoRoot, "node_modules/lucide-static/icons")
+const remixPath = resolve(repoRoot, "node_modules/@remixicon/react/index.mjs")
 const outPath = resolve(repoRoot, "packages/ui/src/components/icon/sprite.ts")
 
-const LUCIDE_STROKE_WIDTH = "2"
+// Explicit sprite-name -> Remix Icon export overrides for non-matching names
+// or solid variants whose default Remix counterpart is outlined.
+const REMIX_ICON_ALIASES = new Map([
+  ["arrow-up-right", "RiArrowRightUpLine"],
+  ["blocks", "RiShapesLine"],
+  ["gauge", "RiDashboard3Line"],
+  ["mouse-pointer-2", "RiCursorLine"],
+  ["pen-tool", "RiPenNibLine"],
+  ["redo-2", "RiArrowGoForwardLine"],
+  ["stop", "RiStopFill"],
+  ["stop-large", "RiStopLargeFill"],
+])
 
 const customIconData = new Map([
   ...openInAppGlyphs,
@@ -47,54 +57,103 @@ const customIconData = new Map([
   ],
 ])
 
-// --- Step 1: index lucide-static SVG files ---
-const lucideIconFiles = new Map()
-for (const entry of readdirSync(lucideIconsDir)) {
-  if (!entry.endsWith(".svg")) continue
-  lucideIconFiles.set(entry.slice(0, -4), resolve(lucideIconsDir, entry))
+const source = readFileSync(remixPath, "utf-8")
+
+// --- Step 1: extract variable -> SVG path data from @remixicon/react ---
+const varPathMap = new Map()
+const varRegex = /(?:[,;]const |\),)([A-Za-z0-9_$]{1,4})=\([{]color:/g
+const varPositions = []
+let m
+while ((m = varRegex.exec(source)) !== null) {
+  varPositions.push({
+    varName: m[1],
+    start: m.index + m[0].length - 1,
+  })
 }
 
-// Validate every mapped Lucide target up front so broken names fail fast.
-const invalidMappings = []
-for (const [alias, icon] of Object.entries(LUCIDE_ICON_MAP)) {
-  if (!lucideIconFiles.has(icon)) {
-    invalidMappings.push(`${alias} → ${icon}`)
+for (let i = 0; i < varPositions.length; i++) {
+  const current = varPositions[i]
+  const next = varPositions[i + 1]
+  const end = next
+    ? source.indexOf("))," + next.varName + "=(", current.start)
+    : source.length
+  if (end < 0 || end < current.start) continue
+  const segment = source.slice(current.start, end)
+  const paths = []
+  for (const pm of segment.matchAll(/\w+\.createElement\("path",[{]d:"([^"]*)"/g)) {
+    paths.push(pm[1])
+  }
+  if (paths.length > 0) {
+    varPathMap.set(current.varName, paths)
   }
 }
-if (invalidMappings.length > 0) {
-  console.error(`Invalid Lucide icon mappings:\n  ${invalidMappings.join("\n  ")}`)
+
+// --- Step 2: extract export mapping ---
+const exportMatch = /export[{]([^}]+)[}]/.exec(source)
+if (!exportMatch) {
+  console.error("Could not find export mapping in @remixicon/react bundle")
   process.exit(1)
 }
 
-const orphanFilled = [...FILLED_LUCIDE_ICONS].filter(
-  (name) => !Object.prototype.hasOwnProperty.call(LUCIDE_ICON_MAP, name) && !lucideIconFiles.has(name),
-)
-if (orphanFilled.length > 0) {
-  console.error(`Invalid FILLED_LUCIDE_ICONS entries (no matching Lucide target):\n  ${orphanFilled.join("\n  ")}`)
+const nameToVar = new Map()
+for (const entry of exportMatch[1].split(",")) {
+  const parts = entry.trim().split(" as ")
+  if (parts.length === 2) {
+    nameToVar.set(parts[1].trim(), parts[0].trim())
+  }
+}
+
+const invalidAliases = []
+for (const [alias, riName] of REMIX_ICON_ALIASES) {
+  if (!nameToVar.has(riName)) {
+    invalidAliases.push(`${alias} -> ${riName}`)
+  }
+}
+if (invalidAliases.length > 0) {
+  console.error(`Invalid Remix Icon aliases:\n  ${invalidAliases.join("\n  ")}`)
   process.exit(1)
 }
 
-const extractLucideInner = (svgSource) => {
-  const match = /<svg[^>]*>([\s\S]*?)<\/svg>/i.exec(svgSource)
-  if (!match) return null
-  return match[1]
-    .replace(/<!--[\s\S]*?-->/g, "")
-    .replace(/\s*\n\s*/g, "")
-    .replace(/>\s+</g, "><")
-    .replace(/\s+\/>/g, "/>")
-    .trim()
+const remixToSpriteName = (name) => name
+  .replace(/^Ri/, "")
+  .replace(/Line$/, "")
+  .replace(/([a-z])([A-Z0-9])/g, "$1-$2")
+  .replace(/([0-9])([A-Z])/g, "$1-$2")
+  .toLowerCase()
+
+const spriteNameToRi = new Map()
+const hasRemixVariantSuffix = (name) => name.endsWith("Line") || name.endsWith("Fill")
+const shouldPreferSpriteCandidate = (current, candidate) => {
+  if (!current) return true
+  if (!hasRemixVariantSuffix(candidate) && hasRemixVariantSuffix(current)) return true
+  if (!hasRemixVariantSuffix(current)) return false
+  if (candidate.endsWith("Line") && !current.endsWith("Line")) return true
+  return false
 }
 
-const renderLucideSymbolContent = (lucideName, filled) => {
-  const filePath = lucideIconFiles.get(lucideName)
-  if (!filePath) return null
-  const inner = extractLucideInner(readFileSync(filePath, "utf-8"))
-  if (!inner) return null
-  const fill = filled ? "currentColor" : "none"
-  return `<g fill="${fill}" stroke="currentColor" stroke-width="${LUCIDE_STROKE_WIDTH}" stroke-linecap="round" stroke-linejoin="round">${inner}</g>`
+for (const iconName of nameToVar.keys()) {
+  const spriteName = remixToSpriteName(iconName)
+  const current = spriteNameToRi.get(spriteName)
+  if (shouldPreferSpriteCandidate(current, iconName)) {
+    spriteNameToRi.set(spriteName, iconName)
+  }
 }
 
-// --- Step 2: scan packages/ui/src for used icon names ---
+const nameToRi = (kebab) => {
+  const parts = kebab.split("-")
+  let result = "Ri"
+  for (let i = 0; i < parts.length; i++) {
+    const part = parts[i]
+    if (i > 0 && /^\d/.test(part)) {
+      result += part[0].toUpperCase() + part.slice(1)
+    } else {
+      result += part.charAt(0).toUpperCase() + part.slice(1)
+    }
+  }
+  return result
+}
+
+// --- Step 3: scan packages/ui/src for used icon names ---
 const srcDir = resolve(repoRoot, "packages/ui/src")
 
 function findAllSourceFiles(dir) {
@@ -115,7 +174,7 @@ function findAllSourceFiles(dir) {
 }
 
 const allSrcFiles = findAllSourceFiles(srcDir)
-const usedLucideIcons = new Map() // spriteName -> { icon, filled }
+const usedRemixIcons = new Map() // spriteName -> RiIconName
 const usedCustomIcons = new Set()
 
 const addKebabIcon = (kebab) => {
@@ -124,16 +183,28 @@ const addKebabIcon = (kebab) => {
     return true
   }
 
-  if (Object.prototype.hasOwnProperty.call(LUCIDE_ICON_MAP, kebab)) {
-    usedLucideIcons.set(kebab, {
-      icon: LUCIDE_ICON_MAP[kebab],
-      filled: FILLED_LUCIDE_ICONS.has(kebab),
-    })
+  const aliasRiName = REMIX_ICON_ALIASES.get(kebab)
+  if (aliasRiName) {
+    usedRemixIcons.set(kebab, aliasRiName)
     return true
   }
 
-  if (lucideIconFiles.has(kebab)) {
-    usedLucideIcons.set(kebab, { icon: kebab, filled: FILLED_LUCIDE_ICONS.has(kebab) })
+  const exactRiName = spriteNameToRi.get(kebab)
+  if (exactRiName && !hasRemixVariantSuffix(exactRiName)) {
+    usedRemixIcons.set(kebab, exactRiName)
+    return true
+  }
+
+  for (const suffix of ["Line", "Fill", ""]) {
+    const riName = nameToRi(kebab) + suffix
+    if (nameToVar.has(riName)) {
+      usedRemixIcons.set(kebab, riName)
+      return true
+    }
+  }
+
+  if (exactRiName) {
+    usedRemixIcons.set(kebab, exactRiName)
     return true
   }
 
@@ -335,16 +406,25 @@ for (const file of allSrcFiles) {
   }
 }
 
-console.log(`Found ${usedLucideIcons.size} Lucide icons and ${usedCustomIcons.size} custom/brand icons used in source`)
+// Keep `git-pull-request` available for ProgressGlyph even when static UI uses another icon.
+addKebabIcon("git-pull-request")
 
-// --- Step 3: build sprite data ---
+console.log(`Found ${usedRemixIcons.size} Remix icons and ${usedCustomIcons.size} custom/brand icons used in source`)
+
+// --- Step 4: build sprite data ---
 const iconEntries = []
-for (const [spriteName, { icon, filled }] of [...usedLucideIcons.entries()].sort(([a], [b]) => a.localeCompare(b))) {
-  const svgContent = renderLucideSymbolContent(icon, filled)
-  if (!svgContent) {
-    console.error(`Failed to extract Lucide SVG for: ${spriteName} → ${icon}`)
+for (const [spriteName, riName] of [...usedRemixIcons.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+  const varName = nameToVar.get(riName)
+  if (!varName) {
+    console.error(`Unknown Remix icon: ${spriteName} -> ${riName}`)
     process.exit(1)
   }
+  const paths = varPathMap.get(varName)
+  if (!paths || paths.length === 0) {
+    console.error(`No path data for Remix icon: ${spriteName} -> ${riName} (var: ${varName})`)
+    process.exit(1)
+  }
+  const svgContent = paths.map((d) => `<path d="${d}" fill="currentColor"/>`).join("")
   iconEntries.push({ name: spriteName, content: svgContent })
 }
 
@@ -352,7 +432,7 @@ for (const iconName of [...usedCustomIcons].sort()) {
   iconEntries.push({ name: iconName, content: customIconData.get(iconName) })
 }
 
-// --- Step 4: write sprite.ts ---
+// --- Step 5: write sprite.ts ---
 const spriteLines = iconEntries
   .sort((left, right) => left.name.localeCompare(right.name))
   .map(({ name, content }) => `  "${name}": \`${content}\`,`)
@@ -366,5 +446,5 @@ ${spriteLines.join("\n")}
 `
 
 writeFileSync(outPath, spriteContent, "utf-8")
-console.log(`\nGenerated Lucide sprite data for ${iconEntries.length} icons → ${outPath}`)
+console.log(`\nGenerated Remix Icon sprite data for ${iconEntries.length} icons → ${outPath}`)
 console.log(`Total sprite size: ${Buffer.byteLength(spriteContent).toLocaleString()} bytes`)

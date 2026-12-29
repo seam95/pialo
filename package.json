@@ -149,6 +149,7 @@
   "devDependencies": {
     "@clack/prompts": "^1.1.0",
     "@oxlint/plugins": "1.94.0",
+    "@remixicon/react": "^4.9.0",
     "@tailwindcss/postcss": "^4.0.0",
     "@types/dom-speech-recognition": "^0.0.12",
     "@types/node": "^24.3.1",
@@ -160,7 +161,6 @@
     "concurrently": "^10.0.0",
     "cors": "^2.8.5",
     "cross-env": "^10.0.0",
-    "lucide-static": "^1.78.0",
     "node-addon-api": "8.9.2",
     "nodemon": "^3.1.7",
     "oxlint": "1.94.0",

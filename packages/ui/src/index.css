@@ -3194,10 +3194,10 @@ html.desktop-runtime:not(.tr-dialog-open, .tr-menu-open) .session-tabs-scroll[da
 .tr-glyph-node { opacity: 0; animation-name: tr-glyph-node; animation-duration: 2.4s; }
 
 @keyframes tr-glyph-eyes {
-  0%, 12%, 80%, 86%, 100% { transform: translate(0, 14px) scale(1, 1); }
-  20%, 42% { transform: translate(1.4px, 14px) scale(1, 1); }
-  52%, 74% { transform: translate(-1.4px, 14px) scale(1, 1); }
-  83% { transform: translate(0, 14px) scale(1, 0.14); }
+  0%, 12%, 80%, 86%, 100% { transform: translate(0, 13px) scale(1, 1); }
+  20%, 42% { transform: translate(1.55px, 13px) scale(1, 1); }
+  52%, 74% { transform: translate(-1.55px, 13px) scale(1, 1); }
+  83% { transform: translate(0, 13px) scale(1, 0.14); }
 }
 .tr-glyph-eyes { transform-origin: 0 0; animation-name: tr-glyph-eyes; animation-duration: 3.8s; }
 
@@ -3211,7 +3211,7 @@ html.desktop-runtime:not(.tr-dialog-open, .tr-menu-open) .session-tabs-scroll[da
 @keyframes tr-glyph-hand {
   to { transform: rotate(360deg); }
 }
-.tr-glyph-hand { transform-origin: 12px 14px; animation-name: tr-glyph-hand; animation-duration: 4s; animation-timing-function: linear; }
+.tr-glyph-hand { transform-origin: 12px 13px; animation-name: tr-glyph-hand; animation-duration: 4s; animation-timing-function: linear; }
 
 @keyframes tr-glyph-beat {
   0%, 18%, 55%, 100% { transform: scale(1, 0.66); opacity: 0.72; }
