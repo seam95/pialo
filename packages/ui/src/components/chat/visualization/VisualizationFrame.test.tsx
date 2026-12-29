@@ -277,8 +277,7 @@ describe('visualization frame loading', () => {
     if (!iframe) throw new Error('Missing iframe');
     await acceptReady(iframe);
     const container = host.querySelector('[data-visualization-frame]');
-    const titles = [...(container?.querySelectorAll('[data-visualization-toolbar] span') ?? [])].filter((node) => node.textContent === 'Preview title');
-    expect(titles.length).toBe(1);
+    expect(iframe.getAttribute('title')).toBe('Preview title');
     expect(container?.classList.contains('viz-wide-container')).toBe(true);
   });
 
@@ -836,7 +835,7 @@ describe('tweak apply failures', () => {
 });
 
 describe('hover toolbar', () => {
-  test('keeps its hidden row above the card instead of covering it at rest, and appears on hover, focus or an open popover', async () => {
+  test('keeps its hidden row above the card and only reveals from that row on hover, focus or an open popover', async () => {
     await renderFrame();
     expect(host.querySelector('[data-visualization-toolbar]')).toBeNull();
     const iframe = iframeOf(host);
@@ -844,25 +843,42 @@ describe('hover toolbar', () => {
     await acceptReady(iframe);
 
     const container = host.querySelector('[data-visualization-frame]');
+    const row = container?.querySelector<HTMLElement>('[data-visualization-toolbar-row]');
     const toolbar = host.querySelector<HTMLElement>('[data-visualization-toolbar]');
-    if (!container || !toolbar) throw new Error('Missing toolbar');
+    if (!container || !row || !toolbar) throw new Error('Missing toolbar');
     expect(container.classList.contains('group/viz')).toBe(true);
-    for (const className of ['opacity-0', 'pointer-events-none', 'transition-opacity']) {
+    expect(row.classList.contains('group/toolbar')).toBe(true);
+    for (const className of [
+      'opacity-0',
+      'pointer-events-none',
+      'transition-opacity',
+      'duration-150',
+      'delay-[400ms]',
+      'motion-reduce:transition-none',
+    ]) {
       expect(toolbar.classList.contains(className)).toBe(true);
     }
     expect(toolbar.classList.contains('absolute')).toBe(false);
     for (const className of [
-      'group-hover/viz:opacity-100',
+      'group-hover/toolbar:pointer-fine:opacity-100',
+      'group-hover/toolbar:pointer-fine:delay-150',
       'group-has-[:focus-visible]/viz:opacity-100',
-      'group-has-[[aria-expanded=true]]/viz:opacity-100',
-      'pointer-coarse:opacity-100',
+      'group-has-[:focus-visible]/viz:delay-0',
+      'group-has-[[data-tweak-trigger][aria-expanded=true]]/viz:opacity-100',
+      'group-has-[[data-tweak-trigger][aria-expanded=true]]/viz:delay-0',
+      'pointer-coarse:data-[open=false]:hidden',
+      'pointer-coarse:data-[open=true]:opacity-100',
+      'pointer-coarse:data-[open=true]:delay-0',
     ]) {
       expect(toolbar.classList.contains(className)).toBe(true);
     }
-    const row = container.querySelector('[data-visualization-toolbar-row]');
+    expect(toolbar.classList.contains('group-hover/viz:opacity-100')).toBe(false);
+    expect(toolbar.classList.contains('group-has-[[aria-expanded=true]]/viz:opacity-100')).toBe(false);
+    expect(toolbar.classList.contains('pointer-coarse:opacity-100')).toBe(false);
+    expect(toolbar.getAttribute('data-open')).toBe('false');
     const viewport = container.querySelector('[data-visualization-viewport]');
-    expect(row?.nextElementSibling).toBe(viewport);
-    expect(row?.contains(toolbar)).toBe(true);
+    expect(row.nextElementSibling).toBe(viewport);
+    expect(row.contains(toolbar)).toBe(true);
 
     const fullscreen = toolbar.querySelector<HTMLButtonElement>('button[aria-label="Open full screen"]');
     if (!fullscreen) throw new Error('Missing fullscreen button');
@@ -870,17 +886,35 @@ describe('hover toolbar', () => {
     expect(document.activeElement).toBe(fullscreen);
   });
 
-  test('keeps the title inside the toolbar and drops it for touch pointers', async () => {
+  test('shows no title text and gives coarse pointers a toggle that opens the toolbar', async () => {
     await renderFrame();
-    expect(host.textContent).not.toContain('Latency distribution');
     const iframe = iframeOf(host);
     if (!iframe) throw new Error('Missing iframe');
     await acceptReady(iframe);
 
-    const toolbar = host.querySelector('[data-visualization-toolbar]');
-    const title = [...(toolbar?.querySelectorAll('span') ?? [])].find((node) => node.textContent === 'Latency distribution');
-    expect(title?.getAttribute('dir')).toBe('auto');
-    expect(title?.classList.contains('pointer-coarse:hidden')).toBe(true);
+    expect(host.textContent).not.toContain('Latency distribution');
+    const row = host.querySelector('[data-visualization-toolbar-row]');
+    const toolbar = host.querySelector<HTMLElement>('[data-visualization-toolbar]');
+    const toggle = host.querySelector<HTMLButtonElement>('[data-visualization-toolbar-toggle]');
+    if (!row || !toolbar || !toggle) throw new Error('Missing toolbar toggle');
+    expect(toggle.parentElement).toBe(row);
+    expect(toggle.classList.contains('hidden')).toBe(true);
+    expect(toggle.classList.contains('inline-flex')).toBe(false);
+    expect(toggle.classList.contains('pointer-coarse:inline-flex')).toBe(true);
+    expect(toggle.getAttribute('aria-label')).toBe('More actions');
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(toggle.hasAttribute('aria-pressed')).toBe(false);
+    expect(toggle.getAttribute('aria-controls')).toBe(toolbar.id);
+
+    await act(async () => { toggle.click(); });
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(toggle.classList.contains('bg-interactive-selection')).toBe(true);
+    expect(toolbar.getAttribute('data-open')).toBe('true');
+
+    await act(async () => { toggle.click(); });
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(toggle.classList.contains('bg-interactive-selection')).toBe(false);
+    expect(toolbar.getAttribute('data-open')).toBe('false');
   });
 });
 
@@ -908,17 +942,6 @@ describe('fullscreen, wide mode, source and export', () => {
     await flush();
     expect(revealPageAnchor(partId, anchor)).toBe(true);
     expect(heightOf(host)).toBe(inlineHeight);
-  });
-
-  test('the toolbar title follows its own direction once the page is ready', async () => {
-    await renderFrame();
-    const iframe = iframeOf(host);
-    if (!iframe) throw new Error('Missing iframe');
-    await acceptReady(iframe);
-
-    const toolbar = host.querySelector('[data-visualization-toolbar]');
-    const titleSpan = [...(toolbar?.querySelectorAll('span') ?? [])].find((node) => node.textContent === 'Latency distribution');
-    expect(titleSpan?.getAttribute('dir')).toBe('auto');
   });
 
   test('the fullscreen title keeps the close button clear of a right-to-left title', async () => {

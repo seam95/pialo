@@ -3,6 +3,7 @@ export const visualizeI18n = {
   en: {
     'chat.visualize.fullscreen': 'Open full screen',
     'chat.visualize.download': 'Download as HTML',
+    'chat.visualize.moreActions': 'More actions',
     'chat.visualize.untitled': 'Page',
     'chat.visualize.loading': 'Loading page',
     'chat.visualize.downloadFailed': 'Could not save the page.',
@@ -50,6 +51,7 @@ export const visualizeI18n = {
   nl: {
     'chat.visualize.fullscreen': 'Volledig scherm openen',
     'chat.visualize.download': 'Downloaden als HTML',
+    'chat.visualize.moreActions': 'Meer acties',
     'chat.visualize.untitled': 'Pagina',
     'chat.visualize.loading': 'Pagina laden',
     'chat.visualize.downloadFailed': 'De pagina kon niet worden opgeslagen.',
@@ -97,6 +99,7 @@ export const visualizeI18n = {
   de: {
     'chat.visualize.fullscreen': 'Im Vollbild öffnen',
     'chat.visualize.download': 'Als HTML herunterladen',
+    'chat.visualize.moreActions': 'Weitere Aktionen',
     'chat.visualize.untitled': 'Seite',
     'chat.visualize.loading': 'Seite wird geladen',
     'chat.visualize.downloadFailed': 'Die Seite konnte nicht gespeichert werden.',
@@ -144,6 +147,7 @@ export const visualizeI18n = {
   es: {
     'chat.visualize.fullscreen': 'Abrir a pantalla completa',
     'chat.visualize.download': 'Descargar como HTML',
+    'chat.visualize.moreActions': 'Más acciones',
     'chat.visualize.untitled': 'Página',
     'chat.visualize.loading': 'Cargando la página',
     'chat.visualize.downloadFailed': 'No se pudo guardar la página.',
@@ -191,6 +195,7 @@ export const visualizeI18n = {
   fr: {
     'chat.visualize.fullscreen': 'Ouvrir en plein écran',
     'chat.visualize.download': 'Télécharger en HTML',
+    'chat.visualize.moreActions': 'Plus d’actions',
     'chat.visualize.untitled': 'Page',
     'chat.visualize.loading': 'Chargement de la page',
     'chat.visualize.downloadFailed': "Impossible d'enregistrer la page.",
@@ -238,6 +243,7 @@ export const visualizeI18n = {
   ja: {
     'chat.visualize.fullscreen': '全画面で開く',
     'chat.visualize.download': 'HTML としてダウンロード',
+    'chat.visualize.moreActions': 'その他の操作',
     'chat.visualize.untitled': 'ページ',
     'chat.visualize.loading': 'ページを読み込み中',
     'chat.visualize.downloadFailed': 'ページを保存できませんでした。',
@@ -285,6 +291,7 @@ export const visualizeI18n = {
   ko: {
     'chat.visualize.fullscreen': '전체 화면으로 열기',
     'chat.visualize.download': 'HTML로 다운로드',
+    'chat.visualize.moreActions': '추가 작업',
     'chat.visualize.untitled': '페이지',
     'chat.visualize.loading': '페이지를 불러오는 중',
     'chat.visualize.downloadFailed': '페이지를 저장하지 못했습니다.',
@@ -332,6 +339,7 @@ export const visualizeI18n = {
   pl: {
     'chat.visualize.fullscreen': 'Otwórz na pełnym ekranie',
     'chat.visualize.download': 'Pobierz jako HTML',
+    'chat.visualize.moreActions': 'Więcej akcji',
     'chat.visualize.untitled': 'Strona',
     'chat.visualize.loading': 'Ładowanie strony',
     'chat.visualize.downloadFailed': 'Nie udało się zapisać strony.',
@@ -379,6 +387,7 @@ export const visualizeI18n = {
   'pt-BR': {
     'chat.visualize.fullscreen': 'Abrir em tela cheia',
     'chat.visualize.download': 'Baixar como HTML',
+    'chat.visualize.moreActions': 'Mais ações',
     'chat.visualize.untitled': 'Página',
     'chat.visualize.loading': 'Carregando a página',
     'chat.visualize.downloadFailed': 'Não foi possível salvar a página.',
@@ -425,6 +434,7 @@ export const visualizeI18n = {
   tr: {
     'chat.visualize.fullscreen': 'Tam ekran aç',
     'chat.visualize.download': 'HTML olarak indir',
+    'chat.visualize.moreActions': 'Diğer işlemler',
     'chat.visualize.untitled': 'Sayfa',
     'chat.visualize.loading': 'Sayfa yükleniyor',
     'chat.visualize.downloadFailed': 'Sayfa kaydedilemedi.',
@@ -472,6 +482,7 @@ export const visualizeI18n = {
   uk: {
     'chat.visualize.fullscreen': 'Відкрити на весь екран',
     'chat.visualize.download': 'Завантажити як HTML',
+    'chat.visualize.moreActions': 'Більше дій',
     'chat.visualize.untitled': 'Сторінка',
     'chat.visualize.loading': 'Завантаження сторінки',
     'chat.visualize.downloadFailed': 'Не вдалося зберегти сторінку.',
@@ -519,6 +530,7 @@ export const visualizeI18n = {
   'zh-CN': {
     'chat.visualize.fullscreen': '全屏打开',
     'chat.visualize.download': '下载为 HTML',
+    'chat.visualize.moreActions': '更多操作',
     'chat.visualize.untitled': '页面',
     'chat.visualize.loading': '正在加载页面',
     'chat.visualize.downloadFailed': '无法保存页面。',
@@ -565,6 +577,7 @@ export const visualizeI18n = {
   'zh-TW': {
     'chat.visualize.fullscreen': '全螢幕開啟',
     'chat.visualize.download': '下載為 HTML',
+    'chat.visualize.moreActions': '更多操作',
     'chat.visualize.untitled': '頁面',
     'chat.visualize.loading': '正在載入頁面',
     'chat.visualize.downloadFailed': '無法儲存頁面。',
@@ -611,6 +624,7 @@ export const visualizeI18n = {
   ar: {
     'chat.visualize.fullscreen': 'فتح بملء الشاشة',
     'chat.visualize.download': 'تنزيل بصيغة HTML',
+    'chat.visualize.moreActions': 'إجراءات أخرى',
     'chat.visualize.untitled': 'صفحة',
     'chat.visualize.loading': 'جارٍ تحميل الصفحة',
     'chat.visualize.downloadFailed': 'تعذّر حفظ الصفحة.',
@@ -658,6 +672,7 @@ export const visualizeI18n = {
   he: {
     'chat.visualize.fullscreen': 'פתיחה במסך מלא',
     'chat.visualize.download': 'הורדה כ-HTML',
+    'chat.visualize.moreActions': 'פעולות נוספות',
     'chat.visualize.untitled': 'דף',
     'chat.visualize.loading': 'טוען את העמוד',
     'chat.visualize.downloadFailed': 'לא ניתן היה לשמור את הדף.',

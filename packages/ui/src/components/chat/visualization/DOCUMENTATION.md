@@ -35,7 +35,7 @@
 - **`entryId` 决定正式解析，流式中闭合的引用块先预览。** 有 `entryId` 时调用 `/resolve`，`entryId` 取 `message.info.entryID`（由 `turn_end.entryId` 回填），绝不向服务端发送前端合成的 `pi:...` ID；没有 `entryId` 且围栏已闭合时调用 `/preview`，只接受 `ready` 响应并渲染 iframe，`missing`、`invalid`、`disabled`、403 和网络错误都保持骨架，不进入提示卡。正式响应到达后替换预览；快照、资产版本和离线策略都相同时沿用现有 `srcDoc`。围栏未闭合时两者都不发。
 - **`refIndex` 只由契约决定。** 帧收到的 `refIndex` 来自 `@pialo/contracts` 对未过滤完整 `message.parts` 的逐块计数；帧不解析 Markdown，也不相信围栏 `meta` 里的任何索引。
 - **宽画布跟随聊天视口。** `.viz-wide-container` 与放开 `.message-content-text` 裁切的规则共用 `@container chat-viewport (min-width: 52rem)` 且要求根节点没有 `data-chat-width="wider"|"full"`；外扩上限为 `min(64rem, calc(100cqi - 3rem))`，`/btw`、子代理侧栏和窄屏自然回落列宽。`.message-content-text:has(.viz-wide-container)` 在该条件下必须同时放开双轴 `overflow: visible !important` 并配 `display: flow-root`。
-- **工具条平时不可见但留在 DOM 里。** 标题与宽窄、源码、全屏、下载、Tweak 按钮位于卡片上方独立预留的一行（高度与工具条相同，加载中也为空行占位），在容器 hover、工具条内出现 `:focus-visible`、Tweak 弹出层展开（触发按钮带 `aria-expanded="true"`）或粗指针设备时淡入并接收指针事件，其余时间 `opacity-0` 且 `pointer-events-none`；触屏隐藏标题只留按钮。这一行不覆盖 iframe 内容。
+- **工具条只在卡片上方那一行被指向时出现，且不带标题。** 宽窄、源码、全屏、下载与 Tweak 按钮位于卡片上方独立预留的一行（高度与工具条相同，加载中也为空行占位）。这一行是独立的 `group/toolbar` 热区，只在细指针下响应 hover：指针进入该行后延迟 150ms 淡入，离开后延迟 400ms 淡出，停在卡片内容上不会显示；减少动态效果时无过渡和延迟。工具条内出现 `:focus-visible`、桌面端 Tweak 弹出层展开（只认 Tweak 触发按钮的 `[data-tweak-trigger][aria-expanded="true"]`）时立即出现。粗指针设备在行尾常驻一个 `⋯` 按钮（`aria-expanded` 与 `aria-controls` 指向工具条），点开把 `data-open` 置为 `true` 才显示整排操作；收起时工具条在粗指针下 `display: none`，不占行尾位置，也不依赖 hover。工具条只放图标，不放标题。这一行不覆盖 iframe 内容。
 - **内联帧与全屏镜像保持透明无框，视口高度层不带边框和内边距。** 只有加载骨架与提示/错误卡保留卡片边框和背景；正常渲染的 iframe 直接透出宿主背景，`[data-visualization-viewport]` 只承载测量高度，使内嵌 iframe 的实际高度严格等于上报内容高度。
 - **iframe 高度可随内容回缩且不在溢出内容上振荡。** `measure()` 在 `document.body` 尚未解析时不提前上报，避免加载期把高度压成 120px；计算内容高度时把未裁剪 `body` 的溢出底边（`body.scrollHeight` 经 `bodyRect.top` 与缩放换算）纳入 `contentHeight`，仅在 `root.scrollHeight > root.clientHeight` 时提升到 `root.scrollHeight` 并锚定对应的内容高度，避免根元素 `scrollHeight` 被视口托底导致无法回缩，也避免溢出元素触发扩高与回缩之间的振荡。
 - **握手失败会降级。** 端口 8 秒内未建立时中止该次握手（注销 window 上的捕获监听，避免迟到的 ready 把端口交给无人持有的 `port1`）、进入错误卡并允许重试；骨架不会永久挂起。
@@ -216,7 +216,7 @@ iframe 侧的 `isTrusted` + `source` + `nonce` 检查证明消息来自父窗口
 
 ### Why the toolbar fades in on a reserved row above the card
 
-工具条最初做成绝对定位浮层盖在卡片右上角，但原型卡片自己的顶栏按钮就在那里，鼠标移上去会把它们挡死。现在卡片上方始终留出一行与工具条同高的空间：没有就绪内容时是空行，就绪后放入工具条并默认 `opacity-0`，悬停、键盘聚焦、Tweak 弹出层展开或粗指针设备时淡入；它不盖住 iframe，也不在悬停时推动布局。被否掉的做法一是常驻标题栏，静止时多出一行文字和按钮占注意力；二是浮层覆盖，会进入卡片自己的可点击区域。
+工具条最初做成绝对定位浮层盖在卡片右上角，但原型卡片自己的顶栏按钮就在那里，鼠标移上去会把它们挡死。现在卡片上方始终留出一行与工具条同高的空间：没有就绪内容时是空行，就绪后放入工具条并默认 `opacity-0`。热区只取这一行，细指针 hover 进入 150ms 后淡入、离开 400ms 后淡出，指针停在很高的卡片内容上不会一直挂着；键盘聚焦与 Tweak 弹出层展开立即显示。粗指针没有 hover，行尾常驻一个 `⋯` 开关展开整排操作，收起时工具条在粗指针下 `display: none`，不占行尾位置也不依赖鼠标离开。延迟用 CSS 过渡实现，不引入计时器，减少动态效果时直接取消过渡。被否掉的做法：整卡 hover 会让工具条一直显示；常驻标题栏静止时多出一行文字和按钮；浮层覆盖会进入卡片自己的可点击区域。
 
 ### Why the visualization frame renders borderless and transparent instead of inside a bordered card
 

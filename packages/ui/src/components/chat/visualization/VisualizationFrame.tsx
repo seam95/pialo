@@ -11,7 +11,7 @@ import type {
 
 import { Icon } from '@/components/icon/Icon';
 import { Button } from '@/components/ui/button';
-import { ToolbarTooltipButton } from '@/components/ui/action-toolbar';
+import { PRESSED_CLASS, ToolbarButton, ToolbarTooltipButton } from '@/components/ui/action-toolbar';
 import { BusyDots } from '@/components/ui/busy-dots';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -71,7 +71,8 @@ export interface VisualizationFrameProps {
 }
 
 interface VisualizationChromeProps {
-  title: string;
+  id: string;
+  touchOpen: boolean;
   wide: boolean;
   onToggleWide: () => void;
   onOpenSource: () => void;
@@ -82,7 +83,8 @@ interface VisualizationChromeProps {
 }
 
 function VisualizationChrome({
-  title,
+  id,
+  touchOpen,
   wide,
   onToggleWide,
   onOpenSource,
@@ -94,10 +96,17 @@ function VisualizationChrome({
   const { t } = useI18n();
   return (
     <div
+      id={id}
       data-visualization-toolbar=""
-      className="pointer-events-none flex items-center gap-1 rounded-lg p-1 opacity-0 transition-opacity tr-glass-popover tr-glass-floating group-hover/viz:pointer-events-auto group-hover/viz:opacity-100 group-has-[:focus-visible]/viz:pointer-events-auto group-has-[:focus-visible]/viz:opacity-100 group-has-[[aria-expanded=true]]/viz:pointer-events-auto group-has-[[aria-expanded=true]]/viz:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100"
+      data-open={touchOpen ? 'true' : 'false'}
+      className={cn(
+        'pointer-events-none flex items-center gap-1 rounded-lg p-1 opacity-0 transition-opacity duration-150 delay-[400ms] motion-reduce:transition-none tr-glass-popover tr-glass-floating',
+        'group-hover/toolbar:pointer-fine:pointer-events-auto group-hover/toolbar:pointer-fine:opacity-100 group-hover/toolbar:pointer-fine:delay-150',
+        'group-has-[:focus-visible]/viz:pointer-events-auto group-has-[:focus-visible]/viz:opacity-100 group-has-[:focus-visible]/viz:delay-0',
+        'group-has-[[data-tweak-trigger][aria-expanded=true]]/viz:pointer-events-auto group-has-[[data-tweak-trigger][aria-expanded=true]]/viz:opacity-100 group-has-[[data-tweak-trigger][aria-expanded=true]]/viz:delay-0',
+        'pointer-coarse:data-[open=false]:hidden pointer-coarse:data-[open=true]:pointer-events-auto pointer-coarse:data-[open=true]:opacity-100 pointer-coarse:data-[open=true]:delay-0',
+      )}
     >
-      <span dir="auto" className="min-w-0 max-w-48 truncate pe-1 typography-meta text-muted-foreground pointer-coarse:hidden">{title}</span>
       {tweak}
       <ToolbarTooltipButton
         label={t(wide ? 'chat.visualize.regular' : 'chat.visualize.wide')}
@@ -122,6 +131,55 @@ function VisualizationChrome({
         disabled={downloading}
       />
     </div>
+  );
+}
+
+interface VisualizationActionsProps {
+  id: string;
+  wide: boolean;
+  onToggleWide: () => void;
+  onOpenSource: () => void;
+  onOpenFullscreen: () => void;
+  onDownload: () => void;
+  downloading: boolean;
+  tweak: React.ReactNode;
+}
+
+function VisualizationActions({
+  id,
+  wide,
+  onToggleWide,
+  onOpenSource,
+  onOpenFullscreen,
+  onDownload,
+  downloading,
+  tweak,
+}: VisualizationActionsProps) {
+  const { t } = useI18n();
+  const [touchOpen, setTouchOpen] = React.useState(false);
+  return (
+    <>
+      <VisualizationChrome
+        id={id}
+        touchOpen={touchOpen}
+        wide={wide}
+        onToggleWide={onToggleWide}
+        onOpenSource={onOpenSource}
+        onOpenFullscreen={onOpenFullscreen}
+        onDownload={onDownload}
+        downloading={downloading}
+        tweak={tweak}
+      />
+      <ToolbarButton
+        data-visualization-toolbar-toggle=""
+        className={cn('ms-1 hidden pointer-coarse:inline-flex pointer-coarse:size-8', touchOpen && PRESSED_CLASS)}
+        label={t('chat.visualize.moreActions')}
+        icon="more"
+        aria-expanded={touchOpen}
+        aria-controls={id}
+        onClick={() => setTouchOpen((value) => !value)}
+      />
+    </>
   );
 }
 
@@ -329,6 +387,7 @@ export function VisualizationFrame({
     return followUp.request({ prompt: formatted.prompt, title: t('chat.visualize.tweak.confirmTitle', { title }), context, displayText });
   }, [followUp, t, title, tweakEntry?.activeVariant, tweakEdits, tweakGroups]);
   const ready = visualization.phase === 'ready';
+  const toolbarId = `viz-toolbar-${partId}`;
   const provided = React.useMemo(() => (
     ready && visualization.response && visualization.shell && visualization.srcDoc
       ? {
@@ -386,10 +445,10 @@ export function VisualizationFrame({
       data-visualization-phase={visualization.phase}
       data-html-render={readOnly ? undefined : partId}
     >
-      <div data-visualization-toolbar-row="" className="mb-1 flex h-8 items-center justify-end">
+      <div data-visualization-toolbar-row="" className="group/toolbar mb-1 flex h-8 items-center justify-end">
         {ready ? (
-          <VisualizationChrome
-            title={title}
+          <VisualizationActions
+            id={toolbarId}
             wide={wide}
             onToggleWide={() => setWidthChoice({ key: partId, wide: !wide })}
             onOpenSource={() => setSourceOpen(true)}
