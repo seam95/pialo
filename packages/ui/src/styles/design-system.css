@@ -942,6 +942,10 @@ html[data-glass-redraw-guard] body::before {
   --z-raised: 10;
   --z-overlay: 40;
   --z-modal: 50;
+  --z-dropdown: 110;
+  --z-popover: 120;
+  --z-tooltip: 130;
+  --z-toast: 200;
   --transition-fast: 150ms ease-in-out;
 
   /* Tailwind's shadow utilities map onto the elevation levels, so a call
