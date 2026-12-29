@@ -1053,4 +1053,68 @@ describe('Providers settings components', () => {
     expect(dismissals).toHaveLength(1);
     expect(container.textContent).not.toContain('OAuth connection completed');
   });
+
+  test('ProviderModelsSection renders one column header and reports invalid context values', async () => {
+    const { createRoot } = await import('react-dom/client');
+    const { I18nProvider } = await import('@/lib/i18n');
+    const { ProviderModelsSection } = await import('./ProviderModelsSection');
+
+    const models: WireModel[] = [
+      {
+        id: 'model-a',
+        name: 'Model A',
+        provider: 'deepseek',
+        contextWindow: 64000,
+        reasoning: false,
+        thinkingLevels: ['off'],
+        cost: { input: 0, output: 0 },
+        input: ['text'],
+        auth: { kind: 'api-key' },
+      },
+      {
+        id: 'model-b',
+        name: 'Model B',
+        provider: 'deepseek',
+        contextWindow: 128000,
+        reasoning: false,
+        thinkingLevels: ['off'],
+        cost: { input: 0, output: 0 },
+        input: ['text'],
+        auth: { kind: 'api-key' },
+      },
+    ];
+
+    const calls: Array<number | null> = [];
+    const container = document.createElement('div');
+    document.body.append(container);
+    root = createRoot(container);
+
+    await act(async () => {
+      root?.render(
+        <I18nProvider>
+          <ProviderModelsSection
+            models={models}
+            contextByKey={new Map()}
+            onSetContextWindow={async (_p, _id, value) => {
+              calls.push(value);
+              return true;
+            }}
+          />
+        </I18nProvider>,
+      );
+    });
+
+    const headerHits = (container.textContent?.match(/Max context/g) ?? []).length;
+    expect(headerHits).toBe(1);
+
+    const input = container.querySelector<HTMLInputElement>('input[aria-label*="Model A"]');
+    if (!input) throw new Error('Missing Model A context input');
+    await setInputValue(input, '500');
+    await act(async () => {
+      input.dispatchEvent(new Event('focusout', { bubbles: true }));
+    });
+    expect(calls).toEqual([]);
+    expect(input.value).toBe('');
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain('1,024');
+  });
 });

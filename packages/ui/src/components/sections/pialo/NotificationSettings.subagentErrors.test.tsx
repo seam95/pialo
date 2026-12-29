@@ -86,4 +86,23 @@ describe('subagent error notification toggle', () => {
     expect(useUIStore.getState().notifyOnError).toBe(true);
     expect(useUIStore.getState().nativeNotificationsEnabled).toBe(false);
   });
+
+  test('keeps completion and question alerts visible but disabled when pop-ups are off', async () => {
+    useUIStore.setState({
+      nativeNotificationsEnabled: false,
+      notifyOnCompletion: true,
+      notifyOnQuestion: true,
+    });
+    await render();
+
+    expect(document.body.textContent).toContain('Turn on notifications above');
+    const completion = Array.from(document.querySelectorAll<HTMLElement>('[role="button"]'))
+      .find((el) => el.textContent?.includes('Agent completion'));
+    const question = Array.from(document.querySelectorAll<HTMLElement>('[role="button"]'))
+      .find((el) => el.textContent?.includes('Agent questions'));
+    expect(completion?.getAttribute('aria-disabled')).toBe('true');
+    expect(completion?.getAttribute('aria-pressed')).toBe('true');
+    expect(question?.getAttribute('aria-disabled')).toBe('true');
+    expect(question?.getAttribute('aria-pressed')).toBe('true');
+  });
 });

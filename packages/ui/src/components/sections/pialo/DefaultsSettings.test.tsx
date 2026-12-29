@@ -129,6 +129,8 @@ mock.module('@/components/sections/shared/SettingsSection', () => ({
     <section>{description}{children}</section>
   ),
   SettingsFieldRow: ({ info, children }: { info?: React.ReactNode; children: React.ReactNode }) => <div>{info}{children}</div>,
+  SettingsSkeletonBlock: ({ className }: { className?: string }) => <div data-skeleton="" className={className} />,
+  SettingsInlineConfirm: ({ message }: { message: React.ReactNode }) => <div data-settings-inline-confirm="">{message}</div>,
   // DefaultsSettings 还导出 SessionCompactionSettings，它的导入链需要这些常量。
   SETTINGS_FIELDS_STACK_CLASS: '',
   SETTINGS_SELECT_ROW_TRIGGER_CLASS: '',

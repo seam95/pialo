@@ -220,6 +220,20 @@ export const McpServerForm: React.FC<McpServerFormProps> = ({
     setView('form');
   };
 
+  const discardChanges = (): void => {
+    setDraft(initialDraft);
+    setJsonBase(undefined);
+    setJsonResult(null);
+    setError(null);
+    if (view === 'json' && mode === 'edit') {
+      const config = configOf(initialDraft, rawConfig ?? undefined);
+      setJsonText(mcpJsonTextOf([{ name: server?.name ?? initialDraft.name, config }], !hasConfiguredTransport(config)));
+      setJsonName(initialDraft.name);
+    }
+  };
+
+  const showFooter = !loading && !loadError && (mode === 'create' || dirty);
+
   const lockedFingerprint = mode === 'edit' ? (expectedFingerprint ?? server?.fingerprint) : undefined;
 
   const saveForm = async (): Promise<void> => {
@@ -599,17 +613,36 @@ export const McpServerForm: React.FC<McpServerFormProps> = ({
         </div>
       )}
 
-      {!loading && !loadError ? (
-        <div className={footerClassName ?? 'mt-6 flex flex-wrap items-center justify-end gap-2'}>
-          <Button size="sm" variant="ghost" disabled={saving || busy} onClick={onCancel}>{t('settings.mcp.workbench.editor.cancel')}</Button>
-          <Button size="sm" disabled={!canSave} onClick={() => void save()}>
-            {saving
-              ? t('settings.mcp.workbench.editor.saving')
-              : view === 'json' && mode === 'create' && jsonCandidates.length > 1
-                ? t('settings.mcp.workbench.editor.json.saveMany', { count: jsonCandidates.length })
-                : t('settings.mcp.workbench.editor.save')}
-          </Button>
-        </div>
+      {showFooter ? (
+        mode === 'edit' ? (
+          <div
+            data-mcp-dirty-save-bar=""
+            className={footerClassName ?? 'mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-edge-muted pt-4'}
+          >
+            <span className="typography-meta text-muted-foreground">
+              {t('settings.mcp.workbench.editor.unsavedChanges')}
+            </span>
+            <div className="flex shrink-0 items-center gap-2">
+              <Button size="sm" variant="ghost" disabled={saving || busy} onClick={discardChanges}>
+                {t('settings.capability.unsaved.discard')}
+              </Button>
+              <Button size="sm" disabled={!canSave} onClick={() => void save()}>
+                {saving ? t('settings.mcp.workbench.editor.saving') : t('settings.mcp.workbench.editor.save')}
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <div className={footerClassName ?? 'mt-6 flex flex-wrap items-center justify-end gap-2'}>
+            <Button size="sm" variant="ghost" disabled={saving || busy} onClick={onCancel}>{t('settings.mcp.workbench.editor.cancel')}</Button>
+            <Button size="sm" disabled={!canSave} onClick={() => void save()}>
+              {saving
+                ? t('settings.mcp.workbench.editor.saving')
+                : view === 'json' && jsonCandidates.length > 1
+                  ? t('settings.mcp.workbench.editor.json.saveMany', { count: jsonCandidates.length })
+                  : t('settings.mcp.workbench.editor.save')}
+            </Button>
+          </div>
+        )
       ) : null}
     </>
   );

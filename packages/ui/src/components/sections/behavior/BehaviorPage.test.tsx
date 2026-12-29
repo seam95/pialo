@@ -364,3 +364,43 @@ test('focus refresh clears clean content on external deletion and preserves conf
   await flush();
   expect(freshPrompt?.value).toBe('');
 });
+
+test('AgentsMdEditor toggles expanded height and shows character/token count', async () => {
+  fetchSpy.mockImplementation(async (input) => {
+    const request = new Request(input instanceof Request ? input : new URL(input, window.location.href));
+    if (new URL(request.url).pathname === '/api/behavior/agents-md') {
+      return Response.json({ content: 'hello world', exists: true, path: '/home/test/.pi/agent/AGENTS.md' });
+    }
+    return Response.json({});
+  });
+
+  const flush = async () => {
+    for (let i = 0; i < 6; i += 1) {
+      await act(async () => { await Promise.resolve(); });
+    }
+  };
+
+  await act(async () => {
+    root.render(
+      <I18nProvider>
+        <AgentsMdEditor
+          title="Global AGENTS.md"
+          info={(filePath) => <p>{filePath}</p>}
+          placeholder="Global instructions"
+        />
+      </I18nProvider>,
+    );
+  });
+  await flush();
+
+  const textarea = container.querySelector<HTMLTextAreaElement>('textarea');
+  const toggle = container.querySelector<HTMLButtonElement>('button[aria-label="Expand editor"]');
+  expect(textarea?.getAttribute('rows')).toBe('12');
+  expect(container.textContent).toContain('11 chars');
+  expect(container.textContent).toContain('~3 tokens');
+  if (!toggle) throw new Error('Missing expand toggle button');
+
+  await act(async () => { toggle.click(); });
+  expect(toggle.getAttribute('aria-pressed')).toBe('true');
+  expect(textarea?.getAttribute('rows')).toBe('24');
+});

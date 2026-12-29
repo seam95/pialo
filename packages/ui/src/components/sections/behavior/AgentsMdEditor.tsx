@@ -7,7 +7,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { SettingsSection } from '@/components/sections/shared/SettingsSection';
 import { useAgentsMdDocument } from '@/hooks/useAgentsMdDocument';
 import { isDesktopLocalOriginActive, openDesktopPath } from '@/lib/desktop';
-import { useI18n } from '@/lib/i18n';
+import { getCurrentIntlLocale, useI18n } from '@/lib/i18n';
 
 interface AgentsMdEditorProps {
   title: string;
@@ -35,6 +35,10 @@ export const AgentsMdEditor: React.FC<AgentsMdEditorProps> = ({
     onBlurCapture,
   } = useAgentsMdDocument();
   const canOpenExternally = isDesktopLocalOriginActive();
+  const [expanded, setExpanded] = React.useState(false);
+  const locale = getCurrentIntlLocale();
+  const charCount = prompt.length;
+  const approxTokens = charCount === 0 ? 0 : Math.ceil(charCount / 4);
 
   const handleOpenExternal = React.useCallback(async () => {
     if (!fileExists || !agentsMdPath || loadError !== null) return;
@@ -72,29 +76,53 @@ export const AgentsMdEditor: React.FC<AgentsMdEditorProps> = ({
                 </span>
               ) : null}
             </div>
-            {canOpenExternally ? (
+            <div className="flex shrink-0 items-center gap-1">
+              {canOpenExternally ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  disabled={isLoading || !fileExists}
+                  onClick={() => void handleOpenExternal()}
+                >
+                  <Icon name="external-link" className="size-3.5" />
+                  {t('settings.behavior.agentsMd.openInEditor')}
+                </Button>
+              ) : null}
               <Button
                 type="button"
                 variant="ghost"
                 size="xs"
-                disabled={isLoading || !fileExists}
-                onClick={() => void handleOpenExternal()}
+                aria-pressed={expanded}
+                aria-label={t(expanded ? 'settings.behavior.agentsMd.collapseHeight' : 'settings.behavior.agentsMd.expandHeight')}
+                title={t(expanded ? 'settings.behavior.agentsMd.collapseHeight' : 'settings.behavior.agentsMd.expandHeight')}
+                disabled={isLoading || loadError !== null}
+                onClick={() => setExpanded((current) => !current)}
               >
-                <Icon name="external-link" className="size-3.5" />
-                {t('settings.behavior.agentsMd.openInEditor')}
+                <Icon name={expanded ? 'fullscreen-exit' : 'fullscreen'} className="size-3.5" />
               </Button>
-            ) : null}
+            </div>
           </div>
         )}
         <Textarea
           value={prompt}
           onChange={(e) => setPrompt(e.target.value)}
           placeholder={placeholder}
-          rows={rows}
+          rows={expanded ? Math.max(rows * 2, 24) : rows}
           disabled={isLoading || loadError !== null}
-          outerClassName="min-h-[160px] max-h-[70vh]"
+          outerClassName={expanded ? 'min-h-[360px] max-h-[80vh]' : 'min-h-[160px] max-h-[70vh]'}
           className="w-full font-mono typography-meta bg-transparent"
         />
+        {loadError === null ? (
+          <div className="flex justify-end">
+            <span className="typography-micro tabular-nums text-muted-foreground">
+              {t('settings.behavior.agentsMd.charCount', {
+                chars: charCount.toLocaleString(locale),
+                tokens: approxTokens.toLocaleString(locale),
+              })}
+            </span>
+          </div>
+        ) : null}
       </div>
     </SettingsSection>
   );

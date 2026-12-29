@@ -17,7 +17,12 @@ import {
   type PasskeyStatus,
   type StoredPasskey,
 } from '@/lib/passkeys';
-import { SettingsSection, SettingsFieldRow } from '@/components/sections/shared/SettingsSection';
+import {
+  SettingsFieldRow,
+  SettingsInlineConfirm,
+  SettingsSection,
+  SettingsSkeletonBlock,
+} from '@/components/sections/shared/SettingsSection';
 import { getCurrentIntlLocale, useI18n } from '@/lib/i18n';
 import { useSettingsDataCache } from '@/lib/settings/settingsDataCache';
 
@@ -48,6 +53,7 @@ export const PasskeySettings: React.FC = () => {
   const [isLoading, setIsLoading] = React.useState(() => cached === undefined);
   const [isRegistering, setIsRegistering] = React.useState(false);
   const [revokingId, setRevokingId] = React.useState<string | null>(null);
+  const [confirmingReset, setConfirmingReset] = React.useState(false);
   const [isResetting, setIsResetting] = React.useState(false);
   const [renamingId, setRenamingId] = React.useState<string | null>(null);
   const [renameDraft, setRenameDraft] = React.useState('');
@@ -281,13 +287,26 @@ export const PasskeySettings: React.FC = () => {
             type="button"
             variant="ghost"
             size="xs"
-            onClick={() => void handleResetAllAuth()}
+            onClick={() => setConfirmingReset((current) => !current)}
             disabled={isLoading || isRegistering || isResetting}
+            aria-expanded={confirmingReset}
             className="!font-normal text-muted-foreground hover:text-foreground"
           >
             {isResetting ? t('settings.pialo.passkeys.actions.signingOut') : t('settings.pialo.passkeys.actions.signOutEverywhere')}
           </Button>
         </SettingsFieldRow>
+
+        {confirmingReset ? (
+          <SettingsInlineConfirm
+            message={t('settings.pialo.passkeys.resetConfirm.message')}
+            cancelLabel={t('settings.common.actions.cancel')}
+            confirmLabel={t('settings.pialo.passkeys.actions.signOutEverywhere')}
+            busy={isResetting}
+            busyLabel={t('settings.pialo.passkeys.actions.signingOut')}
+            onCancel={() => setConfirmingReset(false)}
+            onConfirm={() => void handleResetAllAuth()}
+          />
+        ) : null}
 
         {!status.enabled && (
           <p className="typography-meta text-muted-foreground">
@@ -302,7 +321,16 @@ export const PasskeySettings: React.FC = () => {
         )}
 
         {isLoading ? (
-          <p className="typography-meta text-muted-foreground">{t('settings.pialo.passkeys.state.loading')}</p>
+          <div className="space-y-2 pt-1" aria-busy="true">
+            <div className="flex items-center justify-between gap-4 py-1">
+              <SettingsSkeletonBlock className="h-4 w-40" />
+              <SettingsSkeletonBlock className="h-4 w-28" />
+            </div>
+            <div className="flex items-center justify-between gap-4 py-1">
+              <SettingsSkeletonBlock className="h-4 w-32" />
+              <SettingsSkeletonBlock className="h-4 w-24" />
+            </div>
+          </div>
         ) : passkeys.length === 0 ? (
           <p className="typography-meta text-muted-foreground">{t('settings.pialo.passkeys.state.noneSaved')}</p>
         ) : (

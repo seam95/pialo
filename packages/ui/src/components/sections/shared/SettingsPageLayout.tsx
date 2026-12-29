@@ -60,7 +60,7 @@ export const SettingsPageLayout: React.FC<SettingsPageLayoutProps> = ({
       >
         <div
           className={cn(
-            'mx-auto max-w-[840px] space-y-0 px-6 pt-6 pb-12 @3xl:px-12 @3xl:pt-8 @3xl:pb-14',
+            'mx-auto max-w-[780px] space-y-0 px-6 pt-6 pb-12 @3xl:px-12 @3xl:pt-8 @3xl:pb-14',
             fillHeight && 'flex w-full flex-1 flex-col',
             '[&>section:first-of-type]:border-t-0 [&>section:first-of-type]:pt-0',
             className
@@ -118,7 +118,7 @@ export const SettingsPageLayout: React.FC<SettingsPageLayoutProps> = ({
 
       {floatsSaveStatus ? (
         <div data-settings-save-overlay="" className="pointer-events-none absolute inset-x-0 top-0 z-10">
-          <div className="mx-auto flex max-w-[840px] justify-end px-6 py-6 @3xl:px-12 @3xl:py-8">
+          <div className="mx-auto flex max-w-[780px] justify-end px-6 py-6 @3xl:px-12 @3xl:py-8">
             <div className="pointer-events-auto rounded-md bg-background px-1">
               <SettingsSaveStatus />
             </div>

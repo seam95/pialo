@@ -4,7 +4,6 @@ import type { McpScope, McpServerView, McpTestServerResult } from '@pialo/contra
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/icon/Icon';
 import { Switch } from '@/components/ui/switch';
-import { useConfirmDialog } from '@/components/ui/confirm-dialog';
 import { useCapabilityDetailReset, useRuntimeKey } from '@/hooks/useCapabilityDetail';
 import {
   CapabilityEmptyState,
@@ -17,7 +16,7 @@ import {
 import { matchesCapabilityQuery } from '@/components/sections/shared/capabilityQuery';
 import { openGlobalCapabilitySettings, openProjectTrustSettings } from '@/components/sections/shared/capabilityTrustNavigation';
 import { SettingsPageLayout } from '@/components/sections/shared/SettingsPageLayout';
-import { SettingsSection } from '@/components/sections/shared/SettingsSection';
+import { SettingsSection, SettingsSkeletonBlock } from '@/components/sections/shared/SettingsSection';
 import { ProviderLoginDialog } from '@/components/sections/shared/ProviderLoginDialog';
 import { McpImportPanel } from './McpImportPanel';
 import { McpSwitchRuntimeOnlyCheckbox } from './McpSwitchRuntimeOnlyCheckbox';
@@ -43,7 +42,6 @@ type McpDetailSelection =
 export const McpWorkbench: React.FC<{ directory: string | null }> = ({ directory }) => {
   const { t } = useI18n();
   const actions = useMcpSettings(directory);
-  const { confirm, dialog: confirmDialog } = useConfirmDialog();
   const [scopeFilter, setScopeFilter] = React.useState<ScopeFilter>('all');
   const [search, setSearch] = React.useState('');
   const [selection, setSelection] = React.useState<McpDetailSelection | null>(null);
@@ -87,13 +85,6 @@ export const McpWorkbench: React.FC<{ directory: string | null }> = ({ directory
     : null;
 
   const remove = async (server: McpServerView): Promise<boolean> => {
-    const confirmed = await confirm({
-      title: t('settings.mcp.workbench.delete.title', { name: server.name }),
-      message: t('settings.mcp.workbench.delete.message'),
-      action: t('settings.mcp.workbench.actions.delete'),
-      destructive: true,
-    });
-    if (!confirmed) return false;
     try {
       await actions.removeServer(server.scope, server.name, server.fingerprint);
       return true;
@@ -187,7 +178,6 @@ export const McpWorkbench: React.FC<{ directory: string | null }> = ({ directory
           onCancelLogin={actions.cancelLogin}
           onDismissLogin={actions.dismissLogin}
         />
-        {confirmDialog}
       </>
     );
   }
@@ -267,6 +257,10 @@ export const McpWorkbench: React.FC<{ directory: string | null }> = ({ directory
                 className="mt-0.5 block truncate font-mono typography-micro text-[var(--status-error)]"
               >
                 {errorLine}
+              </span>
+            ) : server.state === 'needs-auth' ? (
+              <span className="mt-0.5 block typography-micro text-[var(--status-warning)]">
+                {t('settings.mcp.workbench.needsAuthHint')}
               </span>
             ) : null}
           </span>
@@ -382,7 +376,20 @@ export const McpWorkbench: React.FC<{ directory: string | null }> = ({ directory
           <McpSwitchRuntimeOnlyCheckbox />
         </div>
         {actions.loading && !actions.status ? (
-          <p className="typography-meta text-muted-foreground">{t('settings.capability.state.loading')}</p>
+          <div className="space-y-2" aria-busy="true">
+            {[0, 1].map((index) => (
+              <div key={index} className="tr-tile flex items-center justify-between gap-3 rounded-lg px-3.5 py-2.5">
+                <div className="flex min-w-0 flex-1 items-center gap-3">
+                  <SettingsSkeletonBlock className="size-8 shrink-0" />
+                  <div className="min-w-0 flex-1 space-y-1.5">
+                    <SettingsSkeletonBlock className="h-3.5 w-36" />
+                    <SettingsSkeletonBlock className="h-3 w-56 max-w-full" />
+                  </div>
+                </div>
+                <SettingsSkeletonBlock className="h-5 w-9 shrink-0 rounded-full" />
+              </div>
+            ))}
+          </div>
         ) : servers.length === 0 ? (
           <CapabilityEmptyState icon="server" title={t('settings.mcp.workbench.empty')} />
         ) : filtered.length === 0 ? (
@@ -415,8 +422,6 @@ export const McpWorkbench: React.FC<{ directory: string | null }> = ({ directory
           </div>
         )}
       </SettingsSection>
-
-      {confirmDialog}
     </>
   );
 };

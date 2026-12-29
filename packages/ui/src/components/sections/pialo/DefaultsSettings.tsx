@@ -1,6 +1,11 @@
 import React from 'react';
 
-import { SETTINGS_SELECT_ROW_TRIGGER_CLASS, SettingsFieldRow, SettingsSection } from '@/components/sections/shared/SettingsSection';
+import {
+  SETTINGS_SELECT_ROW_TRIGGER_CLASS,
+  SettingsFieldRow,
+  SettingsSection,
+  SettingsSkeletonBlock,
+} from '@/components/sections/shared/SettingsSection';
 import type { HostDefaultModelUpdate } from '@pialo/contracts';
 import { reportSettingsSaveState } from '@/lib/persistence';
 import { useConfigStore } from '@/stores/useConfigStore';
@@ -66,26 +71,34 @@ export const DefaultsSettings: React.FC = () => {
         <SettingsFieldRow
           settingsItem="sessions.default-model"
           label={t('settings.pialo.defaults.field.model')}
-          info={defaultModel && !modelKnown ? t('settings.pialo.defaults.field.modelUnavailable') : undefined}
         >
-          <ModelThinkingPicker
-            providers={providers}
-            value={value}
-            level={defaultVariant || null}
-            levelsWhenModelUnknown={ALL_THINKING_LEVELS}
-            defaultLevel={null}
-            onModelChange={(next) => apply(defaultModelUpdateFor(next))}
-            onLevelChange={(next) => apply(defaultThinkingUpdateFor(next))}
-            emptyModelLabel={t('settings.pialo.defaults.field.fallbackModelNone')}
-            noneOptionLabel={t('settings.pialo.defaults.field.fallbackModelNone')}
-            modelLabel={defaultModel || undefined}
-            levelTitle={t('settings.pialo.defaults.field.defaultThinking')}
-            defaultLevelLabel={t('settings.pialo.defaults.field.thinkingDefault')}
-            ariaLabel={t('settings.pialo.defaults.field.model')}
-            triggerClassName={SETTINGS_SELECT_ROW_TRIGGER_CLASS}
-            disabled={!loaded || unavailable || saving}
-          />
+          {!loaded && !unavailable ? (
+            <SettingsSkeletonBlock className="h-7 w-40" />
+          ) : (
+            <ModelThinkingPicker
+              providers={providers}
+              value={value}
+              level={defaultVariant || null}
+              levelsWhenModelUnknown={ALL_THINKING_LEVELS}
+              defaultLevel={null}
+              onModelChange={(next) => apply(defaultModelUpdateFor(next))}
+              onLevelChange={(next) => apply(defaultThinkingUpdateFor(next))}
+              emptyModelLabel={t('settings.pialo.defaults.field.fallbackModelNone')}
+              noneOptionLabel={t('settings.pialo.defaults.field.fallbackModelNone')}
+              modelLabel={defaultModel || undefined}
+              levelTitle={t('settings.pialo.defaults.field.defaultThinking')}
+              defaultLevelLabel={t('settings.pialo.defaults.field.thinkingDefault')}
+              ariaLabel={t('settings.pialo.defaults.field.model')}
+              triggerClassName={SETTINGS_SELECT_ROW_TRIGGER_CLASS}
+              disabled={!loaded || unavailable || saving}
+            />
+          )}
         </SettingsFieldRow>
+        {loaded && defaultModel && !modelKnown ? (
+          <p role="status" className="pb-1 typography-meta text-[var(--status-warning)]">
+            {t('settings.pialo.defaults.field.modelUnavailable')}
+          </p>
+        ) : null}
         <SessionTitleModelField />
         <PermissionDefaultModeField />
       </div>

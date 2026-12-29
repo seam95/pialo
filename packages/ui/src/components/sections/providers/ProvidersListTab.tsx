@@ -15,7 +15,7 @@ import {
   SettingsCardPill,
   SettingsCardSearch,
 } from '@/components/sections/shared/SettingsCards';
-import { SettingsSection } from '@/components/sections/shared/SettingsSection';
+import { SettingsSection, SettingsSkeletonBlock } from '@/components/sections/shared/SettingsSection';
 import { matchesCapabilityQuery } from '@/components/sections/shared/capabilityQuery';
 import type { CustomEndpointsController } from '@/hooks/useCustomEndpoints';
 import type { PiModelsCatalog } from '@/hooks/usePiModelsCatalog';
@@ -346,7 +346,20 @@ export const ProvidersListTab: React.FC<ProvidersListTabProps> = ({
       </div>
 
       {auth.loading && builtInProviders.length === 0 && endpoints.endpoints.length === 0 ? (
-        <p className="mt-6 typography-meta text-muted-foreground">{t('settings.providers.page.state.loading')}</p>
+        <div className="mt-6 space-y-2" aria-busy="true">
+          {[0, 1, 2].map((index) => (
+            <div key={index} className="tr-tile flex items-center justify-between gap-3 rounded-lg px-3.5 py-3">
+              <div className="flex min-w-0 flex-1 items-center gap-3">
+                <SettingsSkeletonBlock className="size-8 shrink-0" />
+                <div className="min-w-0 flex-1 space-y-1.5">
+                  <SettingsSkeletonBlock className="h-3.5 w-32" />
+                  <SettingsSkeletonBlock className="h-3 w-48 max-w-full" />
+                </div>
+              </div>
+              <SettingsSkeletonBlock className="h-7 w-20 shrink-0" />
+            </div>
+          ))}
+        </div>
       ) : null}
 
       {showConnectedSection ? (

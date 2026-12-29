@@ -20,6 +20,7 @@ import { openGlobalCapabilitySettings } from '@/components/sections/shared/capab
 import { ProviderLoginDialog } from '@/components/sections/shared/ProviderLoginDialog';
 import {
   SETTINGS_HELPER_CLASS,
+  SettingsInlineConfirm,
   SettingsSection,
 } from '@/components/sections/shared/SettingsSection';
 import { useI18n } from '@/lib/i18n';
@@ -91,6 +92,7 @@ export const McpServerDetail: React.FC<McpServerDetailProps> = ({
   const [formDirty, setFormDirty] = React.useState(false);
   const [formSaving, setFormSaving] = React.useState(false);
   const [log, setLog] = React.useState<LogState | null>(null);
+  const [confirmingDelete, setConfirmingDelete] = React.useState(false);
   const [removing, setRemoving] = React.useState(false);
   const configSeqRef = React.useRef(0);
   const logSeqRef = React.useRef(0);
@@ -166,6 +168,7 @@ export const McpServerDetail: React.FC<McpServerDetailProps> = ({
     try {
       const removed = await onRemove(server);
       if (removed && mountedRef.current) onBack();
+      else if (mountedRef.current) setConfirmingDelete(false);
     } finally {
       if (mountedRef.current) setRemoving(false);
     }
@@ -395,11 +398,29 @@ export const McpServerDetail: React.FC<McpServerDetailProps> = ({
         ) : null}
       </SettingsSection>
 
-      <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-edge-muted pt-4">
-        <p className={`${SETTINGS_HELPER_CLASS} max-w-[46ch]`}>{t('settings.mcp.workbench.delete.message')}</p>
-        <Button size="sm" variant="destructive" disabled={busy} onClick={() => void handleRemove()}>
-          {t('settings.mcp.workbench.actions.delete')}
-        </Button>
+      <div className="mt-8 border-t border-edge-muted pt-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className={`${SETTINGS_HELPER_CLASS} max-w-[46ch]`}>{t('settings.mcp.workbench.delete.message')}</p>
+          <Button
+            size="sm"
+            variant="destructive"
+            disabled={busy}
+            aria-expanded={confirmingDelete}
+            onClick={() => setConfirmingDelete((current) => !current)}
+          >
+            {t('settings.mcp.workbench.actions.delete')}
+          </Button>
+        </div>
+        {confirmingDelete ? (
+          <SettingsInlineConfirm
+            message={t('settings.mcp.workbench.delete.title', { name: server.name })}
+            cancelLabel={t('settings.mcp.workbench.editor.cancel')}
+            confirmLabel={t('settings.mcp.workbench.actions.delete')}
+            busy={removing}
+            onCancel={() => setConfirmingDelete(false)}
+            onConfirm={() => void handleRemove()}
+          />
+        ) : null}
       </div>
 
       {unsavedDialog}

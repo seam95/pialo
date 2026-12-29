@@ -36,20 +36,26 @@ const ModelContextRow: React.FC<ModelContextRowProps> = ({
   const { t } = useI18n();
   const externalContext = contextOverride === null ? '' : String(contextOverride);
   const [contextDraft, setContextDraft] = React.useState(externalContext);
+  const [validationError, setValidationError] = React.useState<string | null>(null);
   const writingRef = React.useRef(false);
 
   React.useEffect(() => {
     setContextDraft(externalContext);
+    setValidationError(null);
   }, [externalContext]);
 
   const commitContext = async (draft: string) => {
     const trimmed = draft.trim();
     if (!trimmed) {
       setContextDraft('');
+      setValidationError(null);
       if (contextOverride === null) return;
       writingRef.current = true;
       try {
-        if (!(await onSetContextWindow(null))) setContextDraft(externalContext);
+        if (!(await onSetContextWindow(null))) {
+          setContextDraft(externalContext);
+          setValidationError(t('settings.providers.models.contextOverride.saveFailed'));
+        }
       } finally {
         writingRef.current = false;
       }
@@ -57,13 +63,16 @@ const ModelContextRow: React.FC<ModelContextRowProps> = ({
     }
     if (!/^\d+$/.test(trimmed)) {
       setContextDraft(externalContext);
+      setValidationError(t('settings.providers.models.contextOverride.invalid'));
       return;
     }
     const parsed = Number.parseInt(trimmed, 10);
     if (parsed < 1024) {
       setContextDraft(externalContext);
+      setValidationError(t('settings.providers.models.contextOverride.invalid'));
       return;
     }
+    setValidationError(null);
     if (parsed === contextOverride) {
       setContextDraft(String(parsed));
       return;
@@ -71,30 +80,30 @@ const ModelContextRow: React.FC<ModelContextRowProps> = ({
     setContextDraft(String(parsed));
     writingRef.current = true;
     try {
-      if (!(await onSetContextWindow(parsed))) setContextDraft(externalContext);
+      if (!(await onSetContextWindow(parsed))) {
+        setContextDraft(externalContext);
+        setValidationError(t('settings.providers.models.contextOverride.saveFailed'));
+      }
     } finally {
       writingRef.current = false;
     }
   };
 
   return (
-    <div className="flex flex-col gap-3 py-2 @2xl:flex-row @2xl:items-center @2xl:justify-between">
-      <div className="min-w-0 flex-1 space-y-0.5">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="typography-ui-label font-medium text-foreground">{model.name}</span>
-          <SettingsCardChip>
-            {formatContextWindow(model.contextWindow)} {t('settings.providers.page.models.tokenBadge.context')}
-          </SettingsCardChip>
+    <div className="py-2">
+      <div className="flex flex-col gap-3 @2xl:flex-row @2xl:items-center @2xl:justify-between">
+        <div className="min-w-0 flex-1 space-y-0.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="typography-ui-label font-medium text-foreground">{model.name}</span>
+            <SettingsCardChip>
+              {formatContextWindow(model.contextWindow)} {t('settings.providers.page.models.tokenBadge.context')}
+            </SettingsCardChip>
+          </div>
+          <p dir="ltr" className="typography-micro truncate font-mono text-muted-foreground">
+            {model.provider}/{model.id}
+          </p>
         </div>
-        <p dir="ltr" className="typography-micro truncate font-mono text-muted-foreground">
-          {model.provider}/{model.id}
-        </p>
-      </div>
-      <div className="flex shrink-0 flex-wrap items-end gap-2">
-        <div className="space-y-1">
-          <span className="block typography-micro text-muted-foreground">
-            {t('settings.providers.models.contextOverride')}
-          </span>
+        <div className="flex shrink-0 items-center gap-2">
           <Input
             inputSize="compact"
             dir="ltr"
@@ -102,7 +111,17 @@ const ModelContextRow: React.FC<ModelContextRowProps> = ({
             value={contextDraft}
             placeholder={String(model.contextWindow)}
             aria-label={`${model.name} ${t('settings.providers.models.contextOverride')}`}
-            onChange={(event) => setContextDraft(event.target.value)}
+            aria-invalid={validationError !== null || undefined}
+            onChange={(event) => {
+              setContextDraft(event.target.value);
+              if (validationError !== null) setValidationError(null);
+            }}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') {
+                event.preventDefault();
+                event.currentTarget.blur();
+              }
+            }}
             onBlur={() => {
               if (writingRef.current) return;
               void commitContext(contextDraft);
@@ -110,6 +129,11 @@ const ModelContextRow: React.FC<ModelContextRowProps> = ({
           />
         </div>
       </div>
+      {validationError ? (
+        <p role="alert" className="mt-1 typography-micro text-[var(--status-error)]">
+          {validationError}
+        </p>
+      ) : null}
     </div>
   );
 };
@@ -149,18 +173,24 @@ export const ProviderModelsSection: React.FC<ProviderModelsSectionProps> = ({
           {t('settings.providers.page.models.noModelsMatchFilter')}
         </p>
       ) : (
-        <div className="divide-y divide-edge-muted">
-          {visibleModels.map((model) => {
-            const key = `${model.provider}/${model.id}`;
-            return (
-              <ModelContextRow
-                key={key}
-                model={model}
-                contextOverride={contextByKey.get(key) ?? null}
-                onSetContextWindow={(value) => onSetContextWindow(model.provider, model.id, value)}
-              />
-            );
-          })}
+        <div>
+          <div className="hidden items-center justify-between border-b border-edge-muted pb-1.5 typography-micro text-muted-foreground @2xl:flex">
+            <span>{t('settings.providers.models.column.model')}</span>
+            <span className="w-28">{t('settings.providers.models.contextOverride')}</span>
+          </div>
+          <div className="divide-y divide-edge-muted">
+            {visibleModels.map((model) => {
+              const key = `${model.provider}/${model.id}`;
+              return (
+                <ModelContextRow
+                  key={key}
+                  model={model}
+                  contextOverride={contextByKey.get(key) ?? null}
+                  onSetContextWindow={(value) => onSetContextWindow(model.provider, model.id, value)}
+                />
+              );
+            })}
+          </div>
         </div>
       )}
     </div>

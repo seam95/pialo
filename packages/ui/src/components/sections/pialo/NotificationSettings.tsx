@@ -463,15 +463,19 @@ export const NotificationSettings: React.FC = () => {
           settingsItem="notifications.events"
           title={t('settings.notifications.page.events.title')}
         >
+          {!popupsOn ? (
+            <p className="mb-2 typography-meta text-muted-foreground">
+              {t('settings.notifications.page.events.popupsOffHint')}
+            </p>
+          ) : null}
           <div className={SETTINGS_OPTION_STACK_CLASS}>
-            {popupsOn && (
-              <SettingsCheckboxRow
-                checked={notifyOnCompletion}
-                onChange={setNotifyOnCompletion}
-                label={t('settings.notifications.page.events.completionLabel')}
-                ariaLabel={t('settings.notifications.page.events.completionAria')}
-              />
-            )}
+            <SettingsCheckboxRow
+              checked={notifyOnCompletion}
+              disabled={!popupsOn}
+              onChange={setNotifyOnCompletion}
+              label={t('settings.notifications.page.events.completionLabel')}
+              ariaLabel={t('settings.notifications.page.events.completionAria')}
+            />
             <SettingsCheckboxRow
               checked={notifyOnError}
               onChange={setNotifyOnError}
@@ -487,14 +491,13 @@ export const NotificationSettings: React.FC = () => {
               label={t('settings.notifications.page.events.subagentErrorsLabel')}
               ariaLabel={t('settings.notifications.page.events.subagentErrorsAria')}
             />
-            {popupsOn && (
-              <SettingsCheckboxRow
-                checked={notifyOnQuestion}
-                onChange={setNotifyOnQuestion}
-                label={t('settings.notifications.page.events.questionLabel')}
-                ariaLabel={t('settings.notifications.page.events.questionAria')}
-              />
-            )}
+            <SettingsCheckboxRow
+              checked={notifyOnQuestion}
+              disabled={!popupsOn}
+              onChange={setNotifyOnQuestion}
+              label={t('settings.notifications.page.events.questionLabel')}
+              ariaLabel={t('settings.notifications.page.events.questionAria')}
+            />
           </div>
         </SettingsSection>
 

@@ -472,6 +472,7 @@ describe('McpSettingsPage', () => {
     }));
     const container = await render();
     await settle();
+    expect(container.textContent).toContain('Sign in to authorize this server before its tools can run.');
 
     await act(async () => { button(container, 'Sign in').click(); });
     await act(async () => {
@@ -499,7 +500,7 @@ describe('McpSettingsPage', () => {
     expect(client.mcpStatus.mock.calls.length).toBeGreaterThanOrEqual(2);
   });
 
-  test('asks for confirmation before removing a server from its detail and passes expectedFingerprint', async () => {
+  test('asks for inline confirmation before removing a server from its detail and passes expectedFingerprint', async () => {
     const client = await setup();
     const container = await render({ workbench: true });
     await settle();
@@ -507,18 +508,19 @@ describe('McpSettingsPage', () => {
     await openServer(container, 'project-server');
     await act(async () => { button(container, 'Delete').click(); });
     await settle();
-    const dialog = document.querySelector('[role="dialog"]');
-    expect(dialog?.textContent).toContain('Delete project-server?');
-    if (!dialog) throw new Error('Missing delete dialog');
-    await act(async () => { button(dialog, 'Cancel').click(); });
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    const inlineConfirm = container.querySelector('[data-settings-inline-confirm]');
+    expect(inlineConfirm?.textContent).toContain('Delete project-server?');
+    if (!inlineConfirm) throw new Error('Missing inline delete confirmation');
+    await act(async () => { button(inlineConfirm, 'Cancel').click(); });
+    expect(container.querySelector('[data-settings-inline-confirm]')).toBeNull();
     expect(client.mcpRemoveServer).toHaveBeenCalledTimes(0);
 
     await act(async () => { button(container, 'Delete').click(); });
     await settle();
-    const confirmDialog = document.querySelector('[role="dialog"]');
-    const confirm = confirmDialog?.querySelector<HTMLButtonElement>('[data-slot="dialog-footer"] button:last-child');
-    if (!confirm) throw new Error('Missing confirm button');
-    await act(async () => { confirm.click(); });
+    const confirmArea = container.querySelector('[data-settings-inline-confirm]');
+    if (!confirmArea) throw new Error('Missing inline delete confirmation');
+    await act(async () => { button(confirmArea, 'Delete').click(); });
     await settle();
 
     expect(client.mcpRemoveServer).toHaveBeenCalledTimes(1);
@@ -586,6 +588,7 @@ describe('McpSettingsPage', () => {
     expect(container.textContent).toContain('User servers');
 
     await openServer(container, 'user-server');
+    expect(container.querySelector('[data-mcp-dirty-save-bar]')).toBeNull();
     const url = container.querySelector<HTMLInputElement>('#mcp-url');
     if (!url) throw new Error('Missing URL field');
     const setValue = Object.getOwnPropertyDescriptor(dom.HTMLInputElement.prototype, 'value')?.set;
@@ -594,6 +597,7 @@ describe('McpSettingsPage', () => {
       setValue.call(url, 'https://mine.example/mcp');
       url.dispatchEvent(new Event('input', { bubbles: true }));
     });
+    expect(container.querySelector('[data-mcp-dirty-save-bar]')).not.toBeNull();
 
     await act(async () => {
       pushHandler?.({
@@ -633,10 +637,9 @@ describe('McpSettingsPage', () => {
     await openServer(container, 'project-server');
     await act(async () => { button(container, 'Delete').click(); });
     await settle();
-    const confirmDialog = document.querySelector('[role="dialog"]');
-    const confirm = confirmDialog?.querySelector<HTMLButtonElement>('[data-slot="dialog-footer"] button:last-child');
-    if (!confirm) throw new Error('Missing confirm button');
-    await act(async () => { confirm.click(); });
+    const confirmArea = container.querySelector('[data-settings-inline-confirm]');
+    if (!confirmArea) throw new Error('Missing inline delete confirmation');
+    await act(async () => { button(confirmArea, 'Delete').click(); });
     await settle();
 
     expect(container.querySelector('[role="alert"]')?.textContent).toContain('fingerprint mismatch on delete');

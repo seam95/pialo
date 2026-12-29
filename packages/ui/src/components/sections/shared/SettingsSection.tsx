@@ -1,6 +1,9 @@
 import React from 'react';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Radio } from '@/components/ui/radio';
+import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
+import { useWaitingBlink } from '@/hooks/useDurationTicker';
 import { useI18n } from '@/lib/i18n';
 import { isNewSetting } from '@/lib/settings/newSettings';
 import { isSettingsAnchorAvailable, type SettingsSearchAvailabilityContext } from '@/lib/settings/search';
@@ -458,3 +461,62 @@ export const SettingsRadioGroup: React.FC<SettingsRadioGroupProps> = ({
   );
 };
 export { SettingsChipGroup, SettingsChipTrack, SettingsChip } from './SettingsChipGroup';
+
+export const SettingsSkeletonBlock: React.FC<{ className?: string }> = ({ className }) => {
+  const blink = useWaitingBlink(true);
+  return <Skeleton aria-hidden className={cn('rounded-md', blink, className)} />;
+};
+
+interface SettingsInlineConfirmProps {
+  message: React.ReactNode;
+  confirmLabel: React.ReactNode;
+  cancelLabel: React.ReactNode;
+  busy?: boolean;
+  busyLabel?: React.ReactNode;
+  onConfirm: () => void;
+  onCancel: () => void;
+  className?: string;
+}
+
+export const SettingsInlineConfirm: React.FC<SettingsInlineConfirmProps> = ({
+  message,
+  confirmLabel,
+  cancelLabel,
+  busy = false,
+  busyLabel,
+  onConfirm,
+  onCancel,
+  className,
+}) => {
+  const focusCancel = React.useCallback((node: HTMLButtonElement | null) => {
+    node?.focus({ preventScroll: true });
+  }, []);
+
+  return (
+    <div
+      role="group"
+      data-settings-inline-confirm=""
+      onKeyDown={(event) => {
+        if (event.key === 'Escape' && !busy) {
+          event.preventDefault();
+          event.stopPropagation();
+          onCancel();
+        }
+      }}
+      className={cn(
+        'mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-edge-muted pt-3',
+        className,
+      )}
+    >
+      <p className={cn(SETTINGS_HELPER_CLASS, 'max-w-[52ch]')}>{message}</p>
+      <div className="flex shrink-0 items-center gap-1.5">
+        <Button ref={focusCancel} type="button" variant="ghost" size="sm" disabled={busy} onClick={onCancel}>
+          {cancelLabel}
+        </Button>
+        <Button type="button" variant="destructive" size="sm" disabled={busy} onClick={onConfirm}>
+          {busy && busyLabel != null ? busyLabel : confirmLabel}
+        </Button>
+      </div>
+    </div>
+  );
+};

@@ -625,3 +625,11 @@ Providers、MCP、插件、技能和子智能体页的列表筛选改用 `Capabi
 设置页有多个标签共享同一套 `SettingsPageLayout` 容器。若改用 `<KeepAlive>`（`React.Activity`）让多个标签 DOM 共存，会破坏 `[&>section:first-of-type]:pt-0` 首节间距规则和 `SettingsView` 的 `[data-settings-item]` 搜索锚点定位，且切回隐藏标签时仍会重新执行所有 `useEffect`。若改用模块级全局 `Map` 单例，关闭设置后数据会长期驻留内存，还会让独立挂载的单元测试互相污染。
 
 把缓存放在 `SettingsDataCacheProvider` 上，由 `SettingsView` 持有生命周期并按 `runtimeKey` 隔离与清空，同时让 `ProjectSettingsPanel`、`GeneralSettingsPage`、`RemoteAccessPage` 用 `inherit` 兜底独立挂载场景，既消除了标签和导航切换时的空白、加载态与高度跳动，也保留了后台静默刷新与测试隔离。
+
+### 为什么设置页交互打磨保留扁平层级，只借用等形骨架、行内确认与就地反馈
+
+- `SettingsPageLayout` 将正文和悬浮保存状态条统一收窄至 `max-w-[780px]`，缩短 `SettingsFieldRow` 标签与右侧控件的视线跨度，同时不引入分组外框卡片和常驻副标题。
+- `SettingsSkeletonBlock` 复用 `Skeleton` 与 `useWaitingBlink(true)`，遵守单时钟动画约束，首次加载时保留标题和行结构，只占位异步值槽位。
+- `SettingsInlineConfirm` 用于高危操作的行内展开二次确认（当前用于 `PasskeySettings` 的退出所有设备和 `McpServerDetail` 的删除服务器），默认聚焦取消按钮并支持 `Escape` 收起，避免居中弹窗打断上下文。
+- `ProviderModelsSection` 将重复的 `Max context` 标签收到列头，并在输入非法或保存失败时保留可见错误并回滚为已保存值，避免静默重置；`AgentsMdEditor` 提供高度展开切换与等宽字符/估算 token 计数；`NotificationSettings` 在主开关关闭时保持完成与提问选项可见并置灰禁用，同时说明恢复路径；`PermissionDefaultModeField` 在 `ask` / `auto` 两档下方展示对应的执行规则预览。
+- `McpServerForm` 在编辑模式下仅于表单或 JSON 有未保存改动时展示底部保存/放弃栏，避免干净态常驻无效提交按钮；`McpSettingsPage` 在 `needs-auth` 行下方紧贴命令行显示授权提示。
