@@ -261,25 +261,26 @@ fixed dialog ignored the Questions setting and covered transcript rows. The
 The level belongs to the model of the next send, so it sits under the model
 list and the composer keeps one trigger for both. The levels are ordered from
 off to max, and a slider shows that order where a list of items does not.
-The ramp is violet throughout, pale at the start and full at the top. A
-picked level is not a state, so the colour arrives with effort rather than on
-selection: the fill ends under the thumb, a few stars sit inside the fill as
-its material, and only the top level adds a ring and a glow. The label above
-the track takes the same ramp. The composer's `/ high` keeps the tone it
-already had, so the two differ until that label joins the ramp.
 
-It is a native `range` input (`EffortSlider`), which brings arrow keys, touch
-and right-to-left direction with it. The menu around it navigates its list
-with Up, Down, Home and End and cancels them, so the input stops those four
-keys from bubbling and the native control keeps them. Its box is
-`.effort-slider-field` in `index.css`, which holds `--effort-thumb-size`,
-`--effort-inset` and `--effort-tick-size`: the rail under the input paints
-the track and the energy layer, and the input's own track is transparent so
-only its thumb shows. The thumb's centre stops `--effort-inset` from each end,
-and the tick layer takes the same inset. The tick under the thumb is left out
-instead of showing through it. The stars are not ticks: they sit off the
-midline, between the level boundaries, so a star and a tick never share a
-spot.
+The top step carries the 21st.dev Effort Slider treatment as the reward for the
+model's maximum: a dot lattice grows out of the thumb toward the inline start
+of the track with travelling light pulses, a particle burst fires on arrival,
+the thumb breathes a glow, and the level name shimmers. The lattice replaces
+the old star-filled fill. The levels stay the model's own variants plus
+Default, not the six fixed levels of the original component: models differ in
+what they offer and Default is the absence of an explicit pick. The top step
+is therefore whatever `levels.at(-1)` is, and a model with a single level gets
+no trail.
+
+It is a native `range` input (`EffortSlider`) as the interactive layer, which
+brings touch, right-to-left direction and the menu's key contract with it. The
+visual layer is drawn by the component: two canvases for the lattice and the
+burst effects, a drawn thumb, rings and flash under the input, whose own track
+and thumb are transparent so the drawn thumb shows through while its thumb
+keeps the hit area. Arrow keys move one level at a time because the native
+step is `1 / levels.length` and rounds back to the current level; Left and
+Right swap meaning in RTL. Up, Down, Home and End still stop bubbling so the
+menu around it keeps its list navigation.
 
 The model menu's list leaves 9rem of the available height when the slider is
 shown (4rem otherwise): the search row and the footer with the slider measure
@@ -291,20 +292,34 @@ Default takes the first step. It has no level name and is not "weaker than
 off", which is how the order can read; a separate Default control next to the
 slider would say it better, at the cost of a thumb with no step to stand on.
 
-### Why the effort ramp uses indigo without an outer glow
+### Why the top level keeps a running animation
 
-The effort slider previously used a saturated violet glow (`box-shadow: 0 0 16px`) that clashed with the restrained neutral chrome and stood out as a neon accent. `--effort-energy` now tracks the high-step indigo brand palette (`#384199` light, `#a9b0f2` dark) and uses a crisp 1px inset ring at the top level instead of an outer glow, keeping focus on state and content. The stars remain fill rather than a level count and stay still so an open menu never runs an infinite animation.
+The original component's top step is alive while it is on screen: light
+pulses run along the trail, the thumb glow breathes on a 2.6s loop, and the
+name shimmers. The animation contract normally treats a long-lived infinite
+animation as a cost, and an earlier version of this slider kept the fill and
+stars still for that reason. The maintainer chose to match the original
+slider's experience in full, so the loops stay. The cost is bounded: the loop and both
+WAAPI loops (thumb glow, name shimmer) run only while the slider is in view
+(IntersectionObserver) and the menu is open (closing unmounts the slider), and
+`prefers-reduced-motion` stops the loops, the trail's pulses and the arrival
+burst, leaving the trail drawn still. The effects canvas extends 1.5rem below
+the track and 0.75rem to each side, the room the menu footer already gives,
+so its overflow never grows the popup scroller's scrollable area. The effort ramp uses the indigo `--effort-energy` tokens rather than
+the original's violet so it stays inside the neutral chrome; the glow, rings
+and particles are mixed from that token.
 
 ### Why the fill follows the pointer and submits on release
 
 The input's step is a fraction of a level (`1 / levels.length`), so while the
 pointer is down the native control reports where the thumb really is. The
-component keeps that value in a local draft, writes it to `--effort-ratio`
-on the field, and the fill ends under the thumb with no transition. On
-release the draft rounds to the nearest level and that one value goes to
-`onSelect`, once. A keyboard step never enters the draft, so arrows and
-Home/End submit immediately. A whole-level step would make the fill jump
-between levels under a moving pointer, which is what the slider did before.
+component keeps that value in local state, moves the drawn thumb to it, and
+previews the level name; on release it rounds to the nearest level and calls
+`onSelect` once. A keyboard step never enters that preview, so arrows and
+Home/End submit immediately. The browser also fires `change` after a release,
+and that repeat is skipped so a drag submits once. A press glides the thumb
+on the spring to the press point before pointer moves take over, as the
+original slider does.
 
 ### Why a lone choice submits on the pick and a preselected option does not
 

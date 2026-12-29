@@ -221,3 +221,23 @@ The retention interval is measured in days of use. A page that nobody touches, o
 ### Why the follow-up cleanup still calls setState
 
 `<React.Activity>` 隐藏时间线时运行 effect cleanup，但组件仍然 mounted；切回时 effect 重新执行，草稿 state 不会自动清空。cleanup 里 `setDraft(null)` / `setSending(false)` 清掉隐藏前打开的确认框和“发送中”状态，避免切回后 `open` 为 true 而 `pendingRef` 已空，导致取消、Esc 和发送都失效。真正卸载组件时，React 19 对已卸载组件的 `setState` 是 no-op，不会产生警告。
+
+## 思考等级滑块的动画循环
+
+### Ownership
+
+`useEffortSliderMotion.ts` 拥有模型菜单思考等级滑块的整套动画生命周期：spring 拇指、canvas 点阵轨迹与落位粒子、最高档的常驻脉冲/辉光、按压 glide、拖动草稿以及指针事件驱动的提交值；`useEffortLevelName.ts` 拥有等级名称的滚轮翻转、最高档流光和落位弹出；`usePrefersReducedMotion.ts` 订阅系统的减少动态偏好。绘图和关键帧的纯函数在 `components/chat/effortSliderMotion.ts`，组件只做渲染和事件接线。
+
+### Invariants
+
+- 帧循环、拇指辉光和名称流光都只在滑块可见（`IntersectionObserver`）时运行；`step` 返回 false 或元素离屏即停止或取消，重新可见时恢复，卸载时取消待执行帧并中止未完成的 WAAPI 动画。
+- 受控值被父级拒绝时，松手后拇指弹回受控 `index`；`index` 的同步在 layout effect 里完成，父级接受新值时拇指从松手位置直接弹向新档位。
+- `max` 变化（切换模型）时重置位置、速度、轨迹和爆发状态，新档位不是最高档就不会沿用旧档位位置触发到达特效。
+- 拇指宽度、轨迹端点与特效层偏移都从实际布局测量，根字号缩放后绘制层与原生输入保持同一坐标系。
+- `prefers-reduced-motion` 打开时不跑帧循环、不启动流光/辉光/落位动画；轨迹仍按静态绘制。
+- 最高档的常驻循环（轨迹光脉冲、拇指呼吸、名称流光）是维护者选定的体验对齐项，只在菜单打开且停在最高档时存在，关闭菜单即卸载停止。
+- RTL 下拇指位置、轨迹方向与粒子喷射方向按 `isRightToLeft` 镜像；左右方向键的加/减含义随之翻转。
+
+### Why the animation loop lives in hooks
+
+组件目录不允许新增 `useEffect` 和 `requestAnimationFrame`：同步 DOM 与外部资源的生命周期属于具名 hook。帧调度通过 `@/lib/timing/nextFrame` 的 `scheduleAnimationFrame` 完成，不在 hook 里直接调浏览器定时器；`step` 身份变化时取消旧帧并按最新一步重排，切换模型导致档位数量变化不会沿用旧档位数计算最高档。
