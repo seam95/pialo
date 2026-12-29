@@ -65,46 +65,32 @@ export function EffortSlider({ levels, value, onSelect, labels }: EffortSliderPr
     const max = levels.length;
     const index = sliderIndex(levels, value);
     const motion = useEffortSliderMotion({ max, index });
-    const dragCommitted = React.useRef<number | null>(null);
-
-    const shownIndex = motion.draft === null ? index : Math.round(motion.draft);
+    const shownIndex = motion.draft ?? index;
     const dragging = motion.draft !== null;
-    const currentLabel = motion.draft === null
+    const currentLabel = !dragging
         ? (value ? formatEffortLabel(value) : labels.default)
         : (shownIndex === 0 ? labels.default : formatEffortLabel(levels[shownIndex - 1]));
 
-    const commit = (raw: number) => {
-        const next = Math.round(raw);
-        if (next !== index) onSelect(next === 0 ? undefined : levels[next - 1]);
+    const commit = (next: number | null) => {
+        if (next !== null && next !== index) onSelect(next === 0 ? undefined : levels[next - 1]);
     };
 
-    const handleInput = (event: React.FormEvent<HTMLInputElement>) => {
-        motion.inputDrag(Number(event.currentTarget.value));
+    const handleChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+        const input = event.currentTarget;
+        const position = input.valueAsNumber;
+        if (motion.inputDrag(position)) return;
+        input.value = String(index);
+        commit(Math.round(position));
     };
 
-    const handleChange = (event: React.FormEvent<HTMLInputElement>) => {
-        if (motion.draft !== null) return;
-        const next = Math.round(Number(event.currentTarget.value));
-        if (dragCommitted.current === next) {
-            dragCommitted.current = null;
-            return;
-        }
-        commit(Number(event.currentTarget.value));
-    };
-
-    const handleRelease = () => {
-        const next = motion.endDrag();
-        if (next === null) return;
-        dragCommitted.current = next;
-        if (next !== index) onSelect(next === 0 ? undefined : levels[next - 1]);
-    };
+    const handleRelease = () => commit(motion.endDrag());
 
     const handleKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
         keepSliderKeysOnTheThumb(event);
         const next = keyTargetIndex(event.key, index, max, isRightToLeft(event.currentTarget));
         if (next === null) return;
         event.preventDefault();
-        if (next !== index) onSelect(next === 0 ? undefined : levels[next - 1]);
+        commit(next);
     };
 
     return (
@@ -161,17 +147,14 @@ export function EffortSlider({ levels, value, onSelect, labels }: EffortSliderPr
                     type="range"
                     min={0}
                     max={max}
-                    step={max === 0 ? 1 : 1 / max}
-                    value={motion.draft ?? index}
+                    ref={motion.inputRef}
+                    step={dragging ? 'any' : 1}
+                    defaultValue={index}
                     aria-label={labels.title}
                     aria-valuetext={currentLabel}
-                    onInput={handleInput}
                     onChange={handleChange}
                     onKeyDown={handleKeyDown}
-                    onPointerDown={() => {
-                        dragCommitted.current = null;
-                        motion.beginDrag();
-                    }}
+                    onPointerDown={motion.beginDrag}
                     onPointerMove={motion.moveDrag}
                     onPointerUp={handleRelease}
                     onPointerCancel={handleRelease}

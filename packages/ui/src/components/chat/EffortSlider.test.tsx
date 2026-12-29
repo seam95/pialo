@@ -137,27 +137,28 @@ test('moving the thumb reports the level under it, and Default at the start', as
     });
 });
 
-test('a drag previews the level under the thumb and submits only the level it lands on', async () => {
-    await renderSlider('medium', async ({ slider, picks }) => {
+test('a drag tracks small movements between stops and submits only the nearest level on release', async () => {
+    await renderSlider('medium', async ({ slider, picks, moveTo }) => {
         const field = slider.closest<HTMLElement>('.effort-slider-field');
         expect(field).not.toBeNull();
-        expect(setValue).toBeDefined();
-        if (!setValue) return;
         await act(async () => {
             slider.dispatchEvent(new window.Event('pointerdown', { bubbles: true }));
         });
         expect(field?.getAttribute('data-dragging')).toBe('true');
-        await act(async () => {
-            setValue.call(slider, '2.6');
-            slider.dispatchEvent(new window.Event('input', { bubbles: true }));
-        });
-        expect(slider.getAttribute('aria-valuetext')).toBe('High');
+        for (const position of [2.01, 2.02, 2.49, 2.51]) {
+            await moveTo(position);
+            expect(slider.validity.stepMismatch).toBe(false);
+            expect(slider.valueAsNumber).toBeCloseTo(position);
+            expect(slider.getAttribute('aria-valuetext')).toBe(position < 2.5 ? 'Medium' : 'High');
+        }
         expect(picks).toEqual([]);
         await act(async () => {
             slider.dispatchEvent(new window.Event('pointerup', { bubbles: true }));
         });
         expect(picks).toEqual(['high']);
         expect(field?.getAttribute('data-dragging')).toBeNull();
+        expect(slider.valueAsNumber).toBe(2);
+        expect(slider.getAttribute('aria-valuetext')).toBe('Medium');
     });
 });
 

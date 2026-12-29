@@ -135,6 +135,20 @@ test('moving the slider at the bottom of the model menu changes the level of the
 
         await moveTo(1);
         expect(nextSend()).toBe('a/low');
+        const thumb = slider();
+        if (!thumb) throw new Error('Slider missing from the model menu');
+        await act(async () => {
+            thumb.dispatchEvent(new window.Event('pointerdown', { bubbles: true }));
+        });
+        await act(async () => {
+            thumb.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true }));
+        });
+        expect(nextSend()).toBe('a/high');
+        await act(async () => {
+            thumb.dispatchEvent(new window.Event('pointerup', { bubbles: true }));
+        });
+        expect(nextSend()).toBe('a/high');
+        expect(thumb.getAttribute('aria-valuetext')).toBe('High');
         await moveTo(0);
         expect(nextSend()).toBe('a/default');
     });

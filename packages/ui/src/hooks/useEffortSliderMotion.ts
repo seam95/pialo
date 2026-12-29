@@ -37,6 +37,7 @@ export interface EffortSliderMotionOptions {
 
 export interface EffortSliderMotionApi {
     panelRef: React.RefObject<HTMLDivElement | null>;
+    inputRef: React.RefObject<HTMLInputElement | null>;
     trackRef: React.RefObject<HTMLDivElement | null>;
     dotsRef: React.RefObject<HTMLCanvasElement | null>;
     effectsRef: React.RefObject<HTMLCanvasElement | null>;
@@ -52,7 +53,7 @@ export interface EffortSliderMotionApi {
     draft: number | null;
     beginDrag: () => void;
     moveDrag: () => void;
-    inputDrag: (raw: number) => void;
+    inputDrag: (position: number) => boolean;
     endDrag: () => number | null;
 }
 
@@ -63,6 +64,8 @@ export function useEffortSliderMotion({ max, index }: EffortSliderMotionOptions)
     const [inView, setInView] = React.useState(false);
     const [thumbOrigin] = React.useState(() => (max === 0 ? 0 : clamp(index, 0, max) / max));
 
+    const dragging = draft !== null;
+    const inputRef = React.useRef<HTMLInputElement>(null);
     const panelRef = React.useRef<HTMLDivElement>(null);
     const trackRef = React.useRef<HTMLDivElement>(null);
     const dotsRef = React.useRef<HTMLCanvasElement>(null);
@@ -212,8 +215,7 @@ export function useEffortSliderMotion({ max, index }: EffortSliderMotionOptions)
         }
 
         const bursting = sparksLive || (state.burstStart > 0 && now - state.burstStart < 1300);
-        const settled = (!state.dragging || reduced)
-            && Math.abs(state.position - state.target) < 0.0005
+        const settled = Math.abs(state.position - state.target) < 0.0005
             && Math.abs(state.velocity) < 0.001
             && state.trail === goal;
         const ambient = !reduced && state.trail > 0;
@@ -264,10 +266,13 @@ export function useEffortSliderMotion({ max, index }: EffortSliderMotionOptions)
     }, [kick]);
 
     React.useLayoutEffect(() => {
+        if (dragging && indexRef.current === index) return;
         indexRef.current = index;
+        if (dragging) setDraft(index);
+        if (inputRef.current) inputRef.current.value = String(index);
         motion.current.target = index;
         kick();
-    }, [index, kick]);
+    }, [dragging, index, kick]);
 
     React.useEffect(() => {
         const state = motion.current;
@@ -370,12 +375,14 @@ export function useEffortSliderMotion({ max, index }: EffortSliderMotionOptions)
         if (state.dragging) state.grabGlide = false;
     }, []);
 
-    const inputDrag = React.useCallback((raw: number) => {
+    const inputDrag = React.useCallback((position: number) => {
         const state = motion.current;
-        if (!state.dragging) return;
-        state.target = raw;
-        setDraft(raw);
+        if (!state.dragging) return false;
+        const nearest = Math.round(position);
+        if (nearest !== Math.round(state.target)) setDraft(nearest);
+        state.target = position;
         kick();
+        return true;
     }, [kick]);
 
     const endDrag = React.useCallback(() => {
@@ -383,14 +390,12 @@ export function useEffortSliderMotion({ max, index }: EffortSliderMotionOptions)
         if (!state.dragging) return null;
         state.dragging = false;
         state.grabGlide = false;
-        const next = Math.round(state.target);
-        state.target = index;
         setDraft(null);
-        kick();
-        return next;
-    }, [index, kick]);
+        return Math.round(state.target);
+    }, []);
 
     return {
+        inputRef,
         panelRef,
         trackRef,
         dotsRef,

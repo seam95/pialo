@@ -256,70 +256,23 @@ through a form request, so the two keep separate submit calls. They still share
 fixed dialog ignored the Questions setting and covered transcript rows. The
 `piQuestion` prop tells the panel which submit call to use.
 
-### Why the thinking level is a slider in the model menu and not its own menu
+### 为什么思考等级放在模型菜单里
 
-The level belongs to the model of the next send, so it sits under the model
-list and the composer keeps one trigger for both. The levels are ordered from
-off to max, and a slider shows that order where a list of items does not.
+思考等级随模型而变，输入框用同一个菜单选择下一次发送的模型和等级。滑块从默认档开始，后面按模型目录的顺序排列。默认档表示沿用默认选择，和明确关闭思考的 `off` 分开。已保存的等级不在当前列表里时，名称保留原值，滑块停在默认档，不自动写回。
 
-The top step carries the 21st.dev Effort Slider treatment as the reward for the
-model's maximum: a dot lattice grows out of the thumb toward the inline start
-of the track with travelling light pulses, a particle burst fires on arrival,
-the thumb breathes a glow, and the level name shimmers. The lattice replaces
-the old star-filled fill. The levels stay the model's own variants plus
-Default, not the six fixed levels of the original component: models differ in
-what they offer and Default is the absence of an explicit pick. The top step
-is therefore whatever `levels.at(-1)` is, and a model with a single level gets
-no trail.
+聊天菜单显示滑块时为搜索行和底栏预留 9rem，隐藏时预留 4rem，避免列表过高截断底栏。原生滑块负责指针、触摸和辅助技术输入。透明轨道下的可见滑块与刻度共用同一套尺寸。
 
-It is a native `range` input (`EffortSlider`) as the interactive layer, which
-brings touch, right-to-left direction and the menu's key contract with it. The
-visual layer is drawn by the component: two canvases for the lattice and the
-burst effects, a drawn thumb, rings and flash under the input, whose own track
-and thumb are transparent so the drawn thumb shows through while its thumb
-keeps the hit area. Arrow keys move one level at a time because the native
-step is `1 / levels.length` and rounds back to the current level; Left and
-Right swap meaning in RTL. Up, Down, Home and End still stop bubbling so the
-menu around it keeps its list navigation.
+### 为什么拖动时允许连续移动
 
-The model menu's list leaves 9rem of the available height when the slider is
-shown (4rem otherwise): the search row and the footer with the slider measure
-about 137px together. The list's own limit then matches the room the popup
-gives it, instead of leaving the popup's max height to cut the list after its
-first layout.
+在 340 像素的有效行程上，如果用模型档数的倒数作为步长，提供 2 个等级的模型每次会跳 85 像素。按下时滑块滑向落点，拖动时原生输入允许连续取值，绘制层逐帧读取最新位置。只有越过两档中点才切换预览名称。松手后吸附到最近一档，只有等级变化时才提交一次。最终位置跟随调用方接受的等级。
 
-Default takes the first step. It has no level name and is not "weaker than
-off", which is how the order can read; a separate Default control next to the
-slider would say it better, at the cost of a thumb with no step to stand on.
+键盘和辅助技术仍然按整档操作。左右键随界面方向镜像，上下键、Home 和 End 由滑块处理，避免同时移动菜单中的模型选区。
 
-### Why the top level keeps a running animation
+### 为什么最高档持续显示动效
 
-The original component's top step is alive while it is on screen: light
-pulses run along the trail, the thumb glow breathes on a 2.6s loop, and the
-name shimmers. The animation contract normally treats a long-lived infinite
-animation as a cost, and an earlier version of this slider kept the fill and
-stars still for that reason. The maintainer chose to match the original
-slider's experience in full, so the loops stay. The cost is bounded: the loop and both
-WAAPI loops (thumb glow, name shimmer) run only while the slider is in view
-(IntersectionObserver) and the menu is open (closing unmounts the slider), and
-`prefers-reduced-motion` stops the loops, the trail's pulses and the arrival
-burst, leaving the trail drawn still. The effects canvas extends 1.5rem below
-the track and 0.75rem to each side, the room the menu footer already gives,
-so its overflow never grows the popup scroller's scrollable area. The effort ramp uses the indigo `--effort-energy` tokens rather than
-the original's violet so it stays inside the neutral chrome; the glow, rings
-and particles are mixed from that token.
+模型的最后一档用点阵脉冲、滑块辉光和名称流光标识。进入时播放一次粒子和涟漪，直接打开已选最高档的菜单时跳过爆发。颜色跟随 `--effort-energy`。特效画布向下延伸 1.5rem，向两侧各延伸 0.75rem，限制在底栏留出的空间内，避免给弹窗增加滚动条。
 
-### Why the fill follows the pointer and submits on release
-
-The input's step is a fraction of a level (`1 / levels.length`), so while the
-pointer is down the native control reports where the thumb really is. The
-component keeps that value in local state, moves the drawn thumb to it, and
-previews the level name; on release it rounds to the nearest level and calls
-`onSelect` once. A keyboard step never enters that preview, so arrows and
-Home/End submit immediately. The browser also fires `change` after a release,
-and that repeat is skipped so a drag submits once. A press glides the thumb
-on the spring to the press point before pointer moves take over, as the
-original slider does.
+持续动效仅在滑块可见时运行。系统开启减少动态效果后，滑块直接跟随输入，最高档保留静态点阵，关闭菜单时释放绘制和动画资源。
 
 ### Why a lone choice submits on the pick and a preselected option does not
 
