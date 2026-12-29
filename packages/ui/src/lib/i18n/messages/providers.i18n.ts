@@ -356,7 +356,7 @@ export const providersI18n = {
     'settings.providers.accounts.toast.renameFailed': 'Konto konnte nicht umbenannt werden',
     'settings.providers.models.contextOverride': 'Max. Kontext',
     'settings.providers.models.column.model': 'Modell',
-    'settings.providers.models.contextOverride.invalid': 'Geben Sie eine ganze Zahl an Tokens ein (mindestens 1.024).',
+    'settings.providers.models.contextOverride.invalid': 'Gib eine ganze Zahl an Tokens ein (mindestens 1.024).',
     'settings.providers.models.contextOverride.saveFailed': 'Max. Kontext konnte nicht gespeichert werden. Vorheriger Wert wiederhergestellt.',
     'settings.providers.host.title': 'Pi-Host-Umgebung',
     'settings.providers.host.cacheWarming': 'Cache-Aufwärmen',

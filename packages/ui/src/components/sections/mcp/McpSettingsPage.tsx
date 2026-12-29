@@ -386,7 +386,7 @@ export const McpWorkbench: React.FC<{ directory: string | null }> = ({ directory
                     <SettingsSkeletonBlock className="h-3 w-56 max-w-full" />
                   </div>
                 </div>
-                <SettingsSkeletonBlock className="h-5 w-9 shrink-0 rounded-full" />
+                <SettingsSkeletonBlock className="h-4 w-7 shrink-0 rounded-full" />
               </div>
             ))}
           </div>

@@ -128,7 +128,9 @@ mock.module('@/components/sections/shared/SettingsSection', () => ({
   SettingsSection: ({ description, children }: { description?: React.ReactNode; children: React.ReactNode }) => (
     <section>{description}{children}</section>
   ),
-  SettingsFieldRow: ({ info, children }: { info?: React.ReactNode; children: React.ReactNode }) => <div>{info}{children}</div>,
+  SettingsFieldRow: ({ info, description, children }: { info?: React.ReactNode; description?: React.ReactNode; children: React.ReactNode }) => (
+    <div>{info}{description}{children}</div>
+  ),
   SettingsSkeletonBlock: ({ className }: { className?: string }) => <div data-skeleton="" className={className} />,
   SettingsInlineConfirm: ({ message }: { message: React.ReactNode }) => <div data-settings-inline-confirm="">{message}</div>,
   // DefaultsSettings 还导出 SessionCompactionSettings，它的导入链需要这些常量。

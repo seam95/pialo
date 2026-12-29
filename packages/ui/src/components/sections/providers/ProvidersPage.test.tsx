@@ -1104,12 +1104,26 @@ describe('Providers settings components', () => {
       );
     });
 
-    const headerHits = (container.textContent?.match(/Max context/g) ?? []).length;
-    expect(headerHits).toBe(1);
+    const desktopHeaders = Array.from(container.querySelectorAll('div'))
+      .filter((el) => el.className.includes('hidden') && el.className.includes('@2xl:flex') && el.textContent?.includes('Max context'));
+    expect(desktopHeaders).toHaveLength(1);
+    const mobileLabels = Array.from(container.querySelectorAll('span'))
+      .filter((el) => el.className.includes('@2xl:hidden') && el.textContent === 'Max context');
+    expect(mobileLabels).toHaveLength(2);
+    const ltrPaths = container.querySelectorAll('p.tr-ui-start-align[dir="ltr"]');
+    expect(ltrPaths).toHaveLength(2);
 
     const input = container.querySelector<HTMLInputElement>('input[aria-label*="Model A"]');
     if (!input) throw new Error('Missing Model A context input');
     await setInputValue(input, '500');
+    await act(async () => {
+      input.dispatchEvent(new Event('focusout', { bubbles: true }));
+    });
+    expect(calls).toEqual([]);
+    expect(input.value).toBe('');
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain('1,024');
+
+    await setInputValue(input, '99999999999999999999999');
     await act(async () => {
       input.dispatchEvent(new Event('focusout', { bubbles: true }));
     });

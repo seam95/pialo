@@ -661,7 +661,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose, forceMobile
               data-settings-search=""
               className={cn(isMobile ? 'typography-meta' : 'typography-ui-label', 'min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-muted-foreground')}
             />
-            {hasSearchQuery ? (
+            {hasSearchQuery && (
               <button
                 type="button"
                 onClick={() => setSettingsSearchQuery('')}
@@ -670,11 +670,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose, forceMobile
               >
                 <Icon name="close" className="h-3.5 w-3.5" />
               </button>
-            ) : !isMobile && openSettingsCombo ? (
-              <kbd className="tr-tile-inset pointer-events-none shrink-0 rounded-sm px-1.5 py-0.5 typography-micro leading-none text-muted-foreground">
-                {formatShortcutForDisplay(openSettingsCombo)}
-              </kbd>
-            ) : null}
+            )}
           </div>
         </div>
 

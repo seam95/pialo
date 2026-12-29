@@ -7,6 +7,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { SettingsChipGroup, SettingsStackedField } from '@/components/sections/shared/SettingsSection';
 import { useMountedRef, useNotifyBoolean } from '@/hooks/useCapabilityDetail';
 import { useI18n } from '@/lib/i18n';
+import { cn } from '@/lib/utils';
 import {
   canonicalMcpConfigJson,
   configOf,
@@ -232,7 +233,7 @@ export const McpServerForm: React.FC<McpServerFormProps> = ({
     }
   };
 
-  const showFooter = !loading && !loadError && (mode === 'create' || dirty);
+  const showFooter = !loading && !loadError;
 
   const lockedFingerprint = mode === 'edit' ? (expectedFingerprint ?? server?.fingerprint) : undefined;
 
@@ -616,17 +617,20 @@ export const McpServerForm: React.FC<McpServerFormProps> = ({
       {showFooter ? (
         mode === 'edit' ? (
           <div
-            data-mcp-dirty-save-bar=""
+            data-mcp-dirty-save-bar={dirty ? 'dirty' : 'clean'}
             className={footerClassName ?? 'mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-edge-muted pt-4'}
           >
-            <span className="typography-meta text-muted-foreground">
+            <span
+              aria-hidden={!dirty || undefined}
+              className={cn('typography-meta text-muted-foreground', !dirty && 'invisible select-none')}
+            >
               {t('settings.mcp.workbench.editor.unsavedChanges')}
             </span>
             <div className="flex shrink-0 items-center gap-2">
-              <Button size="sm" variant="ghost" disabled={saving || busy} onClick={discardChanges}>
+              <Button size="sm" variant="ghost" disabled={!dirty || saving || busy} onClick={discardChanges}>
                 {t('settings.capability.unsaved.discard')}
               </Button>
-              <Button size="sm" disabled={!canSave} onClick={() => void save()}>
+              <Button size="sm" disabled={!dirty || !canSave} onClick={() => void save()}>
                 {saving ? t('settings.mcp.workbench.editor.saving') : t('settings.mcp.workbench.editor.save')}
               </Button>
             </div>

@@ -53,7 +53,7 @@ its own directory, and reloads on reconnect. Rows group under User
 entry that still lives in the legacy `<directory>/.pi/mcp.json` shows its own
 file in the row detail, and editing it moves the entry into `.agents`.
 
-每个服务器是一张可点击的 `tr-tile` 卡片行：左侧传输图标（stdio 为 `terminal`，HTTP 为 `link`），中间是名称、状态圆点与状态文字、工具数以及第二行目标命令或 URL（失败时附一行脱敏报错），右侧是 `>` 箭头与主开关（全局关闭时附“全局设置”入口，需要登录时附“登录”按钮，点击这些控件不触发进详情）。点击行主体进入页内详情 `McpServerDetail.tsx`：集中展示传输方式、配置文件来源、已授权工具、内联测试与工具清单、复用 `McpServerForm.tsx` 的表单/JSON 配置编辑、内联日志查看、撤销授权/登出以及底部删除确认区。工具栏“添加服务器”也走页内创建详情 `McpCreateDetail`（复用 `McpServerForm.tsx`，含预设与批量 JSON 导入），与技能、子智能体的新建体验保持一致。详情页在配置有未保存修改时点击返回会弹出放弃确认；切换目录、运行主机或从设置搜索跳转到列表锚点时自动退回列表。
+每个服务器是一张可点击的 `tr-tile` 卡片行：左侧传输图标（stdio 为 `terminal`，HTTP 为 `link`），中间是名称、状态圆点与状态文字、工具数以及第二行目标命令或 URL（失败时附一行脱敏报错，`needs-auth` 时附一行登录授权提示），右侧是 `>` 箭头与主开关（全局关闭时附“全局设置”入口，需要登录时附“登录”按钮，点击这些控件不触发进详情）。点击行主体进入页内详情 `McpServerDetail.tsx`：集中展示传输方式、配置文件来源、已授权工具、内联测试与工具清单、复用 `McpServerForm.tsx` 的表单/JSON 配置编辑（编辑模式下常驻底部操作栏槽位，未修改时禁用“放弃”与“保存”以保持页面高度稳定）、内联日志查看、撤销授权/登出以及底部原地切换的行内删除确认区。工具栏“添加服务器”也走页内创建详情 `McpCreateDetail`（复用 `McpServerForm.tsx`，含预设与批量 JSON 导入），与技能、子智能体的新建体验保持一致。详情页在配置有未保存修改时点击返回会弹出放弃确认；切换目录、运行主机或从设置搜索跳转到列表锚点时自动退回列表。
 
 The states are `connected`, `connecting`, `idle`, `needs-auth`, `disabled` and
 `failed`. An enabled server with no recorded connection or probe yet reports
@@ -504,7 +504,7 @@ Shell 退出关闭标签页和项目操作打开终端按用户要求保留。
 
 ### 为什么四个能力设置页统一用页内详情而不是二层弹窗
 
-设置本身已经运行在浮层窗口里。过去插件页点行进页内详情，MCP 点行原地展开而编辑另开弹窗，技能与智能体则要点行尾按钮在设置窗口上再叠一层长正文编辑弹窗，四个共用同一卡片样式的能力页表现各不相同。统一后，四个页面的列表行都保持单行可扫视，点击整行并凭右侧 `>` 箭头进入页内详情，承接长正文、测试、日志与完整配置；只有轻量向导（安装插件、导入技能、添加 MCP 预设与批量 JSON、登录、删除与放弃确认）留在弹窗里。编辑型详情页保留显式保存按钮，并在未保存离开时弹确认，避免把未写完的配置自动落盘。
+设置本身已经运行在浮层窗口里。过去插件页点行进页内详情，MCP 点行原地展开而编辑另开弹窗，技能与智能体则要点行尾按钮在设置窗口上再叠一层长正文编辑弹窗，四个共用同一卡片样式的能力页表现各不相同。统一后，四个页面的列表行都保持单行可扫视，点击整行并凭右侧 `>` 箭头进入页内详情，承接长正文、测试、日志与完整配置；轻量向导（安装插件、导入技能、登录、未保存离开确认，以及技能与角色的删除确认）留在弹窗里，MCP 详情删除与通行密钥的退出所有设备则通过 `SettingsInlineConfirm` 在原操作行内原地切换确认。编辑型详情页保留固定高度的显式保存栏，并在未保存离开时弹确认，避免把未写完的配置自动落盘。
 
 ### Why the catalog-driven built-in switches are disabled while the entry is missing
 
@@ -626,10 +626,6 @@ Providers、MCP、插件、技能和子智能体页的列表筛选改用 `Capabi
 
 把缓存放在 `SettingsDataCacheProvider` 上，由 `SettingsView` 持有生命周期并按 `runtimeKey` 隔离与清空，同时让 `ProjectSettingsPanel`、`GeneralSettingsPage`、`RemoteAccessPage` 用 `inherit` 兜底独立挂载场景，既消除了标签和导航切换时的空白、加载态与高度跳动，也保留了后台静默刷新与测试隔离。
 
-### 为什么设置页交互打磨保留扁平层级，只借用等形骨架、行内确认与就地反馈
+### 为什么设置版心收窄到 780px 并用单时钟等形骨架与原地行内确认保持高度稳定
 
-- `SettingsPageLayout` 将正文和悬浮保存状态条统一收窄至 `max-w-[780px]`，缩短 `SettingsFieldRow` 标签与右侧控件的视线跨度，同时不引入分组外框卡片和常驻副标题。
-- `SettingsSkeletonBlock` 复用 `Skeleton` 与 `useWaitingBlink(true)`，遵守单时钟动画约束，首次加载时保留标题和行结构，只占位异步值槽位。
-- `SettingsInlineConfirm` 用于高危操作的行内展开二次确认（当前用于 `PasskeySettings` 的退出所有设备和 `McpServerDetail` 的删除服务器），默认聚焦取消按钮并支持 `Escape` 收起，避免居中弹窗打断上下文。
-- `ProviderModelsSection` 将重复的 `Max context` 标签收到列头，并在输入非法或保存失败时保留可见错误并回滚为已保存值，避免静默重置；`AgentsMdEditor` 提供高度展开切换与等宽字符/估算 token 计数；`NotificationSettings` 在主开关关闭时保持完成与提问选项可见并置灰禁用，同时说明恢复路径；`PermissionDefaultModeField` 在 `ask` / `auto` 两档下方展示对应的执行规则预览。
-- `McpServerForm` 在编辑模式下仅于表单或 JSON 有未保存改动时展示底部保存/放弃栏，避免干净态常驻无效提交按钮；`McpSettingsPage` 在 `needs-auth` 行下方紧贴命令行显示授权提示。
+`SettingsPageLayout` 将正文和顶部悬浮保存状态条统一收窄至 `max-w-[780px]`，缩短 `SettingsFieldRow` 左侧标签与右侧控件之间的横向跨度，同时不引入分组外框卡片或常驻说明副标题。首次异步加载使用基于 `Skeleton` 与 `useWaitingBlink(true)` 的 `SettingsSkeletonBlock`，只占位待加载控件槽位并保持与真实尺寸（如双列提供商卡片、`size="sm"` 开关）一致；高危确认 `SettingsInlineConfirm` 原地替换原操作行的按钮区，取消时将键盘焦点归还给原触发按钮，避免双层分割线、同名双危险按钮以及动态挂载引起的纵向跳动。

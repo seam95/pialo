@@ -94,6 +94,13 @@ export const McpServerDetail: React.FC<McpServerDetailProps> = ({
   const [log, setLog] = React.useState<LogState | null>(null);
   const [confirmingDelete, setConfirmingDelete] = React.useState(false);
   const [removing, setRemoving] = React.useState(false);
+  const restoreDeleteFocusRef = React.useRef(false);
+  const focusDeleteOnRestore = React.useCallback((node: HTMLButtonElement | null) => {
+    if (node && restoreDeleteFocusRef.current) {
+      restoreDeleteFocusRef.current = false;
+      node.focus({ preventScroll: true });
+    }
+  }, []);
   const configSeqRef = React.useRef(0);
   const logSeqRef = React.useRef(0);
   const mountedRef = useMountedRef();
@@ -399,28 +406,32 @@ export const McpServerDetail: React.FC<McpServerDetailProps> = ({
       </SettingsSection>
 
       <div className="mt-8 border-t border-edge-muted pt-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className={`${SETTINGS_HELPER_CLASS} max-w-[46ch]`}>{t('settings.mcp.workbench.delete.message')}</p>
-          <Button
-            size="sm"
-            variant="destructive"
-            disabled={busy}
-            aria-expanded={confirmingDelete}
-            onClick={() => setConfirmingDelete((current) => !current)}
-          >
-            {t('settings.mcp.workbench.actions.delete')}
-          </Button>
-        </div>
         {confirmingDelete ? (
           <SettingsInlineConfirm
             message={t('settings.mcp.workbench.delete.title', { name: server.name })}
             cancelLabel={t('settings.mcp.workbench.editor.cancel')}
             confirmLabel={t('settings.mcp.workbench.actions.delete')}
-            busy={removing}
-            onCancel={() => setConfirmingDelete(false)}
+            busy={busy}
+            onCancel={() => {
+              restoreDeleteFocusRef.current = true;
+              setConfirmingDelete(false);
+            }}
             onConfirm={() => void handleRemove()}
           />
-        ) : null}
+        ) : (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className={`${SETTINGS_HELPER_CLASS} max-w-[46ch]`}>{t('settings.mcp.workbench.delete.message')}</p>
+            <Button
+              ref={focusDeleteOnRestore}
+              size="sm"
+              variant="destructive"
+              disabled={busy}
+              onClick={() => setConfirmingDelete(true)}
+            >
+              {t('settings.mcp.workbench.actions.delete')}
+            </Button>
+          </div>
+        )}
       </div>
 
       {unsavedDialog}

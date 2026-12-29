@@ -112,6 +112,7 @@ export const NotificationSettings: React.FC = () => {
 
   const canShowNotifications = isDesktop || (isNativeApp && !localOnlyDevice) || (isBrowser && typeof Notification !== 'undefined' && Notification.permission === 'granted');
   const popupsOn = nativeNotificationsEnabled && canShowNotifications;
+  const hasActiveDelivery = popupsOn || (isBrowser && pushSupported && pushSubscribed);
 
   const base64UrlToUint8Array = (base64Url: string): Uint8Array<ArrayBuffer> => {
     const padding = '='.repeat((4 - (base64Url.length % 4)) % 4);
@@ -463,15 +464,20 @@ export const NotificationSettings: React.FC = () => {
           settingsItem="notifications.events"
           title={t('settings.notifications.page.events.title')}
         >
-          {!popupsOn ? (
-            <p className="mb-2 typography-meta text-muted-foreground">
-              {t('settings.notifications.page.events.popupsOffHint')}
-            </p>
-          ) : null}
+          <p
+            aria-hidden={hasActiveDelivery || undefined}
+            title={!hasActiveDelivery ? t('settings.notifications.page.events.popupsOffHint') : undefined}
+            className={cn(
+              'mb-2 truncate typography-meta text-muted-foreground',
+              hasActiveDelivery && 'invisible select-none',
+            )}
+          >
+            {t('settings.notifications.page.events.popupsOffHint')}
+          </p>
           <div className={SETTINGS_OPTION_STACK_CLASS}>
             <SettingsCheckboxRow
               checked={notifyOnCompletion}
-              disabled={!popupsOn}
+              disabled={!hasActiveDelivery}
               onChange={setNotifyOnCompletion}
               label={t('settings.notifications.page.events.completionLabel')}
               ariaLabel={t('settings.notifications.page.events.completionAria')}
@@ -493,7 +499,7 @@ export const NotificationSettings: React.FC = () => {
             />
             <SettingsCheckboxRow
               checked={notifyOnQuestion}
-              disabled={!popupsOn}
+              disabled={!hasActiveDelivery}
               onChange={setNotifyOnQuestion}
               label={t('settings.notifications.page.events.questionLabel')}
               ariaLabel={t('settings.notifications.page.events.questionAria')}

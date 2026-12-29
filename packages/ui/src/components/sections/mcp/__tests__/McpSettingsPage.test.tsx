@@ -512,8 +512,13 @@ describe('McpSettingsPage', () => {
     const inlineConfirm = container.querySelector('[data-settings-inline-confirm]');
     expect(inlineConfirm?.textContent).toContain('Delete project-server?');
     if (!inlineConfirm) throw new Error('Missing inline delete confirmation');
+    expect(container.querySelectorAll('button').length).toBeGreaterThan(0);
+    const deleteButtonsWhileConfirming = Array.from(container.querySelectorAll('button'))
+      .filter((el) => el.textContent?.trim() === 'Delete');
+    expect(deleteButtonsWhileConfirming).toHaveLength(1);
     await act(async () => { button(inlineConfirm, 'Cancel').click(); });
     expect(container.querySelector('[data-settings-inline-confirm]')).toBeNull();
+    expect(document.activeElement?.textContent?.trim()).toBe('Delete');
     expect(client.mcpRemoveServer).toHaveBeenCalledTimes(0);
 
     await act(async () => { button(container, 'Delete').click(); });
@@ -588,7 +593,9 @@ describe('McpSettingsPage', () => {
     expect(container.textContent).toContain('User servers');
 
     await openServer(container, 'user-server');
-    expect(container.querySelector('[data-mcp-dirty-save-bar]')).toBeNull();
+    expect(container.querySelector('[data-mcp-dirty-save-bar]')?.getAttribute('data-mcp-dirty-save-bar')).toBe('clean');
+    expect(button(container, 'Save').disabled).toBe(true);
+    expect(button(container, 'Discard').disabled).toBe(true);
     const url = container.querySelector<HTMLInputElement>('#mcp-url');
     if (!url) throw new Error('Missing URL field');
     const setValue = Object.getOwnPropertyDescriptor(dom.HTMLInputElement.prototype, 'value')?.set;
@@ -597,7 +604,8 @@ describe('McpSettingsPage', () => {
       setValue.call(url, 'https://mine.example/mcp');
       url.dispatchEvent(new Event('input', { bubbles: true }));
     });
-    expect(container.querySelector('[data-mcp-dirty-save-bar]')).not.toBeNull();
+    expect(container.querySelector('[data-mcp-dirty-save-bar]')?.getAttribute('data-mcp-dirty-save-bar')).toBe('dirty');
+    expect(button(container, 'Save').disabled).toBe(false);
 
     await act(async () => {
       pushHandler?.({

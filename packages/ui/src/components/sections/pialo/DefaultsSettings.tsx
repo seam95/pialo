@@ -61,6 +61,7 @@ export const DefaultsSettings: React.FC = () => {
     provider.id === value.providerID
     && (provider.models ?? []).some((model) => model.id === value.modelID || model.modelID === value.modelID)
   ))), [providers, value]);
+  const showModelUnavailable = loaded && !unavailable && Boolean(defaultModel) && !modelKnown;
 
   return (
     <SettingsSection
@@ -71,6 +72,11 @@ export const DefaultsSettings: React.FC = () => {
         <SettingsFieldRow
           settingsItem="sessions.default-model"
           label={t('settings.pialo.defaults.field.model')}
+          description={showModelUnavailable ? (
+            <span role="status" className="text-[var(--status-warning)]">
+              {t('settings.pialo.defaults.field.modelUnavailable')}
+            </span>
+          ) : undefined}
         >
           {!loaded && !unavailable ? (
             <SettingsSkeletonBlock className="h-7 w-40" />
@@ -94,11 +100,6 @@ export const DefaultsSettings: React.FC = () => {
             />
           )}
         </SettingsFieldRow>
-        {loaded && defaultModel && !modelKnown ? (
-          <p role="status" className="pb-1 typography-meta text-[var(--status-warning)]">
-            {t('settings.pialo.defaults.field.modelUnavailable')}
-          </p>
-        ) : null}
         <SessionTitleModelField />
         <PermissionDefaultModeField />
       </div>

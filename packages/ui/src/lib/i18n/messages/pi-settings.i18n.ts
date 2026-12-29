@@ -518,7 +518,7 @@ const piBehaviorSettingsI18n = {
     'settings.behavior.agentsMd.expandHeight': 'Agrandir l\'éditeur',
     'settings.behavior.agentsMd.collapseHeight': 'Réduire l\'éditeur',
     'settings.behavior.agentsMd.charCount': '{chars} caractères · ~{tokens} tokens',
-    'settings.pialo.passkeys.resetConfirm.message': 'Supprime les clés d’accès enregistrées et déconnecte tous les appareils.',
+    'settings.pialo.passkeys.resetConfirm.message': 'Supprime les clés d\'accès enregistrées et déconnecte tous les appareils.',
     'settings.notifications.page.events.popupsOffHint': 'Activez les notifications ci-dessus pour recevoir les alertes de fin et de questions.',
     'settings.behavior.agentsMd.openFailed': "Impossible d'ouvrir {path}.",
     'settings.behavior.agentsMd.loadFailed': 'Impossible de charger AGENTS.md.',

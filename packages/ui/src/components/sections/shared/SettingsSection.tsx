@@ -504,7 +504,7 @@ export const SettingsInlineConfirm: React.FC<SettingsInlineConfirmProps> = ({
         }
       }}
       className={cn(
-        'mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-edge-muted pt-3',
+        'flex flex-wrap items-center justify-between gap-3',
         className,
       )}
     >

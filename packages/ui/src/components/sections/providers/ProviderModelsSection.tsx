@@ -67,7 +67,7 @@ const ModelContextRow: React.FC<ModelContextRowProps> = ({
       return;
     }
     const parsed = Number.parseInt(trimmed, 10);
-    if (parsed < 1024) {
+    if (!Number.isSafeInteger(parsed) || parsed < 1024) {
       setContextDraft(externalContext);
       setValidationError(t('settings.providers.models.contextOverride.invalid'));
       return;
@@ -99,11 +99,18 @@ const ModelContextRow: React.FC<ModelContextRowProps> = ({
               {formatContextWindow(model.contextWindow)} {t('settings.providers.page.models.tokenBadge.context')}
             </SettingsCardChip>
           </div>
-          <p dir="ltr" className="typography-micro truncate font-mono text-muted-foreground">
+          <p
+            dir="ltr"
+            title={`${model.provider}/${model.id}`}
+            className="tr-ui-start-align typography-micro truncate font-mono text-muted-foreground"
+          >
             {model.provider}/{model.id}
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-2">
+          <span className="typography-micro text-muted-foreground @2xl:hidden">
+            {t('settings.providers.models.contextOverride')}
+          </span>
           <Input
             inputSize="compact"
             dir="ltr"

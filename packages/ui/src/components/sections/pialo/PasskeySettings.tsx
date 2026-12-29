@@ -55,6 +55,16 @@ export const PasskeySettings: React.FC = () => {
   const [revokingId, setRevokingId] = React.useState<string | null>(null);
   const [confirmingReset, setConfirmingReset] = React.useState(false);
   const [isResetting, setIsResetting] = React.useState(false);
+  const restoreResetFocusRef = React.useRef(false);
+  const focusResetOnRestore = React.useCallback((node: HTMLButtonElement | null) => {
+    if (node && restoreResetFocusRef.current) {
+      restoreResetFocusRef.current = false;
+      node.focus({ preventScroll: true });
+    }
+  }, []);
+  const focusRenameInput = React.useCallback((node: HTMLInputElement | null) => {
+    node?.focus({ preventScroll: true });
+  }, []);
   const [renamingId, setRenamingId] = React.useState<string | null>(null);
   const [renameDraft, setRenameDraft] = React.useState('');
   const [isRenaming, setIsRenaming] = React.useState(false);
@@ -272,41 +282,45 @@ export const PasskeySettings: React.FC = () => {
   return (
     <SettingsSection title={t('settings.pialo.passkeys.title')}>
       <div className="space-y-2">
-        <SettingsFieldRow label={t('settings.pialo.passkeys.field.currentDevice')}>
-          <Button
-            type="button"
-            variant={isRegistering ? 'secondary' : 'outline'}
-            size="xs"
-            onClick={() => void handleRegisterPasskey()}
-            disabled={isLoading || isResetting}
-            className="!font-normal"
-          >
-            {isRegistering ? t('settings.pialo.passkeys.actions.cancelSetup') : t('settings.pialo.passkeys.actions.add')}
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="xs"
-            onClick={() => setConfirmingReset((current) => !current)}
-            disabled={isLoading || isRegistering || isResetting}
-            aria-expanded={confirmingReset}
-            className="!font-normal text-muted-foreground hover:text-foreground"
-          >
-            {isResetting ? t('settings.pialo.passkeys.actions.signingOut') : t('settings.pialo.passkeys.actions.signOutEverywhere')}
-          </Button>
-        </SettingsFieldRow>
-
         {confirmingReset ? (
           <SettingsInlineConfirm
+            className="py-1"
             message={t('settings.pialo.passkeys.resetConfirm.message')}
             cancelLabel={t('settings.common.actions.cancel')}
             confirmLabel={t('settings.pialo.passkeys.actions.signOutEverywhere')}
-            busy={isResetting}
+            busy={isLoading || isRegistering || isResetting}
             busyLabel={t('settings.pialo.passkeys.actions.signingOut')}
-            onCancel={() => setConfirmingReset(false)}
+            onCancel={() => {
+              restoreResetFocusRef.current = true;
+              setConfirmingReset(false);
+            }}
             onConfirm={() => void handleResetAllAuth()}
           />
-        ) : null}
+        ) : (
+          <SettingsFieldRow label={t('settings.pialo.passkeys.field.currentDevice')}>
+            <Button
+              type="button"
+              variant={isRegistering ? 'secondary' : 'outline'}
+              size="xs"
+              onClick={() => void handleRegisterPasskey()}
+              disabled={isLoading || isResetting}
+              className="!font-normal"
+            >
+              {isRegistering ? t('settings.pialo.passkeys.actions.cancelSetup') : t('settings.pialo.passkeys.actions.add')}
+            </Button>
+            <Button
+              ref={focusResetOnRestore}
+              type="button"
+              variant="ghost"
+              size="xs"
+              onClick={() => setConfirmingReset(true)}
+              disabled={isLoading || isRegistering || isResetting}
+              className="!font-normal text-muted-foreground hover:text-foreground"
+            >
+              {isResetting ? t('settings.pialo.passkeys.actions.signingOut') : t('settings.pialo.passkeys.actions.signOutEverywhere')}
+            </Button>
+          </SettingsFieldRow>
+        )}
 
         {!status.enabled && (
           <p className="typography-meta text-muted-foreground">
@@ -321,15 +335,9 @@ export const PasskeySettings: React.FC = () => {
         )}
 
         {isLoading ? (
-          <div className="space-y-2 pt-1" aria-busy="true">
-            <div className="flex items-center justify-between gap-4 py-1">
-              <SettingsSkeletonBlock className="h-4 w-40" />
-              <SettingsSkeletonBlock className="h-4 w-28" />
-            </div>
-            <div className="flex items-center justify-between gap-4 py-1">
-              <SettingsSkeletonBlock className="h-4 w-32" />
-              <SettingsSkeletonBlock className="h-4 w-24" />
-            </div>
+          <div className="flex items-center justify-between gap-4 py-0.5" aria-busy="true">
+            <SettingsSkeletonBlock className="h-4 w-40" />
+            <SettingsSkeletonBlock className="h-4 w-28" />
           </div>
         ) : passkeys.length === 0 ? (
           <p className="typography-meta text-muted-foreground">{t('settings.pialo.passkeys.state.noneSaved')}</p>
@@ -342,10 +350,10 @@ export const PasskeySettings: React.FC = () => {
                   key={passkey.id}
                   label={isEditingPasskey ? (
                     <Input
+                      ref={focusRenameInput}
                       value={renameDraft}
                       placeholder={passkey.label}
                       inputSize="compact"
-                      autoFocus
                       maxLength={120}
                       disabled={isRenaming}
                       aria-label={t('settings.pialo.passkeys.actions.rename')}

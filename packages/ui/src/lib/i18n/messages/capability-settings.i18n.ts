@@ -607,7 +607,7 @@ export const capabilitySettingsI18n = {
     'settings.mcp.workbench.state.connecting': 'Connexion...',
     'settings.mcp.workbench.state.idle': 'Non connecté',
     'settings.mcp.workbench.state.needsAuth': 'Connexion requise',
-    'settings.mcp.workbench.needsAuthHint': 'Connectez-vous pour autoriser ce serveur avant que ses outils puissent s’exécuter.',
+    'settings.mcp.workbench.needsAuthHint': 'Connectez-vous pour autoriser ce serveur avant que ses outils puissent s\'exécuter.',
     'settings.mcp.workbench.editor.unsavedChanges': 'Modifications non enregistrées',
     'settings.mcp.workbench.state.disabled': 'Désactivé',
     'settings.mcp.workbench.state.failed': 'Échec',

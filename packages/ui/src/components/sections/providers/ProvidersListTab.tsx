@@ -346,20 +346,19 @@ export const ProvidersListTab: React.FC<ProvidersListTabProps> = ({
       </div>
 
       {auth.loading && builtInProviders.length === 0 && endpoints.endpoints.length === 0 ? (
-        <div className="mt-6 space-y-2" aria-busy="true">
-          {[0, 1, 2].map((index) => (
-            <div key={index} className="tr-tile flex items-center justify-between gap-3 rounded-lg px-3.5 py-3">
-              <div className="flex min-w-0 flex-1 items-center gap-3">
-                <SettingsSkeletonBlock className="size-8 shrink-0" />
-                <div className="min-w-0 flex-1 space-y-1.5">
-                  <SettingsSkeletonBlock className="h-3.5 w-32" />
-                  <SettingsSkeletonBlock className="h-3 w-48 max-w-full" />
+        <SettingsSection title={t('settings.providers.page.section.available')}>
+          <div className="grid grid-cols-1 gap-2 @2xl:grid-cols-2" aria-busy="true">
+            {[0, 1, 2, 3].map((index) => (
+              <div key={index} className="tr-tile flex items-center justify-between gap-2.5 rounded-lg px-3.5 py-3">
+                <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                  <SettingsSkeletonBlock className="size-7 shrink-0" />
+                  <SettingsSkeletonBlock className="h-3.5 w-28" />
                 </div>
+                <SettingsSkeletonBlock className="h-7 w-16 shrink-0" />
               </div>
-              <SettingsSkeletonBlock className="h-7 w-20 shrink-0" />
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        </SettingsSection>
       ) : null}
 
       {showConnectedSection ? (

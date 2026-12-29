@@ -402,5 +402,6 @@ test('AgentsMdEditor toggles expanded height and shows character/token count', a
 
   await act(async () => { toggle.click(); });
   expect(toggle.getAttribute('aria-pressed')).toBe('true');
+  expect(toggle.getAttribute('aria-label')).toBe('Expand editor');
   expect(textarea?.getAttribute('rows')).toBe('24');
 });

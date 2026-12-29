@@ -36,6 +36,7 @@ export const AgentsMdEditor: React.FC<AgentsMdEditorProps> = ({
   } = useAgentsMdDocument();
   const canOpenExternally = isDesktopLocalOriginActive();
   const [expanded, setExpanded] = React.useState(false);
+  const [resizedHeight, setResizedHeight] = React.useState<number | null>(null);
   const locale = getCurrentIntlLocale();
   const charCount = prompt.length;
   const approxTokens = charCount === 0 ? 0 : Math.ceil(charCount / 4);
@@ -94,10 +95,14 @@ export const AgentsMdEditor: React.FC<AgentsMdEditorProps> = ({
                 variant="ghost"
                 size="xs"
                 aria-pressed={expanded}
-                aria-label={t(expanded ? 'settings.behavior.agentsMd.collapseHeight' : 'settings.behavior.agentsMd.expandHeight')}
+                aria-label={t('settings.behavior.agentsMd.expandHeight')}
                 title={t(expanded ? 'settings.behavior.agentsMd.collapseHeight' : 'settings.behavior.agentsMd.expandHeight')}
                 disabled={isLoading || loadError !== null}
-                onClick={() => setExpanded((current) => !current)}
+                className="aria-pressed:bg-interactive-selection aria-pressed:text-interactive-selection-foreground"
+                onClick={() => {
+                  setResizedHeight(null);
+                  setExpanded((current) => !current);
+                }}
               >
                 <Icon name={expanded ? 'fullscreen-exit' : 'fullscreen'} className="size-3.5" />
               </Button>
@@ -109,6 +114,8 @@ export const AgentsMdEditor: React.FC<AgentsMdEditorProps> = ({
           onChange={(e) => setPrompt(e.target.value)}
           placeholder={placeholder}
           rows={expanded ? Math.max(rows * 2, 24) : rows}
+          resizedHeight={resizedHeight}
+          onResizeHeightChange={setResizedHeight}
           disabled={isLoading || loadError !== null}
           outerClassName={expanded ? 'min-h-[360px] max-h-[80vh]' : 'min-h-[160px] max-h-[70vh]'}
           className="w-full font-mono typography-meta bg-transparent"
