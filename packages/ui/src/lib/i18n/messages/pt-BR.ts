@@ -737,7 +737,6 @@ export const dict: Record<I18nKey, string> = {
   "sessions.sidebar.header.projectSort.recent": "Recentes",
   "sessions.sidebar.header.search.matchCountSingle": "{count} correspondência",
   "sessions.sidebar.header.search.matchCountPlural": "{count} correspondências",
-  "sessions.sidebar.header.search.placeholder": "Pesquisar sessões...",
   "sessions.sidebar.header.search.clear": "Limpar pesquisa",
   "sessions.sidebar.footer.actions.settings": "Configurações",
   "sessions.sidebar.footer.actions.shortcuts": "Atalhos",

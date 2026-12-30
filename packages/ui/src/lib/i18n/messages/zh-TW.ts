@@ -753,7 +753,6 @@ export const dict: Record<I18nKey, string> = {
   'sessions.sidebar.header.projectSort.recent': '最近',
   'sessions.sidebar.header.search.matchCountSingle': '{count} 個符合',
   'sessions.sidebar.header.search.matchCountPlural': '{count} 個符合',
-  'sessions.sidebar.header.search.placeholder': '搜尋會話...',
   'sessions.sidebar.header.search.clear': '清除搜尋',
   'sessions.sidebar.footer.actions.settings': '設定',
   'sessions.sidebar.footer.actions.shortcuts': '快速鍵',

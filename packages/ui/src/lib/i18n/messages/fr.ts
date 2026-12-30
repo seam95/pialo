@@ -560,7 +560,6 @@ export const dict = {
   'sessions.sidebar.header.projectSort.recent': 'Récentes',
   'sessions.sidebar.header.search.matchCountSingle': 'Correspondance {count}',
   'sessions.sidebar.header.search.matchCountPlural': 'Correspondances {count}',
-  'sessions.sidebar.header.search.placeholder': 'Rechercher des sessions...',
   'sessions.sidebar.header.search.clear': 'Effacer la recherche',
   'sessions.sidebar.footer.actions.settings': 'Paramètres',
   'sessions.sidebar.footer.actions.shortcuts': 'Raccourcis',

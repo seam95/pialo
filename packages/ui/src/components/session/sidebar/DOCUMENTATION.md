@@ -1158,11 +1158,10 @@ debounce, so typing renders only the field and list owners receive settled
 queries. Enter commits at once, clearing applies immediately, IME composition
 never commits, and Escape clears the text first and then calls `onClose`.
 
-On desktop the sidebar carries a quiet search trigger row above the Pages
-block (`shell/SidebarSearchTrigger.tsx`): a 28px field-styled button with the
-search icon, the search placeholder and the formatted command-palette
-shortcut, which opens the command palette (`search.omni`) rather than
-filtering the list in place. The desktop header row holds Customize sections
+On desktop the sidebar has no search control of its own; its entry point is a
+search icon button in the titlebar's left controls
+(`components/layout/TitlebarLeftControls.tsx`) that opens the command palette
+(`search.omni`). The desktop header row holds Customize sections
 and the display menu ("…"); the pages the sidebar opens are the Pages block
 above the list (below). Shortcuts and About are not pages of the list: they
 stay on their keyboard shortcut, the command palette and the app menu, and
@@ -1186,12 +1185,25 @@ return no matches, without falling back to titles or folders. `ArchiveView`
 applies the same exact-ID rule to its own archived list. Search does not fetch
 sessions or broaden list membership.
 
-### Why the sidebar search opens the command palette
+### Why sidebar search lives in the titlebar and opens the command palette
 
-The sidebar lists sessions in place, and the command palette already searches
-sessions, files and commands across projects. The trigger row stays visible
-above Pages at rest with its shortcut, so search is one click or keystroke
-away without a second filtering field whose query could hide the list.
+The command palette already searches sessions, files and commands across
+projects, so the sidebar does not filter its list in place with a second query
+that could hide rows. The trigger is an icon button in `TitlebarLeftControls`,
+immediately after the sidebar toggle and before the conditional New session
+button, so it keeps the same spot when the sidebar is closed and when
+full-page surfaces hide the tabs and bring New session back. Its tooltip shows
+the effective `open_command_palette` shortcut through
+`TooltipLabelWithShortcut`. Pages sit directly below `SidebarTopBar` with
+`pt-1` (`SidebarPagesNav.tsx`). The right header cluster no longer renders a
+standalone search icon, while `HeaderOverflowMenu` (`···`) keeps its search
+item.
+
+Rejected: a field-styled trigger row above Pages (`SidebarSearchTrigger`)
+looked like an inline filter input but opened the command palette, described
+its scope as sessions only, broke the Pages icon and text alignment, cost a
+40px row of list height, and placing the entry inside `SidebarHeader` instead
+would hide it whenever the sidebar closes.
 
 ## Pages
 

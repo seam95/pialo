@@ -728,7 +728,6 @@ export const dict: Record<I18nKey, string> = {
   'sessions.sidebar.header.projectSort.recent': '最近',
   'sessions.sidebar.header.search.matchCountSingle': '{count} 个匹配',
   'sessions.sidebar.header.search.matchCountPlural': '{count} 个匹配',
-  'sessions.sidebar.header.search.placeholder': '搜索会话...',
   'sessions.sidebar.header.search.clear': '清除搜索',
   'sessions.sidebar.footer.actions.settings': '设置',
   'sessions.sidebar.footer.actions.shortcuts': '快捷键',

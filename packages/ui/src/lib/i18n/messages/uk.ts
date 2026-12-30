@@ -737,7 +737,6 @@ export const dict: Record<I18nKey, string> = {
   "sessions.sidebar.header.projectSort.recent": "Нещодавні",
   "sessions.sidebar.header.search.matchCountSingle": "{count} збіг",
   "sessions.sidebar.header.search.matchCountPlural": "Збігів: {count}",
-  "sessions.sidebar.header.search.placeholder": "Пошук сесій...",
   "sessions.sidebar.header.search.clear": "Очистити пошук",
   "sessions.sidebar.footer.actions.settings": "Налаштування",
   "sessions.sidebar.footer.actions.shortcuts": "Гарячі клавіші",

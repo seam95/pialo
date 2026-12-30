@@ -569,7 +569,6 @@ export const dict: Record<I18nKey, string> = {
   'sessions.sidebar.header.projectSort.recent': 'Ostatnie',
   'sessions.sidebar.header.search.matchCountSingle': '{count} dopasowanie',
   'sessions.sidebar.header.search.matchCountPlural': '{count} dopasowań',
-  'sessions.sidebar.header.search.placeholder': 'Szukaj sesji...',
   'sessions.sidebar.header.search.clear': 'Wyczyść wyszukiwanie',
   'sessions.sidebar.footer.actions.settings': 'Ustawienia',
   'sessions.sidebar.footer.actions.shortcuts': 'Skróty',

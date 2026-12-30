@@ -632,7 +632,6 @@ export const dict: Record<I18nKey, string> = {
   'sessions.sidebar.header.projectSort.recent': 'الأخيرة',
   'sessions.sidebar.header.search.matchCountSingle': '{count} نتيجة مطابقة',
   'sessions.sidebar.header.search.matchCountPlural': '{count} نتائج مطابقة',
-  'sessions.sidebar.header.search.placeholder': 'البحث في الجلسات…',
   'sessions.sidebar.header.search.clear': 'مسح البحث',
   'sessions.sidebar.footer.actions.settings': 'الإعدادات',
   'sessions.sidebar.footer.actions.shortcuts': 'الاختصارات',

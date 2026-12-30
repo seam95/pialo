@@ -29,7 +29,6 @@ import { ProjectEditDialog } from '@/components/layout/ProjectEditDialog';
 import { UpdateDialog } from '@/components/ui/UpdateDialog';
 import { SidebarHeader } from './sidebar/shell/SidebarHeader';
 import { SidebarPagesNav } from './sidebar/shell/SidebarPagesNav';
-import { SidebarSearchTrigger } from './sidebar/shell/SidebarSearchTrigger';
 import { SidebarFooter } from './sidebar/shell/SidebarFooter';
 import { SessionProjectCollection } from './sidebar/list/SessionProjectCollection';
 import type { SessionProjectListProps } from './sidebar/projects/SessionProjectScroller';
@@ -678,8 +677,6 @@ const SessionSidebarComponent: React.FC<SessionSidebarProps> = ({
         collapseAll={projectView.actions.collapseAll}
         expandAll={projectView.actions.expandAll}
       />
-
-      {!mobileVariant ? <SidebarSearchTrigger /> : null}
 
       <SidebarPagesNav />
 

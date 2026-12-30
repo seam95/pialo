@@ -33,7 +33,7 @@ import { SessionTabContextMenu } from './SessionTabContextMenu';
 import { HeaderSessionActionsMenuItems } from './HeaderSessionActionsMenuItems';
 import { dropdownSessionMenuSlots } from '@/components/session/sidebar/sessions/sessionMenuSlots';
 import { useSessionMarkdownExport } from '@/components/session/sidebar/sessions/useSessionMarkdownExport';
-import { HeaderProjectControls } from './HeaderProjectControls'; import { HeaderSearchButton } from './HeaderSearchButton'; import { HeaderWorkspaceIndicator } from './HeaderWorkspaceIndicator'; import { HeaderWorkspaceToggles } from './HeaderWorkspaceToggles'; import { HeaderRightToolsHost } from './HeaderRightToolsHost'; import { HeaderOverflowMenu } from './HeaderOverflowMenu';
+import { HeaderProjectControls } from './HeaderProjectControls'; import { HeaderWorkspaceIndicator } from './HeaderWorkspaceIndicator'; import { HeaderWorkspaceToggles } from './HeaderWorkspaceToggles'; import { HeaderRightToolsHost } from './HeaderRightToolsHost'; import { HeaderOverflowMenu } from './HeaderOverflowMenu';
 import { useRightSlotStore } from './rightSlot';
 import { invokeDesktop, isDesktopShell, startDesktopWindowDrag } from '@/lib/desktop';
 import { Icon } from "@/components/icon/Icon";
@@ -875,7 +875,6 @@ export const Header: React.FC<HeaderProps> = ({ narrowSingleView = false }) => {
               {!activeSurfaceHeader ? (
                 <HeaderProjectControls buttonClassName={DESKTOP_HEADER_ICON_BUTTON_CLASS} />
               ) : null}
-              <HeaderSearchButton className={DESKTOP_HEADER_ICON_BUTTON_CLASS} />
               {!activeSurfaceHeader && !isMobile ? (
                 <HeaderWorkspaceToggles buttonClassName={DESKTOP_HEADER_ICON_BUTTON_CLASS} />
               ) : null}

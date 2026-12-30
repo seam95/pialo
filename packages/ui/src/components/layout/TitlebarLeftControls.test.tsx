@@ -131,6 +131,44 @@ describe('TitlebarLeftControls', () => {
     expect(button!.querySelector('use')?.getAttribute('href')).toBe('#tr-edit-box');
   });
 
+  for (const open of [true, false]) {
+    for (const tabsEnabled of [true, false]) {
+      test(`Search is an icon button right after the sidebar toggle with sidebar ${open ? 'open' : 'closed'} and tabs ${tabsEnabled ? 'on' : 'off'}`, async () => {
+        const previousTabsEnabled = useUIStore.getState().sessionTabsEnabled;
+        useUIStore.getState().setSidebarOpen(open);
+        useUIStore.setState({ sessionTabsEnabled: tabsEnabled, isCommandPaletteOpen: false });
+        try {
+          await renderControls();
+
+          const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-titlebar-left-controls] button'));
+          const toggleIndex = buttons.findIndex((button) => button.hasAttribute('data-sidebar-toggle'));
+          const searchButton = document.querySelector<HTMLButtonElement>('button[aria-label="Search conversations"]');
+          expect(searchButton).not.toBeNull();
+          expect(buttons.indexOf(searchButton!)).toBe(toggleIndex + 1);
+          expect(searchButton!.textContent?.trim()).toBe('');
+          expect(searchButton!.querySelector('use')?.getAttribute('href')).toBe('#tr-search');
+        } finally {
+          useUIStore.setState({ sessionTabsEnabled: previousTabsEnabled, isCommandPaletteOpen: false });
+        }
+      });
+    }
+  }
+
+  test('clicking the titlebar search icon opens the command palette', async () => {
+    useUIStore.setState({ isCommandPaletteOpen: false });
+    try {
+      await renderControls();
+
+      const searchButton = document.querySelector<HTMLButtonElement>('button[aria-label="Search conversations"]');
+      expect(searchButton).not.toBeNull();
+      await act(async () => { searchButton!.click(); });
+
+      expect(useUIStore.getState().isCommandPaletteOpen).toBe(true);
+    } finally {
+      useUIStore.setState({ isCommandPaletteOpen: false });
+    }
+  });
+
   test('publishes the header height to macOS Electron once --tr-header-height is set', async () => {
     type DesktopInvokeArgs = { height?: number; locale?: string };
     const calls: Array<{ cmd: string; args?: DesktopInvokeArgs }> = [];

@@ -7,6 +7,23 @@ frames, file tree, project-action controls and extension hosts. The tab store,
 its scopes and seeding belong to `stores/DOCUMENTATION.md`
 (`useSessionTabsStore`); surface implementations own their content and editors.
 
+## Titlebar left controls
+
+`TitlebarLeftControls.tsx` renders the titlebar's left button cluster: the
+sidebar toggle, then a permanent search icon button that opens the command
+palette, then the New session button when session tabs are hidden. Keeping
+search between those two keeps its position stable when New session appears
+or disappears. The cluster measures itself and publishes its width through
+`titlebarControlsWidth.ts`, which `SidebarTopBar` reserves before the
+sidebar's own Customize and display controls, so the search button never
+overlaps them.
+
+This search button is the one visible icon entry to the command palette: the
+right header cluster no longer renders a standalone search icon (`Header.tsx`),
+while `HeaderOverflowMenu` (`···`) keeps its search menu item. Putting the
+button in `TitlebarLeftControls` rather than inside the sidebar keeps search
+reachable when the sidebar is closed.
+
 ## Context panel file tab menu
 
 The menu of a file tab in `ContextPanel.tsx` acts on the right-clicked tab,
@@ -553,4 +570,4 @@ look scattered and the group boundaries were hard to see anyway. 每个分组用
 - **统一关闭守卫与快捷入口**：`useGuardedTabClose` 先执行已注册的文件自动保存器（`flushFileDraftAutoSavers`），仅对仍残留未保存修改的文件和实质性旁问分支（含 `btwPendingComposerKey` 下尚未发送的草稿文本）弹出单次确认框；确认后由 `closeContextPanelTabs` 在确认无其他目录打开同一文件时清理草稿，异步 `closeBtwTab` 失败时保留该标签并提示重试。`QuickOpenFileDialog`（`⌥P`）与 `ToolsHomeView`（`⌥T` / `Mod+/`）使用 `ScrollableOverlay` 并支持键盘导航与 `scrollIntoView`。`ToolsHomeView` 复用 `@container/tools-content` 容器查询，采用最大宽 `456px` 的居中单列，顶部搜索框使用 `h-9`、`rounded-md` 和 `.tr-field-quiet` 安静聚焦样式（静息 1px 淡边，聚焦仅加深 1px 边线、不画 3px 粗外环，避免自动聚焦一打开页面就抢夺视线）；分组显示开关 `more-2` 收进搜索框内部右端并在有输入时让位给清空按钮，使搜索框与下方列表左右边界完全对齐。空态隐藏「工具」分组标题与底部提示栏，顶部工具行统一只渲染中性单色专属图标和名称（清空右侧增删行数、快捷键、`/btw` 和箭头提示），其中旁问入口使用独立文案键 `toolsHome.tool.chat`（避免与普通会话标签兜底文案冲突）；右侧标签栏同样使用中性单色图标。分组标题去除灰色数字胶囊，只留安静的浅灰文字，折叠箭头在悬停、聚焦、折叠或无 hover 触屏设备上显现。子智能体行采用 `SubagentStatusGlyph` 语义状态标与双行紧凑布局（第一行名称/角色与右对齐 `tabular-nums` 耗时/工具数，第二行对齐标题文字的三态摘要与可选 worktree 分支，排队与已结算行退到次级字色）；当待审批权限与表单总数达到 2 条及以上时，`ToolsHomeApprovalQueue` 将其收拢为紧凑待办队列，收起态不挂载 `PermissionCard` 以避免多张卡片同时抢占审批快捷键，快捷按钮以 `aria-busy` 代替 `disabled` 保护焦点并在点击行后通过 `.tr-collapse` 原位展开完整卡片。最近打开与文件搜索行在文件名后同行追加浅灰相对父目录名，并在悬停提示中显示完整相对路径。列表使用单个绝对定位滑动高亮浮片（`data-tools-home-highlight`，仅过渡 `transform` 与 `opacity` 并尊重 `prefers-reduced-motion`），鼠标滑过或键盘上下切换时平滑跟随，初次出现直接落位淡入，鼠标离开列表仅清除指针模式高亮而不影响键盘选中态；运行中任务以 `RunningTaskDot` 单独订阅 `useWaitingBlink`，并由 `ContextPanel` 以 `PauseClock` 在面板收起或被底部终端最大化遮挡时暂停。
 - **底部专用终端栏**：`BottomTerminalDock` 复用 `SortableTabsStrip` 与 `TerminalTabRenameDialog`，支持同区拖拽排序、中键关闭与滚轮横向滚动，仅承载终端实例标签与新建终端按钮，`useTerminalStore` 是唯一实例数据源。关闭终端标签统一调用 `terminal.close` 销毁服务端 PTY 会话后再移除标签（失败时保留标签并提示），并由 `BottomTerminalDock` 注册 `⌘W` / `⌥W` 关闭守卫；右侧在容器宽 `< 570 px` 时隐藏 Shell/目录摘要，清空输出调用 `clearTabBuffer` 保留最新 `lastSequence` 防止旧历史复活；右键菜单无跨区移动项，关闭 `'starting' | 'running' | 'stopping'` 生命周期终端需确认，关闭最后一个终端自动收起底部。
 - **右侧最大化快捷输入**：`MaximizedQuickComposer` 直接读写 `chatDraftPersistence` 中当前会话或草稿的真实草稿，通过 `readSessionComposerModel` 解析会话级模型与思考强度，并订阅 `useSessionActivity` 切换发送/入队按钮，不占用一次性 `pendingInputText` 投递通道。
-- **顶栏三入口与溢出收纳**：桌面标准顶栏高 `46 px`（保留 macOS 交通灯下限），右侧工具条未显示时由 `HeaderProjectControls`、`HeaderSearchButton` 与 `HeaderWorkspaceToggles` 顺序渲染外部打开、项目动作、搜索以及「工作状态」「终端」「工具」。当右侧工具条可见且处于常规桌面会话视图（`rightToolsHeaderVisible && !activeSurfaceHeader && !isMobile`）时，保留 `HeaderWorkspaceIndicator` 徽章，将上述 5 个图标统一收进 `HeaderOverflowMenu`（`···`），并省去与右侧关闭按钮重复的面板开关图标；关闭侧边面板或底部终端最大化遮挡右侧工具条时自动恢复完整按钮排布。`HeaderOverflowMenu` 持续挂载 `useWorkStatusToggle(true)` 与 `useObserveProjectActionRuns`，确保 `toggle_work_status` 快捷键不随 `HeaderWorkspaceToggles` 卸载而失效；触发器带 `data-header-overflow-toggle` 且工作状态菜单项带 `data-work-status-toggle`，避免 `WorkStatusPanel` 浮层在 `pointerdown` 阶段提前关闭并在 `onSelect` 时反向重开；任意项目动作运行或停止中时于 `···` 右上角渲染 `6 px` 闪烁状态点并优先显示 `stopping`（由独立的 `HeaderOverflowRunDot` 订阅共享时钟，避免整块菜单随每秒节拍重渲染）。选择 `rightToolsHeaderVisible` 而非 `contextPanel.isOpen` 作为折叠条件，确保底部终端最大化遮挡右面板及其关闭按钮时各入口自动回到顶栏。可编辑目标内仅豁免与光标按词移动冲突的单 `Alt+ArrowLeft` / `Alt+ArrowRight`，不阻断权限审批、`Alt+G` 或其他面板快捷键；`cycleRightPanelTab` 在 RTL 下翻转步进方向；终端焦点 capture 仅穿透 5 个 `Mod` 组合热键；`Esc` 按浮层 → 最大化 → 工具首页清搜索 → 工具首页返回逐层退出。`toggle_sidebar` 与 `toggle_tools_panel` 标记 `singleChord: true` 并随 `useMenuActions` 通过 `resolveEffectiveDirectory()` 作用于当前 worktree 会话。
+- **顶栏三入口与溢出收纳**：桌面标准顶栏高 `46 px`（保留 macOS 交通灯下限），右侧工具条未显示时由 `HeaderProjectControls` 与 `HeaderWorkspaceToggles` 顺序渲染项目动作以及「工作状态」「终端」「工具」；全局搜索不在右侧单独外露图标，改由标题栏左侧 `TitlebarLeftControls` 中常驻的搜索图标按钮承担，`HeaderOverflowMenu`（`···`）内仍保留「搜索」菜单项。当右侧工具条可见且处于常规桌面会话视图（`rightToolsHeaderVisible && !activeSurfaceHeader && !isMobile`）时，保留 `HeaderWorkspaceIndicator` 徽章，将上述项目与面板开关图标收进 `HeaderOverflowMenu`（`···`），并省去与右侧关闭按钮重复的面板开关图标；关闭侧边面板或底部终端最大化遮挡右侧工具条时自动恢复完整按钮排布。`HeaderOverflowMenu` 持续挂载 `useWorkStatusToggle(true)` 与 `useObserveProjectActionRuns`，确保 `toggle_work_status` 快捷键不随 `HeaderWorkspaceToggles` 卸载而失效；触发器带 `data-header-overflow-toggle` 且工作状态菜单项带 `data-work-status-toggle`，避免 `WorkStatusPanel` 浮层在 `pointerdown` 阶段提前关闭并在 `onSelect` 时反向重开；任意项目动作运行或停止中时于 `···` 右上角渲染 `6 px` 闪烁状态点并优先显示 `stopping`（由独立的 `HeaderOverflowRunDot` 订阅共享时钟，避免整块菜单随每秒节拍重渲染）。选择 `rightToolsHeaderVisible` 而非 `contextPanel.isOpen` 作为折叠条件，确保底部终端最大化遮挡右面板及其关闭按钮时各入口自动回到顶栏。可编辑目标内仅豁免与光标按词移动冲突的单 `Alt+ArrowLeft` / `Alt+ArrowRight`，不阻断权限审批、`Alt+G` 或其他面板快捷键；`cycleRightPanelTab` 在 RTL 下翻转步进方向；终端焦点 capture 仅穿透 5 个 `Mod` 组合热键；`Esc` 按浮层 → 最大化 → 工具首页清搜索 → 工具首页返回逐层退出。`toggle_sidebar` 与 `toggle_tools_panel` 标记 `singleChord: true` 并随 `useMenuActions` 通过 `resolveEffectiveDirectory()` 作用于当前 worktree 会话。

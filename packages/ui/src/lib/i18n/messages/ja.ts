@@ -728,7 +728,6 @@ export const dict: Record<I18nKey, string> = {
   'sessions.sidebar.header.projectSort.recent': '最近',
   'sessions.sidebar.header.search.matchCountSingle': '{count}件一致',
   'sessions.sidebar.header.search.matchCountPlural': '{count}件一致',
-  'sessions.sidebar.header.search.placeholder': 'セッションを検索...',
   'sessions.sidebar.header.search.clear': '検索をクリア',
   'sessions.sidebar.footer.actions.settings': '設定',
   'sessions.sidebar.footer.actions.shortcuts': 'ショートカット',

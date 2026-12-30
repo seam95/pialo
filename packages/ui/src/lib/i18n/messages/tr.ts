@@ -650,7 +650,6 @@ export const dict = {
   'sessions.sidebar.header.projectSort.recent': 'Son kullanılanlar',
   'sessions.sidebar.header.search.matchCountSingle': '{count} eşleşme',
   'sessions.sidebar.header.search.matchCountPlural': '{count} eşleşme',
-  'sessions.sidebar.header.search.placeholder': 'Session ara...',
   'sessions.sidebar.header.search.clear': 'Aramayı temizle',
   'sessions.sidebar.footer.actions.settings': 'Ayarlar',
   'sessions.sidebar.footer.actions.shortcuts': 'Kısayollar',

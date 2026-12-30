@@ -727,7 +727,6 @@ export const dict = {
   'sessions.sidebar.header.projectSort.recent': 'Recent',
   'sessions.sidebar.header.search.matchCountSingle': '{count} treffer',
   'sessions.sidebar.header.search.matchCountPlural': '{count} treffers',
-  'sessions.sidebar.header.search.placeholder': 'Sessies zoeken...',
   'sessions.sidebar.header.search.clear': 'Zoekopdracht wissen',
   'sessions.sidebar.footer.actions.settings': 'Instellingen',
   'sessions.sidebar.footer.actions.shortcuts': 'Sneltoetsen',

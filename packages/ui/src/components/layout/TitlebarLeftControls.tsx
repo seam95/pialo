@@ -21,6 +21,7 @@ const hasHeaderPublishedHeight = () => document.documentElement.style.getPropert
 export const TitlebarLeftControls: React.FC = () => {
   const { t, locale, direction } = useI18n();
   const toggleSidebar = useUIStore((state) => state.toggleSidebar);
+  const setCommandPaletteOpen = useUIStore((state) => state.setCommandPaletteOpen);
   const isSidebarOpen = useUIStore((state) => state.isSidebarOpen);
   const shortcutOverrides = useUIStore((state) => state.shortcutOverrides);
   const rootRef = React.useRef<HTMLDivElement | null>(null);
@@ -28,6 +29,7 @@ export const TitlebarLeftControls: React.FC = () => {
   useTrafficLightHeaderHeight(rootRef, hasHeaderPublishedHeight);
 
   const toggleShortcut = formatShortcutForDisplay(getEffectiveShortcutCombo('toggle_sidebar', shortcutOverrides));
+  const searchShortcut = formatShortcutForDisplay(getEffectiveShortcutCombo('open_command_palette', shortcutOverrides), '');
   const handleNewSession = React.useCallback(() => {
     useUIStore.getState().closeMainSurfaces();
     useSessionUIStore.getState().openNewSessionDraft();
@@ -123,6 +125,22 @@ export const TitlebarLeftControls: React.FC = () => {
           </TooltipTrigger>
           <TooltipContent>
             <p>{t('header.actions.openSessionsWithShortcut', { shortcut: toggleShortcut })}</p>
+          </TooltipContent>
+        </Tooltip>
+
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button
+              type="button"
+              onClick={() => setCommandPaletteOpen(true)}
+              aria-label={t('search.omni.result.openSearchAria')}
+              className={cn(ICON_BUTTON_CLASS, 'shrink-0')}
+            >
+              <Icon name="search" className="h-4 w-4" />
+            </button>
+          </TooltipTrigger>
+          <TooltipContent>
+            <TooltipLabelWithShortcut label={t('search.omni.result.openSearch')} shortcut={searchShortcut} />
           </TooltipContent>
         </Tooltip>
 

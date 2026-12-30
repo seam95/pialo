@@ -631,7 +631,6 @@ export const dict = {
   'sessions.sidebar.header.projectSort.recent': 'אחרונים',
   'sessions.sidebar.header.search.matchCountSingle': '{count} התאמה',
   'sessions.sidebar.header.search.matchCountPlural': '{count} התאמות',
-  'sessions.sidebar.header.search.placeholder': 'חיפוש הפעלות…',
   'sessions.sidebar.header.search.clear': 'נקה חיפוש',
   'sessions.sidebar.footer.actions.settings': 'הגדרות',
   'sessions.sidebar.footer.actions.shortcuts': 'קיצורי מקשים',

@@ -37,7 +37,7 @@ export function SidebarPagesNav(): React.ReactNode {
           : null
   ));
   return (
-    <div className="shrink-0 pb-4" data-sidebar-pages="">
+    <div className="shrink-0 pb-4 pt-1" data-sidebar-pages="">
       <div className="px-2">
         {SIDEBAR_PAGES.map((page) => {
           const open = page.id === openPageId;
