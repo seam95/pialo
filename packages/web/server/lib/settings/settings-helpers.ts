@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { createRequire } from 'node:module';
+import { normalizeThemeId } from '@pialo/contracts';
 
 import { asNonEmptyString } from '../shared/guards.js';
 import { isBoolean, isRecord, isString } from '../shared/object-guards.js';
@@ -499,7 +500,7 @@ export const createSettingsHelpers = (dependencies: SettingsHelpersDependencies)
     const result: SanitizedSettings = {};
 
     if (isString(candidate.themeId) && candidate.themeId.length > 0) {
-      result.themeId = candidate.themeId;
+      result.themeId = normalizeThemeId(candidate.themeId);
     }
     if (candidate.themeVariant === 'light' || candidate.themeVariant === 'dark') {
       result.themeVariant = candidate.themeVariant;
@@ -517,10 +518,10 @@ export const createSettingsHelpers = (dependencies: SettingsHelpersDependencies)
       result.useSystemTheme = candidate.useSystemTheme;
     }
     if (isString(candidate.lightThemeId) && candidate.lightThemeId.length > 0) {
-      result.lightThemeId = candidate.lightThemeId;
+      result.lightThemeId = normalizeThemeId(candidate.lightThemeId);
     }
     if (isString(candidate.darkThemeId) && candidate.darkThemeId.length > 0) {
-      result.darkThemeId = candidate.darkThemeId;
+      result.darkThemeId = normalizeThemeId(candidate.darkThemeId);
     }
     if (isString(candidate.splashBgLight) && candidate.splashBgLight.trim().length > 0) {
       result.splashBgLight = candidate.splashBgLight.trim();

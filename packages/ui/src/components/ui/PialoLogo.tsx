@@ -36,7 +36,7 @@ export const PialoLogo: React.FC<PialoLogoProps> = ({
     >
       <g transform={PIALO_MARK_TRANSFORM}>
         <path d={PIALO_D_PATH} fill="currentColor" />
-        <path d={PIALO_CHEVRON_PATH} fill="var(--primary-base, var(--primary, #b35017))" />
+        <path d={PIALO_CHEVRON_PATH} fill="var(--primary-base, var(--primary, #4a6a9e))" />
       </g>
     </motion.svg>
   );

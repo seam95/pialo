@@ -187,7 +187,7 @@ const clampWindowBoundsToVisibleWorkArea = (bounds, displayBounds = bounds) => {
 
 export { macosMajorVersion, macTrafficLightPosition };
 
-const SPLASH_DEFAULTS = { bgLight: '#fdfcfa', fgLight: '#262521', bgDark: '#120f0e', fgDark: '#ebe7dc' };
+const SPLASH_DEFAULTS = { bgLight: '#FFFFFF', fgLight: '#313131', bgDark: '#000000', fgDark: '#dddddd' };
 
 const readSplashColor = (settings, key, fallback) => {
   const owned = settings.desktopSplashColors && typeof settings.desktopSplashColors === 'object'
@@ -215,7 +215,7 @@ const buildStartupSplashHtml = () => {
       :root {
         --splash-background: ${splashBgLight};
         --splash-stroke: ${splashFgLight};
-        --splash-accent: #b35017;
+        --splash-accent: #4a6a9e;
       }
       body {
         margin: 0;
@@ -230,7 +230,7 @@ const buildStartupSplashHtml = () => {
         :root {
           --splash-background: ${splashBgDark};
           --splash-stroke: ${splashFgDark};
-          --splash-accent: #da7c47;
+          --splash-accent: #a2bee8;
         }
       }
       .stack {

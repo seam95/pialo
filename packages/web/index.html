@@ -232,8 +232,8 @@
           display: 'standalone',
           display_override: ['window-controls-overlay'],
           ...(manifestOrientation ? { orientation: manifestOrientation } : {}),
-          background_color: '#151515',
-          theme_color: '#4650b5',
+          background_color: '#000000',
+          theme_color: '#4a6a9e',
           icons: [
             { src: `${baseUrl}/pwa-192.png`, sizes: '192x192', type: 'image/png', purpose: 'any' },
             { src: `${baseUrl}/pwa-512.png`, sizes: '512x512', type: 'image/png', purpose: 'any' },
@@ -416,8 +416,8 @@
     </script>
 
     <!-- Theme color - Safari iOS 26+ prioritizes CSS background-color over this, but keep as fallback -->
-    <meta name="theme-color" content="#151515" />
-    <meta name="theme-color" content="#120f0e" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" />
 
     <!-- iOS Safari PWA styling -->
     <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -434,12 +434,12 @@
          never from a CDN. -->
     <style>
       :root {
-        --splash-background-dark: #120f0e;
-        --splash-stroke-dark: #ebe7dc;
-        --splash-accent-dark: #da7c47;
-        --splash-background-light: #fdfcfa;
-        --splash-stroke-light: #262521;
-        --splash-accent-light: #b35017;
+        --splash-background-dark: #000000;
+        --splash-stroke-dark: #dddddd;
+        --splash-accent-dark: #a2bee8;
+        --splash-background-light: #FFFFFF;
+        --splash-stroke-light: #313131;
+        --splash-accent-light: #4a6a9e;
 
         --splash-background: var(--splash-background-dark);
         --splash-stroke: var(--splash-stroke-dark);

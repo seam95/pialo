@@ -24,7 +24,7 @@ retain their exact authored background. Bodies and gutters use the same fill.
 
 `color.ts` owns alpha composition and readable text selection. A solid status foreground is not the text for a tinted alert. `readableColors.ts` computes the palette used by `cssGenerator.ts` and the theme schematic, including the corrected selection foreground. Color calculations run when the theme changes, not on each button render or session update.
 
-`cssGenerator.ts` emits `--chart-1..5` and `--chart-muted` per active theme instead of relying on static fallbacks in `design-system.css`. Pialo defaults stay in a warm terracotta, slate-teal, and muted stone ramp (`--chart-muted` is a soft pale-terracotta base in light mode and deep warm-brown in dark mode for large-area fills like cache reads so the chart does not shout); other built-in and custom themes derive the same slots from their primary, syntax type, muted foreground, info, and keyword roles.
+`cssGenerator.ts` emits `--chart-1..5` and `--chart-muted` per active theme instead of relying on static fallbacks in `design-system.css`. Every built-in and custom theme derives the slots from its primary, syntax type, muted foreground, info, and keyword roles.
 
 For authoring and supported fields, see `docs/CUSTOM_THEMES.md`. Surface semantics belong to `.agents/skills/theme-system/references/tokens-and-examples.md`.
 
@@ -33,17 +33,18 @@ children do not accidentally paint canvas text inside a popup. Opaque canvas
 and secondary surfaces reset that context; code establishes its own syntax text.
 Palette files are not retuned to conceal incorrect role usage.
 
-Default Pialo palettes (`pialo-light` and `pialo-dark`) pair Vitesse syntax
-colors with terracotta accents (`#b35017` light, `#da7c47` dark; `pr.blocked`
-matches primary) over warm paper and deep warm-ink surfaces:
-in light mode, canvas sits brightest (`#fdfcfa`), sidebar sits quieter
-(`#f7f6f4`), and elevated fields/cards step darker (`#f3f2f0`), while the light
-composer takes the canvas fill with canvas foreground; in dark mode, sidebar
-sits darkest (`#0e0c0b`), canvas sits in the middle (`#120f0e`), subtle fills
-take `#171616`, and elevated surfaces lift to `#1b1918`. Docked panels share
-the canvas fill (returned directly by `hooks/usePageColors.ts`). User-message
-cards carry a primary-hue tint (`#f3e9e3` light, `#2d1c12` dark). The workspace
-shell paints one flat tint (`4%` foreground over canvas in light,
+Default Pialo palettes (`pialo-light` and `pialo-dark`) are monochrome
+palettes with subtle blue accents (`#4a6a9e` light, `#a2bee8` dark). In light
+mode, canvas sits at `#FFFFFF`, sidebar sits at
+`#f9f9f9`, elevated fields and cards step to `#f5f5f5`, subtle fills use
+`#F0F0F0`, and text is `#313131`; in dark mode, canvas is `#000000`, sidebar
+sits at `#0A0A0A`, elevated surfaces lift to `#141414`, subtle fills take
+`#1A1A1A`, and text is `#dddddd`. Docked panels share the canvas fill (returned
+directly by `hooks/usePageColors.ts`). User-message cards use `#ebeef3` light
+and `#0e1219` dark. The palettes declare monospace sans, mono and heading
+stacks in `config.fonts`; in the running app `useAppFontEffects` applies the
+user's interface and code font preferences as inline variables over them. The
+workspace shell paints one flat tint (`4%` foreground over canvas in light,
 `surface.muted` in dark), and built-in themes (`data-builtin-theme` on root)
 tint selected sidebar session rows and active session tabs with `7%` light or
 `13%` dark foreground over the shell. When desktop native window transparency

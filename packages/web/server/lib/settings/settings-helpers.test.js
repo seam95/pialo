@@ -83,6 +83,19 @@ describe('settings helpers', () => {
     }
   });
 
+  it('maps removed Mono Plus theme ids to the Pialo themes', () => {
+    const helpers = createTestHelpers();
+    expect(helpers.sanitizeSettingsUpdate({
+      themeId: 'mono-plus-dark',
+      lightThemeId: 'mono-plus-light',
+      darkThemeId: 'mono-plus-dark',
+    })).toEqual({
+      themeId: 'pialo-dark',
+      lightThemeId: 'pialo-light',
+      darkThemeId: 'pialo-dark',
+    });
+  });
+
   it('ignores removed settings from older clients and stored documents', () => {
     const helpers = createTestHelpers();
     const removed = {

@@ -17,6 +17,7 @@ import { seedMissingPreferencesLocked } from './preferences-seed.js';
 import { createSettingsWriteQueue } from './settings-write-queue.js';
 import { createExclusiveSettingsSave } from './settings-exclusive-save.js';
 import { createSettingsMigratedReader } from './settings-migrated-reader.js';
+import { migrateThemePreferences } from './theme-preferences-migration.js';
 import { createSettingsSessionProject } from './settings-session-project.js';
 import {
   buildPreferencesFields,
@@ -703,46 +704,7 @@ export const createSettingsRuntime = (deps: SettingsRuntimeDependencies) => {
   };
 
   const migrateSettingsFromLegacyThemePreferences = async (current: SettingsDocument) => {
-    const settings = current;
-
-    const themeId = isString(settings.themeId) ? settings.themeId.trim() : '';
-    const themeVariant = isString(settings.themeVariant) ? settings.themeVariant.trim() : '';
-
-    const hasLight = isString(settings.lightThemeId) && settings.lightThemeId.trim().length > 0;
-    const hasDark = isString(settings.darkThemeId) && settings.darkThemeId.trim().length > 0;
-
-    if (hasLight && hasDark) {
-      return { settings, changed: false };
-    }
-
-    const defaultLight = 'pialo-light';
-    const defaultDark = 'pialo-dark';
-
-    let nextLightThemeId = hasLight ? settings.lightThemeId : undefined;
-    let nextDarkThemeId = hasDark ? settings.darkThemeId : undefined;
-
-    if (!hasLight) {
-      if (themeId && themeVariant === 'light') {
-        nextLightThemeId = themeId;
-      } else {
-        nextLightThemeId = defaultLight;
-      }
-    }
-
-    if (!hasDark) {
-      if (themeId && themeVariant === 'dark') {
-        nextDarkThemeId = themeId;
-      } else {
-        nextDarkThemeId = defaultDark;
-      }
-    }
-
-    const changes = { ...settings };
-    if (nextLightThemeId) changes.lightThemeId = nextLightThemeId;
-    if (nextDarkThemeId) changes.darkThemeId = nextDarkThemeId;
-    const merged = mergePersistedSettings(settings, changes);
-
-    return { settings: merged, changed: true };
+    return migrateThemePreferences(current, mergePersistedSettings);
   };
 
   const migrateSettingsFromLegacyCollapsedProjects = async (current: SettingsDocument) => {

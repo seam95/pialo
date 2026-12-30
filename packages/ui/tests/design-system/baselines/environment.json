@@ -8,10 +8,10 @@
     "devicePixelRatio": 1
   },
   "fonts": {
-    "body": "-apple-system, \"system-ui\", \"Segoe UI\", system-ui, sans-serif",
+    "body": "ui-monospace, SFMono-Regular, Menlo, \"Cascadia Mono\", \"Segoe UI Mono\", monospace",
     "mono": "ui-monospace, SFMono-Regular, Menlo, \"Cascadia Mono\", \"Segoe UI Mono\", monospace",
     "families": [
-      "-apple-system, \"system-ui\", \"Segoe UI\", system-ui, sans-serif"
+      "ui-monospace, SFMono-Regular, Menlo, \"Cascadia Mono\", \"Segoe UI Mono\", monospace"
     ]
   },
   "locale": "en",

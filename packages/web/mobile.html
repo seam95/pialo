@@ -45,13 +45,13 @@
           // surface.background — pialo-dark/light (see lib/theme/themes), which is what the
           // app renders on first launch — so the pre-paint matches instead of flashing a
           // different colour.
-          var bgDark = localStorage.getItem('pialo.splashBgDark') || '#151515';
-          var bgLight = localStorage.getItem('pialo.splashBgLight') || '#fcfcfb';
+          var bgDark = localStorage.getItem('pialo.splashBgDark') || '#000000';
+          var bgLight = localStorage.getItem('pialo.splashBgLight') || '#FFFFFF';
           var bg = isDark ? bgDark : bgLight;
 
           // Set the actual --background CSS variable, not just the element background.
           // `<body class="bg-background">` paints `var(--background)`, and design-system.css
-          // ships a baked default (.dark { --background: ... /* #151515 */ }) that otherwise
+          // ships a baked default (.dark { --background: ... /* #000000 */ }) that otherwise
           // overpaints our html background the moment the stylesheet loads — before React's
           // theme system injects the real (pialo/custom) vars with !important. Setting the
           // var inline on the root wins over that non-!important default, so body paints the

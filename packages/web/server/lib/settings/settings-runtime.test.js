@@ -254,6 +254,23 @@ describe('settings runtime', () => {
     }
   });
 
+  it('maps removed Mono Plus theme preferences to the Pialo themes', async () => {
+    const { runtime, settingsFilePath, cleanup } = await createRuntime();
+    try {
+      await fsPromises.writeFile(settingsFilePath, JSON.stringify({
+        lightThemeId: 'mono-plus-light',
+        darkThemeId: 'mono-plus-dark',
+      }), 'utf8');
+
+      await expect(runtime.readSettingsFromDiskMigrated()).resolves.toMatchObject({
+        lightThemeId: 'pialo-light',
+        darkThemeId: 'pialo-dark',
+      });
+    } finally {
+      await cleanup();
+    }
+  });
+
   it('round-trips shared profile preferences through preferences.json', async () => {
     const { runtime, settingsFilePath, tempRoot, cleanup } = await createRuntime();
     const preferences = {

@@ -1,5 +1,6 @@
 import type { ThemeMode } from '@/types/theme';
 import type { DesktopSettings } from '@/lib/desktop';
+import { normalizeThemeId } from '@pialo/contracts';
 import { DEFAULT_DARK_THEME_ID, DEFAULT_LIGHT_THEME_ID, getThemeById } from '@/lib/theme/themes';
 import { isTransientRuntimeKey } from '@/lib/runtime-switch';
 
@@ -32,8 +33,8 @@ const parseStoredThemePreferences = (raw: string): StoredThemePreferences | null
     if (!isThemeMode(themeMode)) {
       return null;
     }
-    const lightThemeId = (candidate.lightThemeId ?? '').trim();
-    const darkThemeId = (candidate.darkThemeId ?? '').trim();
+    const lightThemeId = normalizeThemeId((candidate.lightThemeId ?? '').trim());
+    const darkThemeId = normalizeThemeId((candidate.darkThemeId ?? '').trim());
     if (!lightThemeId || !darkThemeId) {
       return null;
     }
@@ -64,7 +65,11 @@ export const writeThemePreferencesForRuntime = (runtimeKey: string, preferences:
     return;
   }
   try {
-    localStorage.setItem(getThemePreferencesStorageKey(runtimeKey), JSON.stringify(preferences));
+    localStorage.setItem(getThemePreferencesStorageKey(runtimeKey), JSON.stringify({
+      themeMode: preferences.themeMode,
+      lightThemeId: normalizeThemeId(preferences.lightThemeId),
+      darkThemeId: normalizeThemeId(preferences.darkThemeId),
+    }));
   } catch {
     // localStorage unavailable (e.g. read-only contextBridge) — the server
     // settings sync remains authoritative and the app still works.
@@ -125,10 +130,10 @@ const readLegacyThemePreferences = (): StoredThemePreferences => {
   const legacyLightId = readLocalStorageItem('pialo.lightThemeId')?.trim();
   const legacyDarkId = readLocalStorageItem('pialo.darkThemeId')?.trim();
   if (legacyLightId) {
-    lightThemeId = legacyLightId;
+    lightThemeId = normalizeThemeId(legacyLightId);
   }
   if (legacyDarkId) {
-    darkThemeId = legacyDarkId;
+    darkThemeId = normalizeThemeId(legacyDarkId);
   }
 
   return { themeMode, lightThemeId, darkThemeId };
@@ -165,8 +170,8 @@ export const resolveThemePreferencesFromSettingsSync = (
     themeMode = settings.themeVariant;
   }
 
-  const lightThemeId = settings.lightThemeId?.trim() || current.lightThemeId;
-  const darkThemeId = settings.darkThemeId?.trim() || current.darkThemeId;
+  const lightThemeId = normalizeThemeId(settings.lightThemeId?.trim() || current.lightThemeId);
+  const darkThemeId = normalizeThemeId(settings.darkThemeId?.trim() || current.darkThemeId);
 
   if (themeMode === current.themeMode && lightThemeId === current.lightThemeId && darkThemeId === current.darkThemeId) {
     return null;

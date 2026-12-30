@@ -116,23 +116,23 @@ export const createStaticRoutesRuntime = (dependencies: StaticRoutesDependencies
   <style>
     :root {
       color-scheme: dark;
-      --surface-background: #120f0e;
-      --surface-elevated: #1b1918;
-      --surface-foreground: #ebe7dc;
-      --surface-muted-foreground: #9a978d;
-      --interactive-border: rgba(36,35,35,.75);
-      --primary-base: #da7c47;
+      --surface-background: #000000;
+      --surface-elevated: #141414;
+      --surface-foreground: #dddddd;
+      --surface-muted-foreground: #828282;
+      --interactive-border: rgba(35,35,35,.78);
+      --primary-base: #a2bee8;
       --splash-accent: var(--primary-base);
     }
     @media (prefers-color-scheme: light) {
       :root {
         color-scheme: light;
-        --surface-background: #fdfcfa;
-        --surface-elevated: #f3f2f0;
-        --surface-foreground: #262521;
-        --surface-muted-foreground: #696960;
-        --interactive-border: rgba(229,225,222,.75);
-        --primary-base: #b35017;
+        --surface-background: #FFFFFF;
+        --surface-elevated: #f5f5f5;
+        --surface-foreground: #313131;
+        --surface-muted-foreground: #6a6a6a;
+        --interactive-border: rgba(227,227,227,.95);
+        --primary-base: #4a6a9e;
         --splash-accent: var(--primary-base);
       }
     }

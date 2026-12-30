@@ -54,7 +54,7 @@ export const attachWindowEvents = (window, emit, platform = process.platform, de
 
   if (desktop && supportsWindowTransparency(platform)) {
     const enabled = desktop.readSettingsRoot().desktopWindowTransparency !== false;
-    const resolveOpaqueBackground = desktop.resolveOpaqueBackground ?? (() => '#120f0e');
+    const resolveOpaqueBackground = desktop.resolveOpaqueBackground ?? (() => '#000000');
     const update = platform === 'win32'
       ? attachWindowsAcrylic(window, enabled, resolveOpaqueBackground)
       : attachMacVibrancy(window, enabled, resolveOpaqueBackground);

@@ -241,28 +241,20 @@ const sidebarBaseRgb = hexToRgb(theme.colors.surface.muted);
   }
 
   private generateChartColors(theme: Theme): string[] {
-    const id = theme.metadata.id;
     const isDark = theme.metadata.variant === 'dark';
-    let palette: [string, string, string, string, string, string];
-    if (id === 'pialo-light') {
-      palette = ['#b35017', '#2d7d8c', '#696960', '#2c6ebd', '#517734', '#f0dfd4'];
-    } else if (id === 'pialo-dark') {
-      palette = ['#da7c47', '#5d99a9', '#9a978d', '#479fe6', '#76ad4f', '#3d281c'];
-    } else {
-      palette = [
+    const palette: [string, string, string, string, string, string] = [
+      theme.colors.primary.base,
+      theme.colors.syntax.base.type,
+      theme.colors.surface.mutedForeground,
+      theme.colors.status.info,
+      theme.colors.syntax.base.keyword,
+      mixColor(
         theme.colors.primary.base,
-        theme.colors.syntax.base.type,
-        theme.colors.surface.mutedForeground,
-        theme.colors.status.info,
-        theme.colors.syntax.base.keyword,
-        mixColor(
-          theme.colors.primary.base,
-          theme.colors.surface.elevated,
-          isDark ? 0.3 : 0.24,
-          theme.colors.surface.background,
-        ),
-      ];
-    }
+        theme.colors.surface.elevated,
+        isDark ? 0.3 : 0.24,
+        theme.colors.surface.background,
+      ),
+    ];
     return [
       `  --chart-1: ${palette[0]};`,
       `  --chart-2: ${palette[1]};`,

@@ -3301,7 +3301,7 @@ const handleInvoke = async (browserWindow, command, args = {}, senderFrame = nul
       }
       if (canUseTitleBarOverlay(browserWindow)) {
         const useDark = nativeTheme.shouldUseDarkColors;
-        browserWindow.setTitleBarOverlay({ color: useDark ? '#120f0e' : '#f7f6f4', symbolColor: useDark ? '#ebe7dc' : '#262521', height: 48 });
+        browserWindow.setTitleBarOverlay({ color: useDark ? '#000000' : '#f9f9f9', symbolColor: useDark ? '#dddddd' : '#313131', height: 48 });
       }
       return null;
     }

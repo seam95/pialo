@@ -1,4 +1,5 @@
 import type { Theme } from '@/types/theme';
+import { normalizeThemeId } from '@pialo/contracts';
 import { presetThemes } from './presets';
 import { withPrColors } from './prColors';
 import { requireTheme } from '../definition';
@@ -18,7 +19,8 @@ export const themes: Theme[] = [
 ];
 
 export function getThemeById(id: string): Theme | undefined {
-  return themes.find(theme => theme.metadata.id === id);
+  const normalizedId = normalizeThemeId(id);
+  return themes.find(theme => theme.metadata.id === normalizedId);
 }
 
 export function getDefaultTheme(prefersDark: boolean): Theme {

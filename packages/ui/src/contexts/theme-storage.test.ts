@@ -176,6 +176,20 @@ describe('theme preference resolution chain', () => {
     });
   });
 
+  test('maps removed Mono Plus ids to the Pialo themes', () => {
+    writeThemePreferencesForRuntime('runtime-a', {
+      themeMode: 'dark',
+      lightThemeId: 'mono-plus-light',
+      darkThemeId: 'mono-plus-dark',
+    });
+
+    expect(resolveThemePreferencesForRuntime('runtime-a')).toEqual({
+      themeMode: 'dark',
+      lightThemeId: DEFAULT_LIGHT_THEME_ID,
+      darkThemeId: DEFAULT_DARK_THEME_ID,
+    });
+  });
+
   test('the migrated seed survives into the scoped key while the seed globals stay', () => {
     localStorage.setItem('pialo.themeMode', 'dark');
     localStorage.setItem('pialo.lightThemeId', 'legacy-light');
@@ -324,5 +338,18 @@ describe('settings sync resolution', () => {
         current,
       ),
     ).toBeNull();
+  });
+
+  test('a bootstrap sync maps removed Mono Plus ids to the Pialo themes', () => {
+    expect(
+      resolveThemePreferencesFromSettingsSync(
+        { adoptTheme: true, settings: { lightThemeId: 'mono-plus-light', darkThemeId: 'mono-plus-dark' } },
+        current,
+      ),
+    ).toEqual({
+      themeMode: 'system',
+      lightThemeId: DEFAULT_LIGHT_THEME_ID,
+      darkThemeId: DEFAULT_DARK_THEME_ID,
+    });
   });
 });

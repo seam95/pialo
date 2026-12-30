@@ -3,104 +3,111 @@
     "id": "pialo-dark",
     "name": "Pialo",
     "variant": "dark",
-    "description": "Deep warm-ink surfaces with Vitesse syntax and terracotta accents (dark variant)",
-    "version": "2.0.0",
-    "author": "Pialo",
+    "description": "A monochromatic theme with subtle color accents (dark variant)",
+    "version": "1.0.0",
     "tags": [
       "dark",
-      "brand",
-      "hybrid",
-      "warm",
-      "ink"
+      "monochrome",
+      "minimal"
     ]
   },
   "colors": {
     "primary": {
-      "base": "#da7c47",
-      "hover": "#eb8c57",
-      "active": "#fd9b66",
-      "muted": "#da7c4780"
+      "base": "#a2bee8",
+      "hover": "#E5E5E5",
+      "active": "#CCCCCC",
+      "muted": "#FFFFFF80"
     },
     "surface": {
-      "background": "#120f0e",
-      "foreground": "#ebe7dc",
-      "muted": "#0e0c0b",
-      "mutedForeground": "#9a978d",
-      "elevated": "#1b1918",
-      "subtle": "#171616"
+      "background": "#000000",
+      "foreground": "#dddddd",
+      "muted": "#0A0A0A",
+      "mutedForeground": "#828282",
+      "elevated": "#141414",
+      "overlay": "#00000080",
+      "subtle": "#1A1A1A"
     },
     "interactive": {
-      "border": "#242323bf",
-      "selection": "#c8c6c52b",
-      "borderHover": "#504e4c",
-      "focusRing": "#da7c4755",
+      "border": "#232323c6",
+      "selection": "#ffffff1f",
+      "borderHover": "#333333",
+      "borderFocus": "#FFFFFF",
+      "focus": "#FFFFFF",
+      "focusRing": "#FFFFFF50",
+      "cursor": "#E5E5E5",
       "hover": "#ffffff0f",
       "active": "#ffffff1a"
     },
     "status": {
-      "error": "#da5b4a",
-      "warning": "#c67f13",
-      "success": "#76ad4f",
-      "info": "#479fe6"
+      "error": "#a47373",
+      "errorForeground": "#0a0a0a",
+      "warning": "#9e8a6a",
+      "warningForeground": "#0a0a0a",
+      "success": "#6a8e6a",
+      "successForeground": "#0a0a0a",
+      "info": "#6d80a0",
+      "infoForeground": "#0a0a0a"
     },
     "syntax": {
       "base": {
-        "background": "#100e0d",
-        "comment": "#7d917d",
-        "keyword": "#34983a",
-        "string": "#d58373",
-        "number": "#279e93",
-        "function": "#78a952",
-        "variable": "#c69457",
-        "type": "#479cb1",
-        "operator": "#da6b6d"
+        "background": "#050505",
+        "comment": "#8c8c8c",
+        "keyword": "#dccdbeff",
+        "string": "#b6d8e6ff",
+        "number": "#e3bdadff",
+        "function": "#a2bee8",
+        "variable": "#cecece",
+        "type": "#edcbb8ff",
+        "operator": "#dccdbeff"
       },
       "tokens": {
-        "commentDoc": "#7a8e7a",
-        "stringEscape": "#dcd7c6",
-        "variableProperty": "#bda94a",
-        "className": "#8590d6",
-        "punctuation": "#908b7e"
+        "stringEscape": "#b6d8e6ff",
+        "variableProperty": "#c0dcc0ff",
+        "boolean": "#e3bdadff",
+        "tag": "#a2bee8"
       },
       "highlights": {
-        "diffAdded": "#4d934e",
-        "diffRemoved": "#e0605c",
-        "diffModified": "#5d99a9"
+        "diffAdded": "#6a8e6a",
+        "diffRemoved": "#9e6a6a",
+        "diffModified": "#6a7e9e"
       }
     },
     "pr": {
-      "open": "#93a233",
-      "blocked": "#da7c47",
-      "merged": "#9988e5"
+      "merged": "#bda2e8"
     },
     "chat": {
-      "userMessageBackground": "#2d1c12",
-      "divider": "#302e2b",
-      "background": "#120f0e"
+      "userMessageBackground": "#0e1219",
+      "divider": "#242424",
+      "background": "#000000"
     },
     "markdown": {
-      "link": "#5d99a9",
-      "linkHover": "#6ba7b8",
-      "inlineCode": "#99b985",
-      "inlineCodeBackground": "#171616",
-      "blockquote": "#949187",
-      "blockquoteBorder": "#302e2b",
-      "listMarker": "#4d934e99",
-      "italic": "#ebe7dc"
+      "link": "#CCCCCC",
+      "linkHover": "#a2bee8",
+      "inlineCode": "#a2bee8",
+      "inlineCodeBackground": "#050505",
+      "blockquote": "#898989",
+      "blockquoteBorder": "#242424",
+      "listMarker": "#99999999",
+      "italic": "#dddddd"
     },
     "tools": {
-      "border": "#302e2b73",
-      "icon": "#949187",
-      "title": "#ebe7dc",
-      "description": "#949187",
+      "border": "#30303080",
+      "icon": "#898989",
+      "title": "#dddddd",
+      "description": "#898989",
       "edit": {
-        "addedBackground": "#4d934e25",
-        "removedBackground": "#e0605c25",
-        "lineNumber": "#949187"
+        "addedBackground": "#6a8e6a20",
+        "removedBackground": "#9e6a6a20",
+        "lineNumber": "#898989"
       }
     }
   },
   "config": {
+    "fonts": {
+      "sans": "ui-monospace, \"SFMono-Regular\", \"Menlo\", \"Cascadia Mono\", \"Segoe UI Mono\", monospace",
+      "mono": "ui-monospace, \"SFMono-Regular\", \"Menlo\", \"Cascadia Mono\", \"Segoe UI Mono\", monospace",
+      "heading": "ui-monospace, \"SFMono-Regular\", \"Menlo\", \"Cascadia Mono\", \"Segoe UI Mono\", monospace"
+    },
     "transitions": {
       "fast": "150ms ease",
       "normal": "250ms ease",
