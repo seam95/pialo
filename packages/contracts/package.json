@@ -1,6 +1,6 @@
 {
   "name": "@pialo/contracts",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": false,
   "type": "module",
   "description": "Shared wire contracts between the Pialo UI and the Pialo host",

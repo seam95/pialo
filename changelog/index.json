@@ -1,5 +1,84 @@
 [
   {
+    "version": "0.4.0",
+    "date": "2026-12-29",
+    "title": "Plan first, talk hands-free",
+    "intro": null,
+    "app": {
+      "new": [
+        "**Plan mode.** Switch Plan on in the composer, or use `/plan` and `Cmd/Ctrl+Alt+P`, and the model investigates and writes a plan file without editing the rest of the project. The plan opens as a card in the chat and in the Files tab, where you can comment on it, ask another model for a review, and start execution in this session, a fresh session or a new worktree.",
+        "**Conversation mode.** Switch the dictation overlay to Conversation and talk: Pialo sends your message after you stop speaking and reads the reply aloud. It keeps listening while you check another session, and speaking over the reply stops the playback.",
+        "**Local voices.** Download Supertonic 3 or Qwen3-TTS in Settings and have replies read on your machine, with a voice per language on each device.",
+        "**Stay running after you quit.** Desktop Settings can keep the background server running after the window closes, so running turns, background commands, scheduled tasks and remote relay sessions continue. The tray menu quits the window or stops the server too.",
+        "**Updates behind the scenes.** Desktop builds download a new version in the background and install it at quit when the server is idle. When the server is busy, the install waits.",
+        "**Images you can mark up.** Open an image in a chat to zoom, flip through the session gallery and use a phone viewer, then draw on it and add the annotation to your next message.",
+        "**Roll back to here.** A message's menu moves the active conversation branch back to before that message and puts its text in the composer; the confirmation says files in your workspace stay untouched.",
+        "**Quick replies.** Set up to five replies in Settings, and selecting text in a reply shows buttons that quote it and add the reply to the composer.",
+        "**A first-run tour.** New users get a six-step tour in their language, replayed from Settings > About. Release notes in the update dialog can carry vector illustrations.",
+        "**MCP without saving.** Flip an MCP server on or off for the current run from Work Status or Settings; the saved configuration stays as it is.",
+        "**Deny with a reason.** Approval dialogs take an optional note when you deny a request, and the agent reads why.",
+        "**Keep the computer awake.** Desktop Settings can prevent sleep while Pialo is working, while plugged in, or while it runs. The screen can still turn off.",
+        "**Background command logs.** Background commands live in Work Status, and their output stays browsable page by page after they finish, in the Tasks view too.",
+        "**Attachments as paths.** Audio, video and other files the model cannot read directly are saved by Pialo and passed to it as file paths. A setting lets every attachment reach the agent's tools."
+      ],
+      "improvements": [
+        "**Work Status.** The panel is one card of single-line rows: session, usage, turn stats, tasks, subagents, background commands and context. Open a row to see details in place, and jump from Skills or MCP to their settings.",
+        "**Workspace.** The tools strip moves into the header, tools home opens files, changes, tasks and subagents in one place, the terminal gets its own bottom dock with `Cmd/Ctrl+J`, and panels remember their sizes.",
+        "**Theme.** The built-in themes use warm paper and deep ink surfaces with a terracotta accent, desktop windows get native glass with a Window transparency toggle in Appearance settings, and the new vector logo follows the active theme.",
+        "**Chat.** Chat line height is adjustable, pasting rich text becomes Markdown, model IDs copy from the model picker, arrow keys scroll the chat while `Alt+Up` and `Alt+Down` jump between turns, and consecutive background command notices fold into one row.",
+        "**Changes.** A wide scope bar, labeled hunk capsules with a 5-second undo, `j`/`k`/`[`/`]`/`z` review keys, collapsible turn diffs and copyable file headers.",
+        "**Context panel.** The Raw request tab is now a Trajectory view with a three-lane timeline, three levels of folding with search, and a turn-grouped event list.",
+        "**Usage.** The page puts a KPI strip and a stacked top-2 token chart first, adds period deltas, merges the model list, and gives the empty state a start-session action.",
+        "**Visualizations.** Cards theme bare buttons, inputs, selects and tables by default; charts drop the empty single-series legend, label bar values, add a waterfall total and fit pie labels.",
+        "**Visualizations.** `<viz-chart>` loads its own module, approved CDN scripts embed in exports, and a fragment previews while the reply is still streaming.",
+        "**Subagents.** Adjacent subagent calls group into one row in the chat, and Work Status and tools home show each subagent's title, role, status, duration and tool count, with pending approvals in one queue.",
+        "**Settings.** Project settings put Skills, MCP, Subagents and Plugins in top-level tabs, fold Actions and Worktrees into General, keep loaded tab data while switching, and the interface font weight is a number from 200 to 800.",
+        "**Sessions.** A session menu opens it in a new tab; the tab menu closes finished tabs, closes tabs to one side and reopens a closed tab. Sessions in a grouped worktree can be marked Done one by one.",
+        "**Sidebar.** Rows share one leading slot, time and status stay visible while hovering, hover actions sit at the end of the title, and relative times follow the interface language.",
+        "**Lead.** Lead sessions batch routine reports, can reuse a model approval, and show task dependencies and evidence.",
+        "**Terminal.** `Cmd/Ctrl+L` attaches the selected terminal output to the chat."
+      ],
+      "fixes": [
+        "Chat: a collapsed turn stays folded when you select or comment on its text; a picked model stays in an unsent draft; `/compact` queues while a session is busy. Wide tables and code scroll to a search match, and a short file path in a reply opens its file.",
+        "Chat: copying a partial reply, sending twice, an empty attachment send and non-ASCII image grants work; a failed reply offers retry; unsaved comment drafts, the shortcut recorder and navigating your own prompts survive.",
+        "Files: switching tabs no longer freezes on a large JSON file; PDF reload and form reveal work; a syntax error in the editor is guarded.",
+        "Git: worktree removal, concurrent stash drops, literal file names, unreadable nested repositories, SSH LFS auth and plus-encoded credentials behave.",
+        "Settings: a failed voice settings save rolls back, model preference autosave retries, and symlinks and projects stay intact.",
+        "Desktop: an in-flight SSH connect cancels cleanly, a hidden Explorer window comes back, scaled macOS traffic lights stay centered, and Windows ConPTY cleanup holds.",
+        "Desktop: Windows and Linux updates install atomically, ignore-only platform rules keep stray files out of the app bundle, and an offline macOS build signs with a local identity.",
+        "Security: cross-origin HTTP writes are rejected before status routes and body parsing, host bearer tokens stay isolated, and preview read roots and runtime URL tokens are enforced.",
+        "Security: private and IP link icons stay local, and `PIALO_UI_PASSWORD_FILE` works while blank passwords are rejected.",
+        "Mobile: pinch-to-zoom stays on, the send button holds across the first tap, and the composer stays above the Android keyboard.",
+        "Terminal: auto launch falls back from a failing login shell, Linux middle-click scroll is blocked, and WSLg pen drags work.",
+        "Sync: session folder sync starts on subscription, unloaded draft attachments survive a reload, and archived leads stay out.",
+        "Visualizations: a wide card no longer blocks page scrolling, and the hover toolbar no longer covers card controls."
+      ],
+      "sdk": [
+        "Plan mode: `session.planGet`, `session.planSetMode`, `session.planReview`, `session.planReviewStop` and `session.planApprove` manage a plan, `session.planChanged` announces it, and `session.create` takes `planMode`.",
+        "MCP: `mcp.setServerEnabled` takes `temporary: true` for a run-only switch that leaves the saved config alone.",
+        "Background commands: `backgroundCommand.output` takes line and byte options and returns a page with line ranges.",
+        "Approvals: `session.extUiReply` accepts an optional `reason`.",
+        "Visualizations: `validateVisualizationFragment`, `vizCodeImports` and the `vizScripts` helpers expose fragment validation and the approved-CDN script policy.",
+        "Releases: `parseReleasePresentation` validates the optional illustration on a release entry.",
+        "Prompts: `prompts.list`, `prompts.read`, `prompts.save` and `prompts.remove` are removed."
+      ],
+      "misc": [
+        "Bundled Pi updated to 1.11.0.",
+        "The desktop renderer runs in Electron's sandbox.",
+        "Project settings no longer carry environment variables, commands, a project AGENTS.md or prompt templates; worktree teardown commands are removed from project setup.",
+        "MCP calls to enabled servers run without an approval prompt.",
+        "Docker supports `PIALO_UI_PASSWORD_FILE`, rejects blank passwords and ships a healthcheck; OpenIDEA joins the Open In apps.",
+        "Bundled Electron, CodeMirror, pdf.js, node-pty and oxlint updated, and local dictation models moved to sherpa-onnx 2.0.3."
+      ]
+    },
+    "vscode": {
+      "new": [],
+      "improvements": [],
+      "fixes": [],
+      "misc": []
+    }
+  },
+  {
     "version": "0.3.0",
     "date": "2026-12-13",
     "title": "Charts you can tweak in place",
